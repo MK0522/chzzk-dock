@@ -102,7 +102,7 @@ func buildRouter() http.Handler {
 	wrap("POST /save-port", handleSavePort, true)
 	wrap("GET /app-settings", handleAppSettingsGet, true)
 	wrap("PUT /app-settings", handleAppSettingsPut, true)
-	wrap("GET /events/theme", handleThemeEvents, false)
+	wrap("GET /events/theme", handleDockEvents, false)
 
 	// 5. OBS 연동 & 업데이트 & 텔레메트리 라우트
 	wrap("GET /obs-script-status", handleObsScriptStatus, true)
@@ -931,24 +931,29 @@ func handleAppSettingsGet(w http.ResponseWriter, r *http.Request) {
 }
 
 var (
-	themeSubsMu      sync.Mutex
-	themeSubs        = make(map[chan string]struct{})
+	dockEventsMu     sync.Mutex
+	dockEventSubs    = make(map[chan dockEvent]struct{})
 	serverInstanceID = fmt.Sprintf("%d", time.Now().UnixNano())
 )
 
-func broadcastTheme(mode string) {
-	themeSubsMu.Lock()
-	for ch := range themeSubs {
+type dockEvent struct {
+	name string
+	data string
+}
+
+func broadcastDockEvent(name, data string) {
+	dockEventsMu.Lock()
+	for ch := range dockEventSubs {
 		select {
-		case ch <- mode:
+		case ch <- dockEvent{name: name, data: data}:
 		default:
 		}
 	}
-	themeSubsMu.Unlock()
+	dockEventsMu.Unlock()
 }
 
-// handleThemeEvents: GET /events/theme (WebView2 팝업 <-> OBS CEF 간 실시간 테마 동기화 SSE)
-func handleThemeEvents(w http.ResponseWriter, r *http.Request) {
+// handleDockEvents streams settings updates over the existing /events/theme connection.
+func handleDockEvents(w http.ResponseWriter, r *http.Request) {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
 		http.Error(w, "Streaming unsupported", http.StatusInternalServerError)
@@ -961,14 +966,14 @@ func handleThemeEvents(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
 
-	ch := make(chan string, 4)
-	themeSubsMu.Lock()
-	themeSubs[ch] = struct{}{}
-	themeSubsMu.Unlock()
+	ch := make(chan dockEvent, 4)
+	dockEventsMu.Lock()
+	dockEventSubs[ch] = struct{}{}
+	dockEventsMu.Unlock()
 	defer func() {
-		themeSubsMu.Lock()
-		delete(themeSubs, ch)
-		themeSubsMu.Unlock()
+		dockEventsMu.Lock()
+		delete(dockEventSubs, ch)
+		dockEventsMu.Unlock()
 	}()
 
 	writeSSE := func(format string, args ...any) bool {
@@ -993,8 +998,8 @@ func handleThemeEvents(w http.ResponseWriter, r *http.Request) {
 		select {
 		case <-r.Context().Done():
 			return
-		case mode := <-ch:
-			if !writeSSE("event: theme\ndata: %s\n\n", mode) {
+		case event := <-ch:
+			if !writeSSE("event: %s\ndata: %s\n\n", event.name, event.data) {
 				return
 			}
 		case <-keepAlive.C:
@@ -1080,7 +1085,7 @@ func handleAppSettingsPut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if themeUpdated {
-		broadcastTheme(st.GetThemeMode())
+		broadcastDockEvent("theme", st.GetThemeMode())
 	}
 	respondOK(w, map[string]any{"code": 200, "message": "설정이 성공적으로 저장되었습니다.", "settings": st})
 }

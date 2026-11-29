@@ -119,7 +119,9 @@
     });
 
     if (typeof connectDockEvents === 'function') {
-      connectDockEvents((mode) => setThemeMode(mode, false));
+      connectDockEvents((mode) => setThemeMode(mode, false), (chat) => {
+        if (typeof syncChatModeFromDock === 'function') syncChatModeFromDock(chat);
+      });
     }
 
 

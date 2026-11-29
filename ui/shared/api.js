@@ -185,9 +185,9 @@ const chzzkApi = {
 };
 
 /**
- * 실시간 테마 동기화 + 백엔드 재시작/업데이트 감지 시 자동 새로고침 SSE 연결
+ * 독 간 설정 동기화 및 서버 재시작 감지에 사용하는 SSE 연결
  */
-function connectDockEvents(onTheme) {
+function connectDockEvents(onTheme, onChatMode) {
   if (typeof EventSource === 'undefined') return null;
   let initialInstanceId = null;
   try {
@@ -203,6 +203,13 @@ function connectDockEvents(onTheme) {
       }
       if (typeof onTheme === 'function' && e && e.data) onTheme(e.data);
     });
+    if (typeof onChatMode === 'function') {
+      es.addEventListener('chat-mode', (e) => {
+        let mode;
+        try { mode = JSON.parse(e.data); } catch (_) { return; }
+        if (typeof mode?.emojiOnly === 'boolean' && Number.isInteger(mode.slowSec)) onChatMode(mode);
+      });
+    }
     return es;
   } catch (_) {
     return null;

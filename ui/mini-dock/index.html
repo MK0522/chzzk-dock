@@ -271,6 +271,7 @@
 
     let statusRetryTimer = null;
     let statusRequestPending = null;
+    let chatModeRevision = 0;
     let settingsChangesPending = 0;
     let miniConnectFadeTimer = null;
     let hasMiniSyncedOnce = false;
@@ -353,12 +354,20 @@
       }
     }
 
+    function syncMiniChatMode(chat) {
+      const elEmoji = document.getElementById('toggle-emoji');
+      const elSlow = document.getElementById('select-slow');
+      if (elEmoji) elEmoji.checked = !!chat.emojiOnly;
+      if (elSlow) elSlow.value = String(chat.slowSec || 0);
+    }
+
     // 전체 상태 동기화 (채팅 모드 + 후원 4종)
     async function fetchAllStatus(isRetry = false, options = {}) {
       if (statusRequestPending || settingsChangesPending) return;
       const isManual = !!(options && options.manual);
       const isSilent = !!(options && options.silent);
       const request = {};
+      const revision = chatModeRevision;
       statusRequestPending = request;
       if (statusRetryTimer !== null) {
         clearTimeout(statusRetryTimer);
@@ -399,10 +408,7 @@
         }
         const [chat, don] = await Promise.all([chatRes.json(), donRes.json()]);
         if (statusRequestPending !== request) return;
-        const elEmoji = document.getElementById('toggle-emoji');
-        const elSlow = document.getElementById('select-slow');
-        if (elEmoji) elEmoji.checked = !!chat.emojiOnly;
-        if (elSlow) elSlow.value = String(chat.slowSec || 0);
+        if (revision === chatModeRevision) syncMiniChatMode(chat);
         syncDonationUI(don);
 
         if (profRes && profRes.ok) {
@@ -538,7 +544,10 @@
       if (e.key === 'chzzk_theme_mode' && e.newValue) syncMiniDockTheme(e.newValue);
     });
     if (typeof connectDockEvents === 'function') {
-      connectDockEvents(syncMiniDockTheme);
+      connectDockEvents(syncMiniDockTheme, (chat) => {
+        chatModeRevision++;
+        syncMiniChatMode(chat);
+      });
     }
     async function loadMiniDockTheme() {
       try {
