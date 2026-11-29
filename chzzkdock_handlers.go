@@ -293,8 +293,7 @@ func handleChzzkChatEmojiPut(w http.ResponseWriter, r *http.Request) {
 		respondErr(w, http.StatusBadGateway, err.Error())
 		return
 	}
-	mode, _ := fetchChatModeFromChzzk(cid)
-	respondOK(w, mode)
+	respondUpdatedChatMode(w, cid)
 }
 
 // handleChzzkChatSlowPut: PUT /chzzkdock/chat-mode/slow (저속 모드 딜레이 시간 명시적 변경)
@@ -314,7 +313,16 @@ func handleChzzkChatSlowPut(w http.ResponseWriter, r *http.Request) {
 		respondErr(w, http.StatusBadGateway, err.Error())
 		return
 	}
-	mode, _ := fetchChatModeFromChzzk(cid)
+	respondUpdatedChatMode(w, cid)
+}
+
+func respondUpdatedChatMode(w http.ResponseWriter, cid string) {
+	mode, err := fetchChatModeFromChzzk(cid)
+	if err == nil && cid == GetCachedActiveChannelId() {
+		if data, err := json.Marshal(mode); err == nil {
+			broadcastDockEvent("chat-mode", string(data))
+		}
+	}
 	respondOK(w, mode)
 }
 

@@ -171,6 +171,13 @@ async function refreshDonationsAndRevenue(silent = false) {
   }
 }
 
+let chatModeRevision = 0;
+
+function syncChatModeFromDock(chat) {
+  chatModeRevision++;
+  applyChatModeUI(chat);
+}
+
 function applyChatModeUI(chat) {
   currentChatModeState = {
     chatEmojiMode: !!chat.emojiOnly,
@@ -193,6 +200,7 @@ function applyChatModeUI(chat) {
 }
 
 async function fetchChatSettingsOnly() {
+  const revision = chatModeRevision;
   const icon = document.getElementById('chatmode-refresh-icon');
   if (icon) icon.classList.add('animate-spin');
   try {
@@ -202,7 +210,7 @@ async function fetchChatSettingsOnly() {
     ]);
     if (modeRes && modeRes.ok) {
       const chat = await modeRes.json();
-      applyChatModeUI(chat);
+      if (revision === chatModeRevision) applyChatModeUI(chat);
     }
     if (ruleRes && ruleRes.ok) {
       const ruleData = await ruleRes.json();
@@ -2061,6 +2069,7 @@ async function saveSubscriptionSetting() {
 }
 
 async function fetchDonationsAndChatMode(silent = false) {
+  const revision = chatModeRevision;
   try {
     let loaded = false;
 
@@ -2090,7 +2099,7 @@ async function fetchDonationsAndChatMode(silent = false) {
 
     if (chatRes.ok) {
       const chat = await chatRes.json();
-      applyChatModeUI(chat);
+      if (revision === chatModeRevision) applyChatModeUI(chat);
       loaded = true;
     }
 

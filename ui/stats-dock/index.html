@@ -487,9 +487,20 @@
       clearTimeout(pollTimer);
       if (!isConnected) return;
 
-      sendReq('GetStats');
-      sendReq('GetStreamStatus');
-      sendReq('GetRecordStatus');
+      if (ws?.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({
+          op: 8,
+          d: {
+            requestId: `StatsPoll-${++reqSeq}`,
+            haltOnFailure: false,
+            requests: [
+              { requestType: 'GetStats' },
+              { requestType: 'GetStreamStatus' },
+              { requestType: 'GetRecordStatus' }
+            ]
+          }
+        }));
+      }
 
       const now = performance.now();
       if (!expectedNextPoll) {
@@ -766,29 +777,36 @@
       }
     }
 
-    function handleMessage(msg) {
-      if (msg.op === 7 && msg.d?.responseData) {
-        const id = msg.d.requestId || '';
-        const data = msg.d.responseData;
+    function handleRequestResult(result) {
+      const data = result.responseData;
+      if (!data || result.requestStatus?.result === false) return;
+      const type = result.requestType || result.requestId?.split('-')[0];
 
-        if (id.startsWith('GetStats')) {
-          renderStats(data);
-        } else if (id.startsWith('GetStreamStatus')) {
-          renderStream(data);
-        } else if (id.startsWith('GetRecordStatus')) {
-          renderRecord(data);
-        } else if (id.startsWith('GetRecordDirectory')) {
-          updateRecordDirectoryUI(data.recordDirectory);
-        } else if (id.startsWith('GetVideoSettings')) {
-          if (data.fpsNumerator && data.fpsDenominator) {
-            targetFps = (data.fpsNumerator / data.fpsDenominator) || 60;
-            if (lastActiveFps !== null) {
-              applyFpsThreshold(document.getElementById('val-fps'), lastActiveFps, targetFps);
-            }
+      if (type === 'GetStats') {
+        renderStats(data);
+      } else if (type === 'GetStreamStatus') {
+        renderStream(data);
+      } else if (type === 'GetRecordStatus') {
+        renderRecord(data);
+      } else if (type === 'GetRecordDirectory') {
+        updateRecordDirectoryUI(data.recordDirectory);
+      } else if (type === 'GetVideoSettings') {
+        if (data.fpsNumerator && data.fpsDenominator) {
+          targetFps = (data.fpsNumerator / data.fpsDenominator) || 60;
+          if (lastActiveFps !== null) {
+            applyFpsThreshold(document.getElementById('val-fps'), lastActiveFps, targetFps);
           }
-        } else if (id.startsWith('GetProfileList')) {
-          fetchObsBitrateTarget(data.currentProfileName);
         }
+      } else if (type === 'GetProfileList') {
+        fetchObsBitrateTarget(data.currentProfileName);
+      }
+    }
+
+    function handleMessage(msg) {
+      if (msg.op === 7 && msg.d) {
+        handleRequestResult(msg.d);
+      } else if (msg.op === 9 && Array.isArray(msg.d?.results)) {
+        msg.d.results.forEach(handleRequestResult);
       } else if (msg.op === 5 && msg.d?.eventType) {
         if (msg.d.eventType === 'StreamStateChanged') {
           updateStreamState(msg.d.eventData?.outputActive);

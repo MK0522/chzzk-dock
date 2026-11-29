@@ -13,15 +13,17 @@ function harness(file, api = {}) {
     return nodes.get(id);
   }};
   const sockets = [];
-  class Socket { static OPEN = 1; constructor() { this.readyState = 1; sockets.push(this); } close() {} send() {} }
+  const sent = [];
+  class Socket { static OPEN = 1; constructor() { this.readyState = 1; sockets.push(this); } close() {} send(message) { sent.push(JSON.parse(message)); } }
   const context = { document, console, performance: { now: () => now }, WebSocket: Socket,
     window: { addEventListener(name, fn) { listeners[name] = fn; } }, chzzkApi: api,
+    connectDockEvents(onTheme, onChatMode) { listeners.chatMode = onChatMode; },
     apiFetch: async () => ({ ok: false, status: 500, json: async () => ({}) }),
     setTimeout(fn, ms) { timers.set(++seq, { fn, ms }); return seq; }, clearTimeout(id) { timers.delete(id); }
   };
   vm.createContext(context); vm.runInContext(script(file), context);
   const messages = []; context.showToast = (...args) => messages.push(args);
-  return { context, nodes, timers, listeners, sockets, messages,
+  return { context, nodes, timers, listeners, sockets, sent, messages,
     el: id => document.getElementById(id), eval: code => vm.runInContext(code, context), advance(ms) { now += ms; },
     fire(ms) { const found = [...timers].find(([, t]) => t.ms === ms); assert(found, `timer ${ms}`); timers.delete(found[0]); found[1].fn(); },
     count(ms) { return [...timers.values()].filter(t => t.ms === ms).length; }
@@ -50,6 +52,14 @@ async function run() {
   oldResolve(ok({emojiOnly:true})); await oldRead;
   assert.equal(serverEmoji,false); assert.equal(mini.el('toggle-emoji').checked,false);
   console.log('PASS: old in-flight read cannot overwrite successful user change');
+  api.getChatMode = () => new Promise(resolve => { oldResolve = resolve; });
+  const beforeDockEvent = mini.context.fetchAllStatus();
+  mini.listeners.chatMode({ emojiOnly: true, slowSec: 30 });
+  oldResolve(ok({ emojiOnly: false, slowSec: 5 }));
+  await beforeDockEvent;
+  assert.equal(mini.el('toggle-emoji').checked, true);
+  assert.equal(mini.el('select-slow').value, '30');
+  console.log('PASS: a peer dock update is applied and survives an older status read');
   status=502; api.getChatMode=async()=>fail(status);
   await mini.context.updateEmojiMode(true); await flush(); assert.equal(mini.count(10000),1);
   mini.fire(10000); await flush(); assert.equal(mini.count(10000),1);
@@ -60,6 +70,25 @@ async function run() {
   const stats=harness('ui/stats-dock/index.html',{getDiskTotal:async()=>{
     diskCalls++; if(diskFails)throw Error('temporary'); return ok({totalBytes:1000*1024*1024});
   }});
+  await stats.sockets[0].onmessage({ data: JSON.stringify({ op: 2 }) });
+  const types = ['GetStats', 'GetStreamStatus', 'GetRecordStatus'];
+  const batches = stats.sent.filter(message => message.op === 8);
+  assert.equal(batches.length, 1);
+  assert.deepEqual(batches[0].d.requests.map(request => request.requestType), types);
+  assert.equal(batches[0].d.haltOnFailure, false);
+  assert.equal(stats.sent.some(message => types.includes(message.d.requestType)), false);
+  const results = [];
+  const poll = harness('ui/stats-dock/index.html');
+  poll.context.renderStats = data => results.push(['stats', data.value]);
+  poll.context.renderStream = data => results.push(['stream', data.value]);
+  poll.context.renderRecord = data => results.push(['record', data.value]);
+  await poll.sockets[0].onmessage({ data: JSON.stringify({ op: 9, d: { results: [
+    { requestType: 'GetStats', requestStatus: { result: true }, responseData: { value: 1 } },
+    { requestType: 'GetStreamStatus', requestStatus: { result: false } },
+    { requestType: 'GetRecordStatus', requestStatus: { result: true }, responseData: { value: 3 } }
+  ] } }) });
+  assert.deepEqual(results, [['stats', 1], ['record', 3]]);
+  console.log('PASS: OBS poll sends one batch and renders successful results around a partial failure');
   stats.context.fetchTotalDiskSpace('C:/record'); await flush();
   diskFails=false; stats.context.fetchTotalDiskSpace('C:/record'); await flush();
   assert.equal(diskCalls,2); assert.equal(stats.eval('cachedTotalDiskBytes'),1000*1024*1024);

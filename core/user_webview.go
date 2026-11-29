@@ -62,6 +62,7 @@ var (
 
 	gdi32DLL             = syscall.NewLazyDLL("gdi32.dll")
 	procCreateSolidBrush = gdi32DLL.NewProc("CreateSolidBrush")
+	procDeleteObject     = gdi32DLL.NewProc("DeleteObject")
 )
 
 type RECT struct {
@@ -298,6 +299,9 @@ var (
 	savedDockPort        int
 	savedDockVersion     string
 	dockShutdownCallback func()
+	dockClassMu          sync.Mutex
+	dockClassRegistered  bool
+	dockClassIcon        syscall.Handle
 )
 
 // SetDockShutdownCallback: 인스톨러나 시스템 종료 시그널 수신 시 메인 앱을 안전하게 종료하기 위한 콜백 등록
@@ -430,6 +434,35 @@ func ShowDockWindow() {
 	ForceForegroundWindow(hwnd, st.Topmost)
 }
 
+func registerDockWindowClass(instance uintptr, className *uint16) (syscall.Handle, error) {
+	dockClassMu.Lock()
+	defer dockClassMu.Unlock()
+	if dockClassRegistered {
+		return dockClassIcon, nil
+	}
+	if dockClassIcon == 0 {
+		dockClassIcon = LoadAppIcon()
+	}
+	brush, _, err := procCreateSolidBrush.Call(0x00110E0B) // #0B0E11
+	if brush == 0 {
+		return 0, err
+	}
+	wc := WNDCLASSW{
+		Style:         0x0002 | 0x0001, // CS_HREDRAW | CS_VREDRAW
+		LpfnWndProc:   syscall.NewCallback(dockWndProc),
+		HInstance:     syscall.Handle(instance),
+		HIcon:         dockClassIcon,
+		HbrBackground: syscall.Handle(brush),
+		LpszClassName: className,
+	}
+	if atom, _, err := procRegisterClassW.Call(uintptr(unsafe.Pointer(&wc))); atom == 0 {
+		procDeleteObject.Call(brush)
+		return 0, err
+	}
+	dockClassRegistered = true
+	return dockClassIcon, nil
+}
+
 // InitDockWindow: 독 독립 윈도우 및 WebView2 생성
 func InitDockWindow(port int, version string, showInitially bool) uintptr {
 	dockRegisteredMsg = GetShowDockMessageId()
@@ -452,19 +485,11 @@ func InitDockWindow(port int, version string, showInitially bool) uintptr {
 	_ = os.MkdirAll(profileDir, 0755)
 
 	hInst, _, _ := procGetModuleHandleW.Call(0)
-	hIcon := LoadAppIcon()
-
-	hBrush, _, _ := procCreateSolidBrush.Call(0x00110E0B) // #0B0E11 다크 브러시
-	wc := WNDCLASSW{
-		Style:         0x0002 | 0x0001, // CS_HREDRAW | CS_VREDRAW
-		LpfnWndProc:   syscall.NewCallback(dockWndProc),
-		HInstance:     syscall.Handle(hInst),
-		HIcon:         hIcon,
-		HCursor:       syscall.Handle(0),
-		HbrBackground: syscall.Handle(hBrush),
-		LpszClassName: className,
+	hIcon, err := registerDockWindowClass(hInst, className)
+	if err != nil {
+		LogError("[Dock Window Error] [%s] 독 윈도우 클래스 등록 실패: %v", ErrSysFileIoFailed, err)
+		return 0
 	}
-	procRegisterClassW.Call(uintptr(unsafe.Pointer(&wc)))
 
 	// 화면 이탈 방지 및 다중 모니터 작업 영역 기반 안전 복원 (음수 좌표 지원)
 	state.X, state.Y = EnsureWindowVisible(state.X, state.Y, state.Width, state.Height)

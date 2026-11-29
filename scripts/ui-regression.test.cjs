@@ -752,9 +752,13 @@ function testBetaNoticeAndOverlayCssTabs() {
   vm.createContext(apiCtx);
   vm.runInContext(read('ui/shared/api.js'), apiCtx);
   let themed = '';
-  apiCtx.connectDockEvents((m) => { themed = m; });
+  let chatMode;
+  apiCtx.connectDockEvents((m) => { themed = m; }, (mode) => { chatMode = mode; });
   listeners.theme.forEach(fn => fn({ lastEventId: 'boot-1', data: 'light' }));
   assert.equal(themed, 'light');
+  listeners['chat-mode'].forEach(fn => fn({ data: '{"emojiOnly":true,"slowSec":30}' }));
+  assert.equal(chatMode.emojiOnly, true);
+  assert.equal(chatMode.slowSec, 30);
   assert.equal(reloads, 0, 'initial instance ID must not reload');
   listeners.theme.forEach(fn => fn({ lastEventId: 'boot-2', data: 'light' }));
   assert.equal(reloads, 1, 'changed server instance ID must trigger reload');
