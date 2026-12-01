@@ -2318,6 +2318,14 @@ function toggleUrlsPanel() {
   });
 }
 
+function openOverlaySettingsPanel() {
+  const panel = document.getElementById('urls-panel');
+  if (panel && !panel.classList.contains('open')) {
+    toggleUrlsPanel();
+  }
+  switchUrlsPanelTab('layers', false);
+}
+
 async function reissueStreamKey() {
   if (typeof checkLoginGuard === 'function' && !checkLoginGuard('스트림 키 재발급')) return;
   if (!userChannelId) await resolveChannelId();

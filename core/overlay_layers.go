@@ -34,6 +34,7 @@ type OverlayLayer struct {
 	BackgroundOpacity         *int   `json:"backgroundOpacity,omitempty"`
 	ChatScale                 *int   `json:"chatScale,omitempty"`
 	LinkLogin                 *bool  `json:"linkLogin,omitempty"`
+	ExcludeFromCapture        *bool  `json:"excludeFromCapture,omitempty"`
 }
 
 func (layer OverlayLayer) ModeCSSMap() map[string]string {
@@ -55,6 +56,14 @@ func (layer OverlayLayer) LoginLinked() bool {
 	return layer.LinkLogin == nil || *layer.LinkLogin
 }
 
+func (layer OverlayLayer) CaptureExcluded() bool {
+	return layer.ExcludeFromCapture == nil || *layer.ExcludeFromCapture
+}
+
+func EffectiveCaptureExcluded(globalExclude bool, layer OverlayLayer) bool {
+	return globalExclude || layer.CaptureExcluded()
+}
+
 var overlayLayerID = regexp.MustCompile("^[a-zA-Z0-9-]{1,48}$")
 var overlaySettingsLock sync.Mutex
 
@@ -63,9 +72,10 @@ func overlayDataDir() string {
 }
 
 type overlaySettings struct {
-	Layers   []OverlayLayer  `json:"layers"`
-	Mode     uint32          `json:"mode"`
-	Shortcut OverlayShortcut `json:"shortcut"`
+	Layers             []OverlayLayer  `json:"layers"`
+	Mode               uint32          `json:"mode"`
+	Shortcut           OverlayShortcut `json:"shortcut"`
+	ExcludeFromCapture *bool           `json:"excludeFromCapture,omitempty"`
 }
 
 func defaultOverlaySettings() overlaySettings {
@@ -172,6 +182,31 @@ func LoadOverlayMode() (uint32, error) {
 	defer overlaySettingsLock.Unlock()
 	settings, err := loadOverlaySettingsLocked()
 	return settings.Mode, err
+}
+
+func LoadOverlayCaptureExclude() (bool, error) {
+	overlaySettingsLock.Lock()
+	defer overlaySettingsLock.Unlock()
+	settings, err := loadOverlaySettingsLocked()
+	if err != nil {
+		return true, err
+	}
+	return settings.ExcludeFromCapture == nil || *settings.ExcludeFromCapture, nil
+}
+
+func SaveOverlayCaptureExclude(exclude bool) error {
+	overlaySettingsLock.Lock()
+	defer overlaySettingsLock.Unlock()
+	settings, err := loadOverlaySettingsLocked()
+	if err != nil {
+		return err
+	}
+	settings.ExcludeFromCapture = &exclude
+	if err := saveOverlaySettingsLocked(settings); err != nil {
+		return err
+	}
+	removeLegacyOverlaySettings()
+	return nil
 }
 
 func SaveOverlayMode(mode uint32) error {
@@ -344,6 +379,18 @@ func OrderOverlayLayers(layers []OverlayLayer) {
 	for i := len(layers) - 1; i >= 0; i-- {
 		if hwnd := overlayWindow(layers[i].ID); hwnd != 0 {
 			procSetWindowPos.Call(hwnd, HWND_TOPMOST_VAL, 0, 0, 0, 0, 0x0013) // no move, size, or activation
+		}
+	}
+}
+
+func ApplyOverlayCaptureExclusions(globalExclude bool, layers []OverlayLayer) {
+	for _, layer := range layers {
+		if hwnd := overlayWindow(layer.ID); hwnd != 0 {
+			flag := uintptr(0)
+			if EffectiveCaptureExcluded(globalExclude, layer) {
+				flag = 1
+			}
+			procPostMessageW.Call(hwnd, overlayCaptureMessage, flag, 0)
 		}
 	}
 }

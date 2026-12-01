@@ -33,6 +33,11 @@ func handleOverlayLayers(w http.ResponseWriter, r *http.Request) {
 		respondErr(w, http.StatusInternalServerError, "오버레이 레이어 설정을 불러오지 못했습니다.")
 		return
 	}
+	globalExclude, err := core.LoadOverlayCaptureExclude()
+	if err != nil {
+		core.LogWarn("[Overlay] 캡처 제외 설정 조회 실패(기본값 사용): %v", err)
+		globalExclude = true
+	}
 	var restartedOpen map[string]bool
 	if r.Method == http.MethodPut {
 		var next []core.OverlayLayer
@@ -49,6 +54,7 @@ func handleOverlayLayers(w http.ResponseWriter, r *http.Request) {
 			byID[layer.ID] = layer
 		}
 		restartedOpen = make(map[string]bool, len(layers))
+		var liveUpdated []core.OverlayLayer
 		for _, layer := range layers {
 			updated, exists := byID[layer.ID]
 			if !exists {
@@ -65,7 +71,11 @@ func handleOverlayLayers(w http.ResponseWriter, r *http.Request) {
 				}
 			} else {
 				core.ApplyOverlayAppearance(updated)
+				liveUpdated = append(liveUpdated, updated)
 			}
+		}
+		if len(liveUpdated) > 0 {
+			core.ApplyOverlayCaptureExclusions(globalExclude, liveUpdated)
 		}
 		layers = next
 		if layers == nil {
@@ -77,7 +87,14 @@ func handleOverlayLayers(w http.ResponseWriter, r *http.Request) {
 	for _, layer := range layers {
 		running[layer.ID] = core.OverlayLayerOpen(layer.ID) || restartedOpen[layer.ID]
 	}
-	respondOK(w, map[string]any{"layers": layers, "running": running, "mode": core.CurrentOverlayMode(), "hotkey": core.OverlayHotkeyAvailable()})
+	respondOK(w, map[string]any{
+		"layers":                  layers,
+		"running":                 running,
+		"mode":                    core.CurrentOverlayMode(),
+		"hotkey":                  core.OverlayHotkeyAvailable(),
+		"excludeFromCapture":      globalExclude,
+		"captureExcludeSupported": core.SupportsExcludeFromCapture(),
+	})
 }
 
 func handleOverlayAction(w http.ResponseWriter, r *http.Request) {
@@ -85,6 +102,7 @@ func handleOverlayAction(w http.ResponseWriter, r *http.Request) {
 		ID                        string
 		Action                    string
 		Mode                      *uint32
+		ExcludeFromCapture        *bool
 		DonationBackgroundOpacity *int
 		WindowOpacity             *int
 		BackgroundColor           string
@@ -105,6 +123,22 @@ func handleOverlayAction(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		respondOK(w, map[string]any{"ok": true})
+		return
+	}
+	if action.Action == "captureExclude" {
+		if action.ExcludeFromCapture == nil {
+			respondErr(w, http.StatusBadRequest, "캡처 제외 설정 값이 필요합니다.")
+			return
+		}
+		if err := core.SaveOverlayCaptureExclude(*action.ExcludeFromCapture); err != nil {
+			core.LogError("[Overlay] 캡처 제외 설정 저장 실패: %v", err)
+			respondErr(w, http.StatusInternalServerError, "캡처 제외 설정을 저장하지 못했습니다.")
+			return
+		}
+		if layers, err := core.LoadOverlayLayers(); err == nil {
+			core.ApplyOverlayCaptureExclusions(*action.ExcludeFromCapture, layers)
+		}
+		respondOK(w, map[string]any{"ok": true, "excludeFromCapture": *action.ExcludeFromCapture})
 		return
 	}
 	layers, err := core.LoadOverlayLayers()
