@@ -1126,6 +1126,17 @@
               <p id="overlay-shortcut-help" class="text-[9.5px] text-chzzk-muted leading-relaxed">입력 칸을 클릭한 뒤 원하는 키 조합을 누르면 즉시 저장됩니다.</p>
               <p id="overlay-shortcut-status" class="text-[10px] font-medium text-emerald-400 leading-relaxed min-h-[14px]" role="status"></p>
             </div>
+            <div class="p-2.5 rounded-lg bg-[#0B0F15] border border-[#1E2738] space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <span id="ad-postpone-shortcut-label" class="text-[11px] font-semibold text-slate-200">중간 광고 10분 미루기</span>
+                <span class="text-[9.5px] text-chzzk-muted">불가 시 HUD 흔들림 안내</span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <button type="button" id="ad-postpone-shortcut" class="chzzk-input shortcut-capture min-w-0 flex-1 text-left font-semibold cursor-pointer" aria-labelledby="ad-postpone-shortcut-label" aria-describedby="overlay-shortcut-help ad-postpone-shortcut-status" aria-pressed="false">단축키 지정</button>
+                <button type="button" id="clear-ad-postpone-shortcut" class="px-3 h-[28px] text-[11px] font-bold rounded-md bg-[#161F2E] hover:bg-[#1E2A3D] border border-[#243044] text-slate-200 transition-colors cursor-pointer flex-shrink-0">해제</button>
+              </div>
+              <p id="ad-postpone-shortcut-status" class="text-[10px] font-medium text-emerald-400 leading-relaxed min-h-[14px]" role="status"></p>
+            </div>
             <div class="p-2.5 rounded-lg bg-[#0B0F15] border border-[#1E2738] space-y-1 text-[10px] text-slate-400 leading-relaxed">
               <div class="font-bold text-slate-200 flex items-center gap-1">
                 <span>💡</span> <span>단축키 지정 안내 및 주의사항</span>

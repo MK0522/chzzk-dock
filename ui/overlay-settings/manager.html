@@ -38,6 +38,10 @@
           <span>💬 치지직 채팅 (내 채널)</span>
           <span class="added-pill" id="add-chzzk-pill" hidden>추가됨</span>
         </button>
+        <button type="button" role="menuitem" data-add-type="ad-hud">
+          <span>📢 중간 광고 알림 (HUD)</span>
+          <span class="added-pill" id="add-ad-hud-pill" hidden>추가됨</span>
+        </button>
         <button type="button" role="menuitem" data-add-type="browser">
           <span>🌐 브라우저 소스 (URL)</span>
         </button>
@@ -49,17 +53,80 @@
     <form id="editor" autocomplete="off">
       <h2 id="editor-title">소스 설정</h2>
       <label>이름<input name="name" autocomplete="off" maxlength="80" required placeholder="예: 방송 알림" autofocus></label>
-      <label>URL<input name="url" autocomplete="off" type="url" maxlength="4096" placeholder="https://example.com/widget"></label>
-      <label class="login-link">
-        <input class="chzzk-checkbox-input" type="checkbox" name="linkLogin" checked>
-        로그인 연동
-      </label>
-      <label class="capture-link" id="layer-capture-label">
-        <input class="chzzk-checkbox-input" type="checkbox" name="excludeFromCapture" checked>
-        <span>화면 캡처에서 숨기기</span>
-      </label>
+      <label id="url-field" class="non-ad-hud-field">URL<input name="url" autocomplete="off" type="url" maxlength="4096" placeholder="https://example.com/widget"></label>
+      <div class="setting-toggle-row non-ad-hud-field" id="login-link-row">
+        <span class="setting-toggle-label">로그인 연동</span>
+        <label class="toggle-switch toggle-switch--sm">
+          <input type="checkbox" name="linkLogin" checked aria-label="로그인 연동">
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+      <div class="setting-toggle-row" id="layer-capture-label">
+        <span class="setting-toggle-label">화면 캡처에서 숨기기</span>
+        <label class="toggle-switch toggle-switch--sm">
+          <input type="checkbox" name="excludeFromCapture" checked aria-label="화면 캡처에서 숨기기">
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
       <p class="capture-help" id="layer-capture-help" hidden>전역 숨김이 켜져 있어 일괄 적용 중입니다.</p>
-      <details class="custom-css" id="custom-css">
+      <div id="ad-hud-fields" class="ad-hud-fields" hidden>
+        <div class="hud-section">
+          <div class="hud-row-head">
+            <span class="hud-label">알림 위치 프리셋</span>
+            <span class="hud-hint">수정 모드에서 드래그 이동도 가능</span>
+          </div>
+          <div class="hud-pos-group" role="group" aria-label="중간 광고 알림 위치">
+            <button type="button" data-hud-pos="top-left" aria-pressed="false">좌상단</button>
+            <button type="button" data-hud-pos="top-center" aria-pressed="true">상단 중앙</button>
+            <button type="button" data-hud-pos="top-right" aria-pressed="false">우상단</button>
+          </div>
+        </div>
+        <div class="hud-section">
+          <label class="hud-range-label" for="hud-duration">표시 시간 <output id="hud-duration-value">7초</output></label>
+          <input id="hud-duration" type="range" min="5" max="10" step="1" value="7">
+          <label class="hud-range-label" for="hud-bg-opacity">배경 불투명도 <output id="hud-bg-opacity-value">80%</output></label>
+          <input id="hud-bg-opacity" type="range" min="0" max="100" step="1" value="80">
+          <div class="setting-toggle-row setting-toggle-row--compact">
+            <span class="setting-toggle-label">포인트 색(시간 · 진행 바) 선명도 유지</span>
+            <label class="toggle-switch toggle-switch--sm">
+              <input type="checkbox" id="hud-crisp-accent" checked aria-label="포인트 색 선명도 유지">
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+        </div>
+        <div class="hud-section">
+          <div class="hud-row-head">
+            <span class="hud-label">표시할 알림</span>
+          </div>
+          <div class="hud-check-grid">
+            <label class="hud-check-row"><input class="chzzk-checkbox-input" type="checkbox" id="hud-alert-warn10m" checked><span>광고 예고 (시작 전)</span></label>
+            <label class="hud-check-row"><input class="chzzk-checkbox-input" type="checkbox" id="hud-alert-urgent10s" checked><span>10초 전 임박</span></label>
+            <label class="hud-check-row"><input class="chzzk-checkbox-input" type="checkbox" id="hud-alert-postponed" checked><span>광고 미루기 알림</span></label>
+            <label class="hud-check-row"><input class="chzzk-checkbox-input" type="checkbox" id="hud-alert-playing" checked><span>광고 재생 중</span></label>
+          </div>
+          <div class="setting-toggle-row setting-toggle-row--compact hud-auto-delay">
+            <span class="setting-toggle-label">미루기 가능 시 자동 10분 연기 (1회)</span>
+            <label class="toggle-switch toggle-switch--sm">
+              <input type="checkbox" id="hud-auto-delay-first" aria-label="미루기 가능 시 자동 10분 연기">
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+        </div>
+        <div class="hud-section">
+          <div class="hud-row-head">
+            <span class="hud-label">미리보기</span>
+            <span class="hud-hint">고정 모드로 화면에 잠시 표시</span>
+          </div>
+          <div class="hud-preview-row">
+            <button type="button" data-hud-preview="warn10m">예고</button>
+            <button type="button" data-hud-preview="urgent10s">10초</button>
+            <button type="button" data-hud-preview="postponed">미루기</button>
+            <button type="button" data-hud-preview="playing">재생중</button>
+            <button type="button" data-hud-preview="shake" title="미루기 불가 시 흔들림 미리보기">불가</button>
+          </div>
+        </div>
+      </div>
+      <details class="custom-css non-ad-hud-field" id="custom-css">
         <summary>커스텀 CSS</summary>
         <div class="css-mode-tabs" role="tablist" aria-label="모드별 커스텀 CSS">
           <button type="button" role="tab" data-css-tab="arrange" aria-selected="true">수정</button>
@@ -73,7 +140,7 @@
         <textarea name="cssInteract" data-css-pane="interact" aria-label="상호작용 모드 커스텀 CSS" rows="5" spellcheck="false" placeholder="/* 예시: 상호작용 모드 줄간격·배경 */&#10;[class*=&quot;_chatting_message_&quot;] {&#10;  line-height: 1.5;&#10;}" hidden></textarea>
         <textarea name="cssPass" data-css-pane="pass" aria-label="고정 모드 커스텀 CSS" rows="5" spellcheck="false" placeholder="/* 예시: 방송 송출용 투명·강조 스타일 */&#10;html, body { background: transparent !important; }&#10;[class*=&quot;_chatting_message_&quot;] { text-shadow: 0 2px 4px rgba(0,0,0,0.9); }" hidden></textarea>
       </details>
-      <details class="appearance" id="appearance-settings">
+      <details class="appearance non-ad-hud-field" id="appearance-settings">
         <summary>크기 · 배경 설정</summary>
         <div class="appearance-body">
           <label for="chat-scale">채팅 크기 <output id="chat-scale-value">100%</output></label>

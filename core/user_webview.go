@@ -733,8 +733,9 @@ type ToolWebviewConfig struct {
 	CookieInjector func(chromium *edge.Chromium)
 	ChatOverlay    bool
 	OverlayCSS     string
-	CustomOverlay  bool
-	OverlayLayer   OverlayLayer
+	CustomOverlay    bool
+	OverlayLayer     OverlayLayer
+	AdHudPreviewOnly bool
 }
 
 func loadToolWindowState(fileName string, defW, defH, minW, minH int) ToolWindowState {
@@ -1072,6 +1073,9 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 			chatScale:                 100,
 			stateFileName:             cfg.StateFileName,
 			excludeFromCapture:        EffectiveCaptureExcluded(globalExclude, cfg.OverlayLayer),
+			isAdHud:                   cfg.OverlayLayer.IsAdHud(),
+			hudPreviewOnly:            cfg.AdHudPreviewOnly,
+			hudActive:                 cfg.AdHudPreviewOnly,
 		}
 		if cfg.OverlayLayer.ChatScale != nil {
 			overlay.chatScale = min(max(*cfg.OverlayLayer.ChatScale, 100), 170)
@@ -1189,7 +1193,11 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 	activeHwnd = hwnd
 	if overlay != nil {
 		overlay.hwnd = hwnd
-		overlay.restoreMonitorPosition()
+		if overlay.isAdHud && overlay.state.OverlayHome == nil {
+			overlay.snapToPreset(hudPositionCode(cfg.OverlayLayer.EffectiveHudPosition()))
+		} else {
+			overlay.restoreMonitorPosition()
+		}
 	}
 
 	if hIcon != 0 {
@@ -1320,11 +1328,15 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 		if overlay != nil {
 			if overlaySourceMatches(src, cfg.TargetURL, cfg.CustomOverlay) {
 				overlay.surfaceReady = false
-				var cssArg any = cfg.OverlayCSS
-				if cfg.OverlayLayer.ID != "" {
-					cssArg = cfg.OverlayLayer.ModeCSSMap()
+				if overlay.isAdHud {
+					overlay.updatePage()
+				} else {
+					var cssArg any = cfg.OverlayCSS
+					if cfg.OverlayLayer.ID != "" {
+						cssArg = cfg.OverlayLayer.ModeCSSMap()
+					}
+					chromium.Eval(overlayScriptFor(isChzzkChatURL(src), cssArg, overlay.pageStateArguments()))
 				}
-				chromium.Eval(overlayScriptFor(isChzzkChatURL(src), cssArg, overlay.pageStateArguments()))
 			}
 			return
 		}
@@ -1334,7 +1346,9 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 
 	// 창 표시 및 WebView2 바인딩
 	if overlay != nil {
-		procShowWindow.Call(hwnd, 4 /* SW_SHOWNOACTIVATE */)
+		if !overlay.isAdHud || (!overlay.hudPreviewOnly && overlay.mode == overlayArrange) || overlay.hudActive {
+			procShowWindow.Call(hwnd, 4 /* SW_SHOWNOACTIVATE */)
+		}
 		if tray := overlayTrayWindow(); tray != 0 {
 			procPostMessageW.Call(tray, overlayOrderMessage, 0, 0)
 		}
