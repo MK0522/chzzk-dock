@@ -330,38 +330,6 @@ func restartSelf() {
 	os.Exit(0)
 }
 
-func getWatchdogTrayLabel(sec int) string {
-	switch sec {
-	case -1:
-		return "사용 안 함"
-	case 0:
-		return "즉시 종료"
-	case 10:
-		return "10초 뒤 종료"
-	case 30:
-		return "30초 뒤 종료"
-	case 60:
-		return "1분 뒤 종료 (기본값)"
-	case 300:
-		return "5분 뒤 종료"
-	case 600:
-		return "10분 뒤 종료"
-	default:
-		return fmt.Sprintf("%d초 뒤 종료 (직접 입력)", sec)
-	}
-}
-
-func updateWatchdogTimeoutFromTray(sec int) {
-	core.SetWatchdogTimeoutSec(sec)
-	st := core.LoadSettings()
-	st.WatchdogTimeoutSec = sec
-	st.WatchdogDisabled = (sec == -1)
-	_ = core.SaveSettings(st)
-	if trayInstance != nil {
-		trayInstance.UpdateTooltip(getTrayTooltip())
-	}
-}
-
 func runTray(silentMode bool) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
@@ -393,7 +361,7 @@ func runTray(silentMode bool) {
 		{
 			Label: "오버레이 레이어 관리",
 			Callback: func() {
-				core.OpenBrowser(fmt.Sprintf("http://localhost:%d/ui/overlay-settings/index.html", activeHttpPort))
+				core.ShowDockOverlaySettings()
 			},
 		},
 		{
@@ -404,106 +372,20 @@ func runTray(silentMode bool) {
 		},
 		{IsSeparator: true},
 		{
-			Label: "시작 시 독 팝업창 자동 열기",
-			CheckFn: func() bool {
-				return core.GetPopupOnStart()
-			},
-			Callback: func() {
-				newVal := !core.GetPopupOnStart()
-				_ = core.SetPopupOnStartSetting(newVal)
-			},
-		},
-		{
-			Label: "웹뷰 GPU 하드웨어 가속",
-			CheckFn: func() bool {
-				return core.GetEnableGPU()
-			},
-			Callback: func() {
-				newVal := !core.GetEnableGPU()
-				_ = core.SetEnableGPUSetting(newVal)
-			},
-		},
-		{IsSeparator: true},
-		{
-			DynamicLabel: func() string {
-				sec := core.GetWatchdogTimeoutSec()
-				return fmt.Sprintf("OBS와 함께 종료: %s", getWatchdogTrayLabel(sec))
-			},
+			Label: "진단 및 로그",
 			SubItems: []core.MenuItem{
 				{
-					Label:    "사용 안 함 (자동 종료 비활성화)",
-					CheckFn:  func() bool { return core.GetWatchdogTimeoutSec() == -1 },
-					Callback: func() { updateWatchdogTimeoutFromTray(-1) },
-				},
-				{
-					Label:    "즉시 종료 (0초)",
-					CheckFn:  func() bool { return core.GetWatchdogTimeoutSec() == 0 },
-					Callback: func() { updateWatchdogTimeoutFromTray(0) },
-				},
-				{IsSeparator: true},
-				{
-					Label:    "10초 뒤 종료",
-					CheckFn:  func() bool { return core.GetWatchdogTimeoutSec() == 10 },
-					Callback: func() { updateWatchdogTimeoutFromTray(10) },
-				},
-				{
-					Label:    "30초 뒤 종료",
-					CheckFn:  func() bool { return core.GetWatchdogTimeoutSec() == 30 },
-					Callback: func() { updateWatchdogTimeoutFromTray(30) },
-				},
-				{
-					Label:    "1분 뒤 종료 (기본값)",
-					CheckFn:  func() bool { return core.GetWatchdogTimeoutSec() == 60 },
-					Callback: func() { updateWatchdogTimeoutFromTray(60) },
-				},
-				{
-					Label:    "5분 뒤 종료",
-					CheckFn:  func() bool { return core.GetWatchdogTimeoutSec() == 300 },
-					Callback: func() { updateWatchdogTimeoutFromTray(300) },
-				},
-				{
-					Label:    "10분 뒤 종료",
-					CheckFn:  func() bool { return core.GetWatchdogTimeoutSec() == 600 },
-					Callback: func() { updateWatchdogTimeoutFromTray(600) },
-				},
-				{IsSeparator: true},
-				{
-					DynamicLabel: func() string {
-						sec := core.GetWatchdogTimeoutSec()
-						isPreset := (sec == -1 || sec == 0 || sec == 10 || sec == 30 || sec == 60 || sec == 300 || sec == 600)
-						if !isPreset {
-							return fmt.Sprintf("직접 입력 (%d초 뒤 종료)", sec)
-						}
-						return "직접 입력 (독 UI 설정)"
+					Label: "📋 진단 리포트 클립보드 복사",
+					Callback: func() {
+						_ = core.CopyLogsToClipboard()
 					},
-					CheckFn: func() bool {
-						sec := core.GetWatchdogTimeoutSec()
-						return !(sec == -1 || sec == 0 || sec == 10 || sec == 30 || sec == 60 || sec == 300 || sec == 600)
-					},
-					DisabledFn: func() bool {
-						return true
-					},
-					Callback: nil,
 				},
-			},
-		},
-		{IsSeparator: true},
-		{
-			Label: "📋 진단 리포트 클립보드 복사",
-			Callback: func() {
-				_ = core.CopyLogsToClipboard()
-			},
-		},
-		{
-			Label: "로그 확인하기 (메모장)",
-			Callback: func() {
-				_ = core.ViewLogsInNotepad()
-			},
-		},
-		{
-			Label: "로그 저장 (.txt)",
-			Callback: func() {
-				_, _ = core.SaveLogsWithDialog()
+				{
+					Label: "로그 확인하기 (메모장)",
+					Callback: func() {
+						_ = core.ViewLogsInNotepad()
+					},
+				},
 			},
 		},
 		{IsSeparator: true},
@@ -866,4 +748,5 @@ func main() {
 
 	runTray(silentMode)
 }
+
 

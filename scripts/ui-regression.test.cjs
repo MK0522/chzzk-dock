@@ -730,14 +730,18 @@ function testBetaNoticeAndOverlayCssTabs() {
   assert(managerHtml.includes('id="overlay-mode-desc"'), 'mode 1-line description missing');
   assert(managerHtml.includes('data-layout="1"') && managerHtml.includes('data-layout="2"'), '1-col/2-col source layout toggle missing');
   assert(managerHtml.includes('name="chatScale"') && managerHtml.includes('min="100"') && managerHtml.includes('max="170"'), 'chatScale 100%~170% slider missing');
+  assert(managerHtml.includes('id="global-capture-exclude"') && managerHtml.includes('name="excludeFromCapture"'), 'capture exclusion controls missing');
+  assert(managerHtml.includes('id="overlay-add-menu"') && managerHtml.includes('data-add-type="chzzk"') && managerHtml.includes('data-add-type="browser"'), 'OBS-style + add source menu missing');
 
   const overlaySettingsJs = read('ui/overlay-settings/settings.js');
   assert(overlaySettingsJs.includes('backdropDownOutside') && overlaySettingsJs.includes('closeEditor()'), 'overlay-editor backdrop click close missing');
   assert(!overlaySettingsJs.includes('showPopover'), 'add/edit dialogs must both be unified to showModal()');
   assert(overlaySettingsJs.includes('dataset.activeMode'), 'mode callout activeMode sync missing');
   assert(overlaySettingsJs.includes('소스 삭제') && overlaySettingsJs.includes('showConfirmModal'), 'source delete confirmation missing');
+  assert(overlaySettingsJs.includes('captureExclude') && overlaySettingsJs.includes('excludeFromCapture') && overlaySettingsJs.includes('pendingNewId'), 'capture exclusion & add menu wiring missing');
   const overlayCss = read('ui/overlay-settings/style.css');
   assert(overlayCss.includes('width: fit-content;'), 'mode-desc callout must hug text width');
+  assert(overlayCss.includes('.capture-exclude-bar') && overlayCss.includes('.add-menu'), 'capture exclude bar & add menu styles missing');
   assert(!read('ui/main-dock/index.html').includes('header-reveal') && !read('ui/main-dock/style.css').includes('header-reveal'), 'header-reveal hiding must be removed');
 
   // Verify shared connectDockEvents reloads on new server instance ID

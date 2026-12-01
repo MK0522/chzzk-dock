@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unsafe"
@@ -297,12 +298,15 @@ func captureDockWindowState(hwnd uintptr) DockWindowState {
 
 var (
 	savedDockPort        int
-	savedDockVersion     string
-	dockShutdownCallback func()
-	dockClassMu          sync.Mutex
-	dockClassRegistered  bool
-	dockClassIcon        syscall.Handle
+	savedDockVersion           string
+	dockShutdownCallback       func()
+	dockClassMu                sync.Mutex
+	dockClassRegistered        bool
+	dockClassIcon              syscall.Handle
+	pendingOpenOverlaySettings atomic.Bool
 )
+
+const dockOpenOverlayMsg = 0x8000 + 101 // WM_APP + 101: open overlay settings tab inside main dock
 
 // SetDockShutdownCallback: 인스톨러나 시스템 종료 시그널 수신 시 메인 앱을 안전하게 종료하기 위한 콜백 등록
 func SetDockShutdownCallback(cb func()) {
@@ -348,6 +352,12 @@ func dockWndProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintpt
 	case WM_SIZE_WV:
 		if activeDockChromium != nil {
 			activeDockChromium.Resize()
+		}
+		return 0
+
+	case dockOpenOverlayMsg:
+		if activeDockChromium != nil {
+			activeDockChromium.Eval("if (typeof openOverlaySettingsPanel === 'function') openOverlaySettingsPanel();")
 		}
 		return 0
 
@@ -432,6 +442,20 @@ func ShowDockWindow() {
 	procUpdateWindow.Call(hwnd)
 	st := loadDockWindowState()
 	ForceForegroundWindow(hwnd, st.Topmost)
+}
+
+// ShowDockOverlaySettings: 메인 독 창을 표시하고 오버레이 설정 탭을 엽니다.
+func ShowDockOverlaySettings() {
+	dockHwndMu.Lock()
+	hwnd := dockHwnd
+	dockHwndMu.Unlock()
+	if hwnd == 0 {
+		pendingOpenOverlaySettings.Store(true)
+		ShowDockWindow()
+		return
+	}
+	ShowDockWindow()
+	procPostMessageW.Call(hwnd, dockOpenOverlayMsg, 0, 0)
 }
 
 func registerDockWindowClass(instance uintptr, className *uint16) (syscall.Handle, error) {
@@ -578,6 +602,9 @@ func InitDockWindow(port int, version string, showInitially bool) uintptr {
 			activeDockChromium.Resize()
 			activeDockChromium.Eval(dockToolbarScript)
 			activeDockChromium.Eval(fmt.Sprintf("if (window.__updateTopmostUI) window.__updateTopmostUI(%v);", isDockTopmost))
+			if pendingOpenOverlaySettings.Swap(false) {
+				activeDockChromium.Eval("if (typeof openOverlaySettingsPanel === 'function') openOverlaySettingsPanel();")
+			}
 		}
 	}
 
@@ -1035,7 +1062,17 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 	var toggleTopmost func()
 	var overlay *chatOverlayWindow
 	if cfg.ChatOverlay {
-		overlay = &chatOverlayWindow{state: &state, target: cfg.TargetURL, windowOpacity: 100, donationBackgroundOpacity: 100, backgroundColor: 0x141517, chatScale: 100, stateFileName: cfg.StateFileName}
+		globalExclude, _ := LoadOverlayCaptureExclude()
+		overlay = &chatOverlayWindow{
+			state:                     &state,
+			target:                    cfg.TargetURL,
+			windowOpacity:             100,
+			donationBackgroundOpacity: 100,
+			backgroundColor:           0x141517,
+			chatScale:                 100,
+			stateFileName:             cfg.StateFileName,
+			excludeFromCapture:        EffectiveCaptureExcluded(globalExclude, cfg.OverlayLayer),
+		}
 		if cfg.OverlayLayer.ChatScale != nil {
 			overlay.chatScale = min(max(*cfg.OverlayLayer.ChatScale, 100), 170)
 		}

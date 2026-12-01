@@ -6,6 +6,16 @@
     <button type="button" data-mode="0" aria-pressed="false"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg> 고정</button>
   </div>
   <p class="mode-desc" id="overlay-mode-desc">위치·크기 조절 (투명)</p>
+  <div class="capture-exclude-bar" id="capture-exclude-bar">
+    <div class="capture-exclude-text">
+      <span class="capture-exclude-title">화면 캡처에서 전체 숨기기</span>
+      <span class="capture-exclude-sub">모든 오버레이를 디스플레이 캡처에서 제외</span>
+    </div>
+    <label class="toggle-switch toggle-switch--sm" title="디스플레이 캡처·화면 공유 시 오버레이 창 제외">
+      <input type="checkbox" id="global-capture-exclude" checked aria-label="화면 캡처에서 전체 숨기기">
+      <span class="toggle-slider"></span>
+    </label>
+  </div>
   <section class="source-panel" aria-labelledby="sources-title">
     <div class="source-header">
       <h2 id="sources-title">소스</h2>
@@ -16,12 +26,22 @@
     </div>
     <div id="layers" data-columns="1"></div>
     <div class="source-tools" role="group" aria-label="소스 작업">
-      <button class="source-tool-icon" id="add" type="button" aria-label="추가" title="추가" aria-haspopup="dialog" aria-controls="overlay-editor"><span aria-hidden="true">＋</span></button>
+      <button class="source-tool-icon" id="add" type="button" aria-label="추가" title="추가" aria-haspopup="menu" aria-expanded="false" aria-controls="overlay-add-menu"><span aria-hidden="true">＋</span></button>
       <button class="source-tool-icon" id="remove" type="button" aria-label="삭제" title="삭제"><span aria-hidden="true">🗑︎</span></button>
       <button class="source-tool-icon" id="properties" type="button" aria-label="수정" title="수정" aria-haspopup="dialog" aria-controls="overlay-editor"><span aria-hidden="true">⚙︎</span></button>
       <span class="tool-spacer"></span>
       <button id="up" type="button" title="앞으로 이동" aria-label="앞으로 이동">↑</button>
       <button id="down" type="button" title="뒤로 이동" aria-label="뒤로 이동">↓</button>
+      <div class="add-menu" id="overlay-add-menu" role="menu" aria-label="소스 유형 선택" hidden>
+        <div class="add-menu-title">소스 유형 선택</div>
+        <button type="button" role="menuitem" data-add-type="chzzk">
+          <span>💬 치지직 채팅 (내 채널)</span>
+          <span class="added-pill" id="add-chzzk-pill" hidden>추가됨</span>
+        </button>
+        <button type="button" role="menuitem" data-add-type="browser">
+          <span>🌐 브라우저 소스 (URL)</span>
+        </button>
+      </div>
     </div>
   </section>
   <p id="status" role="status"></p>
@@ -34,6 +54,11 @@
         <input class="chzzk-checkbox-input" type="checkbox" name="linkLogin" checked>
         로그인 연동
       </label>
+      <label class="capture-link" id="layer-capture-label">
+        <input class="chzzk-checkbox-input" type="checkbox" name="excludeFromCapture" checked>
+        <span>화면 캡처에서 숨기기</span>
+      </label>
+      <p class="capture-help" id="layer-capture-help" hidden>전역 숨김이 켜져 있어 일괄 적용 중입니다.</p>
       <details class="custom-css" id="custom-css">
         <summary>커스텀 CSS</summary>
         <div class="css-mode-tabs" role="tablist" aria-label="모드별 커스텀 CSS">

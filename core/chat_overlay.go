@@ -32,11 +32,14 @@ const (
 	overlayShortcutMessage     = 0x8000 + 82
 	overlayRestartMessage      = 0x8000 + 84
 	overlayScaleMessage        = 0x8000 + 85
+	overlayCaptureMessage      = 0x8000 + 86
 	overlayLayered             = 0x00080000
 	overlayToolWindow          = 0x00000080
 	overlayTransparent         = 0x00000020
 	overlayNoActivate          = 0x08000000
 	overlayExStyle             = ^uintptr(19) // GWL_EXSTYLE (-20)
+	wdaNone                    = 0x00000000
+	wdaExcludeFromCapture      = 0x00000011
 )
 
 type overlayMode uint8
@@ -58,10 +61,32 @@ var (
 	getOverlayAsyncKey    = user32.NewProc("GetAsyncKeyState")
 	loadOverlayCursor     = user32.NewProc("LoadCursorW")
 	setOverlayCursor      = user32.NewProc("SetCursor")
-	extendOverlayFrame    = dwmapiDLL.NewProc("DwmExtendFrameIntoClientArea")
-	getOverlayStockObject = gdi32DLL.NewProc("GetStockObject")
-	redrawOverlayWindow   = user32.NewProc("RedrawWindow")
+	extendOverlayFrame        = dwmapiDLL.NewProc("DwmExtendFrameIntoClientArea")
+	getOverlayStockObject     = gdi32DLL.NewProc("GetStockObject")
+	redrawOverlayWindow       = user32.NewProc("RedrawWindow")
+	setOverlayDisplayAffinity = user32.NewProc("SetWindowDisplayAffinity")
+	rtlGetVersionProc         = syscall.NewLazyDLL("ntdll.dll").NewProc("RtlGetVersion")
 )
+
+type osVersionInfoW struct {
+	OSVersionInfoSize uint32
+	MajorVersion      uint32
+	MinorVersion      uint32
+	BuildNumber       uint32
+	PlatformId        uint32
+	CSDVersion        [128]uint16
+}
+
+// SupportsExcludeFromCapture reports whether the host OS supports WDA_EXCLUDEFROMCAPTURE (Windows 10 2004 / build 19041+).
+func SupportsExcludeFromCapture() bool {
+	var info osVersionInfoW
+	info.OSVersionInfoSize = uint32(unsafe.Sizeof(info))
+	status, _, _ := rtlGetVersionProc.Call(uintptr(unsafe.Pointer(&info)))
+	if status != 0 {
+		return false
+	}
+	return info.MajorVersion > 10 || (info.MajorVersion == 10 && info.BuildNumber >= 19041)
+}
 
 type chatOverlayWindow struct {
 	hwnd                      uintptr
@@ -82,6 +107,7 @@ type chatOverlayWindow struct {
 	chatScale                 int
 	stateFileName             string
 	surfaceReady              bool
+	excludeFromCapture        bool
 }
 
 func ActivateChatOverlay() bool {
@@ -137,6 +163,24 @@ func (o *chatOverlayWindow) initialize(chromium *edge.Chromium) {
 		}
 	}
 	o.setMode(mode)
+	o.applyCaptureExclusion()
+}
+
+func (o *chatOverlayWindow) applyCaptureExclusion() {
+	if o.hwnd == 0 {
+		return
+	}
+	affinity := uintptr(wdaNone)
+	if o.excludeFromCapture {
+		if !SupportsExcludeFromCapture() {
+			LogWarn("[Chat Overlay] WDA_EXCLUDEFROMCAPTURE requires Windows 10 2004+; keeping window capturable")
+			return
+		}
+		affinity = wdaExcludeFromCapture
+	}
+	if ok, _, err := setOverlayDisplayAffinity.Call(o.hwnd, affinity); ok == 0 {
+		LogWarn("[Chat Overlay] SetWindowDisplayAffinity(%d) failed: %v", affinity, err)
+	}
 }
 
 func (o *chatOverlayWindow) setMode(mode overlayMode) {
@@ -177,6 +221,7 @@ func (o *chatOverlayWindow) setMode(mode overlayMode) {
 	cornerPreference := uint32(1)     // DWMWCP_DONOTROUND
 	procDwmSetWindowAttribute.Call(o.hwnd, 34, uintptr(unsafe.Pointer(&borderColor)), 4)
 	procDwmSetWindowAttribute.Call(o.hwnd, 33, uintptr(unsafe.Pointer(&cornerPreference)), 4)
+	o.applyCaptureExclusion()
 	o.updatePage()
 }
 
@@ -300,6 +345,10 @@ func (o *chatOverlayWindow) handleMessage(hwnd uintptr, msg uint32, wParam, lPar
 		if wParam <= uintptr(overlayInteract) {
 			o.setMode(overlayMode(wParam))
 		}
+		return true, 0
+	case overlayCaptureMessage:
+		o.excludeFromCapture = wParam != 0
+		o.applyCaptureExclusion()
 		return true, 0
 	case overlaySurfaceReadyMessage:
 		// Refresh the layered surface after WebView2 has drawn its first frame.

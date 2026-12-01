@@ -8,11 +8,22 @@
   const status = document.querySelector('#status');
   const editorStatus = document.querySelector('#editor-status');
   const editorTitle = document.querySelector('#editor-title');
+  const globalCaptureToggle = manager.querySelector('#global-capture-exclude');
+  const addBtn = manager.querySelector('#add');
+  const addMenu = manager.querySelector('#overlay-add-menu');
+  const addChzzkBtn = addMenu?.querySelector('[data-add-type="chzzk"]');
+  const addChzzkPill = addMenu?.querySelector('#add-chzzk-pill');
+  const addBrowserBtn = addMenu?.querySelector('[data-add-type="browser"]');
+  const layerCaptureHelp = manager.querySelector('#layer-capture-help');
   let editorTrigger = null;
   const modeTabs = Array.from(document.querySelectorAll('.mode-tabs [data-mode]'));
   let layers = [];
   let running = {};
+  let globalCaptureExclude = true;
+  let captureExcludeSupported = true;
   let editing = null;
+  let pendingNewId = null;
+  let editingLayerExclude = true;
   let selected = null;
   let busy = false;
   let previewQueue = Promise.resolve();
@@ -101,6 +112,14 @@
       icon.setAttribute('aria-hidden', 'true');
       toggle.append(icon);
       row.append(toggle, name);
+      if (captureExcludeSupported && !globalCaptureExclude && (layer.excludeFromCapture ?? true)) {
+        const capIcon = document.createElement('span');
+        capIcon.className = 'capture-hidden-icon';
+        capIcon.title = '화면 캡처에서 숨겨짐';
+        capIcon.setAttribute('aria-hidden', 'true');
+        capIcon.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 17H4a2 2 0 0 1-2-2V5c0-1.1.9-2 2-2h1m5 0h10a2 2 0 0 1 2 2v10a2 2 0 0 1-.5 1.3"/><path d="M12 17v4"/><path d="M8 21h8"/><line x1="2" y1="2" x2="22" y2="22"/></svg>';
+        row.append(capIcon);
+      }
       return row;
     }));
     syncSelection();
@@ -228,11 +247,23 @@
     }
   }
 
+  function syncGlobalCaptureUI() {
+    if (!globalCaptureToggle) return;
+    globalCaptureToggle.checked = globalCaptureExclude;
+    globalCaptureToggle.disabled = !captureExcludeSupported;
+  }
+
   function update(data) {
-    const changed = JSON.stringify([layers, running]) !== JSON.stringify([data.layers, data.running]);
+    const nextGlobal = data.excludeFromCapture ?? true;
+    const nextSupported = data.captureExcludeSupported ?? true;
+    const changed = JSON.stringify([layers, running, globalCaptureExclude, captureExcludeSupported])
+      !== JSON.stringify([data.layers, data.running, nextGlobal, nextSupported]);
     layers = data.layers;
     running = data.running;
+    globalCaptureExclude = nextGlobal;
+    captureExcludeSupported = nextSupported;
     highlightMode(data.mode);
+    syncGlobalCaptureUI();
     if (changed) render();
   }
 
@@ -279,10 +310,29 @@
     tab.addEventListener('click', () => selectCssTab(tab.dataset.cssTab));
   }
 
-  function openEditor(trigger, layer) {
+  function closeAddMenu() {
+    if (!addMenu || addMenu.hidden) return;
+    addMenu.hidden = true;
+    addBtn?.setAttribute('aria-expanded', 'false');
+  }
+
+  function openAddMenu() {
+    if (!addMenu || busy) return;
+    const hasChzzk = layers.some(layer => layer.id === 'chzzk');
+    if (addChzzkBtn) addChzzkBtn.disabled = hasChzzk;
+    if (addChzzkPill) addChzzkPill.hidden = !hasChzzk;
+    addMenu.hidden = false;
+    addBtn?.setAttribute('aria-expanded', 'true');
+  }
+
+  function openEditor(trigger, layer, addType = null) {
     if (busy) return;
+    closeAddMenu();
     closeEditor();
     editing = layer?.id ?? null;
+    pendingNewId = (!layer && addType === 'chzzk') ? 'chzzk' : null;
+    editingLayerExclude = layer?.excludeFromCapture ?? true;
+    const isChzzk = (layer?.id ?? pendingNewId) === 'chzzk';
     editor.elements.backgroundColor.value = layer?.backgroundColor ?? "#141517";
     previewOriginal = layer ? {
       donationBackgroundOpacity: layer.donationBackgroundOpacity ?? 100,
@@ -294,9 +344,10 @@
     } : null;
     editorTitle.textContent = layer ? '소스 수정' : '소스 추가';
     editorStatus.hidden = true;
-    editor.elements.name.value = layer?.name ?? '';
-    editor.elements.url.required = layer?.id !== 'chzzk';
+    editor.elements.name.value = layer?.name ?? (pendingNewId === 'chzzk' ? '치지직 채팅' : '');
+    editor.elements.url.required = !isChzzk;
     editor.elements.url.value = layer?.url ?? '';
+    editor.elements.url.placeholder = isChzzk ? '미입력 시 내 채널 채팅 자동 연동' : 'https://example.com/widget';
     const hasPerModeCss = Boolean(layer?.cssArrange || layer?.cssInteract || layer?.cssPass);
     const legacyCss = hasPerModeCss ? '' : (layer?.css ?? '');
     editor.elements.cssArrange.value = layer?.cssArrange ?? legacyCss;
@@ -307,6 +358,28 @@
     const appearanceDetails = document.querySelector('#appearance-settings');
     if (appearanceDetails) appearanceDetails.open = false;
     editor.elements.linkLogin.checked = layer?.linkLogin ?? true;
+    const excludeInput = editor.elements.excludeFromCapture;
+    if (excludeInput) {
+      if (!captureExcludeSupported) {
+        excludeInput.checked = false;
+        excludeInput.disabled = true;
+        if (layerCaptureHelp) {
+          layerCaptureHelp.textContent = 'Windows 10 2004 이상에서만 지원됩니다.';
+          layerCaptureHelp.hidden = false;
+        }
+      } else if (globalCaptureExclude) {
+        excludeInput.checked = true;
+        excludeInput.disabled = true;
+        if (layerCaptureHelp) {
+          layerCaptureHelp.textContent = '전역 숨김이 켜져 있어 일괄 적용 중입니다.';
+          layerCaptureHelp.hidden = false;
+        }
+      } else {
+        excludeInput.checked = editingLayerExclude;
+        excludeInput.disabled = false;
+        if (layerCaptureHelp) layerCaptureHelp.hidden = true;
+      }
+    }
     for (const [key, input] of Object.entries(controls)) {
       input.value = layer?.[key] ?? (key === 'backgroundOpacity' ? 0 : 100);
       document.querySelector('#' + input.id + '-value').textContent = input.value + '%';
@@ -332,6 +405,7 @@
     editorTrigger?.setAttribute('aria-expanded', 'false');
     editorTrigger = null;
     editing = null;
+    pendingNewId = null;
   }
 
   let backdropDownOutside = false;
@@ -355,7 +429,35 @@
   });
   dialog.addEventListener('close', resetEditor);
   dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
-  document.querySelector('#add').addEventListener('click', event => openEditor(event.currentTarget));
+  addBtn?.addEventListener('click', event => {
+    event.stopPropagation();
+    if (addMenu) {
+      if (addMenu.hidden) openAddMenu();
+      else closeAddMenu();
+    } else {
+      openEditor(event.currentTarget);
+    }
+  });
+  addChzzkBtn?.addEventListener('click', () => openEditor(addBtn, null, 'chzzk'));
+  addBrowserBtn?.addEventListener('click', () => openEditor(addBtn, null, 'browser'));
+  document.addEventListener('click', event => {
+    if (addMenu && !addMenu.hidden && !addMenu.contains(event.target) && event.target !== addBtn) {
+      closeAddMenu();
+    }
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && addMenu && !addMenu.hidden) closeAddMenu();
+  });
+  globalCaptureToggle?.addEventListener('change', () => {
+    const next = globalCaptureToggle.checked;
+    perform(async () => {
+      await request('/action', 'POST', { action: 'captureExclude', excludeFromCapture: next });
+      await refresh();
+    }, message => {
+      globalCaptureToggle.checked = globalCaptureExclude;
+      announce(message, true);
+    });
+  });
   document.querySelector('#cancel').addEventListener('click', closeEditor);
 
   for (const tab of modeTabs) {
@@ -371,12 +473,15 @@
     perform(async () => {
       const values = Object.fromEntries(new FormData(editor));
       values.linkLogin = editor.elements.linkLogin.checked;
+      values.excludeFromCapture = (!captureExcludeSupported || globalCaptureExclude)
+        ? editingLayerExclude
+        : Boolean(editor.elements.excludeFromCapture?.checked);
       values.donationBackgroundOpacity = Number(values.donationBackgroundOpacity);
       values.windowOpacity = Number(values.windowOpacity);
       values.backgroundOpacity = Number(values.backgroundOpacity);
       values.chatScale = Number(values.chatScale);
       const before = layers.find(layer => layer.id === editing);
-      const layer = { ...before, ...values, css: '', url: values.url ?? '', id: editing ?? crypto.randomUUID() };
+      const layer = { ...before, ...values, css: '', url: values.url ?? '', id: editing ?? pendingNewId ?? crypto.randomUUID() };
       const next = editing ? layers.map(item => item.id === editing ? layer : item) : [...layers, layer];
       await previewQueue;
       await save(next);
