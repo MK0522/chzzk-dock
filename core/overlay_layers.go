@@ -18,23 +18,64 @@ import (
 
 const OverlayRestartCode = 73
 
+type AdHudAlerts struct {
+	Warn10m   *bool `json:"warn10m,omitempty"`
+	Urgent10s *bool `json:"urgent10s,omitempty"`
+	Postponed *bool `json:"postponed,omitempty"`
+	Playing   *bool `json:"playing,omitempty"`
+}
+
+func (a *AdHudAlerts) Warn10mEnabled() bool   { return a == nil || a.Warn10m == nil || *a.Warn10m }
+func (a *AdHudAlerts) Urgent10sEnabled() bool { return a == nil || a.Urgent10s == nil || *a.Urgent10s }
+func (a *AdHudAlerts) PostponedEnabled() bool { return a == nil || a.Postponed == nil || *a.Postponed }
+func (a *AdHudAlerts) PlayingEnabled() bool   { return a == nil || a.Playing == nil || *a.Playing }
+
 type OverlayLayer struct {
-	DonationBackgroundOpacity *int   `json:"donationBackgroundOpacity,omitempty"`
-	Enabled                   bool   `json:"enabled,omitempty"`
-	RestoreChannel            string `json:"restoreChannel,omitempty"`
-	ID                        string `json:"id"`
-	Name                      string `json:"name"`
-	URL                       string `json:"url"`
-	BackgroundColor           string `json:"backgroundColor,omitempty"`
-	CSS                       string `json:"css"`
-	CSSPass                   string `json:"cssPass,omitempty"`
-	CSSArrange                string `json:"cssArrange,omitempty"`
-	CSSInteract               string `json:"cssInteract,omitempty"`
-	WindowOpacity             *int   `json:"windowOpacity,omitempty"`
-	BackgroundOpacity         *int   `json:"backgroundOpacity,omitempty"`
-	ChatScale                 *int   `json:"chatScale,omitempty"`
-	LinkLogin                 *bool  `json:"linkLogin,omitempty"`
-	ExcludeFromCapture        *bool  `json:"excludeFromCapture,omitempty"`
+	DonationBackgroundOpacity *int         `json:"donationBackgroundOpacity,omitempty"`
+	Enabled                   bool         `json:"enabled,omitempty"`
+	RestoreChannel            string       `json:"restoreChannel,omitempty"`
+	ID                        string       `json:"id"`
+	Name                      string       `json:"name"`
+	URL                       string       `json:"url"`
+	BackgroundColor           string       `json:"backgroundColor,omitempty"`
+	CSS                       string       `json:"css"`
+	CSSPass                   string       `json:"cssPass,omitempty"`
+	CSSArrange                string       `json:"cssArrange,omitempty"`
+	CSSInteract               string       `json:"cssInteract,omitempty"`
+	WindowOpacity             *int         `json:"windowOpacity,omitempty"`
+	BackgroundOpacity         *int         `json:"backgroundOpacity,omitempty"`
+	ChatScale                 *int         `json:"chatScale,omitempty"`
+	LinkLogin                 *bool        `json:"linkLogin,omitempty"`
+	ExcludeFromCapture        *bool        `json:"excludeFromCapture,omitempty"`
+	HudPosition               string       `json:"hudPosition,omitempty"`
+	HudDurationSec            *int         `json:"hudDurationSec,omitempty"`
+	CrispAccent               *bool        `json:"crispAccent,omitempty"`
+	AutoDelayFirst            bool         `json:"autoDelayFirst,omitempty"`
+	Alerts                    *AdHudAlerts `json:"alerts,omitempty"`
+}
+
+func (layer OverlayLayer) IsAdHud() bool {
+	return layer.ID == "ad-hud"
+}
+
+func (layer OverlayLayer) EffectiveHudPosition() string {
+	switch layer.HudPosition {
+	case "top-left", "top-center", "top-right":
+		return layer.HudPosition
+	default:
+		return "top-center"
+	}
+}
+
+func (layer OverlayLayer) EffectiveHudDurationSec() int {
+	if layer.HudDurationSec == nil {
+		return 7
+	}
+	return min(max(*layer.HudDurationSec, 5), 10)
+}
+
+func (layer OverlayLayer) EffectiveCrispAccent() bool {
+	return layer.CrispAccent == nil || *layer.CrispAccent
 }
 
 func (layer OverlayLayer) ModeCSSMap() map[string]string {
@@ -75,6 +116,7 @@ type overlaySettings struct {
 	Layers             []OverlayLayer  `json:"layers"`
 	Mode               uint32          `json:"mode"`
 	Shortcut           OverlayShortcut `json:"shortcut"`
+	AdPostponeShortcut OverlayShortcut `json:"adPostponeShortcut"`
 	ExcludeFromCapture *bool           `json:"excludeFromCapture,omitempty"`
 }
 
@@ -270,6 +312,12 @@ func SaveOverlayLayers(layers []OverlayLayer) error {
 		if layer.ChatScale != nil && (*layer.ChatScale < 100 || *layer.ChatScale > 170) {
 			return errors.New("채팅 크기는 100~170% 사이여야 합니다.")
 		}
+		if layer.HudPosition != "" && layer.HudPosition != "top-left" && layer.HudPosition != "top-center" && layer.HudPosition != "top-right" {
+			return errors.New("올바른 알림 위치를 선택해 주세요.")
+		}
+		if layer.HudDurationSec != nil && (*layer.HudDurationSec < 5 || *layer.HudDurationSec > 10) {
+			return errors.New("알림 표시 시간은 5~10초 사이여야 합니다.")
+		}
 		if layer.BackgroundColor != "" {
 			if len(layer.BackgroundColor) != 7 || layer.BackgroundColor[0] != '#' {
 				return errors.New("올바른 배경 색상을 선택해 주세요.")
@@ -279,7 +327,7 @@ func SaveOverlayLayers(layers []OverlayLayer) error {
 			}
 		}
 		seen[layer.ID] = true
-		if layer.ID == "chzzk" && layer.URL == "" {
+		if (layer.ID == "chzzk" || layer.ID == "ad-hud") && layer.URL == "" {
 			continue
 		}
 		if _, ok := overlayURL(layer.URL); !ok || len(layer.URL) > 4096 {
@@ -395,14 +443,112 @@ func ApplyOverlayCaptureExclusions(globalExclude bool, layers []OverlayLayer) {
 	}
 }
 
+func hudPositionCode(position string) int {
+	switch position {
+	case "top-left":
+		return 0
+	case "top-right":
+		return 2
+	default:
+		return 1
+	}
+}
+
+func SetOverlayHudVisible(visible bool) {
+	if hwnd := overlayWindow("ad-hud"); hwnd != 0 {
+		flag := uintptr(0)
+		if visible {
+			flag = 1
+		}
+		procPostMessageW.Call(hwnd, overlayHudVisibleMessage, flag, 0)
+	}
+}
+
+func SnapOverlayHud(position string) error {
+	if position != "top-left" && position != "top-center" && position != "top-right" {
+		return errors.New("올바른 알림 위치를 선택해 주세요.")
+	}
+	code := hudPositionCode(position)
+	if hwnd := overlayWindow("ad-hud"); hwnd != 0 {
+		procPostMessageW.Call(hwnd, overlayHudSnapMessage, uintptr(code), 0)
+		return nil
+	}
+	primaryRect := RECT{Left: 0, Top: 0, Right: 1, Bottom: 1}
+	monitor, _, _ := procMonitorFromRect.Call(uintptr(unsafe.Pointer(&primaryRect)), 1 /* MONITOR_DEFAULTTOPRIMARY */)
+	work, device, ok := overlayMonitorWork(monitor)
+	if !ok {
+		return nil
+	}
+	state := loadToolWindowState(overlayLayerStateFile("ad-hud"), 360, 88, minOverlayWidth, minOverlayHeight)
+	const margin = int32(16)
+	x := work.Left + (work.Right-work.Left-int32(state.Width))/2
+	switch code {
+	case 0:
+		x = work.Left + margin
+	case 2:
+		x = work.Right - int32(state.Width) - margin
+	}
+	y := work.Top + margin
+	state.X = int(x)
+	state.Y = int(y)
+	if device != "" {
+		state.OverlayHome = &overlayMonitorHome{Device: device, X: x - work.Left, Y: y - work.Top}
+	}
+	saveToolWindowState(overlayLayerStateFile("ad-hud"), state)
+	return nil
+}
+
 func RunOverlayLayer(channelID, id string) error {
+	return RunOverlayLayerWithOptions(channelID, id, false)
+}
+
+func RunOverlayLayerWithOptions(channelID, id string, previewOnly bool) error {
 	layers, err := LoadOverlayLayers()
 	if err != nil {
 		return err
 	}
-	for _, layer := range layers {
-		if layer.ID != id {
-			continue
+	var matched *OverlayLayer
+	for i := range layers {
+		if layers[i].ID == id {
+			matched = &layers[i]
+			break
+		}
+	}
+	if matched == nil && id == "ad-hud" && previewOnly {
+		def := OverlayLayer{ID: "ad-hud", Name: "중간 광고 알림"}
+		matched = &def
+	}
+	if matched != nil {
+		layer := *matched
+		if layer.ID == "ad-hud" {
+			port := strings.TrimSpace(os.Getenv("CHZZK_DOCK_PORT"))
+			if port == "" {
+				port = strconv.Itoa(GetConfiguredPort())
+			}
+			title := strings.TrimSpace(layer.Name)
+			if title == "" {
+				title = "중간 광고 알림"
+			}
+			targetURL := fmt.Sprintf("http://127.0.0.1:%s/ui/ad-hud/index.html", port)
+			if previewOnly {
+				targetURL += "?preview=1"
+			}
+			cfg := ToolWebviewConfig{
+				Title:            title,
+				ClassName:        overlayLayerClass(layer.ID),
+				MutexName:        overlayLayerMutex(layer.ID),
+				StateFileName:    overlayLayerStateFile(layer.ID),
+				DefaultWidth:     360,
+				DefaultHeight:    88,
+				TargetURL:        targetURL,
+				ProfileDir:       filepath.Join(overlayDataDir(), "overlay_profiles", layer.ID),
+				ChatOverlay:      true,
+				CustomOverlay:    true,
+				OverlayLayer:     layer,
+				AdHudPreviewOnly: previewOnly,
+			}
+			RunToolWebview(cfg)
+			return nil
 		}
 		if layer.ID == "chzzk" && layer.URL == "" {
 			if channelID == "" {
@@ -413,7 +559,7 @@ func RunOverlayLayer(channelID, id string) error {
 		}
 		target, ok := overlayURL(layer.URL)
 		if !ok || !overlayLayerID.MatchString(layer.ID) {
-			break
+			return errors.New("오버레이 레이어를 찾을 수 없습니다.")
 		}
 		if target.Path == "" {
 			target.Path = "/"

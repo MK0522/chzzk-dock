@@ -464,7 +464,8 @@ func handleSubcommands() {
 		}
 		if os.Args[1] == "--chat-overlay" {
 			if len(os.Args) > 3 {
-				if err := core.RunOverlayLayer(channelId, os.Args[3]); err != nil {
+				preview := len(os.Args) > 4 && os.Args[4] == "--preview"
+				if err := core.RunOverlayLayerWithOptions(channelId, os.Args[3], preview); err != nil {
 					core.LogError("[Chat Overlay] %v", err)
 				}
 			} else {
@@ -697,6 +698,9 @@ func main() {
 	core.SetDockShutdownCallback(exitApp)
 	core.InitProcessJobObject()
 	core.InitializeOverlayMode()
+	core.OnAdPostponeHotkey = func() {
+		globalAdMonitor.HandlePostponeHotkey()
+	}
 
 	silentMode := isSilentMode()
 	user32 := syscall.NewLazyDLL("user32.dll")
@@ -712,6 +716,7 @@ func main() {
 	listener := bindServerListener(cliPort, silentMode, user32)
 
 	startHttpServer(listener)
+	globalAdMonitor.Start()
 	go func() {
 		layers, err := core.LoadOverlayLayers()
 		if err != nil {

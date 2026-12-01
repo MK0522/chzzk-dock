@@ -19,6 +19,7 @@ const (
 	overlayActivateMessage     = 0x8000 + 71 // WM_APP
 	overlayDragMessage         = 0x8000 + 72
 	overlayHotkeyID            = 51
+	adPostponeHotkeyID         = 52
 	overlaySetModeMessage      = 0x8000 + 73
 	overlayTrayCycleMessage    = 0x8000 + 74
 	overlayTrayModeMessage     = 0x8000 + 75
@@ -33,6 +34,9 @@ const (
 	overlayRestartMessage      = 0x8000 + 84
 	overlayScaleMessage        = 0x8000 + 85
 	overlayCaptureMessage      = 0x8000 + 86
+	overlayHudVisibleMessage   = 0x8000 + 87
+	overlayHudSnapMessage      = 0x8000 + 88
+	adPostponeShortcutMessage  = 0x8000 + 89
 	overlayLayered             = 0x00080000
 	overlayToolWindow          = 0x00000080
 	overlayTransparent         = 0x00000020
@@ -108,6 +112,9 @@ type chatOverlayWindow struct {
 	stateFileName             string
 	surfaceReady              bool
 	excludeFromCapture        bool
+	isAdHud                   bool
+	hudActive                 bool
+	hudPreviewOnly            bool
 }
 
 func ActivateChatOverlay() bool {
@@ -187,7 +194,12 @@ func (o *chatOverlayWindow) setMode(mode overlayMode) {
 	if o.resizeDrag != nil && mode != overlayArrange {
 		o.finishResizeDrag(false)
 	}
-	if o.mode == overlayPass && mode != overlayPass {
+	styleMode := mode
+	if o.isAdHud && (mode == overlayInteract || o.hudPreviewOnly) {
+		// Keep the midroll ad HUD click-through in Interact mode or standalone preview; only Arrange exposes drag handles.
+		styleMode = overlayPass
+	}
+	if o.mode == overlayPass && styleMode != overlayPass {
 		foreground, _, _ := procGetForegroundWindow.Call()
 		if foreground != o.hwnd {
 			o.previousForeground = foreground
@@ -195,21 +207,21 @@ func (o *chatOverlayWindow) setMode(mode overlayMode) {
 	}
 	style, _, _ := getOverlayStyle.Call(o.hwnd, overlayExStyle)
 	opacity := o.windowOpacity
-	style = overlayModeExStyle(style, mode, opacity)
+	style = overlayModeExStyle(style, styleMode, opacity)
 	setOverlayStyle.Call(o.hwnd, overlayExStyle, style)
 	if style&overlayLayered != 0 {
 		alpha := uintptr((opacity*255 + 50) / 100)
 		if ok, _, err := setOverlayAlpha.Call(o.hwnd, 0, alpha, 0x02 /* LWA_ALPHA */); ok == 0 {
 			LogWarn("[Chat Overlay] opacity setup failed: %v", err)
-			if mode == overlayPass {
-				mode = overlayInteract
+			if styleMode == overlayPass {
+				styleMode = overlayInteract
 			}
-			fallbackStyle := overlayModeExStyle(style, mode, 100) &^ overlayLayered
+			fallbackStyle := overlayModeExStyle(style, styleMode, 100) &^ overlayLayered
 			setOverlayStyle.Call(o.hwnd, overlayExStyle, fallbackStyle)
 		}
 	}
 	o.mode = mode
-	if mode == overlayPass && o.previousForeground != 0 {
+	if styleMode == overlayPass && o.previousForeground != 0 {
 		foreground, _, _ := procGetForegroundWindow.Call()
 		if foreground == o.hwnd {
 			procSetForegroundWindow.Call(o.previousForeground)
@@ -223,6 +235,13 @@ func (o *chatOverlayWindow) setMode(mode overlayMode) {
 	procDwmSetWindowAttribute.Call(o.hwnd, 33, uintptr(unsafe.Pointer(&cornerPreference)), 4)
 	o.applyCaptureExclusion()
 	o.updatePage()
+	if o.isAdHud {
+		if (!o.hudPreviewOnly && o.mode == overlayArrange) || o.hudActive {
+			procShowWindow.Call(o.hwnd, 4 /* SW_SHOWNOACTIVATE */)
+		} else {
+			procShowWindow.Call(o.hwnd, 0 /* SW_HIDE */)
+		}
+	}
 }
 
 func (o *chatOverlayWindow) setBackgroundOpacity(percent int) {
@@ -232,7 +251,7 @@ func (o *chatOverlayWindow) setBackgroundOpacity(percent int) {
 func (o *chatOverlayWindow) pageStateArguments() string {
 	crop := o.state.OverlayCrop.normalized()
 	background := 0
-	if o.mode != overlayInteract {
+	if o.mode != overlayInteract || o.isAdHud {
 		background = o.backgroundOpacity
 	}
 	scale := o.chatScale
@@ -350,6 +369,25 @@ func (o *chatOverlayWindow) handleMessage(hwnd uintptr, msg uint32, wParam, lPar
 		o.excludeFromCapture = wParam != 0
 		o.applyCaptureExclusion()
 		return true, 0
+	case overlayHudVisibleMessage:
+		o.hudActive = wParam != 0
+		if !o.isAdHud {
+			return true, 0
+		}
+		if o.hudPreviewOnly && !o.hudActive {
+			procPostMessageW.Call(hwnd, WM_CLOSE_VAL, 0, 0)
+			return true, 0
+		}
+		if o.hudActive || (!o.hudPreviewOnly && o.mode == overlayArrange) {
+			procShowWindow.Call(hwnd, 4 /* SW_SHOWNOACTIVATE */)
+			procSetWindowPos.Call(hwnd, HWND_TOPMOST_VAL, 0, 0, 0, 0, 0x0013 /* NOMOVE | NOSIZE | NOACTIVATE */)
+		} else {
+			procShowWindow.Call(hwnd, 0 /* SW_HIDE */)
+		}
+		return true, 0
+	case overlayHudSnapMessage:
+		o.snapToPreset(int(wParam))
+		return true, 0
 	case overlaySurfaceReadyMessage:
 		// Refresh the layered surface after WebView2 has drawn its first frame.
 		o.setMode(o.mode)
@@ -398,7 +436,43 @@ func (o *chatOverlayWindow) handleWebMessage(message string) {
 			}
 			procPostMessageW.Call(o.hwnd, overlayDragMessage, flag, 0)
 		}
+	case "ad-hud:show":
+		procPostMessageW.Call(o.hwnd, overlayHudVisibleMessage, 1, 0)
+	case "ad-hud:hide":
+		procPostMessageW.Call(o.hwnd, overlayHudVisibleMessage, 0, 0)
 	}
+}
+
+func (o *chatOverlayWindow) snapToPreset(posCode int) {
+	if o.hwnd == 0 {
+		return
+	}
+	var bounds RECT
+	if ok, _, _ := procGetWindowRect.Call(o.hwnd, uintptr(unsafe.Pointer(&bounds))); ok == 0 {
+		return
+	}
+	monitor, _, _ := getOverlayMonitor.Call(o.hwnd, 2 /* MONITOR_DEFAULTTONEAREST */)
+	work, _, ok := overlayMonitorWork(monitor)
+	if !ok {
+		return
+	}
+	w := bounds.Right - bounds.Left
+	const margin = int32(16)
+	x := work.Left + (work.Right-work.Left-w)/2
+	switch posCode {
+	case 0:
+		x = work.Left + margin
+	case 2:
+		x = work.Right - w - margin
+	}
+	y := work.Top + margin
+	x, y = overlayPositionInWorkArea(bounds, work, x, y)
+	procSetWindowPos.Call(o.hwnd, 0, uintptr(x), uintptr(y), 0, 0, 0x0015 /* SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE */)
+	if o.chromium != nil {
+		_ = o.chromium.NotifyParentWindowPositionChanged()
+	}
+	o.rememberMonitorPosition()
+	o.persistBounds()
 }
 
 func (o *chatOverlayWindow) beginDrag(cropRequested bool) {
@@ -412,25 +486,27 @@ func (o *chatOverlayWindow) beginDrag(cropRequested bool) {
 
 	const edge = 10
 	hit := uintptr(2) // HTCAPTION: drag the whole window.
-	switch {
-	case pt.X < bounds.Left+edge:
-		hit = 10 // HTLEFT
-		if pt.Y < bounds.Top+edge {
-			hit = 13 // HTTOPLEFT
-		} else if pt.Y >= bounds.Bottom-edge {
-			hit = 16 // HTBOTTOMLEFT
+	if !o.isAdHud {
+		switch {
+		case pt.X < bounds.Left+edge:
+			hit = 10 // HTLEFT
+			if pt.Y < bounds.Top+edge {
+				hit = 13 // HTTOPLEFT
+			} else if pt.Y >= bounds.Bottom-edge {
+				hit = 16 // HTBOTTOMLEFT
+			}
+		case pt.X >= bounds.Right-edge:
+			hit = 11 // HTRIGHT
+			if pt.Y < bounds.Top+edge {
+				hit = 14 // HTTOPRIGHT
+			} else if pt.Y >= bounds.Bottom-edge {
+				hit = 17 // HTBOTTOMRIGHT
+			}
+		case pt.Y < bounds.Top+edge:
+			hit = 12 // HTTOP
+		case pt.Y >= bounds.Bottom-edge:
+			hit = 15 // HTBOTTOM
 		}
-	case pt.X >= bounds.Right-edge:
-		hit = 11 // HTRIGHT
-		if pt.Y < bounds.Top+edge {
-			hit = 14 // HTTOPRIGHT
-		} else if pt.Y >= bounds.Bottom-edge {
-			hit = 17 // HTBOTTOMRIGHT
-		}
-	case pt.Y < bounds.Top+edge:
-		hit = 12 // HTTOP
-	case pt.Y >= bounds.Bottom-edge:
-		hit = 15 // HTBOTTOM
 	}
 	if hit == 2 {
 		releaseOverlayCapture.Call()
@@ -533,6 +609,8 @@ func (o *chatOverlayWindow) finishResizeDrag(cancel bool) {
 
 var displayedOverlayMode atomic.Uint32
 var overlayHotkeyRegistered atomic.Bool
+var adPostponeHotkeyRegistered atomic.Bool
+var OnAdPostponeHotkey func()
 
 func InitializeOverlayMode() {
 	mode, err := LoadOverlayMode()
@@ -552,6 +630,8 @@ func overlayTrayWindow() uintptr {
 func CurrentOverlayMode() uint32 { return displayedOverlayMode.Load() }
 
 func OverlayHotkeyAvailable() bool { return overlayHotkeyRegistered.Load() }
+
+func AdPostponeHotkeyAvailable() bool { return adPostponeHotkeyRegistered.Load() }
 
 func RequestOverlayCycle() {
 	if hwnd := overlayTrayWindow(); hwnd != 0 {
@@ -575,19 +655,43 @@ func registerOverlayTrayShortcut(hwnd uintptr) {
 	user32.NewProc("UnregisterHotKey").Call(hwnd, overlayHotkeyID)
 	shortcut, _ := LoadOverlayShortcut()
 	overlayHotkeyRegistered.Store(false)
+	if shortcut.Key != 0 {
+		ok, _, err := registerOverlayHotkey.Call(hwnd, overlayHotkeyID, uintptr(shortcut.Modifiers|0x4000), uintptr(shortcut.Key))
+		overlayHotkeyRegistered.Store(ok != 0)
+		if ok == 0 {
+			LogWarn("[Chat Overlay] shortcut registration failed: %v", err)
+		}
+	}
+	registerAdPostponeTrayShortcut(hwnd)
+}
+
+func registerAdPostponeTrayShortcut(hwnd uintptr) {
+	user32.NewProc("UnregisterHotKey").Call(hwnd, adPostponeHotkeyID)
+	shortcut, _ := LoadAdPostponeShortcut()
+	adPostponeHotkeyRegistered.Store(false)
 	if shortcut.Key == 0 {
 		return
 	}
-	ok, _, err := registerOverlayHotkey.Call(hwnd, overlayHotkeyID, uintptr(shortcut.Modifiers|0x4000), uintptr(shortcut.Key))
-	overlayHotkeyRegistered.Store(ok != 0)
+	ok, _, err := registerOverlayHotkey.Call(hwnd, adPostponeHotkeyID, uintptr(shortcut.Modifiers|0x4000), uintptr(shortcut.Key))
+	adPostponeHotkeyRegistered.Store(ok != 0)
 	if ok == 0 {
-		LogWarn("[Chat Overlay] shortcut registration failed: %v", err)
+		LogWarn("[AdHUD] postpone shortcut registration failed: %v", err)
 	}
 }
 
 func handleOverlayTrayMessage(msg uint32, key uintptr) (bool, uintptr) {
 	if msg == overlayShortcutMessage {
 		registerOverlayTrayShortcut(overlayTrayWindow())
+		return true, 0
+	}
+	if msg == adPostponeShortcutMessage {
+		registerAdPostponeTrayShortcut(overlayTrayWindow())
+		return true, 0
+	}
+	if msg == 0x0312 && key == adPostponeHotkeyID {
+		if OnAdPostponeHotkey != nil {
+			go OnAdPostponeHotkey()
+		}
 		return true, 0
 	}
 	if msg == overlayTrayModeMessage {

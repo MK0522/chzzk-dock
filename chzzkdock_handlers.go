@@ -1996,6 +1996,21 @@ func handleChzzkRemoteCommandPost(w http.ResponseWriter, r *http.Request) {
 	respondOK(w, map[string]any{"status": "ok", "command": cmd})
 }
 
+func handleChzzkAdTimelineGet(w http.ResponseWriter, r *http.Request) {
+	cid, err := resolveChzzkChannelId(r)
+	if err != nil {
+		respondErr(w, http.StatusUnauthorized, err.Error())
+		return
+	}
+	st, _, err := fetchAdTimelineState(r.Context(), cid)
+	if err != nil {
+		core.LogWarn("[AdHUD] /chzzkdock/ad-timeline 실패: %v", err)
+		respondErr(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	respondOK(w, st)
+}
+
 func handleChzzkRemoteAdPostponePost(w http.ResponseWriter, r *http.Request) {
 	cid, err := resolveChzzkChannelId(r)
 	if err != nil {
@@ -2006,7 +2021,12 @@ func handleChzzkRemoteAdPostponePost(w http.ResponseWriter, r *http.Request) {
 	if _, _, ok := callChzzkCheckedCtx(r.Context(), w, "POST", path, nil, "중간 광고 미루기 실패"); !ok {
 		return
 	}
-	respondOK(w, map[string]any{"status": "ok"})
+	var after *AdTimelineState
+	if st, _, err := fetchAdTimelineState(r.Context(), cid); err == nil {
+		after = st
+		globalAdMonitor.NotifyExternalPostpone(st)
+	}
+	respondOK(w, map[string]any{"status": "ok", "timeline": after})
 }
 
 func handleChzzkRemoteMissionSettlePut(outcome string) http.HandlerFunc {

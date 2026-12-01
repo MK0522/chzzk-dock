@@ -6,18 +6,42 @@ import (
 	"chzzk-dock/core"
 )
 
+var launchAdHudPreview = func() error {
+	return startToolWebview("--chat-overlay", "", "ad-hud", "--preview")
+}
+
 func handleOverlayShortcut(w http.ResponseWriter, r *http.Request) {
+	handleShortcutRoute(w, r, false)
+}
+
+func handleAdPostponeShortcut(w http.ResponseWriter, r *http.Request) {
+	handleShortcutRoute(w, r, true)
+}
+
+func handleShortcutRoute(w http.ResponseWriter, r *http.Request, isAdPostpone bool) {
 	if r.Method == http.MethodPut {
 		var shortcut core.OverlayShortcut
 		if !bindJSON(w, r, &shortcut) {
 			return
 		}
-		if err := core.SaveOverlayShortcut(shortcut); err != nil {
+		var err error
+		if isAdPostpone {
+			err = core.SaveAdPostponeShortcut(shortcut)
+		} else {
+			err = core.SaveOverlayShortcut(shortcut)
+		}
+		if err != nil {
 			respondErr(w, http.StatusBadRequest, err.Error())
 			return
 		}
 	}
-	shortcut, err := core.LoadOverlayShortcut()
+	var shortcut core.OverlayShortcut
+	var err error
+	if isAdPostpone {
+		shortcut, err = core.LoadAdPostponeShortcut()
+	} else {
+		shortcut, err = core.LoadOverlayShortcut()
+	}
 	if err != nil {
 		core.LogError("[Overlay] 단축키 조회 실패: %v", err)
 		respondErr(w, http.StatusInternalServerError, "단축키 설정을 불러오지 못했습니다.")
@@ -64,7 +88,11 @@ func handleOverlayLayers(w http.ResponseWriter, r *http.Request) {
 			prevCSS := layer.ModeCSSMap()
 			nextCSS := updated.ModeCSSMap()
 			cssChanged := prevCSS["0"] != nextCSS["0"] || prevCSS["1"] != nextCSS["1"] || prevCSS["2"] != nextCSS["2"]
-			if layer.Name != updated.Name || layer.URL != updated.URL || cssChanged || layer.LoginLinked() != updated.LoginLinked() {
+			if layer.IsAdHud() {
+				core.ApplyOverlayAppearance(updated)
+				liveUpdated = append(liveUpdated, updated)
+				globalAdMonitor.BroadcastConfig(updated)
+			} else if layer.Name != updated.Name || layer.URL != updated.URL || cssChanged || layer.LoginLinked() != updated.LoginLinked() {
 				if core.OverlayLayerOpen(layer.ID) {
 					restartedOpen[layer.ID] = true
 					core.RestartOverlayLayer(layer.ID)
@@ -82,9 +110,14 @@ func handleOverlayLayers(w http.ResponseWriter, r *http.Request) {
 			layers = []core.OverlayLayer{}
 		}
 		core.OrderOverlayLayers(layers)
+		globalAdMonitor.NotifyConfigChanged()
 	}
 	running := make(map[string]bool, len(layers))
 	for _, layer := range layers {
+		if layer.IsAdHud() && !layer.Enabled {
+			running[layer.ID] = false
+			continue
+		}
 		running[layer.ID] = core.OverlayLayerOpen(layer.ID) || restartedOpen[layer.ID]
 	}
 	respondOK(w, map[string]any{
@@ -108,6 +141,10 @@ func handleOverlayAction(w http.ResponseWriter, r *http.Request) {
 		BackgroundColor           string
 		BackgroundOpacity         *int
 		ChatScale                 *int
+		HudPosition               string
+		HudDurationSec            *int
+		CrispAccent               *bool
+		PreviewState              string
 	}
 	if !bindJSON(w, r, &action) {
 		return
@@ -139,6 +176,47 @@ func handleOverlayAction(w http.ResponseWriter, r *http.Request) {
 			core.ApplyOverlayCaptureExclusions(*action.ExcludeFromCapture, layers)
 		}
 		respondOK(w, map[string]any{"ok": true, "excludeFromCapture": *action.ExcludeFromCapture})
+		return
+	}
+	if action.Action == "adHudSnap" {
+		if err := core.SnapOverlayHud(action.HudPosition); err != nil {
+			respondErr(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		respondOK(w, map[string]any{"ok": true, "hudPosition": action.HudPosition})
+		return
+	}
+	if action.Action == "adHudPreview" {
+		if action.HudPosition != "" {
+			if err := core.SnapOverlayHud(action.HudPosition); err != nil {
+				respondErr(w, http.StatusBadRequest, err.Error())
+				return
+			}
+		}
+		bgOpacity := -1
+		if action.BackgroundOpacity != nil {
+			bgOpacity = *action.BackgroundOpacity
+		}
+		dur := 7
+		if action.HudDurationSec != nil {
+			dur = *action.HudDurationSec
+		}
+		crisp := true
+		if action.CrispAccent != nil {
+			crisp = *action.CrispAccent
+		}
+		if err := globalAdMonitor.TriggerPreview(action.PreviewState, bgOpacity, dur, crisp); err != nil {
+			respondErr(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if !core.OverlayLayerOpen("ad-hud") {
+			if err := launchAdHudPreview(); err != nil {
+				core.LogError("[AdHUD] preview window start failed: %v", err)
+				respondErr(w, http.StatusInternalServerError, "미리보기 창을 열 수 없습니다.")
+				return
+			}
+		}
+		respondOK(w, map[string]any{"ok": true})
 		return
 	}
 	layers, err := core.LoadOverlayLayers()
@@ -177,6 +255,7 @@ func handleOverlayAction(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			core.CloseOverlayLayer(layer.ID)
+			globalAdMonitor.NotifyConfigChanged()
 		case "show":
 			if !core.OverlayLayerOpen(layer.ID) {
 				channel := ""
@@ -200,6 +279,7 @@ func handleOverlayAction(w http.ResponseWriter, r *http.Request) {
 					respondErr(w, http.StatusInternalServerError, "레이어를 열 수 없습니다.")
 					return
 				}
+				globalAdMonitor.NotifyConfigChanged()
 			}
 		default:
 			respondErr(w, http.StatusBadRequest, "지원하지 않는 작업입니다.")

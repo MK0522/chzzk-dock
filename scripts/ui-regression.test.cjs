@@ -851,6 +851,42 @@ function testDomXssHardening() {
   console.log('PASS: DOM XSS hardening (escapeHtml, safeHttpUrl, inert DOM nodes) verified');
 }
 
+// 11. Midroll Ad HUD UI & shortcut wiring parity
+function testAdHudUiAndShortcuts() {
+  const managerHtml = read('ui/overlay-settings/manager.html');
+  assert(managerHtml.includes('data-add-type="ad-hud"'), 'overlay add menu must offer ad-hud');
+  assert(managerHtml.includes('id="ad-hud-fields"'), 'overlay editor must include #ad-hud-fields');
+  assert(managerHtml.includes('id="url-field"'), 'overlay editor must tag #url-field');
+  assert(managerHtml.includes('id="login-link-row"') && managerHtml.includes('class="toggle-switch toggle-switch--sm"'), 'single On/Off settings must use toggle switches');
+  const overlaySettingsJs = read('ui/overlay-settings/settings.js');
+  assert(overlaySettingsJs.includes('isChzzk || isAdHud'), 'chzzk own-channel chat and ad-hud must hide URL field');
+  assert(overlaySettingsJs.includes("'내 채널'") && overlaySettingsJs.includes("'광고 HUD'"), 'preset badges must label chzzk and ad-hud sources');
+  const overlayStyleCss = read('ui/overlay-settings/style.css');
+  assert(overlayStyleCss.includes('--row-active-bg') && overlayStyleCss.includes('--row-inactive-bg') && overlayStyleCss.includes('--row-select-ring'), 'overlay source list must style active/inactive/selected states distinctly');
+  for (const pos of ['top-left', 'top-center', 'top-right']) {
+    assert(managerHtml.includes(`data-hud-pos="${pos}"`), `missing preset position ${pos}`);
+  }
+  for (const prev of ['warn10m', 'urgent10s', 'postponed', 'playing', 'shake']) {
+    assert(managerHtml.includes(`data-hud-preview="${prev}"`), `missing preview button ${prev}`);
+  }
+  for (const toggleId of ['hud-alert-warn10m', 'hud-alert-urgent10s', 'hud-alert-postponed', 'hud-alert-playing', 'hud-auto-delay-first', 'hud-crisp-accent']) {
+    assert(managerHtml.includes(`id="${toggleId}"`), `missing toggle #${toggleId}`);
+  }
+
+  const dockHtml = read('ui/main-dock/index.html');
+  assert(dockHtml.includes('id="ad-postpone-shortcut"'), 'shortcuts tab must include #ad-postpone-shortcut');
+  assert(dockHtml.includes('id="clear-ad-postpone-shortcut"'), 'shortcuts tab must include #clear-ad-postpone-shortcut');
+
+  const hudHtml = read('ui/ad-hud/index.html');
+  assert(hudHtml.includes("new EventSource('/events/theme')"), 'ad-hud must subscribe to /events/theme SSE');
+  assert(hudHtml.includes('/chzzkdock/ad-hud/pending-preview'), 'ad-hud must bootstrap pending preview state');
+  assert(hudHtml.includes("postWebMessage('ad-hud:hide')") || hudHtml.includes("'ad-hud:hide'"), 'ad-hud must auto-hide window via ad-hud:hide');
+  assert(hudHtml.includes('chat-overlay:drag'), 'ad-hud must support Arrange mode drag');
+  assert(hudHtml.includes('currentGen'), 'ad-hud must guard lifetime timers with generation tokens');
+
+  console.log('PASS: Midroll Ad HUD UI, settings fields, and shortcut wiring verified');
+}
+
 (async () => {
   testStaticTailwindParity();
   testRemoteFilterColorContrast();
@@ -862,6 +898,7 @@ function testDomXssHardening() {
   await testCategoryDropdownDropsAndFocusPersistence();
   testBetaNoticeAndOverlayCssTabs();
   testDomXssHardening();
+  testAdHudUiAndShortcuts();
 })().catch((err) => {
   console.error(err);
   process.exit(1);

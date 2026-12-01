@@ -98,6 +98,8 @@ func buildRouter() http.Handler {
 	wrap("POST /overlay-layers/action", handleOverlayAction, true)
 	wrap("GET /overlay-shortcut", handleOverlayShortcut, true)
 	wrap("PUT /overlay-shortcut", handleOverlayShortcut, true)
+	wrap("GET /ad-postpone-shortcut", handleAdPostponeShortcut, true)
+	wrap("PUT /ad-postpone-shortcut", handleAdPostponeShortcut, true)
 	wrap("POST /check-port", handleCheckPort, true)
 	wrap("POST /save-port", handleSavePort, true)
 	wrap("GET /app-settings", handleAppSettingsGet, true)
@@ -158,6 +160,8 @@ func buildRouter() http.Handler {
 	wrap("PUT /chzzkdock/remote/pause", handleChzzkRemotePausePut, true)
 	wrap("PATCH /chzzkdock/remote/volume", handleChzzkRemoteVolumePatch, true)
 	wrap("POST /chzzkdock/remote/command", handleChzzkRemoteCommandPost, true)
+	wrap("GET /chzzkdock/ad-timeline", handleChzzkAdTimelineGet, true)
+	wrap("GET /chzzkdock/ad-hud/pending-preview", handleChzzkAdHudPendingPreviewGet, true)
 	wrap("POST /chzzkdock/remote/ad/postpone", handleChzzkRemoteAdPostponePost, true)
 	wrap("PUT /chzzkdock/remote/mission/succeed", handleChzzkRemoteMissionSettlePut("succeed"), true)
 	wrap("PUT /chzzkdock/remote/mission/fail", handleChzzkRemoteMissionSettlePut("fail"), true)
@@ -735,6 +739,9 @@ func startToolWebviewLocked(mode, channelID string, retries int, extra ...string
 	}
 	args = append(args, extra...)
 	cmd := exec.Command(exePath, args...)
+	if activeHttpPort > 0 {
+		cmd.Env = append(os.Environ(), fmt.Sprintf("CHZZK_DOCK_PORT=%d", activeHttpPort))
+	}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return err

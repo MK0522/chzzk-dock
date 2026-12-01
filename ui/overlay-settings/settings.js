@@ -13,8 +13,26 @@
   const addMenu = manager.querySelector('#overlay-add-menu');
   const addChzzkBtn = addMenu?.querySelector('[data-add-type="chzzk"]');
   const addChzzkPill = addMenu?.querySelector('#add-chzzk-pill');
+  const addAdHudBtn = addMenu?.querySelector('[data-add-type="ad-hud"]');
+  const addAdHudPill = addMenu?.querySelector('#add-ad-hud-pill');
   const addBrowserBtn = addMenu?.querySelector('[data-add-type="browser"]');
   const layerCaptureHelp = manager.querySelector('#layer-capture-help');
+  const urlField = manager.querySelector('#url-field');
+  const nonAdHudFields = Array.from(manager.querySelectorAll('.non-ad-hud-field'));
+  const adHudFields = manager.querySelector('#ad-hud-fields');
+  const hudPosButtons = Array.from(manager.querySelectorAll('[data-hud-pos]'));
+  const hudDurationInput = manager.querySelector('#hud-duration');
+  const hudDurationValue = manager.querySelector('#hud-duration-value');
+  const hudBgOpacityInput = manager.querySelector('#hud-bg-opacity');
+  const hudBgOpacityValue = manager.querySelector('#hud-bg-opacity-value');
+  const hudCrispInput = manager.querySelector('#hud-crisp-accent');
+  const hudWarn10mInput = manager.querySelector('#hud-alert-warn10m');
+  const hudUrgent10sInput = manager.querySelector('#hud-alert-urgent10s');
+  const hudPostponedInput = manager.querySelector('#hud-alert-postponed');
+  const hudPlayingInput = manager.querySelector('#hud-alert-playing');
+  const hudAutoDelayInput = manager.querySelector('#hud-auto-delay-first');
+  const hudPreviewButtons = Array.from(manager.querySelectorAll('[data-hud-preview]'));
+  let selectedHudPos = 'top-center';
   let editorTrigger = null;
   const modeTabs = Array.from(document.querySelectorAll('.mode-tabs [data-mode]'));
   let layers = [];
@@ -97,7 +115,7 @@
       name.className = 'source-name';
       name.setAttribute('aria-pressed', String(layer.id === selected));
       name.addEventListener('dblclick', () => openEditor(document.querySelector('#properties'), layer));
-      name.title = layer.id === 'chzzk' ? '기본 치지직 채팅' : '브라우저 소스';
+      name.title = layer.id === 'chzzk' ? '기본 치지직 채팅' : layer.id === 'ad-hud' ? '중간 광고 알림 (HUD)' : '브라우저 소스';
       const toggle = button('', () => perform(async () => {
         const visible = Boolean(running[layer.id]);
         await request('/action', 'POST', { id: layer.id, action: visible ? 'hide' : 'show' });
@@ -112,13 +130,27 @@
       icon.setAttribute('aria-hidden', 'true');
       toggle.append(icon);
       row.append(toggle, name);
-      if (captureExcludeSupported && !globalCaptureExclude && (layer.excludeFromCapture ?? true)) {
-        const capIcon = document.createElement('span');
-        capIcon.className = 'capture-hidden-icon';
-        capIcon.title = '화면 캡처에서 숨겨짐';
-        capIcon.setAttribute('aria-hidden', 'true');
-        capIcon.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 17H4a2 2 0 0 1-2-2V5c0-1.1.9-2 2-2h1m5 0h10a2 2 0 0 1 2 2v10a2 2 0 0 1-.5 1.3"/><path d="M12 17v4"/><path d="M8 21h8"/><line x1="2" y1="2" x2="22" y2="22"/></svg>';
-        row.append(capIcon);
+      const hasPresetBadge = layer.id === 'chzzk' || layer.id === 'ad-hud';
+      const hasCaptureIcon = captureExcludeSupported && !globalCaptureExclude && (layer.excludeFromCapture ?? true);
+      if (hasPresetBadge || hasCaptureIcon) {
+        const meta = document.createElement('span');
+        meta.className = 'row-meta';
+        if (hasPresetBadge) {
+          const badge = document.createElement('span');
+          badge.className = 'preset-badge';
+          badge.dataset.preset = layer.id;
+          badge.textContent = layer.id === 'chzzk' ? '내 채널' : '광고 HUD';
+          meta.append(badge);
+        }
+        if (hasCaptureIcon) {
+          const capIcon = document.createElement('span');
+          capIcon.className = 'capture-hidden-icon';
+          capIcon.title = '화면 캡처에서 숨겨짐';
+          capIcon.setAttribute('aria-hidden', 'true');
+          capIcon.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 17H4a2 2 0 0 1-2-2V5c0-1.1.9-2 2-2h1m5 0h10a2 2 0 0 1 2 2v10a2 2 0 0 1-.5 1.3"/><path d="M12 17v4"/><path d="M8 21h8"/><line x1="2" y1="2" x2="22" y2="22"/></svg>';
+          meta.append(capIcon);
+        }
+        row.append(meta);
       }
       return row;
     }));
@@ -316,11 +348,68 @@
     addBtn?.setAttribute('aria-expanded', 'false');
   }
 
+  function setHudPositionUI(pos) {
+    selectedHudPos = ['top-left', 'top-center', 'top-right'].includes(pos) ? pos : 'top-center';
+    for (const btn of hudPosButtons) {
+      btn.setAttribute('aria-pressed', String(btn.dataset.hudPos === selectedHudPos));
+    }
+  }
+
+  for (const btn of hudPosButtons) {
+    btn.addEventListener('click', () => {
+      const pos = btn.dataset.hudPos;
+      setHudPositionUI(pos);
+      if (editing === 'ad-hud') {
+        request('/action', 'POST', { id: 'ad-hud', action: 'adHudSnap', hudPosition: selectedHudPos })
+          .catch(error => { editorStatus.textContent = error.message; editorStatus.hidden = false; });
+      }
+    });
+  }
+
+  hudDurationInput?.addEventListener('input', () => {
+    if (hudDurationValue) hudDurationValue.textContent = hudDurationInput.value + '초';
+  });
+
+  hudBgOpacityInput?.addEventListener('input', () => {
+    if (hudBgOpacityValue) hudBgOpacityValue.textContent = hudBgOpacityInput.value + '%';
+    if (editing === 'ad-hud' && running['ad-hud']) {
+      queuePreview({
+        donationBackgroundOpacity: 100,
+        backgroundColor: '#141517',
+        id: 'ad-hud',
+        windowOpacity: 100,
+        backgroundOpacity: Number(hudBgOpacityInput.value),
+        chatScale: 100,
+      });
+    }
+  });
+
+  for (const btn of hudPreviewButtons) {
+    btn.addEventListener('click', () => {
+      editorStatus.hidden = true;
+      request('/action', 'POST', {
+        id: 'ad-hud',
+        action: 'adHudPreview',
+        previewState: btn.dataset.hudPreview,
+        hudPosition: selectedHudPos,
+        backgroundOpacity: Number(hudBgOpacityInput?.value ?? 80),
+        hudDurationSec: Number(hudDurationInput?.value ?? 7),
+        crispAccent: Boolean(hudCrispInput?.checked ?? true),
+      }).catch(error => {
+        editorStatus.textContent = error.message;
+        editorStatus.hidden = false;
+      });
+    });
+  }
+
   function openAddMenu() {
     if (!addMenu || busy) return;
     const hasChzzk = layers.some(layer => layer.id === 'chzzk');
     if (addChzzkBtn) addChzzkBtn.disabled = hasChzzk;
     if (addChzzkPill) addChzzkPill.hidden = !hasChzzk;
+    const hasAdHud = layers.some(layer => layer.id === 'ad-hud');
+    if (addAdHudBtn) addAdHudBtn.disabled = hasAdHud;
+    if (addAdHudPill) addAdHudPill.hidden = !hasAdHud;
     addMenu.hidden = false;
     addBtn?.setAttribute('aria-expanded', 'true');
   }
@@ -330,24 +419,46 @@
     closeAddMenu();
     closeEditor();
     editing = layer?.id ?? null;
-    pendingNewId = (!layer && addType === 'chzzk') ? 'chzzk' : null;
+    pendingNewId = (!layer && (addType === 'chzzk' || addType === 'ad-hud')) ? addType : null;
     editingLayerExclude = layer?.excludeFromCapture ?? true;
-    const isChzzk = (layer?.id ?? pendingNewId) === 'chzzk';
+    const targetId = layer?.id ?? pendingNewId;
+    const isChzzk = targetId === 'chzzk';
+    const isAdHud = targetId === 'ad-hud';
+    for (const el of nonAdHudFields) el.hidden = isAdHud;
+    if (urlField) urlField.hidden = isChzzk || isAdHud;
+    if (adHudFields) adHudFields.hidden = !isAdHud;
     editor.elements.backgroundColor.value = layer?.backgroundColor ?? "#141517";
     previewOriginal = layer ? {
       donationBackgroundOpacity: layer.donationBackgroundOpacity ?? 100,
       backgroundColor: layer.backgroundColor ?? "#141517",
       id: layer.id,
       windowOpacity: layer.windowOpacity ?? 100,
-      backgroundOpacity: layer.backgroundOpacity ?? 0,
+      backgroundOpacity: layer.backgroundOpacity ?? (isAdHud ? 80 : 0),
       chatScale: layer.chatScale ?? 100,
     } : null;
     editorTitle.textContent = layer ? '소스 수정' : '소스 추가';
     editorStatus.hidden = true;
-    editor.elements.name.value = layer?.name ?? (pendingNewId === 'chzzk' ? '치지직 채팅' : '');
-    editor.elements.url.required = !isChzzk;
-    editor.elements.url.value = layer?.url ?? '';
-    editor.elements.url.placeholder = isChzzk ? '미입력 시 내 채널 채팅 자동 연동' : 'https://example.com/widget';
+    editor.elements.name.value = layer?.name ?? (pendingNewId === 'chzzk' ? '치지직 채팅' : pendingNewId === 'ad-hud' ? '중간 광고 알림' : '');
+    editor.elements.url.required = !isChzzk && !isAdHud;
+    editor.elements.url.value = (isChzzk || isAdHud) ? '' : (layer?.url ?? '');
+    editor.elements.url.placeholder = 'https://example.com/widget';
+    if (isAdHud) {
+      setHudPositionUI(layer?.hudPosition ?? 'top-center');
+      if (hudDurationInput) {
+        hudDurationInput.value = String(layer?.hudDurationSec ?? 7);
+        if (hudDurationValue) hudDurationValue.textContent = hudDurationInput.value + '초';
+      }
+      if (hudBgOpacityInput) {
+        hudBgOpacityInput.value = String(layer?.backgroundOpacity ?? 80);
+        if (hudBgOpacityValue) hudBgOpacityValue.textContent = hudBgOpacityInput.value + '%';
+      }
+      if (hudCrispInput) hudCrispInput.checked = layer?.crispAccent ?? true;
+      if (hudWarn10mInput) hudWarn10mInput.checked = layer?.alerts?.warn10m ?? true;
+      if (hudUrgent10sInput) hudUrgent10sInput.checked = layer?.alerts?.urgent10s ?? true;
+      if (hudPostponedInput) hudPostponedInput.checked = layer?.alerts?.postponed ?? true;
+      if (hudPlayingInput) hudPlayingInput.checked = layer?.alerts?.playing ?? true;
+      if (hudAutoDelayInput) hudAutoDelayInput.checked = Boolean(layer?.autoDelayFirst);
+    }
     const hasPerModeCss = Boolean(layer?.cssArrange || layer?.cssInteract || layer?.cssPass);
     const legacyCss = hasPerModeCss ? '' : (layer?.css ?? '');
     editor.elements.cssArrange.value = layer?.cssArrange ?? legacyCss;
@@ -439,6 +550,7 @@
     }
   });
   addChzzkBtn?.addEventListener('click', () => openEditor(addBtn, null, 'chzzk'));
+  addAdHudBtn?.addEventListener('click', () => openEditor(addBtn, null, 'ad-hud'));
   addBrowserBtn?.addEventListener('click', () => openEditor(addBtn, null, 'browser'));
   document.addEventListener('click', event => {
     if (addMenu && !addMenu.hidden && !addMenu.contains(event.target) && event.target !== addBtn) {
@@ -472,16 +584,35 @@
     editorStatus.hidden = true;
     perform(async () => {
       const values = Object.fromEntries(new FormData(editor));
+      const targetId = editing ?? pendingNewId;
+      const isChzzk = targetId === 'chzzk';
+      const isAdHud = targetId === 'ad-hud';
       values.linkLogin = editor.elements.linkLogin.checked;
       values.excludeFromCapture = (!captureExcludeSupported || globalCaptureExclude)
         ? editingLayerExclude
         : Boolean(editor.elements.excludeFromCapture?.checked);
       values.donationBackgroundOpacity = Number(values.donationBackgroundOpacity);
       values.windowOpacity = Number(values.windowOpacity);
-      values.backgroundOpacity = Number(values.backgroundOpacity);
+      values.backgroundOpacity = isAdHud
+        ? Number(hudBgOpacityInput?.value ?? 80)
+        : Number(values.backgroundOpacity);
       values.chatScale = Number(values.chatScale);
       const before = layers.find(layer => layer.id === editing);
-      const layer = { ...before, ...values, css: '', url: values.url ?? '', id: editing ?? pendingNewId ?? crypto.randomUUID() };
+      const hudExtra = isAdHud ? {
+        url: '',
+        hudPosition: selectedHudPos,
+        hudDurationSec: Number(hudDurationInput?.value ?? 7),
+        crispAccent: Boolean(hudCrispInput?.checked ?? true),
+        autoDelayFirst: Boolean(hudAutoDelayInput?.checked),
+        alerts: {
+          warn10m: Boolean(hudWarn10mInput?.checked ?? true),
+          urgent10s: Boolean(hudUrgent10sInput?.checked ?? true),
+          postponed: Boolean(hudPostponedInput?.checked ?? true),
+          playing: Boolean(hudPlayingInput?.checked ?? true),
+        },
+      } : {};
+      const resolvedUrl = (isChzzk || isAdHud) ? '' : (values.url ?? '');
+      const layer = { ...before, ...values, ...hudExtra, css: '', url: resolvedUrl, id: targetId ?? crypto.randomUUID() };
       const next = editing ? layers.map(item => item.id === editing ? layer : item) : [...layers, layer];
       await previewQueue;
       await save(next);
