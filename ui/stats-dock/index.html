@@ -1147,10 +1147,7 @@
       }
     }
 
-    function syncStatsDockTheme(mode) {
-      const m = (mode === 'light') ? 'light' : 'dark';
-      document.documentElement.setAttribute('data-theme', m);
-      try { localStorage.setItem('chzzk_theme_mode', m); } catch (_) {}
+    function applyStatsDockThemeColors() {
       if (lastActiveFps !== null) {
         applyFpsThreshold(document.getElementById('val-fps'), lastActiveFps, targetFps);
       }
@@ -1169,15 +1166,12 @@
         obsBitrateTarget.record
       );
     }
-    window.addEventListener('storage', (e) => {
-      if (e.key === 'chzzk_theme_mode' && e.newValue) syncStatsDockTheme(e.newValue);
-    });
-    if (typeof connectDockEvents === 'function') {
-      connectDockEvents(syncStatsDockTheme);
-    }
-    apiFetch('/app-settings').then(r => r.ok ? r.json() : null).then(d => {
-      if (d && d.theme_mode) syncStatsDockTheme(d.theme_mode);
-    }).catch(() => {});
+    var syncStatsDockTheme = typeof initDockThemeSync === 'function'
+      ? initDockThemeSync({ onApply: applyStatsDockThemeColors })
+      : (mode) => {
+          document.documentElement.setAttribute('data-theme', mode === 'light' ? 'light' : 'dark');
+          applyStatsDockThemeColors();
+        };
 
     // 기동 시 연결
     connectOBS();

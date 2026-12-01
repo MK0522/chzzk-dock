@@ -700,15 +700,7 @@ func RunLoginWebview() {
 		onLoginWebviewStartedForTest(chromium)
 	}
 
-	var m MSG
-	for {
-		ret, _, _ := procGetMessageW.Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0)
-		if int32(ret) <= 0 {
-			break
-		}
-		procTranslateMessage.Call(uintptr(unsafe.Pointer(&m)))
-		procDispatchMessageW.Call(uintptr(unsafe.Pointer(&m)))
-	}
+	runMessageLoop()
 
 	time.Sleep(100 * time.Millisecond)
 	LogInfo("[Webview Login] 로그인 윈도우 루프 종료")

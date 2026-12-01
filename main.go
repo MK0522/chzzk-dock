@@ -438,9 +438,9 @@ func activateExistingInstance(user32 *syscall.LazyDLL) {
 //  E단계: 서버 기동 서브루틴 및 압축된 Main 진입점
 // ============================================================
 
-func handleSubcommands() bool {
+func handleSubcommands() {
 	if len(os.Args) <= 1 {
-		return false
+		return
 	}
 	cmd := os.Args[1]
 	switch cmd {
@@ -497,25 +497,13 @@ func handleSubcommands() bool {
 		if strings.ContainsAny(targetDir, "\"\r\n") || !filepath.IsAbs(targetDir) {
 			os.Exit(1)
 		}
-		_ = os.MkdirAll(targetDir, 0755)
-		targetFile := filepath.Join(targetDir, "chzzk_dock_launcher.lua")
 		scriptData := getLauncherScriptData()
 		scriptData = core.PrepareLauncherScriptWithExePath(scriptData)
-		if err := os.WriteFile(targetFile, scriptData, 0644); err != nil {
+		if _, _, err := core.WriteLauncherScriptAndCleanup(targetDir, scriptData, cleanupFiles); err != nil {
 			os.Exit(1)
-		}
-		for _, oldFile := range cleanupFiles {
-			cleanOld := filepath.Clean(oldFile)
-			if oldFile != "" &&
-				!strings.ContainsAny(oldFile, "\"\r\n") &&
-				strings.EqualFold(filepath.Base(cleanOld), "chzzk_dock_launcher.lua") &&
-				!strings.EqualFold(cleanOld, filepath.Clean(targetFile)) {
-				_ = os.Remove(cleanOld)
-			}
 		}
 		os.Exit(0)
 	}
-	return false
 }
 
 func isSilentMode() bool {
@@ -704,9 +692,7 @@ func main() {
 	}
 	core.SetEmbeddedIcon(embeddedAppIcon)
 	core.OnShutdownCallback = exitApp
-	if handleSubcommands() {
-		return
-	}
+	handleSubcommands()
 
 	core.SetDockShutdownCallback(exitApp)
 	core.InitProcessJobObject()

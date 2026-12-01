@@ -57,7 +57,6 @@ const (
 	NIF_TIP         = 0x00000004
 	NIF_INFO        = 0x00000010
 	NIIF_INFO       = 0x00000001
-	NIIF_WARNING    = 0x00000002
 	NIIF_ERROR      = 0x00000003
 	IMAGE_ICON      = 1
 	LR_LOADFROMFILE = 0x00000010
@@ -67,9 +66,6 @@ const (
 	MF_STRING       = 0x0000
 	MF_POPUP        = 0x0010
 	MF_SEPARATOR    = 0x0800
-	MF_CHECKED      = 0x0008
-	MF_GRAYED       = 0x0001
-	MF_DISABLED     = 0x0002
 
 	GMEM_MOVEABLE  = 0x0002
 	CF_UNICODETEXT = 13
@@ -125,13 +121,10 @@ type NOTIFYICONDATAW struct {
 }
 
 type MenuItem struct {
-	Label        string
-	DynamicLabel func() string
-	Callback     func()
-	CheckFn      func() bool
-	DisabledFn   func() bool
-	IsSeparator  bool
-	SubItems     []MenuItem
+	Label       string
+	Callback    func()
+	IsSeparator bool
+	SubItems    []MenuItem
 }
 
 type PureWinTrayIcon struct {
@@ -248,11 +241,7 @@ func (t *PureWinTrayIcon) showMenu() {
 				continue
 			}
 
-			label := item.Label
-			if item.DynamicLabel != nil {
-				label = item.DynamicLabel()
-			}
-			labelPtr, _ := syscall.UTF16PtrFromString(label)
+			labelPtr, _ := syscall.UTF16PtrFromString(item.Label)
 
 			if len(item.SubItems) > 0 {
 				hSub, _, _ := procCreatePopupMenu.Call()
@@ -261,14 +250,7 @@ func (t *PureWinTrayIcon) showMenu() {
 					procAppendMenuW.Call(hTarget, uintptr(MF_POPUP), hSub, uintptr(unsafe.Pointer(labelPtr)))
 				}
 			} else {
-				var flags uint32 = MF_STRING
-				if item.CheckFn != nil && item.CheckFn() {
-					flags |= MF_CHECKED
-				}
-				if item.DisabledFn != nil && item.DisabledFn() {
-					flags |= MF_GRAYED | MF_DISABLED
-				}
-				procAppendMenuW.Call(hTarget, uintptr(flags), uintptr(cmdID), uintptr(unsafe.Pointer(labelPtr)))
+				procAppendMenuW.Call(hTarget, uintptr(MF_STRING), uintptr(cmdID), uintptr(unsafe.Pointer(labelPtr)))
 				if item.Callback != nil {
 					cmdMap[cmdID] = item.Callback
 				}
@@ -507,10 +489,15 @@ func (t *PureWinTrayIcon) Run() {
 		}()
 	}
 
+	runMessageLoop()
+}
+
+// runMessageLoop: 현재 스레드의 Win32 메시지 큐를 종료 시까지 처리합니다.
+func runMessageLoop() {
 	var msg MSG
 	for {
 		r, _, _ := procGetMessageW.Call(uintptr(unsafe.Pointer(&msg)), 0, 0, 0)
-		if r == 0 || int32(r) == -1 {
+		if int32(r) <= 0 {
 			break
 		}
 		procTranslateMessage.Call(uintptr(unsafe.Pointer(&msg)))

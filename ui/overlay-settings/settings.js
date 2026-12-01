@@ -496,7 +496,6 @@
     });
   });
   if (urlsPanel) manager.addEventListener('overlay-activated', () => perform(refresh));
-  else perform(refresh);
 
   setInterval(() => {
     if (!busy && !draggedId && manager.getClientRects().length && (!urlsPanel || urlsPanel.classList.contains('open'))) {

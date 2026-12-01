@@ -98,8 +98,8 @@ const chzzkApi = {
   },
 
   // --- [3. 윈도우 웹뷰 제어 & 시스템 기능] ---
-  openChatWebview: (channelId = '', overlay = false) =>
-    apiFetch(`/chat-webview?channelId=${encodeURIComponent(channelId || '')}${overlay ? '&overlay=1' : ''}`),
+  openChatWebview: (channelId = '') =>
+    apiFetch(`/chat-webview?channelId=${encodeURIComponent(channelId || '')}`),
   openRemoteWebview: (channelId = '') => apiFetch(`/remote-webview?channelId=${encodeURIComponent(channelId || '')}`),
   openFolder: (path) => apiFetch(`/api/open-folder?path=${encodeURIComponent(path)}`),
   getDiskTotal: (drive = 'C') => apiFetch(`/api/disk-total?drive=${encodeURIComponent(drive)}`),
@@ -214,4 +214,28 @@ function connectDockEvents(onTheme, onChatMode) {
   } catch (_) {
     return null;
   }
+}
+
+/**
+ * 미니·통계 독 공통 테마 동기화 (SSE + storage 이벤트 + 초기 /app-settings 조회)
+ */
+function initDockThemeSync(options = {}) {
+  const { onApply, onChatMode } = options;
+  const applyTheme = (mode) => {
+    const m = (mode === 'light') ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', m);
+    try { localStorage.setItem('chzzk_theme_mode', m); } catch (_) {}
+    if (typeof onApply === 'function') onApply(m);
+  };
+  window.addEventListener('storage', (e) => {
+    if (e.key === 'chzzk_theme_mode' && e.newValue) applyTheme(e.newValue);
+  });
+  if (typeof connectDockEvents === 'function') {
+    connectDockEvents(applyTheme, onChatMode);
+  }
+  apiFetch('/app-settings')
+    .then(r => r.ok ? r.json() : null)
+    .then(d => { if (d && d.theme_mode) applyTheme(d.theme_mode); })
+    .catch(() => {});
+  return applyTheme;
 }

@@ -386,14 +386,6 @@
   color: #00FFA3 !important;
   animation: partyGlow 2.2s infinite ease-in-out;
 }
-.party-live-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 9999px;
-  background: #00FFA3;
-  animation: pulse 1.6s infinite;
-  flex-shrink: 0;
-}
 
 /* ============================================================
    리모컨 공식 창 제목 버튼 & 인라인 필터 & 우측 엣지 볼륨 서랍

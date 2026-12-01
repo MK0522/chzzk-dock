@@ -207,16 +207,6 @@ func GetEnableGPU() bool {
 	return s.IsEnableGPU()
 }
 
-func SetEnableGPU(val bool) {
-	_ = SetEnableGPUSetting(val)
-}
-
-func SetEnableGPUSetting(val bool) error {
-	st := LoadSettings()
-	st.SetEnableGPU(val)
-	return SaveSettings(st)
-}
-
 func GetExternalBrowserGuard() bool {
 	s := LoadSettings()
 	return s.IsExternalBrowserGuard()
@@ -460,13 +450,6 @@ func SaveConfiguredPort(port int) error {
 // GetPopupOnStart: 시작 시 팝업 열기 설정 조회 (기본값 false)
 func GetPopupOnStart() bool {
 	return LoadSettings().IsPopupOnStart()
-}
-
-// SetPopupOnStartSetting: 시작 시 팝업 열기 설정 저장
-func SetPopupOnStartSetting(val bool) error {
-	st := LoadSettings()
-	st.SetPopupOnStart(val)
-	return SaveSettings(st)
 }
 
 // GetNotifyOnShutdown: 자동 종료 시 Windows 알림 표시 여부 조회 (기본값 true)

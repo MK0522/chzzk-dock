@@ -7,16 +7,14 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
-	"unsafe"
 )
 
 // ==============================================================================
 //  In-Memory Logger
 //  - 디버깅을 위해 메모리 링 버퍼(최대 5,000줄)에 로그를 보관
 //  - 프로그램 종료 시 자동 소멸 (비저장 시 휘발)
-//  - 트레이 메뉴에서 [로그 확인하기] (메모장 실행) / [로그 저장] (.txt 파일 내보내기)
+//  - 트레이 메뉴에서 [로그 확인하기] (메모장 실행) / [진단 리포트 클립보드 복사]
 //  - ERROR 레벨 발생 시 윈도우 알림(Alert) 자동 트리거
 // ==============================================================================
 
@@ -63,8 +61,6 @@ var (
 	appLogger = &MemoryLogger{
 		entries: make([]LogEntry, 0, 500),
 	}
-	comdlg32             = syscall.NewLazyDLL("comdlg32.dll")
-	procGetSaveFileNameW = comdlg32.NewProc("GetSaveFileNameW")
 )
 
 // Log: 메모리 버퍼에 로그 기록 및 표준 출력 전달
@@ -187,99 +183,4 @@ func CopyLogsToClipboard() error {
 		GlobalTray.ShowNotification("CHZZK OBS Dock", "시스템 진단 리포트가 클립보드에 복사되었습니다.\n(개발자에게 그대로 붙여넣기 하시면 됩니다.)")
 	}
 	return nil
-}
-
-// 64-bit Windows tagOFNW 구조체 (GetSaveFileNameW용, 152바이트 정렬)
-type openFileNameW struct {
-	lStructSize       uint32
-	_                 uint32
-	hwndOwner         syscall.Handle
-	hInstance         syscall.Handle
-	lpstrFilter       *uint16
-	lpstrCustomFilter *uint16
-	nMaxCustFilter    uint32
-	nFilterIndex      uint32
-	lpstrFile         *uint16
-	nMaxFile          uint32
-	_                 uint32
-	lpstrFileTitle    *uint16
-	nMaxFileTitle     uint32
-	_                 uint32
-	lpstrInitialDir   *uint16
-	lpstrTitle        *uint16
-	flags             uint32
-	nFileOffset       uint16
-	nFileExtension    uint16
-	lpstrDefExt       *uint16
-	lCustData         uintptr
-	lpfnHook          uintptr
-	lpTemplateName    *uint16
-	pvReserved        uintptr
-	dwReserved        uint32
-	flagsEx           uint32
-}
-
-// SaveLogsWithDialog: 파일 저장 대화상자를 띄워 .txt 파일로 저장
-func SaveLogsWithDialog() (string, error) {
-	defaultName := fmt.Sprintf("chzzk_dock_log_%s.txt", time.Now().Format("20060102_150405"))
-
-	// 기본 저장 폴더 (바탕화면)
-	userHome, _ := os.UserHomeDir()
-	desktopDir := filepath.Join(userHome, "Desktop")
-	if _, err := os.Stat(desktopDir); err != nil {
-		desktopDir = userHome
-	}
-
-	targetPath := ""
-
-	// Win32 GetSaveFileNameW 호출 시도
-	buf := make([]uint16, 1024)
-	copy(buf, syscall.StringToUTF16(defaultName))
-
-	filter := "Text Files (*.txt)\x00*.txt\x00All Files (*.*)\x00*.*\x00\x00"
-	filterPtr, _ := syscall.UTF16PtrFromString(filter)
-	titlePtr, _ := syscall.UTF16PtrFromString("CHZZK OBS Dock 로그 저장")
-	initialDirPtr, _ := syscall.UTF16PtrFromString(desktopDir)
-	defExtPtr, _ := syscall.UTF16PtrFromString("txt")
-
-	ofn := openFileNameW{
-		lStructSize:     uint32(unsafe.Sizeof(openFileNameW{})),
-		lpstrFilter:     filterPtr,
-		nFilterIndex:    1,
-		lpstrFile:       &buf[0],
-		nMaxFile:        uint32(len(buf)),
-		lpstrInitialDir: initialDirPtr,
-		lpstrTitle:      titlePtr,
-		lpstrDefExt:     defExtPtr,
-		flags:           0x00000002 | 0x00000004, // OFN_OVERWRITEPROMPT | OFN_HIDEREADONLY
-	}
-
-	ret, _, _ := procGetSaveFileNameW.Call(uintptr(unsafe.Pointer(&ofn)))
-	if ret != 0 {
-		targetPath = syscall.UTF16ToString(buf)
-	}
-
-	// 대화상자 취소 시 아무 작업도 하지 않음
-	if targetPath == "" {
-		return "", nil
-	}
-
-	logText := appLogger.GetLogsText()
-	if err := os.WriteFile(targetPath, []byte(logText), 0644); err != nil {
-		LogError("로그 파일 저장 실패 (%s): %v", targetPath, err)
-		return "", err
-	}
-
-	LogInfo("진단 로그 저장 완료: %s", targetPath)
-	if GlobalTray != nil {
-		GlobalTray.ShowNotification("로그 저장 완료", fmt.Sprintf("로그 파일이 저장되었습니다:\n%s", targetPath))
-	}
-
-	// 저장된 파일을 탐색기에서 선택된 상태로 표시
-	cmd := exec.Command("explorer.exe", fmt.Sprintf("/select,%s", targetPath))
-	if err := cmd.Start(); err == nil {
-		_ = cmd.Process.Release()
-	}
-
-	return targetPath, nil
 }

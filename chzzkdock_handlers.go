@@ -724,7 +724,7 @@ func fetchStreamingRawFromChzzk(channelId string) (*CleanStreamingInfo, error) {
 	return info, nil
 }
 
-// handleChzzkStreamingUrlsGet: GET /chzzkdock/streaming-urls (방송 위젯 URL 8개 일괄 조회)
+// handleChzzkStreamingUrlsGet: GET /chzzkdock/streaming-urls (스트림 키 + 방송 위젯 URL 8개 일괄 조회)
 func handleChzzkStreamingUrlsGet(w http.ResponseWriter, r *http.Request) {
 	cid, err := resolveChzzkChannelId(r)
 	if err != nil {
@@ -736,7 +736,7 @@ func handleChzzkStreamingUrlsGet(w http.ResponseWriter, r *http.Request) {
 		respondErr(w, http.StatusBadGateway, err.Error())
 		return
 	}
-	respondOK(w, info.CleanStreamingUrls)
+	respondOK(w, info)
 }
 
 // handleChzzkStreamKeyGet: GET /chzzkdock/streamkey (스트림 키 단독 조회)
@@ -931,12 +931,14 @@ func handleChzzkSessionBootstrap(w http.ResponseWriter, r *http.Request) {
 	channelID := ""
 	channelName := ""
 	profileImageURL := ""
+	var subscriptionAvailable *bool
 
 	if len(views) > 0 && !views[0].Expired && views[0].ChannelID != "" {
 		loggedIn = true
 		channelID = views[0].ChannelID
 		channelName = views[0].ChannelName
 		profileImageURL = views[0].ProfileImageURL
+		subscriptionAvailable = views[0].SubscriptionAvailable
 	} else if cfg.NidAut != "" && cfg.NidSes != "" {
 		cid, cname, avatar, ok := fetchSessionUserStatus(cfg.NidAut, cfg.NidSes)
 		if ok {
@@ -960,17 +962,25 @@ func handleChzzkSessionBootstrap(w http.ResponseWriter, r *http.Request) {
 			if profileImageURL == "" {
 				profileImageURL = prof.ProfileImageURL
 			}
+			if subscriptionAvailable == nil {
+				sa := prof.SubscriptionAvailable
+				subscriptionAvailable = &sa
+			}
 		}
 	}
 
-	respondOK(w, map[string]any{
+	resp := map[string]any{
 		"loggedIn":        loggedIn,
 		"channelId":       channelID,
 		"nickname":        channelName,
 		"profileImageUrl": profileImageURL,
 		"config":          configMap,
 		"sessions":        views,
-	})
+	}
+	if subscriptionAvailable != nil {
+		resp["subscriptionAvailable"] = *subscriptionAvailable
+	}
+	respondOK(w, resp)
 }
 
 // handleChzzkChatRuleGet: GET /chzzkdock/chat-rule (채팅 참여 권한 규칙 조회)
@@ -1668,10 +1678,6 @@ func extractChzzkMessage(data []byte, fallback string) string {
 		return errRes.Message
 	}
 	return fallback
-}
-
-func callChzzkChecked(w http.ResponseWriter, method, path string, bodyBytes []byte, fallbackErr string) (int, []byte, bool) {
-	return callChzzkCheckedCtx(context.Background(), w, method, path, bodyBytes, fallbackErr)
 }
 
 func callChzzkCheckedCtx(ctx context.Context, w http.ResponseWriter, method, path string, bodyBytes []byte, fallbackErr string) (int, []byte, bool) {

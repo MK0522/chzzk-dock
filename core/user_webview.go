@@ -1358,22 +1358,7 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 		}
 	}()
 
-	var msg struct {
-		Hwnd    syscall.Handle
-		Message uint32
-		WParam  uintptr
-		LParam  uintptr
-		Time    uint32
-		Pt      POINT
-	}
-	for {
-		r, _, _ := procGetMessageW.Call(uintptr(unsafe.Pointer(&msg)), 0, 0, 0)
-		if r == 0 || int32(r) == -1 {
-			break
-		}
-		procTranslateMessage.Call(uintptr(unsafe.Pointer(&msg)))
-		procDispatchMessageW.Call(uintptr(unsafe.Pointer(&msg)))
-	}
+	runMessageLoop()
 	if overlay != nil && overlay.restart {
 		os.Exit(OverlayRestartCode)
 	}
