@@ -196,14 +196,21 @@ local function on_frontend_event(event)
     end
 end
 
-function script_load(settings)
+local function load_script_settings(settings, save_fallback)
     use_default_path = obs.obs_data_get_bool(settings, "use_default_path")
     exe_path = obs.obs_data_get_string(settings, "exe_path")
     auto_start = obs.obs_data_get_bool(settings, "auto_start")
 
     if exe_path == "" then
         exe_path = get_custom_fallback_path()
+        if save_fallback then
+            obs.obs_data_set_string(settings, "exe_path", exe_path)
+        end
     end
+end
+
+function script_load(settings)
+    load_script_settings(settings, false)
 
     -- OBS UI 렌더링 및 메인 윈도우 생성 완료 이벤트를 감지하여 안전하게 비동기 기동합니다.
     obs.obs_frontend_add_event_callback(on_frontend_event)
@@ -216,14 +223,7 @@ function script_unload()
 end
 
 function script_update(settings)
-    use_default_path = obs.obs_data_get_bool(settings, "use_default_path")
-    exe_path = obs.obs_data_get_string(settings, "exe_path")
-    auto_start = obs.obs_data_get_bool(settings, "auto_start")
-
-    if exe_path == "" then
-        exe_path = get_custom_fallback_path()
-        obs.obs_data_set_string(settings, "exe_path", exe_path)
-    end
+    load_script_settings(settings, true)
 end
 
 function script_defaults(settings)

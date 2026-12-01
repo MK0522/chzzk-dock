@@ -535,33 +535,18 @@
       } catch (e) {}
     }
 
-    function syncMiniDockTheme(mode) {
-      const m = (mode === 'light') ? 'light' : 'dark';
-      document.documentElement.setAttribute('data-theme', m);
-      try { localStorage.setItem('chzzk_theme_mode', m); } catch (_) {}
-    }
-    window.addEventListener('storage', (e) => {
-      if (e.key === 'chzzk_theme_mode' && e.newValue) syncMiniDockTheme(e.newValue);
-    });
-    if (typeof connectDockEvents === 'function') {
-      connectDockEvents(syncMiniDockTheme, (chat) => {
-        chatModeRevision++;
-        syncMiniChatMode(chat);
-      });
-    }
-    async function loadMiniDockTheme() {
-      try {
-        const res = await apiFetch('/app-settings');
-        if (res.ok) {
-          const data = await res.json();
-          if (data && data.theme_mode) syncMiniDockTheme(data.theme_mode);
-        }
-      } catch (_) {}
+    const onMiniChatMode = (chat) => {
+      chatModeRevision++;
+      syncMiniChatMode(chat);
+    };
+    if (typeof initDockThemeSync === 'function') {
+      initDockThemeSync({ onChatMode: onMiniChatMode });
+    } else if (typeof connectDockEvents === 'function') {
+      connectDockEvents(null, onMiniChatMode);
     }
 
     // 초기 로드
     window.addEventListener('DOMContentLoaded', () => {
-      loadMiniDockTheme();
       fetchAllStatus();
     });
   </script>

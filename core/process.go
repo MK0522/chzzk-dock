@@ -49,10 +49,6 @@ var (
 	procSHBrowseForFolderW          = shell32.NewProc("SHBrowseForFolderW")
 	procSHGetPathFromIDListW        = shell32.NewProc("SHGetPathFromIDListW")
 
-	comdlg32DLL              = syscall.NewLazyDLL("comdlg32.dll")
-	procGetOpenFileNameW     = comdlg32DLL.NewProc("GetOpenFileNameW")
-	procCommDlgExtendedError = comdlg32DLL.NewProc("CommDlgExtendedError")
-
 	procCoInitializeEx      = ole32DLL.NewProc("CoInitializeEx")
 	procCoUninitialize      = ole32DLL.NewProc("CoUninitialize")
 	procCoCreateInstance    = ole32DLL.NewProc("CoCreateInstance")
@@ -487,14 +483,7 @@ func DetectObsScriptsDir() (string, bool) {
 		}
 	}
 
-	candidates := []string{
-		`C:\Program Files\obs-studio\core\frontend-tools\data\scripts`,
-		`C:\Program Files\obs-studio\data\obs-plugins\frontend-tools\scripts`,
-		`C:\Program Files (x86)\obs-studio\core\frontend-tools\data\scripts`,
-		`C:\Program Files (x86)\obs-studio\data\obs-plugins\frontend-tools\scripts`,
-	}
-
-	for _, path := range candidates {
+	for _, path := range defaultObsScriptDirs {
 		if stat, err := os.Stat(path); err == nil && stat.IsDir() {
 			return path, true
 		}
@@ -502,6 +491,13 @@ func DetectObsScriptsDir() (string, bool) {
 
 	// 3순위: 디스크에 아직 존재하지 않는 경우 표준 64비트 기본 경로와 함께 false 반환
 	return resolveObsRootScriptsDir(`C:\Program Files\obs-studio`), false
+}
+
+var defaultObsScriptDirs = []string{
+	`C:\Program Files\obs-studio\core\frontend-tools\data\scripts`,
+	`C:\Program Files\obs-studio\data\obs-plugins\frontend-tools\scripts`,
+	`C:\Program Files (x86)\obs-studio\core\frontend-tools\data\scripts`,
+	`C:\Program Files (x86)\obs-studio\data\obs-plugins\frontend-tools\scripts`,
 }
 
 func resolveObsRootScriptsDir(rootDir string) string {
@@ -924,12 +920,7 @@ func ObsScriptCleanupCandidates(excludeDir string, extraDirs ...string) []string
 	for _, d := range extraDirs {
 		addDir(d)
 	}
-	for _, d := range []string{
-		`C:\Program Files\obs-studio\core\frontend-tools\data\scripts`,
-		`C:\Program Files\obs-studio\data\obs-plugins\frontend-tools\scripts`,
-		`C:\Program Files (x86)\obs-studio\core\frontend-tools\data\scripts`,
-		`C:\Program Files (x86)\obs-studio\data\obs-plugins\frontend-tools\scripts`,
-	} {
+	for _, d := range defaultObsScriptDirs {
 		addDir(d)
 	}
 	if runningPath := FindRunningObsPath(); runningPath != "" {
@@ -948,6 +939,31 @@ func ObsScriptCleanupCandidates(excludeDir string, extraDirs ...string) []string
 	}
 
 	return result
+}
+
+// WriteLauncherScriptAndCleanup: 대상 폴더에 런처 스크립트를 먼저 기록하고, 쓰기 성공 후에만 이전 위치의 구 파일을 정리합니다.
+func WriteLauncherScriptAndCleanup(targetDir string, scriptData []byte, cleanupFiles []string) (string, []string, error) {
+	_ = os.MkdirAll(targetDir, 0755)
+	targetPath := filepath.Join(targetDir, "chzzk_dock_launcher.lua")
+	if err := os.WriteFile(targetPath, scriptData, 0644); err != nil {
+		return targetPath, cleanupFiles, err
+	}
+
+	var remainingCleanup []string
+	cleanTarget := filepath.Clean(targetPath)
+	for _, oldFile := range cleanupFiles {
+		cleanOld := filepath.Clean(oldFile)
+		if oldFile == "" ||
+			strings.ContainsAny(oldFile, "\"\r\n") ||
+			!strings.EqualFold(filepath.Base(cleanOld), "chzzk_dock_launcher.lua") ||
+			strings.EqualFold(cleanOld, cleanTarget) {
+			continue
+		}
+		if err := os.Remove(cleanOld); err != nil && !os.IsNotExist(err) {
+			remainingCleanup = append(remainingCleanup, oldFile)
+		}
+	}
+	return targetPath, remainingCleanup, nil
 }
 
 // InstallLauncherScriptToObs: 지정된(또는 자동 감지된) OBS scripts 폴더에 스크립트를 추가하고, 기존 위치의 구 파일을 제거합니다.
@@ -971,19 +987,9 @@ func InstallLauncherScriptToObs(customDir string, scriptData []byte, previousDir
 	targetDir = cleanTargetDir
 
 	scriptData = PrepareLauncherScriptWithExePath(scriptData)
-	targetPath := filepath.Join(targetDir, "chzzk_dock_launcher.lua")
 	cleanupFiles := ObsScriptCleanupCandidates(targetDir, previousDirs...)
 
-	_ = os.MkdirAll(targetDir, 0755)
-	writeErr := os.WriteFile(targetPath, scriptData, 0644)
-
-	var remainingCleanup []string
-	for _, oldFile := range cleanupFiles {
-		if err := os.Remove(oldFile); err != nil && !os.IsNotExist(err) {
-			remainingCleanup = append(remainingCleanup, oldFile)
-		}
-	}
-
+	targetPath, remainingCleanup, writeErr := WriteLauncherScriptAndCleanup(targetDir, scriptData, cleanupFiles)
 	if writeErr == nil && len(remainingCleanup) == 0 {
 		return targetPath, nil
 	}

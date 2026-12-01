@@ -932,7 +932,6 @@ html[data-theme="light"] .stats-accordion > summary:hover {
   background-color: #D1FAE5 !important;
   color: #047857 !important;
 }
-html[data-theme="light"] .stats-accordion > summary .stats-toggle-pill,
 html[data-theme="light"] .stats-detail-toggle-btn {
   background-color: #FFFFFF !important;
   border: 1px solid #CBD5E1 !important;

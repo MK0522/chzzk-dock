@@ -14,8 +14,6 @@ var currentChatModeState = {
   chatSlowModeSec: 0
 };
 
-var streamingInfoLoaded = false;
-var donationsLoaded = false;
 var currentRevenueDate = new Date();
 var isRevenuePrivate = true;
 var revenueCache = {};
@@ -260,19 +258,15 @@ async function openExternalUrl(url, label = '페이지') {
   }
 }
 
-async function openChatWebview(overlay = false) {
+async function openChatWebview() {
   if (typeof checkLoginGuard === 'function' && !checkLoginGuard('채팅창 열기')) return;
   try {
     if (!userChannelId) await resolveChannelId();
-    const res = await chzzkApi.openChatWebview(userChannelId, overlay);
+    const res = await chzzkApi.openChatWebview(userChannelId);
     if (res.ok) {
       const data = await res.json();
       if (data.status === 'started') {
-        if (overlay) {
-          showToast('채팅 오버레이', 'success', 'Ctrl+Alt+T로 모드를 바꿀 수 있습니다.');
-        } else {
-          showToast('💬 채팅창 실행됨', 'success', '독립 채팅창이 열렸습니다.');
-        }
+        showToast('💬 채팅창 실행됨', 'success', '독립 채팅창이 열렸습니다.');
       } else {
         showToast('채팅창 알림', 'info', data.message || '채팅창이 실행되었습니다.');
       }
@@ -2104,7 +2098,6 @@ async function fetchDonationsAndChatMode(silent = false) {
     }
 
     if (loaded) {
-      donationsLoaded = true;
       if (!silent) showToast('후원 및 실시간 채팅 설정을 불러왔습니다', 'success');
     } else {
       if (!silent) showToast('후원/채팅 설정 불러오기 실패', 'error', '네이버 로그인 쿠키 상태를 확인해 주세요.');
@@ -2302,7 +2295,7 @@ function switchUrlsPanelTab(tab, animate = true) {
   else fetchStreamingInfo();
 }
 
-function toggleUrlsPanel() {
+function toggleUrlsPanel(initialTab = null) {
   toggleSidePanel('urls-panel', {
     onOpen: () => {
       const elMainDock = document.getElementById('field-main-dock-url');
@@ -2312,7 +2305,7 @@ function toggleUrlsPanel() {
       const elStats = document.getElementById('field-stats-dock-url');
       if (elStats) elStats.value = `${window.location.origin}/stats`;
       const hasLogin = userChannelId || (serverConfig.nid_aut && serverConfig.nid_ses);
-      const tab = (hasLogin && document.getElementById('urls-tab')?.classList.contains('active')) ? 'urls' : 'layers';
+      const tab = initialTab || ((hasLogin && document.getElementById('urls-tab')?.classList.contains('active')) ? 'urls' : 'layers');
       switchUrlsPanelTab(tab, false);
     }
   });
@@ -2321,7 +2314,8 @@ function toggleUrlsPanel() {
 function openOverlaySettingsPanel() {
   const panel = document.getElementById('urls-panel');
   if (panel && !panel.classList.contains('open')) {
-    toggleUrlsPanel();
+    toggleUrlsPanel('layers');
+    return;
   }
   switchUrlsPanelTab('layers', false);
 }
@@ -2421,17 +2415,13 @@ async function fetchStreamingInfo() {
   }
 
   try {
-    const keyPromise = chzzkApi.getStreamKey().then(r => r.ok ? r.json() : null).catch(() => null);
-    const urlsPromise = chzzkApi.getStreamingUrls().then(r => r.ok ? r.json() : null).catch(() => null);
-
-    const [keyData, urlsData] = await Promise.all([keyPromise, urlsPromise]);
-
-    if (keyData) {
-      const elKey = document.getElementById('field-stream-key');
-      if (elKey) elKey.value = keyData.streamKey || '';
-    }
+    const urlsRes = await chzzkApi.getStreamingUrls();
+    const urlsData = urlsRes.ok ? await urlsRes.json() : null;
 
     if (urlsData) {
+      const elKey = document.getElementById('field-stream-key');
+      if (elKey) elKey.value = urlsData.streamKey || '';
+
       const elChat = document.getElementById('field-chat-url');
       const elDon = document.getElementById('field-alert-donation');
       const elVid = document.getElementById('field-alert-video');
@@ -2460,7 +2450,6 @@ async function fetchStreamingInfo() {
     const elStats = document.getElementById('field-stats-dock-url');
     if (elStats) elStats.value = `${window.location.origin}/stats`;
 
-    streamingInfoLoaded = true;
     return true;
   } catch (e) {
     showToast('스트리밍 정보 조회 실패', 'error', e.message);

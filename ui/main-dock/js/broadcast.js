@@ -57,7 +57,13 @@ function applyBootstrapState(content) {
       }
     }
     checkLiveStatus();
-    if (typeof checkChannelMonetization === 'function') checkChannelMonetization();
+    if (typeof content.subscriptionAvailable === 'boolean') {
+      if (typeof userSubscriptionAvailable !== 'undefined') {
+        userSubscriptionAvailable = content.subscriptionAvailable;
+      }
+    } else if (typeof checkChannelMonetization === 'function') {
+      checkChannelMonetization();
+    }
 
     if (badgeA) { badgeA.textContent = "● 쿠키 연동됨"; badgeA.className = "text-[9px] px-1.5 py-0.5 rounded font-bold bg-emerald-950 text-[#00FFA3] border border-emerald-800/60"; }
     if (btnWebview) {
@@ -140,7 +146,6 @@ async function initConnection() {
     var currentDropsCampaignNo = null;
     var isDropsActive = false;
     var isDropsSupported = false;
-    var currentDropsCampaignTitle = '';
 
     var availableWatchParties = [];
     var activeWatchParty = null;
@@ -267,7 +272,6 @@ async function initConnection() {
 
     function applyDropsCampaignDetails(details) {
       if (!details) return;
-      currentDropsCampaignTitle = details.title;
       updateDropsBadgeUI(details);
     }
 
@@ -346,7 +350,6 @@ async function initConnection() {
         currentDropsCampaignNo = null;
         isDropsSupported = false;
         isDropsActive = false;
-        currentDropsCampaignTitle = '';
         updateDropsBadgeUI();
       } catch (e) {
         console.warn('드롭스 지원 여부 확인 오류', e);
@@ -834,8 +837,6 @@ async function initConnection() {
       userChannelId = "";
       currentChannelName = "";
       currentChannelAvatarUrl = "";
-      streamingInfoLoaded = false;
-      donationsLoaded = false;
       const channelId = await updateConnectionStatus();
       if (channelId) await loadCurrentSettings(true);
       return channelId;
@@ -1099,6 +1100,17 @@ async function initConnection() {
       return false;
     }
 
+    async function fetchAndRenderWatchParties() {
+      const wpRes = await chzzkApi.getWatchParties();
+      if (!wpRes.ok) return { ok: false, list: null };
+      const wpData = await wpRes.json();
+      const list = wpData.watchParties || wpData.content?.watchParties || [];
+      if (!Array.isArray(list)) return { ok: false, list: null };
+      availableWatchParties = list;
+      renderWatchPartyOptions(availableWatchParties);
+      return { ok: true, list };
+    }
+
     async function reloadWatchPartiesOnly(silent = false) {
       const isSilent = silent === true;
       const icon = document.getElementById('wp-reload-icon');
@@ -1109,25 +1121,19 @@ async function initConnection() {
           if (!isSilent) showToast('로그인 필요', 'warn', '치지직 로그인을 먼저 확인해 주세요.');
           return null;
         }
-        const wpRes = await chzzkApi.getWatchParties();
+        const wpResult = await fetchAndRenderWatchParties();
         lastWatchPartyRefreshMs = Date.now();
-        if (wpRes.ok) {
-          const wpData = await wpRes.json();
-          const list = wpData.watchParties || wpData.content?.watchParties || [];
-          if (Array.isArray(list)) {
-            availableWatchParties = list;
-            renderWatchPartyOptions(availableWatchParties);
-            const didFallback = validateAndFallbackWatchParty(availableWatchParties, true);
-            const curVal = document.getElementById('select-watch-party')?.value;
-            if (!didFallback && curVal) {
-              const wp = availableWatchParties.find(p => String(p.watchPartyNo) === String(curVal));
-              if (wp) applyWatchPartyLock(wp, false);
-            }
-            if (!isSilent && !didFallback) {
-              showToast('같이보기 목록 갱신', 'success', `${availableWatchParties.length}개의 방송이 조회되었습니다.`);
-            }
-            return availableWatchParties;
+        if (wpResult.ok) {
+          const didFallback = validateAndFallbackWatchParty(availableWatchParties, true);
+          const curVal = document.getElementById('select-watch-party')?.value;
+          if (!didFallback && curVal) {
+            const wp = availableWatchParties.find(p => String(p.watchPartyNo) === String(curVal));
+            if (wp) applyWatchPartyLock(wp, false);
           }
+          if (!isSilent && !didFallback) {
+            showToast('같이보기 목록 갱신', 'success', `${availableWatchParties.length}개의 방송이 조회되었습니다.`);
+          }
+          return availableWatchParties;
         } else if (!isSilent) {
           showToast('같이보기 목록 갱신 실패', 'error');
         }
@@ -2144,16 +2150,8 @@ async function initConnection() {
         // 0. 같이보기(Watch Party) 목록 조회 (BFF)
         let watchPartiesFetchOk = false;
         try {
-          const wpRes = await chzzkApi.getWatchParties();
-          if (wpRes.ok) {
-            const wpData = await wpRes.json();
-            const list = wpData.watchParties || wpData.content?.watchParties || [];
-            if (Array.isArray(list)) {
-              availableWatchParties = list;
-              watchPartiesFetchOk = true;
-              renderWatchPartyOptions(availableWatchParties);
-            }
-          }
+          const wpResult = await fetchAndRenderWatchParties();
+          watchPartiesFetchOk = wpResult.ok;
         } catch (e) {}
 
         // 0-1. 치지직 스튜디오 공식 API: 채널 실시간 활성 드롭스 캠페인 목록 조회
@@ -2256,13 +2254,11 @@ async function initConnection() {
                     currentDropsCampaignNo = null;
                     isDropsSupported = false;
                     isDropsActive = false;
-                    currentDropsCampaignTitle = '';
                   }
                 } else {
                   currentDropsCampaignNo = null;
                   isDropsSupported = false;
                   isDropsActive = false;
-                  currentDropsCampaignTitle = '';
                 }
               }
               updateDropsBadgeUI();
@@ -2791,13 +2787,11 @@ async function initConnection() {
         currentDropsCampaignNo = targetDropNo;
         isDropsSupported = true;
         isDropsActive = true;
-        currentDropsCampaignTitle = '';
         fetchDropsCampaignDetails(targetDropNo);
       } else {
         currentDropsCampaignNo = null;
         isDropsSupported = false;
         isDropsActive = false;
-        currentDropsCampaignTitle = '';
         if (value || id) {
           checkCategoryDropsSupport(value, id);
         }
@@ -2919,7 +2913,6 @@ async function initConnection() {
       currentDropsCampaignNo = null;
       isDropsSupported = false;
       isDropsActive = false;
-      currentDropsCampaignTitle = '';
       updateDropsBadgeUI();
       setCategoryErrorState(false);
       updateCategoryFavoriteToggleUI();

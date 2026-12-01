@@ -207,13 +207,14 @@ func handleConfig(w http.ResponseWriter, r *http.Request) {
 }
 
 type SessionView struct {
-	Index           int    `json:"index"`
-	Active          bool   `json:"active"`
-	ChannelID       string `json:"channel_id"`
-	ChannelName     string `json:"channel_name"`
-	ProfileImageURL string `json:"profile_image_url"`
-	FollowerCount   *int   `json:"follower_count,omitempty"`
-	Expired         bool   `json:"expired"`
+	Index                 int    `json:"index"`
+	Active                bool   `json:"active"`
+	ChannelID             string `json:"channel_id"`
+	ChannelName           string `json:"channel_name"`
+	ProfileImageURL       string `json:"profile_image_url"`
+	FollowerCount         *int   `json:"follower_count,omitempty"`
+	SubscriptionAvailable *bool  `json:"subscription_available,omitempty"`
+	Expired               bool   `json:"expired"`
 }
 
 func buildSessionViews(cfg core.Config) []SessionView {
@@ -236,6 +237,8 @@ func buildSessionViews(cfg core.Config) []SessionView {
 					if profile, err := fetchChannelProfileFromChzzk(cid); err == nil && profile != nil {
 						fc := profile.FollowerCount
 						v.FollowerCount = &fc
+						sa := profile.SubscriptionAvailable
+						v.SubscriptionAvailable = &sa
 					}
 				}
 			}
@@ -629,11 +632,8 @@ func handleUploadThumbnail(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var uploadResult struct {
-		Code    int    `json:"code"`
-		Message string `json:"message"`
 		Content []struct {
-			URL        string `json:"url"`
-			ResultCode int    `json:"resultCode"`
+			URL string `json:"url"`
 		} `json:"content"`
 	}
 	if err := json.Unmarshal(respBytes, &uploadResult); err == nil && len(uploadResult.Content) > 0 && uploadResult.Content[0].URL != "" {
@@ -1354,11 +1354,8 @@ func handleStaticUI(w http.ResponseWriter, r *http.Request) {
 
 	slashPath := "ui/" + filepath.ToSlash(cleanRel)
 	if data, err := embeddedUI.ReadFile(slashPath); err == nil {
-		switch slashPath {
-		case "ui/main-dock/index.html":
+		if slashPath == "ui/main-dock/index.html" {
 			data = getRenderedHTML()
-		case "ui/overlay-settings/index.html":
-			data = renderOverlayManager(data)
 		}
 		sendStaticAsset(w, cleanRel, data)
 		return

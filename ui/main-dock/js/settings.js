@@ -1277,6 +1277,51 @@
     }
 
 
+    function readCurrentPresetBroadcastFields() {
+      const title = (document.getElementById('live-title')?.value || '').trim();
+      const category_name = (document.getElementById('category-search')?.value || '').trim();
+      const category_id = (document.getElementById('category-id')?.value || '').trim();
+      const category_type = (document.getElementById('category-type')?.value || '').trim();
+      if (!title || !category_name) {
+        showToast('저장 불가', 'warn', '방송 제목과 카테고리를 먼저 설정해 주세요.');
+        return null;
+      }
+      if (currentTags.length > 5) {
+        showToast('태그 초과', 'warn', '태그는 최대 5개까지만 등록할 수 있습니다.');
+        return null;
+      }
+      return {
+        title,
+        category_id,
+        category_type,
+        category_name,
+        tags: [...currentTags]
+      };
+    }
+
+    async function persistBroadcastPresets(nextPresets, { nextActiveId, onSuccess, errorTitle = '저장 실패', errorFallback = '프리셋 저장 중 오류가 발생했습니다.', parseServerError = true } = {}) {
+      try {
+        const res = await apiFetch('/save-broadcast-presets', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ presets: nextPresets })
+        });
+        if (res.ok) {
+          broadcastPresets = nextPresets;
+          if (nextActiveId !== undefined) activePresetId = nextActiveId;
+          if (typeof onSuccess === 'function') onSuccess();
+          updatePresetToolbarLabel();
+          renderPresetLoadList();
+          return true;
+        }
+        const data = parseServerError ? await res.json().catch(() => ({})) : {};
+        showToast(errorTitle, 'error', data.message || errorFallback);
+      } catch (err) {
+        showToast(errorTitle, 'error', err.message);
+      }
+      return false;
+    }
+
     async function submitRenamePreset(id) {
       const input = document.getElementById(`rename-input-${id}`);
       if (!input) return;
@@ -1297,24 +1342,12 @@
 
       const target = broadcastPresets.find(p => p.id === id);
       if (!target) return;
-      target.name = newName;
-
-      try {
-        const res = await apiFetch('/save-broadcast-presets', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ presets: broadcastPresets })
-        });
-        if (res.ok) {
-          updatePresetToolbarLabel();
-          renderPresetLoadList();
-          showToast('프리셋 이름 변경', 'success', `'${newName}'(으)로 이름이 변경되었습니다.`);
-        } else {
-          showToast('저장 실패', 'error', '프리셋 이름 저장에 실패했습니다.');
-        }
-      } catch (err) {
-        showToast('저장 실패', 'error', err.message);
-      }
+      const nextPresets = broadcastPresets.map(p => (p.id === id ? { ...p, name: newName } : p));
+      await persistBroadcastPresets(nextPresets, {
+        errorFallback: '프리셋 이름 저장에 실패했습니다.',
+        parseServerError: false,
+        onSuccess: () => showToast('프리셋 이름 변경', 'success', `'${newName}'(으)로 이름이 변경되었습니다.`)
+      });
     }
 
 
@@ -1334,24 +1367,12 @@
       if (!ok) return;
 
       const nextPresets = broadcastPresets.filter(p => p.id !== id);
-      try {
-        const res = await apiFetch('/save-broadcast-presets', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ presets: nextPresets })
-        });
-        if (res.ok) {
-          broadcastPresets = nextPresets;
-          if (activePresetId === id) activePresetId = null;
-          updatePresetToolbarLabel();
-          renderPresetLoadList();
-          showToast('프리셋 삭제 완료', 'info', `'${target.name}' 프리셋이 삭제되었습니다.`);
-        } else {
-          showToast('삭제 실패', 'error', '프리셋 저장 중 오류가 발생했습니다.');
-        }
-      } catch (err) {
-        showToast('삭제 실패', 'error', err.message);
-      }
+      await persistBroadcastPresets(nextPresets, {
+        nextActiveId: activePresetId === id ? null : undefined,
+        errorTitle: '삭제 실패',
+        parseServerError: false,
+        onSuccess: () => showToast('프리셋 삭제 완료', 'info', `'${target.name}' 프리셋이 삭제되었습니다.`)
+      });
     }
 
 
@@ -1415,10 +1436,6 @@
     async function saveNewPresetQuick() {
       const nameInput = document.getElementById('input-save-new-name');
       const name = nameInput ? nameInput.value.trim() : '';
-      const curTitle = (document.getElementById('live-title')?.value || '').trim();
-      const curCatSearch = (document.getElementById('category-search')?.value || '').trim();
-      const curCatId = (document.getElementById('category-id')?.value || '').trim();
-      const curCatType = (document.getElementById('category-type')?.value || '').trim();
 
       if (broadcastPresets.length >= MAX_PRESET_SLOTS) {
         showToast('슬롯 초과', 'warn', `프리셋은 최대 ${MAX_PRESET_SLOTS}개까지만 등록할 수 있습니다.`);
@@ -1437,46 +1454,24 @@
         showToast('중복 이름', 'warn', '이미 같은 이름의 프리셋이 존재합니다.');
         return;
       }
-      if (!curTitle || !curCatSearch) {
-        showToast('저장 불가', 'warn', '방송 제목과 카테고리를 먼저 설정해 주세요.');
-        return;
-      }
-      if (currentTags.length > 5) {
-        showToast('태그 초과', 'warn', '태그는 최대 5개까지만 등록할 수 있습니다.');
-        return;
-      }
+
+      const fields = readCurrentPresetBroadcastFields();
+      if (!fields) return;
 
       const newPreset = {
         id: 'preset_' + Date.now(),
-        name: name,
-        title: curTitle,
-        category_id: curCatId,
-        category_type: curCatType,
-        category_name: curCatSearch,
-        tags: [...currentTags]
+        name,
+        ...fields
       };
 
       const nextPresets = [...broadcastPresets, newPreset];
-      try {
-        const res = await apiFetch('/save-broadcast-presets', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ presets: nextPresets })
-        });
-        if (res.ok) {
-          broadcastPresets = nextPresets;
-          activePresetId = newPreset.id;
+      await persistBroadcastPresets(nextPresets, {
+        nextActiveId: newPreset.id,
+        onSuccess: () => {
           if (nameInput) nameInput.value = '';
-          updatePresetToolbarLabel();
-          renderPresetLoadList();
           showToast('프리셋 등록 완료', 'success', `'${name}' 프리셋이 저장되었습니다!`);
-        } else {
-          const data = await res.json().catch(() => ({}));
-          showToast('저장 실패', 'error', data.message || '프리셋 저장 중 오류가 발생했습니다.');
         }
-      } catch (err) {
-        showToast('저장 실패', 'error', err.message);
-      }
+      });
     }
 
 
@@ -1487,15 +1482,8 @@
         return;
       }
 
-      const curTitle = (document.getElementById('live-title')?.value || '').trim();
-      const curCatSearch = (document.getElementById('category-search')?.value || '').trim();
-      const curCatId = (document.getElementById('category-id')?.value || '').trim();
-      const curCatType = (document.getElementById('category-type')?.value || '').trim();
-
-      if (!curTitle || !curCatSearch) {
-        showToast('저장 불가', 'warn', '방송 제목과 카테고리를 먼저 설정해 주세요.');
-        return;
-      }
+      const fields = readCurrentPresetBroadcastFields();
+      if (!fields) return;
 
       const ok = await showConfirmModal({
         title: '프리셋 덮어쓰기 확인',
@@ -1510,33 +1498,14 @@
 
       const updatedPreset = {
         ...target,
-        title: curTitle,
-        category_id: curCatId,
-        category_type: curCatType,
-        category_name: curCatSearch,
-        tags: [...currentTags]
+        ...fields
       };
       const nextPresets = broadcastPresets.map(p => (p.id === targetId ? updatedPreset : p));
 
-      try {
-        const res = await apiFetch('/save-broadcast-presets', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ presets: nextPresets })
-        });
-        if (res.ok) {
-          broadcastPresets = nextPresets;
-          activePresetId = target.id;
-          updatePresetToolbarLabel();
-          renderPresetLoadList();
-          showToast('프리셋 덮어쓰기 완료', 'success', `'${target.name}' 프리셋이 현재 설정으로 갱신되었습니다!`);
-        } else {
-          const data = await res.json().catch(() => ({}));
-          showToast('저장 실패', 'error', data.message || '프리셋 저장 중 오류가 발생했습니다.');
-        }
-      } catch (err) {
-        showToast('저장 실패', 'error', err.message);
-      }
+      await persistBroadcastPresets(nextPresets, {
+        nextActiveId: target.id,
+        onSuccess: () => showToast('프리셋 덮어쓰기 완료', 'success', `'${target.name}' 프리셋이 현재 설정으로 갱신되었습니다!`)
+      });
     }
 
     // ===== 소프트웨어 자동 업데이트 파이프라인 =====
@@ -1545,7 +1514,6 @@
     let isCheckingUpdate = false;
     let isUpdateInProgress = false;
     let isPollingUpdateStatus = false;
-    let updateHandoffStarted = false;
     let updateRestartWaitStart = 0;
     const UPDATE_RESTART_TIMEOUT_MS = 90000;
 
@@ -1655,7 +1623,6 @@
       }
       isUpdateInProgress = false;
       isPollingUpdateStatus = false;
-      updateHandoffStarted = false;
       updateRestartWaitStart = 0;
     }
 
@@ -1754,7 +1721,6 @@
 
 
     function handleUpdateRestartWait() {
-      updateHandoffStarted = true;
       if (!updateRestartWaitStart) updateRestartWaitStart = Date.now();
 
       if (Date.now() - updateRestartWaitStart > UPDATE_RESTART_TIMEOUT_MS) {
@@ -1831,7 +1797,6 @@
           return;
         }
 
-        updateHandoffStarted = false;
         updateRestartWaitStart = 0;
         renderDownloadProgress(p);
       } catch (e) {
