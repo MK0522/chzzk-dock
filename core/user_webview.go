@@ -1050,7 +1050,15 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 	windowTitle, _ := syscall.UTF16PtrFromString(cfg.Title)
 	hIcon := LoadAppIcon()
 
-	hBrush, _, _ := procCreateSolidBrush.Call(0x00110E0B) // #0B0E11 다크 브러시
+	hBrush := uintptr(0)
+	if !cfg.ChatOverlay {
+		hBrush, _, _ = procCreateSolidBrush.Call(0x00110E0B) // #0B0E11 다크 브러시
+		defer func() {
+			if hBrush != 0 {
+				procDeleteObject.Call(hBrush)
+			}
+		}()
+	}
 	minW, minH := 300, 400
 	if cfg.ChatOverlay {
 		minW, minH = minOverlayWidth, minOverlayHeight
@@ -1129,17 +1137,19 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 			procDestroyWindow.Call(uintptr(hwnd))
 			return 0
 		case WM_DESTROY_WV:
-			var rect struct{ Left, Top, Right, Bottom int32 }
-			procGetWindowRect.Call(uintptr(hwnd), uintptr(unsafe.Pointer(&rect)))
-			w := int(rect.Right - rect.Left)
-			h := int(rect.Bottom - rect.Top)
-			if w >= minW && h >= minH {
-				state.X = int(rect.Left)
-				state.Y = int(rect.Top)
-				state.Width = w
-				state.Height = h
-				state.Topmost = isTopmost
-				saveToolWindowState(cfg.StateFileName, state)
+			if overlay == nil || !overlay.hudPreviewOnly {
+				var rect struct{ Left, Top, Right, Bottom int32 }
+				procGetWindowRect.Call(uintptr(hwnd), uintptr(unsafe.Pointer(&rect)))
+				w := int(rect.Right - rect.Left)
+				h := int(rect.Bottom - rect.Top)
+				if w >= minW && h >= minH {
+					state.X = int(rect.Left)
+					state.Y = int(rect.Top)
+					state.Width = w
+					state.Height = h
+					state.Topmost = isTopmost
+					saveToolWindowState(cfg.StateFileName, state)
+				}
 			}
 			procPostQuitMessage.Call(0)
 			return 0
