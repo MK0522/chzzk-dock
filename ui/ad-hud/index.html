@@ -385,14 +385,16 @@
         })
         .catch(() => {});
 
-      fetch('/chzzkdock/ad-hud/pending-preview', { headers: { 'X-Requested-With': 'ChzzkDock' } })
-        .then(r => (r.ok ? r.json() : null))
-        .then(data => {
-          if (data && data.type === 'show') {
-            showHudEvent(data);
-          }
-        })
-        .catch(() => {});
+      if (forcePreviewPass) {
+        fetch('/chzzkdock/ad-hud/pending-preview', { headers: { 'X-Requested-With': 'ChzzkDock' } })
+          .then(r => (r.ok ? r.json() : null))
+          .then(data => {
+            if (data && data.type === 'show') {
+              showHudEvent(data);
+            }
+          })
+          .catch(() => {});
+      }
 
       const es = new EventSource('/events/theme');
       es.addEventListener('ad-hud', event => {

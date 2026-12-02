@@ -262,7 +262,7 @@ func (o *chatOverlayWindow) pageStateArguments() string {
 }
 
 func (o *chatOverlayWindow) persistBounds() {
-	if o.state == nil || o.stateFileName == "" || o.hwnd == 0 {
+	if o.state == nil || o.stateFileName == "" || o.hwnd == 0 || o.hudPreviewOnly {
 		return
 	}
 	var rect RECT

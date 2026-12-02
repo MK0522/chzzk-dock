@@ -359,16 +359,23 @@
     btn.addEventListener('click', () => {
       const pos = btn.dataset.hudPos;
       setHudPositionUI(pos);
-      if (editing === 'ad-hud') {
-        request('/action', 'POST', { id: 'ad-hud', action: 'adHudSnap', hudPosition: selectedHudPos })
-          .catch(error => { editorStatus.textContent = error.message; editorStatus.hidden = false; });
-      }
+      request('/action', 'POST', { id: 'ad-hud', action: 'adHudSnap', hudPosition: selectedHudPos })
+        .catch(error => { editorStatus.textContent = error.message; editorStatus.hidden = false; });
     });
   }
 
   hudDurationInput?.addEventListener('input', () => {
     if (hudDurationValue) hudDurationValue.textContent = hudDurationInput.value + '초';
   });
+
+  function pushLiveHudConfig() {
+    request('/action', 'POST', {
+      id: 'ad-hud',
+      action: 'adHudConfig',
+      backgroundOpacity: Number(hudBgOpacityInput?.value ?? 80),
+      crispAccent: Boolean(hudCrispInput?.checked ?? true),
+    }).catch(() => {});
+  }
 
   hudBgOpacityInput?.addEventListener('input', () => {
     if (hudBgOpacityValue) hudBgOpacityValue.textContent = hudBgOpacityInput.value + '%';
@@ -382,6 +389,11 @@
         chatScale: 100,
       });
     }
+    pushLiveHudConfig();
+  });
+
+  hudCrispInput?.addEventListener('change', () => {
+    pushLiveHudConfig();
   });
 
   for (const btn of hudPreviewButtons) {
@@ -435,6 +447,7 @@
       windowOpacity: layer.windowOpacity ?? 100,
       backgroundOpacity: layer.backgroundOpacity ?? (isAdHud ? 80 : 0),
       chatScale: layer.chatScale ?? 100,
+      crispAccent: layer.crispAccent ?? true,
     } : null;
     editorTitle.textContent = layer ? '소스 수정' : '소스 추가';
     editorStatus.hidden = true;
@@ -511,7 +524,17 @@
 
   function resetEditor() {
     if (dialog.open) return;
-    if (previewOriginal) queuePreview(previewOriginal);
+    if (previewOriginal) {
+      if (previewOriginal.id === 'ad-hud') {
+        request('/action', 'POST', {
+          id: 'ad-hud',
+          action: 'adHudConfig',
+          backgroundOpacity: previewOriginal.backgroundOpacity,
+          crispAccent: previewOriginal.crispAccent,
+        }).catch(() => {});
+      }
+      queuePreview(previewOriginal);
+    }
     previewOriginal = null;
     editorTrigger?.setAttribute('aria-expanded', 'false');
     editorTrigger = null;

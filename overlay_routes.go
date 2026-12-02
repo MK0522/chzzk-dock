@@ -114,10 +114,6 @@ func handleOverlayLayers(w http.ResponseWriter, r *http.Request) {
 	}
 	running := make(map[string]bool, len(layers))
 	for _, layer := range layers {
-		if layer.IsAdHud() && !layer.Enabled {
-			running[layer.ID] = false
-			continue
-		}
 		running[layer.ID] = core.OverlayLayerOpen(layer.ID) || restartedOpen[layer.ID]
 	}
 	respondOK(w, map[string]any{
@@ -186,8 +182,21 @@ func handleOverlayAction(w http.ResponseWriter, r *http.Request) {
 		respondOK(w, map[string]any{"ok": true, "hudPosition": action.HudPosition})
 		return
 	}
+	if action.Action == "adHudConfig" {
+		bgOpacity := -1
+		if action.BackgroundOpacity != nil {
+			bgOpacity = *action.BackgroundOpacity
+		}
+		crisp := true
+		if action.CrispAccent != nil {
+			crisp = *action.CrispAccent
+		}
+		globalAdMonitor.BroadcastLiveHudConfig(bgOpacity, crisp)
+		respondOK(w, map[string]any{"ok": true})
+		return
+	}
 	if action.Action == "adHudPreview" {
-		if action.HudPosition != "" {
+		if action.HudPosition != "" && !core.OverlayLayerOpen("ad-hud") && !core.OverlayAdHudPreviewOpen() && !core.OverlayLayerStateExists("ad-hud") {
 			if err := core.SnapOverlayHud(action.HudPosition); err != nil {
 				respondErr(w, http.StatusBadRequest, err.Error())
 				return
@@ -209,7 +218,7 @@ func handleOverlayAction(w http.ResponseWriter, r *http.Request) {
 			respondErr(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		if !core.OverlayLayerOpen("ad-hud") {
+		if !core.OverlayLayerOpen("ad-hud") && !core.OverlayAdHudPreviewOpen() {
 			if err := launchAdHudPreview(); err != nil {
 				core.LogError("[AdHUD] preview window start failed: %v", err)
 				respondErr(w, http.StatusInternalServerError, "미리보기 창을 열 수 없습니다.")
@@ -257,6 +266,10 @@ func handleOverlayAction(w http.ResponseWriter, r *http.Request) {
 			core.CloseOverlayLayer(layer.ID)
 			globalAdMonitor.NotifyConfigChanged()
 		case "show":
+			if layer.IsAdHud() {
+				core.CloseAdHudPreview()
+				globalAdMonitor.ClearPendingPreview()
+			}
 			if !core.OverlayLayerOpen(layer.ID) {
 				channel := ""
 				if layer.ID == "chzzk" && layer.URL == "" {

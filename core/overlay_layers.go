@@ -454,13 +454,31 @@ func hudPositionCode(position string) int {
 	}
 }
 
+func OverlayAdHudPreviewOpen() bool { return overlayWindow("ad-hud-preview") != 0 }
+
+func CloseAdHudPreview() { CloseOverlayLayer("ad-hud-preview") }
+
+func OverlayLayerStateExists(id string) bool {
+	appData := os.Getenv("LOCALAPPDATA")
+	if appData == "" {
+		appData = os.Getenv("USERPROFILE")
+	}
+	_, err := os.Stat(filepath.Join(appData, "ChzzkObsDock", overlayLayerStateFile(id)))
+	return err == nil
+}
+
 func SetOverlayHudVisible(visible bool) {
+	flag := uintptr(0)
+	if visible {
+		flag = 1
+	}
 	if hwnd := overlayWindow("ad-hud"); hwnd != 0 {
-		flag := uintptr(0)
-		if visible {
-			flag = 1
-		}
 		procPostMessageW.Call(hwnd, overlayHudVisibleMessage, flag, 0)
+	}
+	if visible {
+		if hwnd := overlayWindow("ad-hud-preview"); hwnd != 0 {
+			procPostMessageW.Call(hwnd, overlayHudVisibleMessage, flag, 0)
+		}
 	}
 }
 
@@ -469,6 +487,9 @@ func SnapOverlayHud(position string) error {
 		return errors.New("올바른 알림 위치를 선택해 주세요.")
 	}
 	code := hudPositionCode(position)
+	if hwnd := overlayWindow("ad-hud-preview"); hwnd != 0 {
+		procPostMessageW.Call(hwnd, overlayHudSnapMessage, uintptr(code), 0)
+	}
 	if hwnd := overlayWindow("ad-hud"); hwnd != 0 {
 		procPostMessageW.Call(hwnd, overlayHudSnapMessage, uintptr(code), 0)
 		return nil
@@ -530,13 +551,15 @@ func RunOverlayLayerWithOptions(channelID, id string, previewOnly bool) error {
 				title = "중간 광고 알림"
 			}
 			targetURL := fmt.Sprintf("http://127.0.0.1:%s/ui/ad-hud/index.html", port)
+			classID := layer.ID
 			if previewOnly {
 				targetURL += "?preview=1"
+				classID = "ad-hud-preview"
 			}
 			cfg := ToolWebviewConfig{
 				Title:            title,
-				ClassName:        overlayLayerClass(layer.ID),
-				MutexName:        overlayLayerMutex(layer.ID),
+				ClassName:        overlayLayerClass(classID),
+				MutexName:        overlayLayerMutex(classID),
 				StateFileName:    overlayLayerStateFile(layer.ID),
 				DefaultWidth:     360,
 				DefaultHeight:    88,

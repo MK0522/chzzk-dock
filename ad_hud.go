@@ -411,6 +411,21 @@ func (m *AdMonitor) BroadcastConfig(layer core.OverlayLayer) {
 	}
 }
 
+func (m *AdMonitor) BroadcastLiveHudConfig(bgOpacity int, crispAccent bool) {
+	layer, _ := findAdHudLayer()
+	if bgOpacity < 0 || bgOpacity > 100 {
+		bgOpacity = effectiveHudBgOpacity(layer)
+	}
+	ev := AdHudEvent{
+		Type:        "config",
+		BgOpacity:   bgOpacity,
+		CrispAccent: crispAccent,
+	}
+	if b, err := json.Marshal(ev); err == nil {
+		broadcastDockEvent("ad-hud", string(b))
+	}
+}
+
 func effectiveHudBgOpacity(layer core.OverlayLayer) int {
 	if layer.BackgroundOpacity != nil {
 		return min(max(*layer.BackgroundOpacity, 0), 100)
@@ -433,8 +448,11 @@ func findAdHudLayer() (core.OverlayLayer, bool) {
 
 func (m *AdMonitor) emitHud(ev AdHudEvent, layer core.OverlayLayer) {
 	ev.Gen = m.gen.Add(1)
-	if ev.BgOpacity <= 0 && layer.ID != "" {
+	if !ev.Preview && ev.BgOpacity < 0 && layer.ID != "" {
 		ev.BgOpacity = effectiveHudBgOpacity(layer)
+	}
+	if ev.BgOpacity < 0 {
+		ev.BgOpacity = 80
 	}
 	if layer.ID != "" && !ev.Preview {
 		ev.CrispAccent = layer.EffectiveCrispAccent()
@@ -933,9 +951,6 @@ func (m *AdMonitor) TriggerPreview(previewState string, bgOpacity int, durationS
 
 	core.LogInfo("[AdHUD] 설정 미리보기 실행 (state=%s)", previewState)
 	ev.Gen = m.gen.Add(1)
-	if ev.BgOpacity <= 0 && layer.ID != "" {
-		ev.BgOpacity = effectiveHudBgOpacity(layer)
-	}
 	m.mu.Lock()
 	evCopy := ev
 	m.pendingPreview = &evCopy
@@ -951,13 +966,27 @@ func (m *AdMonitor) TriggerPreview(previewState string, bgOpacity int, durationS
 	return nil
 }
 
+func (m *AdMonitor) ClearPendingPreview() {
+	m.mu.Lock()
+	m.pendingPreview = nil
+	m.pendingPreviewAt = time.Time{}
+	m.mu.Unlock()
+}
+
 func (m *AdMonitor) GetPendingPreview() *AdHudEvent {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.pendingPreview == nil || time.Since(m.pendingPreviewAt) > 12*time.Second {
+	if m.pendingPreview == nil {
+		return nil
+	}
+	if time.Since(m.pendingPreviewAt) > 12*time.Second {
+		m.pendingPreview = nil
+		m.pendingPreviewAt = time.Time{}
 		return nil
 	}
 	cp := *m.pendingPreview
+	m.pendingPreview = nil
+	m.pendingPreviewAt = time.Time{}
 	return &cp
 }
 
