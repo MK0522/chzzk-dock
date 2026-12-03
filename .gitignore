@@ -42,6 +42,7 @@ docs/rules/
 
 # Test files (Do not upload to GitHub)
 *_test.go
+*.test.cjs
 release_body.md
 docs/SESSION_ARCHITECTURE_ELI5.md
 docs/*.html
