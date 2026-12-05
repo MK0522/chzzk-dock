@@ -32,8 +32,8 @@
     <!-- Header -->
     <div class="flex items-center justify-between gap-2 pb-1 border-b border-chzzk-border/40">
       <div class="flex items-center gap-1.5 min-w-0 flex-1">
-        <!-- 방송 상태 확인 버튼을 프로필 아바타로 대체 (라이브 시 2px 레드 테두리, 글로우 없음 / 오프라인 시 테두리 없음, 50% 확대: 36px) -->
-        <button id="header-live-icon" onclick="manualCheckLiveStatus()" class="w-9 h-9 rounded-full overflow-hidden flex items-center justify-center flex-shrink-0 cursor-pointer transition-all p-0 border-0 bg-[#161F2E]" title="방송 상태(ON/OFF) 즉시 확인 (3초 쿨타임)">
+        <!-- 채널 마이페이지 모달 트리거 아바타 (라이브 시 2px 레드 테두리, 오프라인 시 테두리 없음) -->
+        <button id="header-live-icon" onclick="openMyPageModal()" class="w-9 h-9 rounded-full overflow-hidden flex items-center justify-center flex-shrink-0 cursor-pointer transition-all p-0 border-0 bg-[#161F2E]" title="내 채널 마이페이지 보기">
           <img id="header-avatar-img" src="" class="w-full h-full object-cover hidden" alt="프로필" onerror="this.classList.add('hidden'); document.getElementById('header-live-svg').classList.remove('hidden');" />
           <svg id="header-live-svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#6EE7B7" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="opacity-70"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
         </button>
@@ -352,17 +352,14 @@
     <!-- ===== 통합 방송 설정 카드 (단일 블록) ===== -->
     <div id="card-broadcast" class="section-card !p-2 space-y-1.5 shadow-lg border border-[#1E2738] animate-slide-up" style="animation-delay: 0.08s">
       
-      <!-- 썸네일(좌) & 파티(우) 1열 바 + 파티 팝오버 -->
+      <!-- 썸네일(좌) & 다시보기 · 방송옵션 4종 · 파티(우) 1열 툴바 -->
       <div id="preset-toolbar-wrapper" class="relative flex items-center justify-between pb-1.5 border-b border-[#1E2738]/70 text-xs">
-        <!-- 좌측 끝: 썸네일 관리 버튼 + 등록됨 호버 미리보기 팝오버 -->
-        <div id="thumbnail-toolbar-wrap" class="relative inline-flex items-center thumb-hover-wrap" data-has-thumb="false">
-          <button type="button" id="btn-thumbnail" onclick="openThumbnailModal()" class="flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#121721] hover:bg-[#161F2E] border border-[#243044] hover:border-[#00FFA3]/50 text-slate-200 hover:text-white transition-all cursor-pointer leading-none group" title="방송 미리보기 썸네일 관리 (등록, 변경, 크롭, 삭제)">
-            <span class="text-[11px] font-bold flex items-center gap-1 leading-none transition-colors">
-              <span>🖼️</span> 썸네일
+        <!-- 좌측: 썸네일 관리 버튼 + 호버 미리보기 팝오버 -->
+        <div id="thumbnail-toolbar-wrap" class="relative inline-flex items-center thumb-hover-wrap flex-shrink-0" data-has-thumb="false">
+          <button type="button" id="btn-thumbnail" onclick="openThumbnailModal()" class="flex items-center rounded-lg bg-[#121721] hover:bg-[#161F2E] border border-[#243044] hover:border-[#00FFA3]/50 text-slate-200 hover:text-white transition-all cursor-pointer leading-none group" title="방송 미리보기 썸네일 관리 (없음 · 클릭해 등록)">
+            <span class="toolbar-btn-label font-bold flex items-center gap-1 leading-none transition-colors">
+              <span>🖼️</span><span>썸네일</span>
               <span id="dot-dirty-thumbnail" class="dot-dirty" style="display:none;" title="썸네일 변경됨"></span>
-            </span>
-            <span id="thumbnail-status-label" class="text-[9.5px] px-1.5 py-0.2 rounded bg-[#161F2E] text-slate-400 font-mono border border-[#243044] leading-none">
-              없음
             </span>
           </button>
 
@@ -377,13 +374,90 @@
           </div>
         </div>
 
-        <!-- 우측 끝: 파티 관리 버튼 (참가 중일 때 '파티 진행중' 강조) -->
-        <button type="button" id="btn-party-popover" onclick="togglePartyPopover()" class="flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#121721] hover:bg-[#161F2E] border border-[#243044] hover:border-[#00FFA3]/50 text-slate-200 hover:text-white transition-all cursor-pointer leading-none group" title="치지직 합방 파티 만들기 및 참가">
-          <span class="text-[11px] font-bold flex items-center gap-1 leading-none">
-            <span>🎉</span> <span id="party-btn-text">파티</span>
-          </span>
-          <span id="party-btn-count-badge" class="hidden text-[9.5px] px-1.5 py-0.2 rounded bg-[#00FFA3] text-[#080A0D] font-mono font-extrabold leading-none">0</span>
-        </button>
+        <!-- 우측 묶음: 다시보기 3지선다 + 4종 방송 옵션 세그먼트 박스 + 파티 관리 -->
+        <div id="toolbar-stream-actions" class="flex items-center flex-shrink-0">
+          <!-- 다시보기 선택 드롭다운 -->
+          <div id="replay-picker-wrap" class="relative flex items-center">
+            <button type="button" id="btn-opt-replay" onclick="toggleReplayMenu(event)" class="stream-replay-btn is-manual" data-tooltip="다시보기: 확인 후 공개 (클릭해 선택)" aria-haspopup="true" aria-expanded="false" aria-label="다시보기 설정">
+              <svg id="svg-opt-replay" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9"/>
+                <path d="m8.5 12.5 2.5 2.5 4.5-5"/>
+              </svg>
+              <span id="opt-replay-label">다시보기</span>
+              <span class="text-[9px] opacity-75 leading-none">▾</span>
+            </button>
+            <div id="popover-replay-menu" class="replay-menu hidden" role="menu" aria-label="다시보기 설정 선택">
+              <button type="button" class="replay-menu-item" data-replay="MANUAL" onclick="selectReplayPublishType('MANUAL')" role="menuitem">
+                <span>✅</span>
+                <span class="flex-1 text-left">
+                  <strong class="block text-[11px]">확인 후 공개</strong>
+                  <span class="block text-[9.5px] opacity-70">방송 종료 후 직접 게시</span>
+                </span>
+                <span class="replay-check">✓</span>
+              </button>
+              <button type="button" class="replay-menu-item" data-replay="AUTO" onclick="selectReplayPublishType('AUTO')" role="menuitem">
+                <span>⚡</span>
+                <span class="flex-1 text-left">
+                  <strong class="block text-[11px]">자동 공개</strong>
+                  <span class="block text-[9.5px] opacity-70">종료 즉시 자동으로 게시</span>
+                </span>
+                <span class="replay-check">✓</span>
+              </button>
+              <button type="button" class="replay-menu-item" data-replay="NONE" onclick="selectReplayPublishType('NONE')" role="menuitem">
+                <span>🚫</span>
+                <span class="flex-1 text-left">
+                  <strong class="block text-[11px]">생성 안함</strong>
+                  <span class="block text-[9.5px] opacity-70">다시보기 저장하지 않음</span>
+                </span>
+                <span class="replay-check">✓</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 4종 방송 옵션 세그먼트 박스 -->
+          <div class="stream-opt-group" role="group" aria-label="방송 세부 옵션">
+            <!-- 1. 연령 제한 (19) -->
+            <button type="button" id="btn-opt-adult" onclick="toggleStreamOptionCheckbox('toggle-adult')" class="stream-opt-btn" data-tooltip="연령제한 (19세): OFF" aria-pressed="false" aria-label="연령제한 설정">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <circle cx="12" cy="12" r="9.5"/>
+                <text x="12" y="15.3" text-anchor="middle" fill="currentColor" stroke="none" font-size="9.5" font-weight="800" font-family="system-ui,sans-serif">19</text>
+              </svg>
+            </button>
+            <!-- 2. 클립 허용 -->
+            <button type="button" id="btn-opt-clip" onclick="toggleStreamOptionCheckbox('toggle-clip')" class="stream-opt-btn is-clip-on" data-tooltip="클립 허용: ON" aria-pressed="true" aria-label="클립 허용">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="6" cy="6" r="3"/>
+                <circle cx="6" cy="18" r="3"/>
+                <line x1="20" y1="4" x2="8.12" y2="15.88"/>
+                <line x1="14.47" y1="14.48" x2="20" y2="20"/>
+                <line x1="8.12" y1="8.12" x2="12" y2="12"/>
+              </svg>
+            </button>
+            <!-- 3. 해외 시청 허용 (2선 지구본) -->
+            <button type="button" id="btn-opt-overseas" onclick="toggleStreamOptionCheckbox('toggle-overseas')" class="stream-opt-btn is-overseas-on" data-tooltip="해외 시청 허용: ON" aria-pressed="true" aria-label="해외 시청 허용">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9"/>
+                <path d="M3.6 9h16.8M3.6 15h16.8"/>
+                <path d="M12 3a11 11 0 0 1 3 9 11 11 0 0 1-3 9 11 11 0 0 1-3-9 11 11 0 0 1 3-9z"/>
+              </svg>
+            </button>
+            <!-- 4. 유료 프로모션 (AD) -->
+            <button type="button" id="btn-opt-paid" onclick="toggleStreamOptionCheckbox('toggle-paid-promotion')" class="stream-opt-btn" data-tooltip="유료 프로모션 (AD): OFF" aria-pressed="false" aria-label="유료 프로모션 포함">
+              <svg width="18" height="14" viewBox="0 0 26 18" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                <rect x="1" y="1.5" width="24" height="15" rx="6"/>
+                <text x="13" y="12.2" text-anchor="middle" fill="currentColor" stroke="none" font-size="8.5" font-weight="800" font-family="system-ui,sans-serif">AD</text>
+              </svg>
+            </button>
+          </div>
+
+          <!-- 파티 관리 버튼 (참가 중일 때 녹색 강조 + 인원 뱃지) -->
+          <button type="button" id="btn-party-popover" onclick="togglePartyPopover()" class="flex items-center rounded-lg bg-[#121721] hover:bg-[#161F2E] border border-[#243044] hover:border-[#00FFA3]/50 text-slate-200 hover:text-white transition-all cursor-pointer leading-none group" title="치지직 합방 파티 만들기 및 참가">
+            <span class="toolbar-btn-label font-bold flex items-center gap-1 leading-none">
+              <span>🎉</span><span id="party-btn-text">파티</span>
+            </span>
+            <span id="party-btn-count-badge" class="hidden text-[9px] px-1 py-0.5 rounded bg-[#00FFA3] text-[#080A0D] font-mono font-extrabold leading-none">0</span>
+          </button>
+        </div>
 
         <!-- [팝오버 3] 합방 파티 관리 팝오버 -->
         <div id="popover-party" class="hidden absolute right-0 top-full mt-1.5 w-[86px] bg-[#0F1522] border border-[#2B3E5E] rounded-xl shadow-[0_20px_45px_rgba(0,0,0,0.95)] z-40 p-1.5 space-y-2 ring-1 ring-[#00FFA3]/20 text-xs">
@@ -486,7 +560,7 @@
           <span id="title-count" class="text-[10.5px] text-slate-400 font-medium leading-none">0/50</span>
         </div>
         <div class="relative">
-          <input id="live-title" type="text" class="chzzk-input text-xs pr-7" placeholder="방송 제목을 입력하세요" maxlength="50" />
+          <input id="live-title" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" class="chzzk-input text-xs pr-7" placeholder="방송 제목을 입력하세요" maxlength="50" />
           <button id="title-clear" onclick="clearTitle()" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-chzzk-danger text-xs font-bold cursor-pointer" style="display:none;" title="제목 지우기">✕</button>
         </div>
       </div>
@@ -606,86 +680,15 @@
         </div>
       </div>
 
-      <!-- 구분선 및 방송 옵션 물방울 2-Way 세그먼트 알약 탭 -->
-      <div class="border-t border-[#1E2738] pt-1.5 space-y-1.5">
-        <!-- 2-Way Liquid Droplet Segmented Pill Tab Header -->
-        <div id="stream-option-liquid-tabs" class="liquid-tab-group liquid-full">
-          <div class="liquid-pill"></div>
-          <button type="button" id="tab-btn-replay" onclick="switchStreamOptionTab('replay')" class="liquid-tab-btn active !py-1">
-            <span>📺</span> <span>다시보기</span>
-            <span id="dot-dirty-tab-replay" class="dot-dirty" style="display:none;" title="다시보기 설정 변경됨"></span>
-          </button>
-          <button type="button" id="tab-btn-stream" onclick="switchStreamOptionTab('stream')" class="liquid-tab-btn !py-1">
-            <span>⚙️</span> <span>방송 옵션</span>
-            <span id="dot-dirty-tab-stream" class="dot-dirty" style="display:none;" title="방송 세부 옵션 변경됨"></span>
-          </button>
-        </div>
-
-        <!-- 탭 1: 다시보기 설정 패널 -->
-        <div id="tab-pane-replay" class="bg-[#121721] p-1.5 rounded-lg border border-[#1E2738] tab-pane-animate">
-          <div id="container-replay-radios" class="grid grid-cols-3 gap-1">
-            <label class="cursor-pointer select-none flex items-center justify-between px-1.5 py-1 rounded bg-[#0B0F15] border border-[#1E2738] hover:border-[#2A374E] transition-all text-[10.5px] text-slate-200 font-medium" title="확인 후 수동 게시">
-              <span class="flex items-center gap-1">
-                <span>👀</span> <span>확인 후</span>
-                <span id="lock-replay-manual" class="lock-replay-disabled text-[9px] text-amber-400 font-bold" style="display:none;" title="같이보기 방송 규정으로 선택 불가">🔒</span>
-              </span>
-              <input type="radio" name="replayPublishType" value="MANUAL" class="chzzk-radio" checked />
-            </label>
-            <label class="cursor-pointer select-none flex items-center justify-between px-1.5 py-1 rounded bg-[#0B0F15] border border-[#1E2738] hover:border-[#2A374E] transition-all text-[10.5px] text-slate-200 font-medium" title="방송 종료 시 자동 게시">
-              <span class="flex items-center gap-1">
-                <span>🤖</span> <span>자동게시</span>
-                <span id="lock-replay-auto" class="lock-replay-disabled text-[9px] text-amber-400 font-bold" style="display:none;" title="같이보기 방송 규정으로 선택 불가">🔒</span>
-              </span>
-              <input type="radio" name="replayPublishType" value="AUTO" class="chzzk-radio" />
-            </label>
-            <label class="cursor-pointer select-none flex items-center justify-between px-1.5 py-1 rounded bg-[#0B0F15] border border-[#1E2738] hover:border-[#2A374E] transition-all text-[10.5px] text-slate-200 font-medium" title="다시보기 생성 안 함">
-              <span class="flex items-center gap-1">
-                <span>🚫</span> <span>생성안함</span>
-              </span>
-              <input type="radio" name="replayPublishType" value="NONE" class="chzzk-radio" />
-            </label>
-          </div>
-        </div>
-
-        <!-- 탭 2: 방송 세부 옵션 패널 (2x2 그리드: 연령제한, 클립허용, 해외시청, 유료프로모션) -->
-        <div id="tab-pane-stream" class="bg-[#121721] p-1.5 rounded-lg border border-[#1E2738] hidden">
-          <div class="grid grid-cols-2 gap-1">
-            <!-- 연령 제한 -->
-            <label id="label-adult" for="toggle-adult" class="cursor-pointer select-none flex items-center justify-between px-1.5 py-1 rounded bg-[#0B0F15] border border-[#1E2738]/80 hover:border-[#2A374E] transition-all text-[10.5px] text-slate-200 font-medium" title="연령 제한 (성인 방송)">
-              <span class="flex items-center gap-1.5">
-                <span>🔞</span> <span>연령제한</span>
-                <span id="lock-adult" class="text-[9px] text-amber-400 font-bold ml-0.5" style="display:none;" title="같이보기 콘텐츠 규정으로 연령 제한 고정됨">🔒</span>
-              </span>
-              <input type="checkbox" id="toggle-adult" class="chzzk-checkbox-input" />
-            </label>
-
-            <!-- 클립 허용 -->
-            <label id="label-clip" for="toggle-clip" class="cursor-pointer select-none flex items-center justify-between px-1.5 py-1 rounded bg-[#0B0F15] border border-[#1E2738]/80 hover:border-[#2A374E] transition-all text-[10.5px] text-slate-200 font-medium" title="시청자 클립 생성 허용">
-              <span class="flex items-center gap-1.5">
-                <span>✂️</span> <span>클립허용</span>
-                <span id="lock-clip" class="text-[9px] text-amber-400 font-bold ml-0.5" style="display:none;" title="같이보기 규정으로 고정됨">🔒</span>
-              </span>
-              <input type="checkbox" id="toggle-clip" class="chzzk-checkbox-input" checked />
-            </label>
-
-            <!-- 해외 시청 -->
-            <label id="label-overseas" for="toggle-overseas" class="cursor-pointer select-none flex items-center justify-between px-1.5 py-1 rounded bg-[#0B0F15] border border-[#1E2738]/80 hover:border-[#2A374E] transition-all text-[10.5px] text-slate-200 font-medium" title="해외 시청 허용 (체크 시 해외 시청 가능, 해제 시 한국 시청자만 시청 가능 - krOnlyViewing)">
-              <span class="flex items-center gap-1.5">
-                <span>🌐</span> <span>해외시청</span>
-                <span id="lock-overseas" class="text-[9px] text-amber-400 font-bold ml-0.5" style="display:none;" title="같이보기 규정으로 고정됨">🔒</span>
-              </span>
-              <input type="checkbox" id="toggle-overseas" class="chzzk-checkbox-input" checked />
-            </label>
-
-            <!-- 유료 프로모션 표기 -->
-            <label for="toggle-paid-promotion" class="cursor-pointer select-none flex items-center justify-between px-1.5 py-1 rounded bg-[#0B0F15] border border-[#1E2738]/80 hover:border-[#2A374E] transition-all text-[10.5px] text-slate-200 font-medium" title="유료 프로모션 포함 (광고/협찬 방송 시 법적 표기)">
-              <span class="flex items-center gap-1.5">
-                <span>💵</span> <span>유료프로모션</span>
-              </span>
-              <input type="checkbox" id="toggle-paid-promotion" class="chzzk-checkbox-input" />
-            </label>
-          </div>
-        </div>
+      <!-- 기존 상태 연동용 숨김 입력 요소 유지 -->
+      <div class="hidden" aria-hidden="true">
+        <input type="radio" name="replayPublishType" value="MANUAL" checked />
+        <input type="radio" name="replayPublishType" value="AUTO" />
+        <input type="radio" name="replayPublishType" value="NONE" />
+        <input type="checkbox" id="toggle-adult" />
+        <input type="checkbox" id="toggle-clip" checked />
+        <input type="checkbox" id="toggle-overseas" checked />
+        <input type="checkbox" id="toggle-paid-promotion" />
       </div>
 
     </div>
@@ -712,7 +715,7 @@
     <header class="flex items-center justify-between mb-2 border-b border-chzzk-border pb-2">
       <h2 id="urls-panel-title" class="flex items-center gap-1.5 text-xs font-bold text-white"><span class="text-base" aria-hidden="true">📚</span><span>오버레이 &amp; 방송 소스</span></h2>
       <div class="flex items-center gap-1">
-        <button type="button" id="urls-panel-refresh" onclick="fetchStreamingInfo(false)" hidden class="icon-refresh-btn" title="새로고침" aria-label="방송 URL 새로고침">
+        <button type="button" id="urls-panel-refresh" onclick="fetchStreamingInfo()" hidden class="icon-refresh-btn" title="새로고침" aria-label="방송 URL 새로고침">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
         </button>
         <button type="button" onclick="toggleUrlsPanel()" aria-label="오버레이 및 방송 소스 닫기" title="닫기" class="w-6 h-6 rounded-md bg-chzzk-card border border-chzzk-border flex items-center justify-center hover:border-chzzk-muted transition-colors cursor-pointer">
@@ -1180,7 +1183,7 @@
                   <span class="text-xs text-amber-400/80 group-hover:text-amber-300">🔑</span>
                   <span>쿠키 직접 입력하기 (고급)</span>
                 </div>
-                <span id="cookie-accordion-chevron" class="text-[9px] text-slate-500 group-hover:text-amber-300 transition-transform">▼</span>
+                <span class="text-[9px] text-slate-500 group-hover:text-amber-300 transition-transform">▼</span>
               </button>
 
               <!-- 클릭 시 아코디언 창으로 모핑되는 입력 폼 패널 -->
@@ -1997,14 +2000,7 @@ SOFTWARE.</div>
         <div id="confirm-modal-custom-content" class="hidden"></div>
       </div>
 
-      <div id="confirm-modal-buttons" class="flex items-center justify-end gap-2 pt-2 border-t border-[#1E1E2A]">
-        <button type="button" id="confirm-modal-cancel" onclick="window.__resolveConfirmModal(false)" class="px-3 py-1.5 rounded-lg bg-[#1C1C26] hover:bg-[#282837] text-zinc-300 text-xs font-medium transition-colors cursor-pointer">
-          취소
-        </button>
-        <button type="button" id="confirm-modal-ok" onclick="window.__resolveConfirmModal(true)" class="px-3.5 py-1.5 rounded-lg bg-[#00FFA3] hover:bg-[#00E591] text-black text-xs font-bold transition-all cursor-pointer">
-          확인
-        </button>
-      </div>
+      <div id="confirm-modal-buttons" class="flex items-center justify-end gap-2 pt-2 border-t border-[#1E1E2A]"></div>
     </div>
   </div>
 
@@ -2028,7 +2024,7 @@ SOFTWARE.</div>
       </div>
       <!-- 입력창 -->
       <div class="space-y-1">
-        <input id="input-board-message" type="text" maxlength="25" oninput="onBoardMessageInput(this.value)" class="w-full bg-[#0E1522] border border-[#1E2738] focus:border-[#5C3BFF] rounded-lg px-2.5 py-1.5 text-xs text-white outline-none" placeholder="전광판 노출 메시지 입력 (최대 25자)" />
+        <input id="input-board-message" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" maxlength="25" oninput="onBoardMessageInput(this.value)" class="w-full bg-[#0E1522] border border-[#1E2738] focus:border-[#5C3BFF] rounded-lg px-2.5 py-1.5 text-xs text-white outline-none" placeholder="전광판 노출 메시지 입력 (최대 25자)" />
         <div class="flex justify-between items-center text-[10px] text-slate-500">
           <span>공백·특수문자 포함 최대 25자</span>
           <span id="count-board-message" class="font-mono text-slate-400">0/25</span>
@@ -2300,6 +2296,13 @@ SOFTWARE.</div>
       <div class="overflow-auto flex items-center justify-center bg-[#080B10] rounded-lg border border-[#1E2738] p-1">
         <img id="guide-image-modal-img" src="" alt="가이드 확대 이미지" class="max-w-[90vw] max-h-[78vh] w-auto h-auto object-contain rounded" />
       </div>
+    </div>
+  </div>
+
+  <!-- ===== 내 채널 컴팩트 마이페이지 모달 ===== -->
+  <div id="modal-mypage" class="fixed inset-0 flex items-center justify-center p-2.5 hidden" onclick="if(event.target===this) closeMyPageModal()">
+    <div id="mypage-modal-card" class="flex flex-col overflow-hidden" style="max-height: calc(100dvh / var(--chzzk-zoom, 1.2) - 20px)" onclick="event.stopPropagation()">
+      <div id="mypage-modal-body" class="overflow-y-auto p-3 space-y-2.5 text-xs text-slate-200"></div>
     </div>
   </div>
 

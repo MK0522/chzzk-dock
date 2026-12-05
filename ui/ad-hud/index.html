@@ -144,6 +144,17 @@
       opacity: var(--hud-accent-alpha);
       will-change: transform;
     }
+
+    .hud-progress-bar.indeterminate {
+      width: 42%;
+      animation: hud-indeterminate 1.4s ease-in-out infinite;
+    }
+
+    @keyframes hud-indeterminate {
+      0% { transform: translateX(-60%); }
+      50% { transform: translateX(120%); }
+      100% { transform: translateX(260%); }
+    }
   </style>
 </head>
 <body>
@@ -222,6 +233,7 @@
         if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
         if (fadeTimer) { clearTimeout(fadeTimer); fadeTimer = null; }
         if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+        progressEl.classList.remove('indeterminate');
       }
 
       function triggerShake() {
@@ -265,8 +277,13 @@
         applyTheme(state);
         titleEl.textContent = ev.title || '중간광고';
 
+        const isPersistentPlaying = state === 'PLAYING' && !ev.preview && Number(ev.durationSec) === 0;
+
         let remaining = typeof ev.remainingSec === 'number' ? ev.remainingSec : null;
-        if (remaining !== null && remaining >= 0) {
+        if (isPersistentPlaying) {
+          timerEl.textContent = formatMMSS(0);
+          timerEl.hidden = false;
+        } else if (remaining !== null && remaining >= 0) {
           timerEl.textContent = formatMMSS(remaining);
           timerEl.hidden = false;
         } else {
@@ -280,7 +297,7 @@
           countEl.hidden = true;
         }
 
-        const durSec = Math.min(10, Math.max(3, Number(ev.durationSec) || 7));
+        const durSec = isPersistentPlaying ? 120 : Math.min(10, Math.max(3, Number(ev.durationSec) || 7));
         const durMs = durSec * 1000;
         activeUntil = Date.now() + durMs;
 
@@ -292,27 +309,38 @@
         }
 
         progressEl.style.transition = 'none';
-        progressEl.style.transform = 'scaleX(1)';
-        void progressEl.offsetWidth;
-        progressEl.style.transition = `transform ${durMs}ms linear`;
-        progressEl.style.transform = 'scaleX(0)';
-
-        if (remaining !== null && remaining > 0) {
+        if (isPersistentPlaying) {
+          progressEl.style.transform = '';
+          progressEl.classList.add('indeterminate');
+          let elapsed = 0;
           tickTimer = setInterval(() => {
             if (currentGen !== myGen) return;
-            remaining = Math.max(0, remaining - 1);
-            timerEl.textContent = formatMMSS(remaining);
-            if (remaining <= 0 && tickTimer) {
-              clearInterval(tickTimer);
-              tickTimer = null;
-            }
+            elapsed += 1;
+            timerEl.textContent = formatMMSS(elapsed);
           }, 1000);
-        }
+        } else {
+          progressEl.style.transform = 'scaleX(1)';
+          void progressEl.offsetWidth;
+          progressEl.style.transition = `transform ${durMs}ms linear`;
+          progressEl.style.transform = 'scaleX(0)';
 
-        fadeTimer = setTimeout(() => {
-          if (currentGen !== myGen || (!ev.preview && !forcePreviewPass && overlayMode === 1)) return;
-          pill.classList.remove('visible');
-        }, Math.max(300, durMs - 220));
+          if (remaining !== null && remaining > 0) {
+            tickTimer = setInterval(() => {
+              if (currentGen !== myGen) return;
+              remaining = Math.max(0, remaining - 1);
+              timerEl.textContent = formatMMSS(remaining);
+              if (remaining <= 0 && tickTimer) {
+                clearInterval(tickTimer);
+                tickTimer = null;
+              }
+            }, 1000);
+          }
+
+          fadeTimer = setTimeout(() => {
+            if (currentGen !== myGen || (!ev.preview && !forcePreviewPass && overlayMode === 1)) return;
+            pill.classList.remove('visible');
+          }, Math.max(300, durMs - 220));
+        }
 
         hideTimer = setTimeout(() => {
           if (currentGen !== myGen) return;

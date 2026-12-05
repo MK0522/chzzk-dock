@@ -54,11 +54,8 @@
       displayMode + ' [role="log"] { --fixed-components-height: 0px !important; }',
       ...['neutral','dark-violet','teal','green','camel','brick'].map((color, i) => displayMode + ' [class*="_container_120bf_"]' + (i ? '[class*="_level' + (i-1) + '_120bf_"]' : '') + ' { background-color: color-mix(in srgb, var(--sem-color-surface-function-donation-' + color + ') calc(var(--donation-alpha, 1) * 100%), transparent) !important; }'),
       displayMode + ' [class*="_chatting_message_"] { text-shadow: 0 1px 3px #000; }',
-      // Chat scale (100%~170%) controlled from source settings across all modes.
-      'html.chzzk-dock-overlay [role="log"] [class*="_wrapper_1li40_"], html.chzzk-dock-overlay [role="log"] [class*="_floating_1li40_"] { --chat-scale: var(--dock-chat-scale, 1) !important; }',
-      'html.chzzk-dock-overlay [role="log"] [class*="_chatting_message_"] { font-size: calc(14px * var(--dock-chat-scale, 1)) !important; line-height: calc(20px * var(--dock-chat-scale, 1)) !important; }',
-      'html.chzzk-dock-overlay [role="log"] [class*="_chatting_message_"] [class*="_button_"] img { width: calc(24px * var(--dock-chat-scale, 1)) !important; height: calc(24px * var(--dock-chat-scale, 1)) !important; }',
-      'html.chzzk-dock-overlay [role="log"] [class*="_nickname_"] img { width: calc(18px * var(--dock-chat-scale, 1)) !important; height: calc(18px * var(--dock-chat-scale, 1)) !important; }',
+      // Chat scale (100%~170%) scales chat items proportionally (nicknames, badges, emotes, messages, donations).
+      'html.chzzk-dock-overlay [role="log"] > div { zoom: var(--dock-chat-scale, 1) !important; }',
       // Interact mode: keep [role="log"] flex-basis 0% so scroll never squashes ranking strip.
       interactMode + ' [role="log"] { min-height: 0 !important; flex: 1 1 0% !important; }',
       interactMode + ' #aside-chatting > :not([role="log"]):not([class*="_area_nu1j9_"]), ' + interactMode + ' [class*="_container_wl8bq_"] { flex: 0 0 auto !important; flex-shrink: 0 !important; }',

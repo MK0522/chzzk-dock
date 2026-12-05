@@ -310,13 +310,6 @@ func truncateLogBody(data []byte, limit int) string {
 	return s[:limit] + "...(truncated)"
 }
 
-func intPtrVal(p *int, fallback int) int {
-	if p == nil {
-		return fallback
-	}
-	return *p
-}
-
 func formatIntPtrLog(p *int) string {
 	if p == nil {
 		return "nil"
@@ -339,27 +332,27 @@ func adSlotKey(st *AdTimelineState, now time.Time) string {
 }
 
 type AdMonitor struct {
-	mu                 sync.Mutex
-	started            bool
-	wakeCh             chan struct{}
-	lastPollAt         time.Time
-	lastLiveChannel    string
-	lastState          string
-	lastBlockedReason  string
-	lastCountStr       string
-	lastRechargeStr    string
-	lastRawLogged      bool
-	cached             *AdTimelineState
-	cachedAt           time.Time
-	warnedSlots        map[string]bool
-	urgentSlots        map[string]bool
-	playingSlots       map[string]bool
-	autoDelayedSession string
-	prevAutoEligible   bool
-	pendingPreview     *AdHudEvent
-	pendingPreviewAt   time.Time
-	hotkeyBusy         bool
-	gen                atomic.Uint64
+	mu                     sync.Mutex
+	started                bool
+	wakeCh                 chan struct{}
+	lastPollAt             time.Time
+	lastLiveChannel        string
+	lastState              string
+	lastBlockedReason      string
+	lastCountStr           string
+	lastRawLogged          bool
+	cached                 *AdTimelineState
+	cachedAt               time.Time
+	warnedSlots            map[string]bool
+	urgentSlots            map[string]bool
+	playingSlots           map[string]bool
+	playingHudActive       bool
+	autoPostponing         bool
+	autoPostponeRetryAfter time.Time
+	pendingPreview         *AdHudEvent
+	pendingPreviewAt       time.Time
+	hotkeyBusy             bool
+	gen                    atomic.Uint64
 }
 
 var globalAdMonitor = &AdMonitor{
@@ -446,6 +439,17 @@ func findAdHudLayer() (core.OverlayLayer, bool) {
 	return core.OverlayLayer{}, false
 }
 
+func (m *AdMonitor) dispatchHudEvent(ev AdHudEvent) {
+	b, err := json.Marshal(ev)
+	if err != nil {
+		return
+	}
+	core.LogInfo("[AdHUD] HUD 표시 (type=%s state=%s reason=%s title=%q rem=%s count=%s dur=%ds shake=%t gen=%d preview=%t)",
+		ev.Type, ev.State, ev.Reason, ev.Title, formatIntPtrLog(ev.RemainingSec), formatIntPtrLog(ev.PostponeCount), ev.DurationSec, ev.Shake, ev.Gen, ev.Preview)
+	broadcastDockEvent("ad-hud", string(b))
+	core.SetOverlayHudVisible(ev.Type != "hide")
+}
+
 func (m *AdMonitor) emitHud(ev AdHudEvent, layer core.OverlayLayer) {
 	ev.Gen = m.gen.Add(1)
 	if !ev.Preview && ev.BgOpacity < 0 && layer.ID != "" {
@@ -457,14 +461,7 @@ func (m *AdMonitor) emitHud(ev AdHudEvent, layer core.OverlayLayer) {
 	if layer.ID != "" && !ev.Preview {
 		ev.CrispAccent = layer.EffectiveCrispAccent()
 	}
-	b, err := json.Marshal(ev)
-	if err != nil {
-		return
-	}
-	core.LogInfo("[AdHUD] HUD 표시 (type=%s state=%s reason=%s title=%q rem=%s count=%s dur=%ds shake=%t gen=%d preview=%t)",
-		ev.Type, ev.State, ev.Reason, ev.Title, formatIntPtrLog(ev.RemainingSec), formatIntPtrLog(ev.PostponeCount), ev.DurationSec, ev.Shake, ev.Gen, ev.Preview)
-	broadcastDockEvent("ad-hud", string(b))
-	core.SetOverlayHudVisible(ev.Type != "hide")
+	m.dispatchHudEvent(ev)
 }
 
 func (m *AdMonitor) loop() {
@@ -495,7 +492,11 @@ func (m *AdMonitor) tick(forced bool) {
 
 	now := time.Now()
 	m.mu.Lock()
-	due := forced || m.lastPollAt.IsZero() || now.Sub(m.lastPollAt) >= 15*time.Second
+	pollInterval := 15 * time.Second
+	if m.cached != nil && m.cached.IsLive && m.cached.State == "PLAYING" {
+		pollInterval = 3 * time.Second
+	}
+	due := forced || m.lastPollAt.IsZero() || now.Sub(m.lastPollAt) >= pollInterval
 	if due {
 		m.lastPollAt = now
 	}
@@ -537,20 +538,31 @@ func (m *AdMonitor) tick(forced bool) {
 	}
 }
 
+func (m *AdMonitor) resetSlotTrackingLocked() {
+	m.autoPostponing = false
+	m.autoPostponeRetryAfter = time.Time{}
+	clear(m.warnedSlots)
+	clear(m.urgentSlots)
+	clear(m.playingSlots)
+}
+
 func (m *AdMonitor) resetLiveTracking() {
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.cached != nil || m.lastState != "" {
+	shouldHide := m.playingHudActive
+	if m.cached != nil || m.lastState != "" || shouldHide {
 		m.cached = nil
 		m.lastState = ""
 		m.lastBlockedReason = ""
+		m.lastCountStr = ""
 		m.lastLiveChannel = ""
 		m.lastRawLogged = false
-		m.autoDelayedSession = ""
-		m.prevAutoEligible = false
-		m.warnedSlots = make(map[string]bool)
-		m.urgentSlots = make(map[string]bool)
-		m.playingSlots = make(map[string]bool)
+		m.playingHudActive = false
+		m.resetSlotTrackingLocked()
+	}
+	m.mu.Unlock()
+	if shouldHide {
+		layer, _ := findAdHudLayer()
+		m.emitHud(AdHudEvent{Type: "hide"}, layer)
 	}
 }
 
@@ -558,17 +570,19 @@ func (m *AdMonitor) ingestTimeline(st *AdTimelineState, rawSnippet string, layer
 	if !st.IsLive {
 		m.mu.Lock()
 		wasLive := m.lastState != "" && m.lastState != "OFFLINE"
+		shouldHide := m.playingHudActive
 		m.cached = st
 		m.cachedAt = now
 		m.lastState = "OFFLINE"
 		m.lastBlockedReason = "OFFLINE"
-		m.autoDelayedSession = ""
-		m.prevAutoEligible = false
+		m.lastCountStr = ""
+		m.playingHudActive = false
 		m.lastRawLogged = false
-		m.warnedSlots = make(map[string]bool)
-		m.urgentSlots = make(map[string]bool)
-		m.playingSlots = make(map[string]bool)
+		m.resetSlotTrackingLocked()
 		m.mu.Unlock()
+		if shouldHide {
+			m.emitHud(AdHudEvent{Type: "hide"}, layer)
+		}
 		if wasLive {
 			core.LogInfo("[AdHUD] 방송 오프라인 전환 감지 -> 세션 락 초기화")
 		}
@@ -577,11 +591,11 @@ func (m *AdMonitor) ingestTimeline(st *AdTimelineState, rawSnippet string, layer
 
 	m.mu.Lock()
 	if m.lastLiveChannel != "" && m.lastLiveChannel != st.ChannelID {
-		m.autoDelayedSession = ""
-		m.prevAutoEligible = false
-		m.warnedSlots = make(map[string]bool)
-		m.urgentSlots = make(map[string]bool)
-		m.playingSlots = make(map[string]bool)
+		m.resetSlotTrackingLocked()
+	}
+	shouldHide := m.playingHudActive && st.State != "PLAYING"
+	if shouldHide {
+		m.playingHudActive = false
 	}
 	m.lastLiveChannel = st.ChannelID
 	m.cached = st
@@ -589,15 +603,18 @@ func (m *AdMonitor) ingestTimeline(st *AdTimelineState, rawSnippet string, layer
 
 	countStr := formatIntPtrLog(st.RemainedPostponeCount)
 	rechargeStr := formatIntPtrLog(st.PostponeRechargingRemainedSecond)
-	stateChanged := !m.lastRawLogged || m.lastState != st.State || m.lastBlockedReason != st.PostponeBlockedReason || m.lastCountStr != countStr || m.lastRechargeStr != rechargeStr
+	stateChanged := !m.lastRawLogged || m.lastState != st.State || m.lastBlockedReason != st.PostponeBlockedReason || m.lastCountStr != countStr
 	if stateChanged {
 		m.lastRawLogged = true
 		m.lastState = st.State
 		m.lastBlockedReason = st.PostponeBlockedReason
 		m.lastCountStr = countStr
-		m.lastRechargeStr = rechargeStr
 	}
 	m.mu.Unlock()
+
+	if shouldHide {
+		m.emitHud(AdHudEvent{Type: "hide"}, layer)
+	}
 
 	if stateChanged && rawSnippet != "" {
 		core.LogInfo("[AdHUD] 타임라인 갱신 state=%s blocked=%q rem=%s count=%s recharge=%s ctrl=%q reminder=%s(%ds) adList=%d raw=%s",
@@ -617,24 +634,22 @@ func (m *AdMonitor) evaluateTransitions(st *AdTimelineState, layer core.OverlayL
 		return
 	}
 
-	// Event-triggered auto-delay: fires immediately once when postponing becomes eligible.
+	// Event-triggered auto-delay: fires immediately when postponing is eligible (drains up to remaining count).
 	m.mu.Lock()
 	if !layer.AutoDelayFirst {
-		m.autoDelayedSession = ""
-		m.prevAutoEligible = false
+		m.autoPostponeRetryAfter = time.Time{}
 		m.mu.Unlock()
 	} else {
 		eligible := st.IsLive && st.PostponeBlockedReason == "" && st.RemainedPostponeCount != nil && *st.RemainedPostponeCount > 0
-		becameEligible := eligible && !m.prevAutoEligible && m.autoDelayedSession != st.ChannelID
-		m.prevAutoEligible = eligible
-		if becameEligible {
-			m.autoDelayedSession = st.ChannelID
+		shouldStart := eligible && !m.autoPostponing && (m.autoPostponeRetryAfter.IsZero() || !now.Before(m.autoPostponeRetryAfter))
+		if shouldStart {
+			m.autoPostponing = true
 		}
 		m.mu.Unlock()
-		if becameEligible {
-			core.LogInfo("[AdHUD] 자동 연기 이벤트 트리거 (rem=%s count=%d) -> postpone 자동 호출",
+		if shouldStart {
+			core.LogInfo("[AdHUD] 자동 연기 이벤트 트리거 (rem=%s count=%d) -> 연속 postpone 자동 호출",
 				formatIntPtrLog(st.RemainedSecond), *st.RemainedPostponeCount)
-			go m.executePostpone(st.ChannelID, layer, st)
+			go m.executeAutoPostponeLoop(st.ChannelID, layer, st)
 			return
 		}
 	}
@@ -646,7 +661,7 @@ func (m *AdMonitor) evaluateTransitions(st *AdTimelineState, layer core.OverlayL
 		if !m.warnedSlots[slot] {
 			m.warnedSlots[slot] = true
 			if layer.Alerts.Warn10mEnabled() {
-				ev := buildStateHudEvent(st, layer, false)
+				ev := buildStateHudEvent(st, layer)
 				eventToEmit = &ev
 			}
 		}
@@ -654,7 +669,7 @@ func (m *AdMonitor) evaluateTransitions(st *AdTimelineState, layer core.OverlayL
 		if !m.urgentSlots[slot] {
 			m.urgentSlots[slot] = true
 			if layer.Alerts.Urgent10sEnabled() {
-				ev := buildStateHudEvent(st, layer, false)
+				ev := buildStateHudEvent(st, layer)
 				eventToEmit = &ev
 			}
 		}
@@ -662,7 +677,8 @@ func (m *AdMonitor) evaluateTransitions(st *AdTimelineState, layer core.OverlayL
 		if !m.playingSlots[slot] {
 			m.playingSlots[slot] = true
 			if layer.Alerts.PlayingEnabled() {
-				ev := buildStateHudEvent(st, layer, false)
+				ev := buildStateHudEvent(st, layer)
+				m.playingHudActive = true
 				eventToEmit = &ev
 			}
 		}
@@ -674,7 +690,7 @@ func (m *AdMonitor) evaluateTransitions(st *AdTimelineState, layer core.OverlayL
 	}
 }
 
-func buildStateHudEvent(st *AdTimelineState, layer core.OverlayLayer, shake bool) AdHudEvent {
+func buildStateHudEvent(st *AdTimelineState, layer core.OverlayLayer) AdHudEvent {
 	dur := layer.EffectiveHudDurationSec()
 	ev := AdHudEvent{
 		Type:          "show",
@@ -683,7 +699,6 @@ func buildStateHudEvent(st *AdTimelineState, layer core.OverlayLayer, shake bool
 		PostponeCount: st.RemainedPostponeCount,
 		MaxPostpone:   st.MaxPostponeCount,
 		DurationSec:   dur,
-		Shake:         shake,
 		BgOpacity:     effectiveHudBgOpacity(layer),
 		CrispAccent:   layer.EffectiveCrispAccent(),
 	}
@@ -694,7 +709,7 @@ func buildStateHudEvent(st *AdTimelineState, layer core.OverlayLayer, shake bool
 		ev.Title = "곧 광고"
 	case "PLAYING":
 		ev.Title = "광고 재생중"
-		ev.DurationSec = 4
+		ev.DurationSec = 0
 		ev.RemainingSec = nil
 	default:
 		ev.Title = "중간광고"
@@ -815,34 +830,36 @@ func (m *AdMonitor) HandlePostponeHotkey() {
 		return
 	}
 
-	m.executePostpone(cid, layer, st)
+	m.executePostpone(cid, layer, st, false)
 }
 
-func (m *AdMonitor) executePostpone(cid string, layer core.OverlayLayer, prev *AdTimelineState) {
+func (m *AdMonitor) executePostpone(cid string, layer core.OverlayLayer, prev *AdTimelineState, isAuto bool) (*AdTimelineState, bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 	defer cancel()
 
 	path := fmt.Sprintf("/manage/v2/channels/%s/live-ad-schedule/postpone", cid)
 	status, respData, err := callChzzkCtx(ctx, "POST", path, nil, true)
 	if err != nil || status < 200 || status >= 300 {
-		core.LogWarn("[AdHUD] postpone API 실패 (status=%d err=%v body=%s)", status, err, truncateLogBody(respData, 300))
-		failEv := AdHudEvent{
-			Type:          "show",
-			State:         "BLOCKED",
-			Reason:        "POSTPONE_FAILED",
-			Title:         "미루기 요청 실패",
-			PostponeCount: prev.RemainedPostponeCount,
-			MaxPostpone:   prev.MaxPostponeCount,
-			DurationSec:   4,
-			Shake:         true,
-			BgOpacity:     effectiveHudBgOpacity(layer),
-			CrispAccent:   layer.EffectiveCrispAccent(),
+		core.LogWarn("[AdHUD] postpone API 실패 (auto=%t status=%d err=%v body=%s)", isAuto, status, err, truncateLogBody(respData, 300))
+		if !isAuto {
+			failEv := AdHudEvent{
+				Type:          "show",
+				State:         "BLOCKED",
+				Reason:        "POSTPONE_FAILED",
+				Title:         "미루기 요청 실패",
+				PostponeCount: prev.RemainedPostponeCount,
+				MaxPostpone:   prev.MaxPostponeCount,
+				DurationSec:   4,
+				Shake:         true,
+				BgOpacity:     effectiveHudBgOpacity(layer),
+				CrispAccent:   layer.EffectiveCrispAccent(),
+			}
+			m.emitHud(failEv, layer)
 		}
-		m.emitHud(failEv, layer)
-		return
+		return nil, false
 	}
 
-	core.LogInfo("[AdHUD] postpone API 성공 (status=%d body=%s)", status, truncateLogBody(respData, 200))
+	core.LogInfo("[AdHUD] postpone API 성공 (auto=%t status=%d body=%s)", isAuto, status, truncateLogBody(respData, 200))
 	time.Sleep(250 * time.Millisecond)
 
 	reCtx, reCancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -864,6 +881,7 @@ func (m *AdMonitor) executePostpone(cid string, layer core.OverlayLayer, prev *A
 			core.LogWarn("[AdHUD] postpone 직후 재조회 반영 지연 감지 (prevCount=%d afterCount=%d) -> 화면 표시 %d",
 				*prev.RemainedPostponeCount, *after.RemainedPostponeCount, optimistic)
 			postponeCount = &optimistic
+			after.RemainedPostponeCount = &optimistic
 		} else {
 			postponeCount = after.RemainedPostponeCount
 		}
@@ -880,11 +898,72 @@ func (m *AdMonitor) executePostpone(cid string, layer core.OverlayLayer, prev *A
 		}
 	}
 
-	if layer.ID == "" || layer.Alerts.PostponedEnabled() {
+	if !isAuto && (layer.ID == "" || layer.Alerts.PostponedEnabled()) {
 		ev := AdHudEvent{
 			Type:          "show",
 			State:         "POSTPONED",
 			Title:         "10분 연기됨",
+			RemainingSec:  remSec,
+			PostponeCount: postponeCount,
+			MaxPostpone:   maxPostpone,
+			DurationSec:   3,
+			BgOpacity:     effectiveHudBgOpacity(layer),
+			CrispAccent:   layer.EffectiveCrispAccent(),
+		}
+		m.emitHud(ev, layer)
+	}
+	return after, true
+}
+
+func (m *AdMonitor) executeAutoPostponeLoop(cid string, layer core.OverlayLayer, initial *AdTimelineState) {
+	defer func() {
+		m.mu.Lock()
+		m.autoPostponing = false
+		m.mu.Unlock()
+	}()
+
+	cur := initial
+	maxCalls := 2
+	if cur != nil && cur.RemainedPostponeCount != nil && *cur.RemainedPostponeCount < maxCalls {
+		maxCalls = *cur.RemainedPostponeCount
+	}
+
+	succeeded := 0
+	lastAfter := cur
+	for i := 0; i < maxCalls; i++ {
+		if i > 0 {
+			time.Sleep(400 * time.Millisecond)
+		}
+		after, ok := m.executePostpone(cid, layer, cur, true)
+		if !ok {
+			m.mu.Lock()
+			m.autoPostponeRetryAfter = time.Now().Add(60 * time.Second)
+			m.mu.Unlock()
+			break
+		}
+		succeeded++
+		if after == nil {
+			break
+		}
+		lastAfter = after
+		cur = after
+		if !after.IsLive || after.PostponeBlockedReason != "" || after.RemainedPostponeCount == nil || *after.RemainedPostponeCount <= 0 {
+			break
+		}
+	}
+
+	if succeeded > 0 && (layer.ID == "" || layer.Alerts.PostponedEnabled()) {
+		var remSec, postponeCount *int
+		maxPostpone := 2
+		if lastAfter != nil {
+			remSec = lastAfter.RemainedSecond
+			postponeCount = lastAfter.RemainedPostponeCount
+			maxPostpone = lastAfter.MaxPostponeCount
+		}
+		ev := AdHudEvent{
+			Type:          "show",
+			State:         "POSTPONED",
+			Title:         fmt.Sprintf("%d분 연기됨", succeeded*10),
 			RemainingSec:  remSec,
 			PostponeCount: postponeCount,
 			MaxPostpone:   maxPostpone,
@@ -957,12 +1036,7 @@ func (m *AdMonitor) TriggerPreview(previewState string, bgOpacity int, durationS
 	m.pendingPreviewAt = time.Now()
 	m.mu.Unlock()
 
-	core.LogInfo("[AdHUD] HUD 표시 (type=%s state=%s reason=%s title=%q rem=%s count=%s dur=%ds shake=%t gen=%d preview=%t)",
-		ev.Type, ev.State, ev.Reason, ev.Title, formatIntPtrLog(ev.RemainingSec), formatIntPtrLog(ev.PostponeCount), ev.DurationSec, ev.Shake, ev.Gen, ev.Preview)
-	if b, err := json.Marshal(ev); err == nil {
-		broadcastDockEvent("ad-hud", string(b))
-	}
-	core.SetOverlayHudVisible(true)
+	m.dispatchHudEvent(ev)
 	return nil
 }
 

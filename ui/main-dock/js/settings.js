@@ -30,19 +30,7 @@
       }
 
       if (save) {
-        apiFetch('/app-settings', {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ font_scale: num })
-        }).then(res => {
-          if (res.ok) {
-            showToast(`독 화면 크기 ${pct}% 적용 완료`, 'success');
-          } else {
-            showToast('독 화면 크기 저장 실패', 'error');
-          }
-        }).catch(err => {
-          showToast('독 화면 크기 저장 오류', 'error', err ? err.message : '');
-        });
+        saveAppSettingField('font_scale', num, `독 화면 크기 ${pct}% 적용 완료`);
       }
     }
 
@@ -119,9 +107,20 @@
     });
 
     if (typeof connectDockEvents === 'function') {
-      connectDockEvents((mode) => setThemeMode(mode, false), (chat) => {
-        if (typeof syncChatModeFromDock === 'function') syncChatModeFromDock(chat);
-      });
+      connectDockEvents(
+        (mode) => setThemeMode(mode, false),
+        (chat) => {
+          if (typeof syncChatModeFromDock === 'function') syncChatModeFromDock(chat);
+        },
+        {
+          onAppSettings: (s) => {
+            if (typeof syncAppSettingsFromDock === 'function') syncAppSettingsFromDock(s);
+          },
+          onBroadcastUpdated: (b) => {
+            if (typeof syncBroadcastFromDock === 'function') syncBroadcastFromDock(b);
+          }
+        }
+      );
     }
 
 
@@ -657,11 +656,12 @@
         const res = await chzzkApi.getBroadcast();
         if (res.ok) {
           const data = await res.json();
-          if (data && data.content) {
-            const latestThumb = data.content.defaultThumbnailImageUrl || null;
+          const content = data ? (data.content || data) : null;
+          if (content) {
+            const latestThumb = content.defaultThumbnailImageUrl || null;
             if (latestThumb !== currentLiveSetting.defaultThumbnailImageUrl) {
               currentLiveSetting.defaultThumbnailImageUrl = latestThumb;
-              updateThumbnailPreviewUI();
+              updateThumbnailToolbarButton();
               if (!modal.classList.contains('hidden')) {
                 loadThumbToCrop(latestThumb);
               }
@@ -2158,9 +2158,8 @@
           const data = await res.json();
           if (data && Array.isArray(data.favorites)) {
             categoryFavoritesList = data.favorites.map(f => {
-              const id = f.category_id || f.categoryId || f.id || '';
-              const val = f.category_name || f.categoryValue || id;
-              if (id.toLowerCase() === 'talk' || val.toLowerCase() === 'talk') {
+              const norm = normalizeCategoryItem(f);
+              if (norm.id === 'talk') {
                 return {
                   ...f,
                   category_id: 'talk',
@@ -2183,6 +2182,22 @@
       updateCategoryFavoriteToggleUI();
     }
 
+    const TALK_POSTER_URL = 'https://ssl.pstatic.net/static/nng/glive/icon/category_poster_talk.png';
+
+    function normalizeCategoryItem(raw) {
+      if (!raw) return { id: '', name: '', type: 'GAME', poster: '' };
+      let id = raw.category_id || raw.categoryId || raw.id || '';
+      let name = raw.category_name || raw.categoryValue || id;
+      let type = raw.category_type || raw.categoryType || 'GAME';
+      let poster = raw.poster_image_url || raw.posterImageUrl || '';
+      if (id.toLowerCase() === 'talk' || name.toLowerCase() === 'talk') {
+        id = 'talk';
+        name = 'talk';
+        type = 'ETC';
+        if (!poster) poster = TALK_POSTER_URL;
+      }
+      return { id, name, type, poster };
+    }
 
     async function saveCategoryFavorites(list) {
       categoryFavoritesList = (list || []).slice(0, MAX_CATEGORY_FAVORITES);
@@ -2208,12 +2223,9 @@
       if (!catId) return false;
       const target = catId.toLowerCase() === 'talk' ? 'talk' : catId;
       return getFavoriteCategories().some(f => {
-        const fId = (f.category_id || f.categoryId || f.id || '');
-        const fVal = (f.category_name || f.categoryValue || '');
-        if (target === 'talk') {
-          return fId.toLowerCase() === 'talk' || fVal.toLowerCase() === 'talk';
-        }
-        return fId === target || fVal === target;
+        const norm = normalizeCategoryItem(f);
+        if (target === 'talk') return norm.id === 'talk';
+        return norm.id === target || norm.name === target;
       });
     }
 
@@ -2224,26 +2236,11 @@
         event.stopPropagation();
       }
       if (!catItem) return;
-      let catId = catItem.categoryId || catItem.category_id || catItem.id;
+      const { id: catId, name: catVal, type: catType, poster } = normalizeCategoryItem(catItem);
       if (!catId) return;
-      let catVal = catItem.categoryValue || catItem.category_name || catId;
-      let catType = catItem.categoryType || catItem.category_type || 'GAME';
-      let poster = catItem.posterImageUrl || catItem.poster_image_url || '';
-
-      if (catId.toLowerCase() === 'talk' || catVal.toLowerCase() === 'talk') {
-        catId = 'talk';
-        catVal = 'talk';
-        catType = 'ETC';
-        if (!poster) poster = 'https://ssl.pstatic.net/static/nng/glive/icon/category_poster_talk.png';
-      }
 
       let favs = [...getFavoriteCategories()];
-      const existingIdx = favs.findIndex(f => {
-        const fId = f.category_id || f.categoryId || f.id;
-        const fVal = f.category_name || f.categoryValue || fId;
-        if (catId === 'talk') return (fId && fId.toLowerCase() === 'talk') || (fVal && fVal.toLowerCase() === 'talk');
-        return fId === catId;
-      });
+      const existingIdx = favs.findIndex(f => normalizeCategoryItem(f).id === catId);
 
       const isRemoving = existingIdx > -1;
       if (!isRemoving && favs.length >= MAX_CATEGORY_FAVORITES) {
@@ -2382,12 +2379,81 @@
     }
 
 
-    function createCategoryRowEl(catType, catId, catVal, poster, dropsCampaignNo, isFav) {
+    const categoryStatsCache = new Map();
+
+    function rememberCategoryStats(cat) {
+      if (!cat || !cat.categoryId || typeof cat.openLiveCount !== 'number') return;
+      categoryStatsCache.set(cat.categoryId, {
+        openLiveCount: cat.openLiveCount,
+        concurrentUserCount: Number(cat.concurrentUserCount || 0)
+      });
+    }
+
+    function getCategoryStats(catId, popList = null) {
+      if (!catId) return null;
+      if (categoryStatsCache.has(catId)) return categoryStatsCache.get(catId);
+      if (Array.isArray(popList)) {
+        const hit = popList.find(c => c && c.categoryId === catId && typeof c.openLiveCount === 'number');
+        if (hit) {
+          rememberCategoryStats(hit);
+          return categoryStatsCache.get(catId);
+        }
+      }
+      return null;
+    }
+
+    function formatCompactCatCount(n) {
+      const num = Number(n);
+      if (!Number.isFinite(num) || num < 0) return '0';
+      if (num >= 10000) {
+        const man = Math.floor(num / 1000) / 10;
+        return (Number.isInteger(man) ? man.toFixed(0) : man.toFixed(1)) + '만';
+      }
+      return num.toLocaleString('ko-KR');
+    }
+
+    function applyCategoryRowStats(subEl, _catType, stats) {
+      if (!subEl) return;
+      if (!stats || typeof stats.openLiveCount !== 'number') {
+        subEl.textContent = '';
+        subEl.classList.add('hidden');
+        subEl.removeAttribute('title');
+        return;
+      }
+      subEl.classList.remove('hidden');
+      const viewers = Number(stats.concurrentUserCount || 0);
+      const lives = Number(stats.openLiveCount || 0);
+      subEl.setAttribute('title', `시청자 ${viewers.toLocaleString('ko-KR')}명 · 라이브 ${lives.toLocaleString('ko-KR')}개`);
+      if (lives > 0) {
+        subEl.replaceChildren(
+          domEl('span', { className: 'text-slate-400', text: '시청 ' }),
+          domEl('strong', { className: 'cat-stat-num', text: formatCompactCatCount(viewers) }),
+          domEl('span', { className: 'px-1 text-slate-600', text: '·' }),
+          domEl('span', { className: 'text-slate-400', text: '방송 ' }),
+          domEl('strong', { className: 'cat-stat-num', text: lives.toLocaleString('ko-KR') })
+        );
+      } else {
+        subEl.replaceChildren(
+          domEl('span', { className: 'text-slate-400', text: '현재 방송 없음' })
+        );
+      }
+    }
+
+    function createCategoryRowEl(catType, catId, catVal, poster, dropsCampaignNo, isFav, stats = null) {
       // 드롭스 실제 진행 여부 검증 (활성 캠페인에 매칭될 때만 🎁 표시)
       const activeDrop = (typeof findActiveDropsCampaign === 'function') ? findActiveDropsCampaign(catId, catVal) : null;
       const verifiedDropsNo = activeDrop ? (activeDrop.campaignNo || dropsCampaignNo) :
         (dropsCampaignNo && typeof activeChannelDrops !== 'undefined' && Array.isArray(activeChannelDrops) && activeChannelDrops.some(c => Number(c.campaignNo) === Number(dropsCampaignNo)) ? dropsCampaignNo : null);
       const safePoster = safeHttpUrl(poster || '');
+
+      const subEl = domEl('div', {
+        className: 'text-[9.5px] text-chzzk-muted tabular-nums truncate',
+        attrs: {
+          'data-cat-stat-row': catId || '',
+          'data-cat-stat-type': catType || ''
+        }
+      });
+      applyCategoryRowStats(subEl, catType, stats);
 
       const row = domEl('div', {
         className: 'category-item flex items-center justify-between',
@@ -2420,7 +2486,7 @@
                 text: '🎁'
               }) : null
             ),
-            domEl('div', { className: 'text-[9px] text-chzzk-muted', text: catType || '' })
+            subEl
           )
         ),
         domEl('button', {
@@ -2521,10 +2587,7 @@
 
       if (favs.length > 0) {
         favs.forEach(f => {
-          let fId = f.category_id || f.categoryId || f.id || '';
-          let fVal = f.category_name || f.categoryValue || fId;
-          if (fId.toLowerCase() === 'talk' || fVal.toLowerCase() === 'talk') fId = 'talk';
-          seenIds.add(fId);
+          seenIds.add(normalizeCategoryItem(f).id);
         });
       }
 
@@ -2542,25 +2605,29 @@
       const activeSearchEl = document.getElementById('category-search');
       if (activeSearchEl && activeSearchEl.value.trim().length > 0) return;
 
+      if (Array.isArray(popList)) {
+        popList.forEach(c => rememberCategoryStats(c));
+      }
+      const missingStatTargets = [];
+
       if (favs.length > 0) {
         const favRows = [];
         favs.forEach(f => {
-          let fId = f.category_id || f.categoryId || f.id || '';
-          let fVal = f.category_name || f.categoryValue || fId;
-          let fType = f.category_type || f.categoryType || 'GAME';
-          let poster = f.poster_image_url || f.posterImageUrl || '';
-          if (fId.toLowerCase() === 'talk' || fVal.toLowerCase() === 'talk') {
-            fId = 'talk';
-            fVal = 'talk';
-            fType = 'ETC';
-            if (!poster) poster = 'https://ssl.pstatic.net/static/nng/glive/icon/category_poster_talk.png';
-          }
+          const norm = normalizeCategoryItem(f);
+          const fId = norm.id;
+          const fVal = norm.name;
+          const fType = norm.type;
+          let poster = norm.poster;
           if (!poster) {
             poster = resolveCategoryPoster(fId, fVal, popList, dropsList);
           } else {
             rememberCategoryPoster(fId, fVal, poster);
           }
-          favRows.push(createCategoryRowEl(fType, fId, fVal, poster, null, true));
+          const stats = getCategoryStats(fId, popList);
+          if (!stats && fId && fType) {
+            missingStatTargets.push(`${fType}:${fId}`);
+          }
+          favRows.push(createCategoryRowEl(fType, fId, fVal, poster, null, true, stats));
         });
         nodes.push(...createCategorySectionNodes('favorites', '⭐', '즐겨찾기 목록', 'text-amber-400', favRows, `${favs.length}/${MAX_CATEGORY_FAVORITES}`));
       }
@@ -2571,7 +2638,8 @@
       if (recommendations.length > 0) {
         const recRows = recommendations.map(c => {
           rememberCategoryPoster(c.categoryId, c.categoryValue, c.posterImageUrl);
-          return createCategoryRowEl(c.categoryType, c.categoryId, c.categoryValue, c.posterImageUrl, c.dropsCampaignNo, false);
+          rememberCategoryStats(c);
+          return createCategoryRowEl(c.categoryType, c.categoryId, c.categoryValue, c.posterImageUrl, c.dropsCampaignNo, false, c);
         });
         nodes.push(...createCategorySectionNodes('recommended', '🔥', '추천 카테고리', 'text-slate-400', recRows));
       }
@@ -2580,13 +2648,34 @@
       if (Array.isArray(dropsList) && dropsList.length > 0) {
         const dropRows = dropsList.map(d => {
           const dropPoster = d.posterImageUrl || resolveCategoryPoster(d.categoryId, d.categoryValue, popList, dropsList);
-          return createCategoryRowEl(d.categoryType || 'GAME', d.categoryId, d.categoryValue, dropPoster, d.campaignNo || null, isCategoryFavorite(d.categoryId || d.categoryValue));
+          const stats = getCategoryStats(d.categoryId, popList);
+          if (!stats && d.categoryId) {
+            missingStatTargets.push(`${d.categoryType || 'GAME'}:${d.categoryId}`);
+          }
+          return createCategoryRowEl(d.categoryType || 'GAME', d.categoryId, d.categoryValue, dropPoster, d.campaignNo || null, isCategoryFavorite(d.categoryId || d.categoryValue), stats);
         });
         nodes.push(...createCategorySectionNodes('drops', '🎁', '드롭스 진행 중', 'text-emerald-400', dropRows, String(dropsList.length)));
       }
 
       dropdown.replaceChildren(...nodes);
       dropdown.style.display = 'block';
+
+      if (missingStatTargets.length > 0 && typeof chzzkApi?.getCategoryStats === 'function') {
+        const uniqueTargets = [...new Set(missingStatTargets)].slice(0, 10);
+        chzzkApi.getCategoryStats(uniqueTargets.join(',')).then(async res => {
+          if (!res.ok) return;
+          const payload = await res.json().catch(() => null);
+          const statMap = payload?.stats || {};
+          for (const [cid, st] of Object.entries(statMap)) {
+            rememberCategoryStats({ categoryId: cid, ...st });
+            dropdown.querySelectorAll('[data-cat-stat-row]').forEach(el => {
+              if (el.getAttribute('data-cat-stat-row') === cid) {
+                applyCategoryRowStats(el, el.getAttribute('data-cat-stat-type') || '', st);
+              }
+            });
+          }
+        }).catch(() => {});
+      }
     }
 function bindGlobalShortcut({ buttonId, clearId, statusId, endpoint }) {
   const button = document.getElementById(buttonId);

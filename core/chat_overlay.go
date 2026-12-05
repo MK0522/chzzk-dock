@@ -117,16 +117,6 @@ type chatOverlayWindow struct {
 	hudPreviewOnly            bool
 }
 
-func ActivateChatOverlay() bool {
-	className, _ := syscall.UTF16PtrFromString(overlayClassName)
-	hwnd, _, _ := procFindWindowW.Call(uintptr(unsafe.Pointer(className)), 0)
-	if hwnd == 0 {
-		return false
-	}
-	ok, _, _ := procPostMessageW.Call(hwnd, overlayActivateMessage, 0, 0)
-	return ok != 0
-}
-
 func overlayNeedsLayered(mode overlayMode, opacity int) bool {
 	return mode == overlayPass || opacity < 100
 }
@@ -436,8 +426,6 @@ func (o *chatOverlayWindow) handleWebMessage(message string) {
 			}
 			procPostMessageW.Call(o.hwnd, overlayDragMessage, flag, 0)
 		}
-	case "ad-hud:show":
-		procPostMessageW.Call(o.hwnd, overlayHudVisibleMessage, 1, 0)
 	case "ad-hud:hide":
 		procPostMessageW.Call(o.hwnd, overlayHudVisibleMessage, 0, 0)
 	}
@@ -456,16 +444,7 @@ func (o *chatOverlayWindow) snapToPreset(posCode int) {
 	if !ok {
 		return
 	}
-	w := bounds.Right - bounds.Left
-	const margin = int32(16)
-	x := work.Left + (work.Right-work.Left-w)/2
-	switch posCode {
-	case 0:
-		x = work.Left + margin
-	case 2:
-		x = work.Right - w - margin
-	}
-	y := work.Top + margin
+	x, y := hudSnapCoords(work, bounds.Right-bounds.Left, posCode)
 	x, y = overlayPositionInWorkArea(bounds, work, x, y)
 	procSetWindowPos.Call(o.hwnd, 0, uintptr(x), uintptr(y), 0, 0, 0x0015 /* SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE */)
 	if o.chromium != nil {

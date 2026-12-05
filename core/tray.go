@@ -194,21 +194,15 @@ func LoadAppIcon() syscall.Handle {
 	}
 
 	// 3. 임베디드 아이콘 데이터가 있으면 로컬 앱데이터 캐시에 저장 후 로드
-	appData := os.Getenv("LOCALAPPDATA")
-	if appData == "" {
-		appData = os.Getenv("USERPROFILE")
+	cachedIcon := filepath.Join(appDataDir(), "icon.ico")
+	if len(embeddedIconData) > 0 {
+		if _, err := os.Stat(cachedIcon); err != nil {
+			_ = os.MkdirAll(filepath.Dir(cachedIcon), 0755)
+			_ = os.WriteFile(cachedIcon, embeddedIconData, 0644)
+		}
 	}
-	if appData != "" {
-		cachedIcon := filepath.Join(appData, "ChzzkObsDock", "icon.ico")
-		if len(embeddedIconData) > 0 {
-			if _, err := os.Stat(cachedIcon); err != nil {
-				_ = os.MkdirAll(filepath.Dir(cachedIcon), 0755)
-				_ = os.WriteFile(cachedIcon, embeddedIconData, 0644)
-			}
-		}
-		if h := loadIconFromFile(cachedIcon); h != 0 {
-			return h
-		}
+	if h := loadIconFromFile(cachedIcon); h != 0 {
+		return h
 	}
 
 	// 4. 컴파일 시 임베드된 PE 리소스 아이콘 (goversioninfo 기본 ID 1)
@@ -316,31 +310,6 @@ func (t *PureWinTrayIcon) ShowErrorNotification(title, msg string) {
 	LogWarn("[Tray Notification] %s: %s", title, msg)
 	t.sendNotification(title, msg, NIIF_ERROR)
 }
-
-// UpdateTooltip: 트레이 아이콘의 마우스 호버 툴팁을 동적으로 변경
-func (t *PureWinTrayIcon) UpdateTooltip(tip string) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-
-	if t.Nid == nil {
-		return
-	}
-	t.Tooltip = tip
-	tipUTF16, err := syscall.UTF16FromString(tip)
-	if err != nil {
-		return
-	}
-	var nid NOTIFYICONDATAW
-	nid.CbSize = uint32(unsafe.Sizeof(nid))
-	nid.HWnd = t.Hwnd
-	nid.UID = 1
-	nid.UFlags = NIF_TIP
-	copy(nid.SzTip[:], tipUTF16)
-
-	procShell_NotifyIconW.Call(uintptr(NIM_MODIFY), uintptr(unsafe.Pointer(&nid)))
-}
-
-
 
 // SetClipboardText: [SYS-501] Win32 네이티브 API(OpenClipboard / SetClipboardData)를 사용하여
 // cmd.exe 및 clip.exe 호출 없이 즉각적이고 안전하게 텍스트를 클립보드에 복사합니다.

@@ -121,8 +121,6 @@ type JOBOBJECT_EXTENDED_LIMIT_INFORMATION struct {
 	PeakJobMemoryUsed     uintptr
 }
 
-var globalJobHandle uintptr
-
 // InitProcessJobObject: [Ponytail/YAGNI 예외] 메인 서버가 강제 종료되거나 충돌하더라도 윈도우 커널이 자식 프로세스(--chat, --remote, --login)를 100% 자동 회수하도록 보장하는 표준 Win32 Job Object 바인딩
 func InitProcessJobObject() {
 	if runtime.GOOS != "windows" {
@@ -149,7 +147,7 @@ func InitProcessJobObject() {
 	curProc, _, _ := procGetCurrentProcess.Call()
 	ret, _, err = procAssignProcessToJobObject.Call(hJob, curProc)
 	if ret != 0 {
-		globalJobHandle = hJob
+		// 핸들을 닫지 않고 프로세스 수명 동안 유지해야 비정상 종료 시 커널이 JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE를 실행함
 		LogInfo("[JobObject] 프로세스 작업 개체 등록 완료 (부모 프로세스 비정상 종료 시 자식 일괄 자동 회수 보장)")
 	} else {
 		LogError("[JobObject] 작업 개체 프로세스 할당 실패 (AssignProcessToJobObject): %v", err)

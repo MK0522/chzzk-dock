@@ -19,11 +19,27 @@ async function fetchSessionBootstrap() {
   return applyBootstrapState(data);
 }
 
-function applyBootstrapState(content) {
+function setAuthConnectedUI() {
   const badgeA = document.getElementById('badge-method-a');
+  const btnWebview = document.getElementById('btn-webview-login');
   const inputAut = document.getElementById('cookie-nid-aut');
   const inputSes = document.getElementById('cookie-nid-ses');
-  const btnWebview = document.getElementById('btn-webview-login');
+  if (badgeA) {
+    badgeA.textContent = "● 쿠키 연동됨";
+    badgeA.className = "text-[9px] px-1.5 py-0.5 rounded font-bold bg-emerald-950 text-[#00FFA3] border border-emerald-800/60";
+  }
+  if (btnWebview) {
+    btnWebview.innerHTML = "🚪 로그아웃";
+    btnWebview.className = "w-full py-2 px-3 rounded-lg text-xs font-bold bg-rose-950/60 hover:bg-rose-900/70 text-rose-300 border border-rose-500/35 transition-colors cursor-pointer";
+    btnWebview.onclick = handleLogout;
+  }
+  if (inputAut) inputAut.className = "chzzk-input border-emerald-500/40 bg-emerald-950/10 text-emerald-300";
+  if (inputSes) inputSes.className = "chzzk-input border-emerald-500/40 bg-emerald-950/10 text-emerald-300";
+}
+
+function applyBootstrapState(content) {
+  const inputAut = document.getElementById('cookie-nid-aut');
+  const inputSes = document.getElementById('cookie-nid-ses');
   const elChannelName = document.getElementById('header-channel-name');
 
   const DUMMY_MASK = "••••••••••••••••••••••••••••••••";
@@ -57,22 +73,8 @@ function applyBootstrapState(content) {
       }
     }
     checkLiveStatus();
-    if (typeof content.subscriptionAvailable === 'boolean') {
-      if (typeof userSubscriptionAvailable !== 'undefined') {
-        userSubscriptionAvailable = content.subscriptionAvailable;
-      }
-    } else if (typeof checkChannelMonetization === 'function') {
-      checkChannelMonetization();
-    }
 
-    if (badgeA) { badgeA.textContent = "● 쿠키 연동됨"; badgeA.className = "text-[9px] px-1.5 py-0.5 rounded font-bold bg-emerald-950 text-[#00FFA3] border border-emerald-800/60"; }
-    if (btnWebview) {
-      btnWebview.innerHTML = "🚪 로그아웃";
-      btnWebview.className = "w-full py-2 px-3 rounded-lg text-xs font-bold bg-rose-950/60 hover:bg-rose-900/70 text-rose-300 border border-rose-500/35 transition-colors cursor-pointer";
-      btnWebview.onclick = handleLogout;
-    }
-    if (inputAut) inputAut.className = "chzzk-input border-emerald-500/40 bg-emerald-950/10 text-emerald-300";
-    if (inputSes) inputSes.className = "chzzk-input border-emerald-500/40 bg-emerald-950/10 text-emerald-300";
+    setAuthConnectedUI();
     setBroadcastFormLocked(false);
     return userChannelId;
   } else {
@@ -138,7 +140,6 @@ async function initConnection() {
       paidPromotion: false,
       krOnlyViewing: false,
       replayPublishType: 'MANUAL',
-      watchPartyNo: null,
       rawContent: null
     };
 
@@ -194,9 +195,8 @@ async function initConnection() {
     function updateThumbnailToolbarButton() {
       const wrap = document.getElementById('thumbnail-toolbar-wrap');
       const btn = document.getElementById('btn-thumbnail');
-      const label = document.getElementById('thumbnail-status-label');
       const hoverImg = document.getElementById('thumbnail-hover-img');
-      if (!btn || !label) return;
+      if (!btn) return;
 
       const thumbUrl = currentLiveSetting.defaultThumbnailImageUrl || '';
       const hasThumb = !!thumbUrl;
@@ -206,13 +206,11 @@ async function initConnection() {
       if (hasThumb) {
         btn.classList.remove('bg-[#121721]', 'border-[#243044]', 'text-slate-200');
         btn.classList.add('bg-[#00FFA3]/10', 'border-[#00FFA3]/60', 'text-[#00FFA3]');
-        label.textContent = '등록됨';
-        label.className = 'text-[9.5px] px-1.5 py-0.2 rounded bg-[#00FFA3]/20 text-[#00FFA3] font-mono border border-[#00FFA3]/40 leading-none';
+        btn.title = '방송 미리보기 썸네일 관리 (등록됨 · 클릭해 변경/삭제)';
       } else {
         btn.classList.remove('bg-[#00FFA3]/10', 'border-[#00FFA3]/60', 'text-[#00FFA3]');
         btn.classList.add('bg-[#121721]', 'border-[#243044]', 'text-slate-200');
-        label.textContent = '없음';
-        label.className = 'text-[9.5px] px-1.5 py-0.2 rounded bg-[#161F2E] text-slate-400 font-mono border border-[#243044] leading-none';
+        btn.title = '방송 미리보기 썸네일 관리 (없음 · 클릭해 등록)';
       }
     }
 
@@ -526,25 +524,17 @@ async function initConnection() {
       const dotWp = document.getElementById('dot-dirty-watch-party');
       if (dotWp) dotWp.style.display = wpDirty ? 'inline-block' : 'none';
 
-      // 2. 캡슐 탭 (다시보기, 방송 옵션) 변경 알림
-      const tabReplay = document.getElementById('tab-btn-replay');
-      const dotTabReplay = document.getElementById('dot-dirty-tab-replay');
-      if (tabReplay) tabReplay.classList.toggle('border-dirty', replayDirty);
-      if (dotTabReplay) dotTabReplay.style.display = replayDirty ? 'inline-block' : 'none';
-
+      // 2. 다시보기 & 방송 옵션 버튼 변경 알림
       const streamDirty = adultDirty || clipDirty || overseasDirty || paidDirty;
-      const tabStream = document.getElementById('tab-btn-stream');
-      const dotTabStream = document.getElementById('dot-dirty-tab-stream');
-      if (tabStream) tabStream.classList.toggle('border-dirty', streamDirty);
-      if (dotTabStream) dotTabStream.style.display = streamDirty ? 'inline-block' : 'none';
-
-      // 세부 옵션 개별 라벨 테두리 하이라이트
-      const elAdult = document.getElementById('label-adult');
-      if (elAdult) elAdult.classList.toggle('border-dirty', adultDirty);
-      const elClip = document.getElementById('label-clip');
-      if (elClip) elClip.classList.toggle('border-dirty', clipDirty);
-      const elOverseas = document.getElementById('label-overseas');
-      if (elOverseas) elOverseas.classList.toggle('border-dirty', overseasDirty);
+      [
+        ['btn-opt-replay', replayDirty],
+        ['btn-opt-adult', adultDirty],
+        ['btn-opt-clip', clipDirty],
+        ['btn-opt-overseas', overseasDirty],
+        ['btn-opt-paid', paidDirty]
+      ].forEach(([id, dirty]) => {
+        document.getElementById(id)?.classList.toggle('is-dirty', dirty);
+      });
 
       const isDirty = titleDirty || catDirty || tagsDirty || thumbDirty || streamDirty || replayDirty || wpDirty || boardDirty || dropsDirty;
 
@@ -566,6 +556,98 @@ async function initConnection() {
         btn.classList.remove('is-dirty');
         if (saveText) saveText.textContent = '적용';
       }
+    }
+
+    function toggleStreamOptionCheckbox(inputId) {
+      const el = document.getElementById(inputId);
+      if (!el || el.disabled) return;
+      el.checked = !el.checked;
+      el.dispatchEvent(new Event('change'));
+    }
+
+    function toggleReplayMenu(event) {
+      if (event) event.stopPropagation();
+      const btn = document.getElementById('btn-opt-replay');
+      const menu = document.getElementById('popover-replay-menu');
+      if (!btn || !menu || btn.disabled) return;
+      const willOpen = menu.classList.contains('hidden');
+      if (willOpen && typeof closeAllPopovers === 'function') closeAllPopovers('popover-replay-menu');
+      menu.classList.toggle('hidden', !willOpen);
+      btn.setAttribute('aria-expanded', String(willOpen));
+    }
+
+    function closeReplayMenu() {
+      const btn = document.getElementById('btn-opt-replay');
+      const menu = document.getElementById('popover-replay-menu');
+      if (menu) menu.classList.add('hidden');
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+    }
+
+    function selectReplayPublishType(val) {
+      const radios = Array.from(document.querySelectorAll('input[name="replayPublishType"]'));
+      if (!radios.length || radios.every(r => r.disabled)) return;
+      const target = radios.find(r => r.value === val);
+      if (target) {
+        target.checked = true;
+        target.dispatchEvent(new Event('change'));
+      }
+      closeReplayMenu();
+    }
+
+    function syncStreamOptionIconButtons() {
+      const replayRadios = Array.from(document.querySelectorAll('input[name="replayPublishType"]'));
+      const replayLocked = replayRadios.length > 0 && replayRadios.every(r => r.disabled);
+      const replayVal = replayRadios.find(r => r.checked)?.value || 'MANUAL';
+      const btnReplay = document.getElementById('btn-opt-replay');
+      const lblReplay = document.getElementById('opt-replay-label');
+      const svgReplay = document.getElementById('svg-opt-replay');
+      if (btnReplay) {
+        btnReplay.disabled = replayLocked;
+        btnReplay.classList.remove('is-on', 'is-manual');
+        if (lblReplay) lblReplay.textContent = '다시보기';
+        if (replayVal === 'AUTO') {
+          btnReplay.classList.add('is-on');
+          btnReplay.dataset.tooltip = replayLocked ? '다시보기: 자동 공개 (고정됨)' : '다시보기: 자동 공개 (클릭해 선택)';
+          if (svgReplay) {
+            svgReplay.innerHTML = '<path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>';
+          }
+        } else if (replayVal === 'NONE') {
+          btnReplay.dataset.tooltip = replayLocked ? '다시보기: 생성 안함 (같이보기 규정)' : '다시보기: 생성 안함 (클릭해 선택)';
+          if (svgReplay) {
+            svgReplay.innerHTML = '<circle cx="12" cy="12" r="9"/><line x1="5.6" y1="5.6" x2="18.4" y2="18.4"/>';
+          }
+        } else {
+          btnReplay.classList.add('is-manual');
+          btnReplay.dataset.tooltip = replayLocked ? '다시보기: 확인 후 공개 (고정됨)' : '다시보기: 확인 후 공개 (클릭해 선택)';
+          if (svgReplay) {
+            svgReplay.innerHTML = '<circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/>';
+          }
+        }
+        btnReplay.setAttribute('aria-label', btnReplay.dataset.tooltip);
+        if (replayLocked) closeReplayMenu();
+      }
+      document.querySelectorAll('#popover-replay-menu .replay-menu-item').forEach(item => {
+        item.classList.toggle('active', item.dataset.replay === replayVal);
+      });
+
+      const syncToggle = (inputId, btnId, activeCls, onTip, offTip, lockedTip) => {
+        const input = document.getElementById(inputId);
+        const btn = document.getElementById(btnId);
+        if (!input || !btn) return;
+        const checked = !!input.checked;
+        const locked = !!input.disabled;
+        btn.disabled = locked;
+        btn.classList.toggle(activeCls, checked);
+        btn.setAttribute('aria-pressed', String(checked));
+        const tip = locked ? lockedTip : (checked ? onTip : offTip);
+        btn.dataset.tooltip = tip;
+        btn.setAttribute('aria-label', tip);
+      };
+
+      syncToggle('toggle-adult', 'btn-opt-adult', 'is-adult-on', '연령제한 (19세): ON', '연령제한 (19세): OFF', '연령제한: ON (같이보기 규정)');
+      syncToggle('toggle-clip', 'btn-opt-clip', 'is-clip-on', '클립 허용: ON', '클립 허용: OFF', '클립 허용: OFF (같이보기 규정)');
+      syncToggle('toggle-overseas', 'btn-opt-overseas', 'is-overseas-on', '해외 시청 허용: ON', '해외 시청 허용: OFF (한국만)', '해외 시청: 같이보기 규정 고정');
+      syncToggle('toggle-paid-promotion', 'btn-opt-paid', 'is-paid-on', '유료 프로모션 (AD): ON', '유료 프로모션 (AD): OFF', '유료 프로모션: 고정됨');
     }
 
 
@@ -625,7 +707,7 @@ async function initConnection() {
         iconBtn.style.border = '2px solid #FF4D6A';
         iconBtn.style.boxShadow = 'none';
         iconBtn.style.filter = 'none';
-        iconBtn.title = '치지직 방송 중 (ON) - 클릭 시 즉시 새로고침 (3초 쿨타임)';
+        iconBtn.title = '치지직 방송 중 (ON) - 클릭 시 마이페이지 보기';
         if (iconSvg) {
           iconSvg.setAttribute('stroke', '#FF4D6A');
           iconSvg.classList.remove('opacity-70');
@@ -648,7 +730,7 @@ async function initConnection() {
         iconBtn.style.border = 'none';
         iconBtn.style.boxShadow = 'none';
         iconBtn.style.filter = 'none';
-        iconBtn.title = '치지직 방송 꺼짐 (OFF) - 클릭 시 즉시 새로고침 (3초 쿨타임)';
+        iconBtn.title = '치지직 방송 꺼짐 (OFF) - 클릭 시 마이페이지 보기';
         if (iconSvg) {
           iconSvg.setAttribute('stroke', '#64748B');
           iconSvg.classList.add('opacity-70');
@@ -701,6 +783,7 @@ async function initConnection() {
       if (!menu) return;
       const isHidden = menu.classList.contains('hidden');
       if (isHidden) {
+        if (typeof closeAllPopovers === 'function') closeAllPopovers('channel-popover-menu');
         menu.classList.remove('hidden');
         renderChannelPopoverList();
         startChannelPopoverPolling();
@@ -921,69 +1004,216 @@ async function initConnection() {
     }
 
 
-    // 바깥 클릭 시 모든 플로팅 팝오버 닫기
-    document.addEventListener('click', (e) => {
-      // 1. 채널 팝오버
-      const popoverChannel = document.getElementById('channel-popover-menu');
-      const channelBtn = document.getElementById('header-channel-name');
-      if (popoverChannel && !popoverChannel.classList.contains('hidden')) {
-        if (!popoverChannel.contains(e.target) && !channelBtn.contains(e.target)) {
-          popoverChannel.classList.add('hidden');
-          stopChannelPopoverPolling();
-        }
+    let cachedMyPageData = null;
+    let myPageLoading = false;
+
+    function getMyPageGradeMeta(grade) {
+      switch (String(grade || '').trim().toUpperCase()) {
+        case 'PRO':
+          return { label: '⚡ 프로', cls: 'pro' };
+        case 'CHALLENGER':
+          return { label: '💎 챌린저', cls: 'challenger' };
+        case 'PARTNER':
+          return { label: '👑 파트너', cls: 'partner' };
+        default:
+          return { label: '🌱 루키', cls: 'rookie' };
       }
+    }
 
-      // 2. 채팅모드 팝오버
-      const popoverChatMode = document.getElementById('popover-chatmode');
-      const btnChatMode = document.getElementById('btn-quick-chatmode');
-      if (popoverChatMode && !popoverChatMode.classList.contains('hidden')) {
-        if (!popoverChatMode.contains(e.target) && !btnChatMode.contains(e.target)) {
-          popoverChatMode.classList.add('hidden');
-        }
+    function openMyPageModal() {
+      if (typeof checkLoginGuard === 'function' && !checkLoginGuard('내 채널 마이페이지')) return;
+      const modal = document.getElementById('modal-mypage');
+      if (!modal) return;
+      modal.classList.remove('hidden');
+      if (cachedMyPageData) {
+        renderMyPageModal(cachedMyPageData);
+      } else {
+        renderMyPageLoading();
       }
+      refreshMyPageModal(false);
+    }
 
-      // 3. 후원 팝오버
-      const popoverDonations = document.getElementById('popover-donations');
-      const btnDonations = document.getElementById('btn-quick-donations');
-      if (popoverDonations && !popoverDonations.classList.contains('hidden')) {
-        if (!popoverDonations.contains(e.target) && !btnDonations.contains(e.target)) {
-          popoverDonations.classList.add('hidden');
-        }
-      }
+    function closeMyPageModal() {
+      document.getElementById('modal-mypage')?.classList.add('hidden');
+    }
 
-      // 4. 파티 팝오버
-      const popoverParty = document.getElementById('popover-party');
-      const btnParty = document.getElementById('btn-party-popover');
-      if (popoverParty && !popoverParty.classList.contains('hidden')) {
-        if (!popoverParty.contains(e.target) && (!btnParty || !btnParty.contains(e.target))) {
-          closePartyPopover();
-        }
-      }
-    });
+    function renderMyPageLoading() {
+      const body = document.getElementById('mypage-modal-body');
+      if (!body) return;
+      body.replaceChildren(
+        domEl('div', { className: 'py-8 text-center text-slate-400 text-xs' }, '마이페이지 정보를 불러오는 중...')
+      );
+    }
 
-    let lastLiveCheckTime = 0;
-
-    async function manualCheckLiveStatus() {
-      const now = Date.now();
-      const elapsed = (now - lastLiveCheckTime) / 1000;
-      if (elapsed < 3) {
-        // 쿨타임 중에는 토스트 알림창 일절 띄우지 않고 무시
-        return;
-      }
-      lastLiveCheckTime = now;
-
-      const iconSvg = document.getElementById('header-live-svg');
-      if (iconSvg) iconSvg.classList.add('animate-spin');
-
+    async function refreshMyPageModal(showFeedback = true) {
+      if (myPageLoading) return;
+      myPageLoading = true;
       try {
-        await checkLiveStatus();
-        const viewerMsg = isCurrentlyLive
-          ? `현재 방송 중(ON) · 실시간 시청자 ${currentViewerCount.toLocaleString('ko-KR')}명 (쿨타임 3초)`
-          : '현재 방송 꺼짐(OFF)입니다. (쿨타임 3초)';
-        showToast('방송 상태 확인 완료', 'info', viewerMsg);
+        const res = await chzzkApi.getMyPage();
+        if (!res.ok) throw new Error('마이페이지 정보를 가져오지 못했습니다.');
+        const data = await res.json();
+        cachedMyPageData = data;
+        renderMyPageModal(data);
+        if (showFeedback && typeof showToast === 'function') {
+          showToast('마이페이지 갱신', 'info', '최신 채널 등급 및 통계를 불러왔습니다.');
+        }
+      } catch (err) {
+        if (!cachedMyPageData) {
+          const body = document.getElementById('mypage-modal-body');
+          if (body) {
+            body.replaceChildren(
+              domEl('div', { className: 'flex items-center justify-between pb-2 border-b border-[#1E2738]' },
+                domEl('span', { className: 'font-bold text-slate-100', text: '내 채널 마이페이지' }),
+                domEl('button', { type: 'button', className: 'mypage-btn px-2 py-1 rounded text-[11px] cursor-pointer', text: '닫기 ✕', on: { click: closeMyPageModal } })
+              ),
+              domEl('div', { className: 'py-6 text-center text-rose-300 text-xs', text: err.message || '조회에 실패했습니다.' })
+            );
+          }
+        }
       } finally {
-        if (iconSvg) iconSvg.classList.remove('animate-spin');
+        myPageLoading = false;
       }
+    }
+
+    function buildMyPageProgressRow(label, cur, target, unit) {
+      const pct = Math.min(100, Math.max(0, (Number(cur || 0) / target) * 100));
+      return domEl('div', { className: 'space-y-1' },
+        domEl('div', { className: 'flex items-center justify-between text-[11px]' },
+          domEl('span', { className: 'text-slate-400', text: label }),
+          domEl('strong', { className: 'text-slate-100 tabular-nums', text: `${Number(cur || 0).toLocaleString('ko-KR')} / ${target.toLocaleString('ko-KR')}${unit}` })
+        ),
+        domEl('div', { className: 'mypage-prog-track' },
+          domEl('div', { className: 'mypage-prog-fill', style: { width: `${pct.toFixed(1)}%` } })
+        )
+      );
+    }
+
+    function renderMyPageModal(data) {
+      const body = document.getElementById('mypage-modal-body');
+      if (!body || !data) return;
+
+      const grade = String(data.grade || 'ROOKIE').trim().toUpperCase();
+      const gradeMeta = getMyPageGradeMeta(grade);
+      const chName = (document.getElementById('header-channel-text')?.textContent || '').trim() || '내 채널';
+      const avatarUrl = document.getElementById('header-avatar-img')?.getAttribute('src') || '';
+      const subTxt = data.joinedDate ? `스튜디오 가입 ${data.joinedDate}` : '치지직 스튜디오 연동됨';
+
+      const sum = data.summary || {};
+      const subs = Number(sum.subscriberCount || 0);
+      const followers = Number(sum.followerCount || 0);
+      const hours = Math.floor(Number(sum.totalLiveDurationSeconds || 0) / 3600);
+
+      const headerAvatar = (avatarUrl && !document.getElementById('header-avatar-img')?.classList.contains('hidden'))
+        ? domEl('img', { src: avatarUrl, alt: '프로필', className: 'w-10 h-10 rounded-full object-cover border-2 border-[#00FFA3] flex-shrink-0' })
+        : domEl('div', { className: 'w-10 h-10 rounded-full bg-[#161F2E] border-2 border-[#00FFA3] flex items-center justify-center text-base flex-shrink-0', text: '📺' });
+
+      const headerEl = domEl('div', { className: 'flex items-center justify-between gap-2 pb-2 border-b border-[#1E2738]' },
+        domEl('div', { className: 'flex items-center gap-2.5 min-w-0' },
+          headerAvatar,
+          domEl('div', { className: 'min-w-0' },
+            domEl('div', { className: 'flex items-center gap-1.5 flex-wrap' },
+              domEl('span', { className: 'text-sm font-extrabold text-white truncate', text: chName }),
+              domEl('span', { className: `mypage-grade-badge ${gradeMeta.cls}`, text: gradeMeta.label })
+            ),
+            domEl('div', { className: 'text-[10.5px] text-slate-400 mt-0.5', text: subTxt })
+          )
+        ),
+        domEl('button', {
+          type: 'button',
+          className: 'mypage-btn px-2 py-1 rounded-md text-[11px] font-semibold cursor-pointer flex-shrink-0',
+          text: '닫기 ✕',
+          on: { click: closeMyPageModal }
+        })
+      );
+
+      const makeKpi = (label, val, unit) => domEl('div', { className: 'mypage-box p-2' },
+        domEl('div', { className: 'text-[10px] text-slate-400', text: label }),
+        domEl('div', { className: 'text-[15px] font-extrabold text-slate-100 tabular-nums mt-0.5' },
+          Number(val).toLocaleString('ko-KR'),
+          domEl('span', { className: 'text-[10.5px] font-semibold text-slate-400 ml-0.5', text: unit })
+        )
+      );
+
+      const kpiGrid = domEl('div', { className: 'grid grid-cols-3 gap-1.5' },
+        makeKpi('구독자', subs, '명'),
+        makeKpi('팔로워', followers, '명'),
+        makeKpi('총 방송', hours, '시간')
+      );
+
+      let gradeSection;
+      if (grade === 'ROOKIE' && data.proQualification) {
+        const q = data.proQualification;
+        const liveHours = Math.floor(Number(q.minutesOfLiveStreamingTime || 0) / 60);
+        const chipCls = ok => ok ? 'mypage-chip-ok' : 'mypage-chip-warn';
+        gradeSection = domEl('div', { className: 'mypage-box p-2.5 space-y-2' },
+          domEl('div', { className: 'flex items-center justify-between text-[11.5px] font-bold text-slate-100' },
+            domEl('span', { text: '🎯 프로 전환 조건' }),
+            domEl('span', { className: 'text-[10.5px] font-mono text-slate-400', text: q.isQualified ? '전환 가능' : '누적 기준' })
+          ),
+          buildMyPageProgressRow('팔로워 (150명)', q.numberOfFollowers, 150, '명'),
+          buildMyPageProgressRow('총 시청자 (500명)', q.numberOfViewers, 500, '명'),
+          buildMyPageProgressRow('라이브 시간 (20시간)', liveHours, 20, '시간'),
+          domEl('div', { className: 'flex flex-wrap gap-1.5 pt-0.5' },
+            domEl('span', { className: chipCls(q.isTwoFactorAuthenticationEnabled), text: q.isTwoFactorAuthenticationEnabled ? '✓ 2단계 인증 완료' : '• 2단계 인증 필요' }),
+            domEl('span', { className: chipCls(q.isCpAvailable), text: q.isCpAvailable ? '✓ 수익 창출 가능' : '• 수익 창출 조건 확인' })
+          )
+        );
+      } else {
+        const noticeTitle = grade === 'PRO' ? '⚠️ 챌린저 전환 현황 미지원' : '⚠️ 등급 전용 현황 미지원';
+        const noticeDesc = grade === 'PRO'
+          ? '프로 등급 계정의 전환 API 조사가 불가능해 지원하지 않습니다. 스튜디오 마이페이지에서 확인해 주세요.'
+          : `${gradeMeta.label} 등급 계정은 API 조사가 불가능해 전용 현황을 지원하지 않습니다.`;
+        gradeSection = domEl('div', { className: 'mypage-box p-2.5 space-y-1.5' },
+          domEl('div', { className: 'flex items-center justify-between text-[11.5px] font-bold text-slate-100' },
+            domEl('span', { text: noticeTitle }),
+            domEl('span', { className: 'text-[10.5px] font-mono text-slate-400', text: 'API 미확인' })
+          ),
+          domEl('div', { className: 'text-[11px] text-slate-400 leading-relaxed' },
+            noticeDesc,
+            domEl('br'),
+            domEl('span', { className: 'mypage-btn-accent font-medium', text: '🙋 프로·챌린저·파트너 API 조사를 도와주실 분을 모집하고 있어요! (GitHub 제보 환영)' })
+          )
+        );
+      }
+
+      const history = Array.isArray(data.history) ? data.history : [];
+      const historyRows = history.slice(0, 6).map(h => {
+        const dateTxt = (h.createdDate || '').slice(0, 10).replace(/-/g, '.');
+        return domEl('div', { className: 'flex items-center justify-between text-[11px] text-slate-400 pt-1.5 border-t border-dashed border-[#1E2738]' },
+          domEl('span', {},
+            domEl('strong', { className: 'text-slate-100 mr-1', text: h.gradeName || h.grade || '' }),
+            h.isAvailableToEarnProfit ? '· 수익 창출 가능' : '· 수익 창출 불가능'
+          ),
+          domEl('span', { className: 'text-[10.5px] font-mono text-slate-400', text: dateTxt })
+        );
+      });
+      const historyDetails = domEl('details', { className: 'mypage-box px-2.5 py-2' },
+        domEl('summary', { className: 'flex items-center justify-between text-[11px] font-semibold text-slate-400 cursor-pointer select-none list-none' },
+          domEl('span', { text: `등급 변경 내역 (${history.length}건)` }),
+          domEl('span', { text: '펼치기 ▾' })
+        ),
+        domEl('div', { className: 'mt-2 space-y-1.5' },
+          ...(historyRows.length > 0 ? historyRows : [domEl('div', { className: 'text-[11px] text-slate-500 pt-1', text: '변경 내역이 없습니다.' })])
+        )
+      );
+
+      const studioUrl = data.studioMyPageUrl || (data.channelId ? `https://studio.chzzk.naver.com/${data.channelId}/my` : 'https://studio.chzzk.naver.com');
+      const footerEl = domEl('div', { className: 'flex items-center justify-between gap-2 pt-0.5' },
+        domEl('button', {
+          type: 'button',
+          className: 'mypage-btn px-2.5 py-1.5 rounded-md text-[11px] font-semibold cursor-pointer',
+          text: '↻ 새로고침',
+          on: { click: () => refreshMyPageModal(true) }
+        }),
+        domEl('button', {
+          type: 'button',
+          className: 'mypage-btn mypage-btn-accent px-2.5 py-1.5 rounded-md text-[11px] font-semibold cursor-pointer',
+          text: '스튜디오 마이페이지 ↗',
+          on: { click: () => openExternalUrl(studioUrl, '스튜디오 마이페이지') }
+        })
+      );
+
+      body.replaceChildren(headerEl, kpiGrid, gradeSection, historyDetails, footerEl);
     }
 
 
@@ -1046,7 +1276,6 @@ async function initConnection() {
     // ===== 설정창 내비게이션 탭 전환 (로그인 / 일반 / UI / 고급 / 앱 정보) =====
 
     function switchSettingsTab(tabName) {
-      if (tabName === 'advanced') tabName = 'general';
       const tabs = ['login', 'general', 'ui', 'shortcuts', 'info'];
       tabs.forEach(t => {
         const btn = document.getElementById(`tab-btn-${t}`);
@@ -1363,116 +1592,34 @@ async function initConnection() {
       // 2. 태그 영역: 같이보기 지정 태그 표시 갱신
       renderTags();
 
-      // 3. 해외 시청 (캠페인 krOnlyViewing 규정으로 100% 강제 동기화 및 잠금)
+      // 3. 해외 시청 (캠페인 krOnlyViewing 규정 고정)
       const elOverseas = document.getElementById('toggle-overseas');
-      const labelOverseas = document.getElementById('label-overseas');
-      const lockOverseas = document.getElementById('lock-overseas');
-      if (wp && wp.krOnlyViewing !== undefined) {
-        const isKrOnly = !!wp.krOnlyViewing;
-        if (elOverseas) {
-          elOverseas.checked = !isKrOnly;
-          elOverseas.disabled = true;
-          if (isKrOnly) {
-            elOverseas.classList.add('locked-x');
-          } else {
-            elOverseas.classList.remove('locked-x');
-          }
-        }
-        if (labelOverseas) {
-          labelOverseas.classList.add('locked-by-party');
-          labelOverseas.classList.toggle('locked-label-x', isKrOnly);
-        }
-        if (lockOverseas) {
-          if (isKrOnly) {
-            lockOverseas.innerHTML = '<span class="text-rose-400 font-bold text-[10.5px] leading-none" title="같이보기 규정으로 비활성화됨">✕</span>';
-          } else {
-            lockOverseas.textContent = '🔒';
-          }
-          lockOverseas.style.display = 'inline';
-        }
+      if (elOverseas && wp && wp.krOnlyViewing !== undefined) {
+        elOverseas.checked = !wp.krOnlyViewing;
+        elOverseas.disabled = true;
       }
 
-      // 4. 클립 생성 허용 (clipActive가 false인 경우에만 잠금)
-      const elClip = document.getElementById('toggle-clip');
-      const labelClip = document.getElementById('label-clip');
-      const lockClip = document.getElementById('lock-clip');
+      // 4. 클립 생성 허용 (clipActive === false 일 때만 잠금)
       const isClipLocked = !!(wp && wp.clipActive === false);
-      if (isClipLocked) {
-        if (elClip) {
-          elClip.checked = false;
-          elClip.disabled = true;
-          elClip.classList.add('locked-x');
-        }
-        if (labelClip) {
-          labelClip.classList.add('locked-by-party');
-          labelClip.classList.add('locked-label-x');
-        }
-        if (lockClip) {
-          lockClip.innerHTML = '<span class="text-rose-400 font-bold text-[10.5px] leading-none" title="같이보기 규정으로 비활성화됨">✕</span>';
-          lockClip.style.display = 'inline';
-        }
-      } else {
-        if (elClip) {
-          elClip.disabled = false;
-          elClip.classList.remove('locked-x');
-        }
-        if (labelClip) {
-          labelClip.classList.remove('locked-by-party', 'locked-label-x');
-        }
-        if (lockClip) {
-          lockClip.textContent = '🔒';
-          lockClip.style.display = 'none';
-        }
+      const elClip = document.getElementById('toggle-clip');
+      if (elClip) {
+        if (isClipLocked) elClip.checked = false;
+        elClip.disabled = isClipLocked;
       }
 
-      // 5. 다시보기 (allowReplayVideo가 false인 경우에만 '생성 안 함' 강제 잠금)
-      const radioNone = document.querySelector('input[name="replayPublishType"][value="NONE"]');
-      const radioVerify = document.querySelector('input[name="replayPublishType"][value="VERIFY_AFTER"]');
-      const radioAuto = document.querySelector('input[name="replayPublishType"][value="AUTO_PUBLISH"]');
-      const containerReplay = document.getElementById('container-replay-radios');
+      // 5. 다시보기 (allowReplayVideo === false 일 때만 '생성 안함' 고정)
       const isReplayLocked = !!(wp && wp.allowReplayVideo === false);
-      if (isReplayLocked) {
-        if (radioVerify) radioVerify.checked = false;
-        if (radioAuto) radioAuto.checked = false;
-        if (radioNone) radioNone.checked = true;
-        document.querySelectorAll('input[name="replayPublishType"]').forEach(r => r.disabled = true);
-        if (containerReplay) containerReplay.classList.add('locked-by-party');
-        document.querySelectorAll('.lock-replay-disabled').forEach(el => {
-          el.innerHTML = '<span class="text-rose-400 font-bold text-[10px] leading-none" title="같이보기 방송 규정으로 선택 불가">✕</span>';
-          el.style.display = 'inline';
-        });
-      } else {
-        document.querySelectorAll('input[name="replayPublishType"]').forEach(r => r.disabled = false);
-        if (containerReplay) containerReplay.classList.remove('locked-by-party');
-        document.querySelectorAll('.lock-replay-disabled').forEach(el => {
-          el.textContent = '🔒';
-          el.style.display = 'none';
-        });
-      }
+      document.querySelectorAll('input[name="replayPublishType"]').forEach(r => {
+        if (isReplayLocked) r.checked = (r.value === 'NONE');
+        r.disabled = isReplayLocked;
+      });
 
-      // 6. 연령 제한 (성인 콘텐츠 규정 동기화 - 성인 방송 고정은 활성화 고정이므로 자물쇠)
-      const elAdult = document.getElementById('toggle-adult');
-      const labelAdult = document.getElementById('label-adult');
-      const lockAdult = document.getElementById('lock-adult');
+      // 6. 연령 제한 (성인 방송 고정)
       const isAdultLocked = !!(wp && wp.adult);
-      if (isAdultLocked) {
-        if (elAdult) {
-          elAdult.checked = true;
-          elAdult.disabled = true;
-          elAdult.classList.remove('locked-x');
-        }
-        if (labelAdult) labelAdult.classList.add('locked-by-party');
-        if (lockAdult) {
-          lockAdult.textContent = '🔒';
-          lockAdult.style.display = 'inline';
-        }
-      } else {
-        if (elAdult) {
-          elAdult.disabled = false;
-          elAdult.classList.remove('locked-x');
-        }
-        if (labelAdult) labelAdult.classList.remove('locked-by-party');
-        if (lockAdult) lockAdult.style.display = 'none';
+      const elAdult = document.getElementById('toggle-adult');
+      if (elAdult) {
+        if (isAdultLocked) elAdult.checked = true;
+        elAdult.disabled = isAdultLocked;
       }
 
       // 7. 같이보기+(RS)인 경우 채팅 후원 필수 자동 ON
@@ -1512,6 +1659,7 @@ async function initConnection() {
         noticeText.textContent = fullNotice;
         noticeText.title = fullNotice;
       }
+      syncStreamOptionIconButtons();
 
       if (showNotify && wp) {
         const title = wp.watchPartyTitle || '같이보기';
@@ -1554,69 +1702,23 @@ async function initConnection() {
       if (elCatWrapper) elCatWrapper.classList.remove('locked-by-party');
       if (lockCat) lockCat.style.display = 'none';
 
-      // 3. 해외 시청 복원 및 잠금 해제
-      const elOverseas = document.getElementById('toggle-overseas');
-      const labelOverseas = document.getElementById('label-overseas');
-      const lockOverseas = document.getElementById('lock-overseas');
-      if (elOverseas) {
-        if (preWatchPartySnapshot) {
-          elOverseas.checked = preWatchPartySnapshot.overseas;
-        }
-        elOverseas.disabled = false;
-        elOverseas.classList.remove('locked-x');
-      }
-      if (labelOverseas) labelOverseas.classList.remove('locked-by-party', 'locked-off', 'locked-label-x');
-      if (lockOverseas) {
-        lockOverseas.textContent = '🔒';
-        lockOverseas.style.display = 'none';
-      }
-
-      // 4. 클립 허용 복원 및 잠금 해제
-      const elClip = document.getElementById('toggle-clip');
-      const labelClip = document.getElementById('label-clip');
-      const lockClip = document.getElementById('lock-clip');
-      if (elClip) {
-        if (preWatchPartySnapshot) {
-          elClip.checked = preWatchPartySnapshot.clip;
-        }
-        elClip.disabled = false;
-        elClip.classList.remove('locked-x');
-      }
-      if (labelClip) labelClip.classList.remove('locked-by-party', 'locked-off', 'locked-label-x');
-      if (lockClip) {
-        lockClip.textContent = '🔒';
-        lockClip.style.display = 'none';
-      }
-
-      // 5. 다시보기 복원 및 잠금 해제
-      const containerReplay = document.getElementById('container-replay-radios');
-      if (preWatchPartySnapshot) {
-        const prevRadio = document.querySelector(`input[name="replayPublishType"][value="${preWatchPartySnapshot.replay}"]`);
-        if (prevRadio) prevRadio.checked = true;
-      }
-      document.querySelectorAll('input[name="replayPublishType"]').forEach(r => r.disabled = false);
-      if (containerReplay) containerReplay.classList.remove('locked-by-party');
-      document.querySelectorAll('.lock-replay-disabled').forEach(el => {
-        el.textContent = '🔒';
-        el.style.display = 'none';
+      // 3~6. 세부 방송 옵션 및 다시보기 복원 및 잠금 해제
+      [
+        ['toggle-overseas', preWatchPartySnapshot?.overseas],
+        ['toggle-clip', preWatchPartySnapshot?.clip],
+        ['toggle-adult', preWatchPartySnapshot?.adult]
+      ].forEach(([id, prevVal]) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        if (prevVal !== undefined) el.checked = prevVal;
+        el.disabled = false;
       });
-
-      // 6. 연령 제한 복원 및 잠금 해제
-      const elAdult = document.getElementById('toggle-adult');
-      const labelAdult = document.getElementById('label-adult');
-      const lockAdult = document.getElementById('lock-adult');
-      if (elAdult) {
-        if (preWatchPartySnapshot) {
-          elAdult.checked = preWatchPartySnapshot.adult;
+      document.querySelectorAll('input[name="replayPublishType"]').forEach(r => {
+        if (preWatchPartySnapshot?.replay) {
+          r.checked = (r.value === preWatchPartySnapshot.replay);
         }
-        elAdult.disabled = false;
-        elAdult.classList.remove('locked-x');
-      }
-      if (labelAdult) labelAdult.classList.remove('locked-by-party', 'locked-off', 'locked-label-x');
-      if (lockAdult) {
-        lockAdult.textContent = '🔒';
-        lockAdult.style.display = 'none';
-      }
+        r.disabled = false;
+      });
 
       // 7. 채팅 후원 복원
       if (preWatchPartySnapshot && preWatchPartySnapshot.chatDonation !== undefined) {
@@ -1630,6 +1732,7 @@ async function initConnection() {
       }
 
       preWatchPartySnapshot = null;
+      syncStreamOptionIconButtons();
 
       if (showNotify) {
         showToast('일반 방송 전환', 'info', '카테고리 및 방송 옵션이 같이보기 전의 원래 상태로 복원되었습니다.');
@@ -1655,9 +1758,6 @@ async function initConnection() {
     }
 
     // ===== App Initialization (UI 즉시 활성화 + 백그라운드 연결) =====
-    const INIT_MAX_RETRIES = 5;
-    const INIT_RETRY_DELAY_MS = 1500;
-
 
     function startApp() {
       // ── 0. 초기 미로그인 상태 설정 (연동 확인 전까지 방송 폼 잠금) ──
@@ -1794,18 +1894,20 @@ async function initConnection() {
 
 
       // 방송 설정 변경 감지 리스너 일괄 등록
-      document.getElementById('toggle-adult')?.addEventListener('change', checkBroadcastStateDirty);
-      document.getElementById('toggle-clip')?.addEventListener('change', checkBroadcastStateDirty);
-      document.getElementById('toggle-overseas')?.addEventListener('change', checkBroadcastStateDirty);
-      document.getElementById('toggle-paid-promotion')?.addEventListener('change', checkBroadcastStateDirty);
+      document.getElementById('toggle-adult')?.addEventListener('change', () => { syncStreamOptionIconButtons(); checkBroadcastStateDirty(); });
+      document.getElementById('toggle-clip')?.addEventListener('change', () => { syncStreamOptionIconButtons(); checkBroadcastStateDirty(); });
+      document.getElementById('toggle-overseas')?.addEventListener('change', () => { syncStreamOptionIconButtons(); checkBroadcastStateDirty(); });
+      document.getElementById('toggle-paid-promotion')?.addEventListener('change', () => { syncStreamOptionIconButtons(); checkBroadcastStateDirty(); });
       document.querySelectorAll('input[name="replayPublishType"]').forEach(el => {
         el.addEventListener('change', () => {
           if (el.value === 'NONE' && el.checked) {
             onReplayNoneClicked();
           }
+          syncStreamOptionIconButtons();
           checkBroadcastStateDirty();
         });
       });
+      syncStreamOptionIconButtons();
       const selectWp = document.getElementById('select-watch-party');
       if (selectWp) {
         const triggerWpAutoRefresh = () => {
@@ -2167,50 +2269,11 @@ async function initConnection() {
             const content = data.content || data;
             if (content) {
               currentLiveSetting.rawContent = content;
-              const liveTitle = content.defaultLiveTitle || '';
-              document.getElementById('live-title').value = liveTitle;
-              document.getElementById('title-count').textContent = `${liveTitle.length}/50`;
-              const titleClearBtn = document.getElementById('title-clear');
-              if (titleClearBtn) titleClearBtn.style.display = liveTitle ? 'block' : 'none';
-
-              const cat = content.category || {};
-              const catId = cat.categoryId || content.liveCategory || '';
-              const catType = catId ? (cat.categoryType || content.categoryType || 'ETC') : '';
-              const catValue = catId ? (cat.categoryValue || catId) : '';
-              document.getElementById('category-id').value = catId;
-              document.getElementById('category-type').value = catType;
-              const elCatSearch = document.getElementById('category-search');
-              if (elCatSearch) {
-                elCatSearch.value = catValue;
-                elCatSearch.dataset.confirmedValue = catValue;
-                elCatSearch.dataset.confirmedId = catId;
-              }
+              applyBroadcastFieldsToForm(content, { respectFocus: false });
               setCategoryErrorState(false);
-              const catClearBtn = document.getElementById('category-clear');
-              if (catClearBtn) catClearBtn.style.display = (catId || catValue) ? 'block' : 'none';
-              updateCategoryFavoriteToggleUI();
-
-              currentTags = (content.tags && Array.isArray(content.tags)) ? [...content.tags] : [];
-              renderTags();
-
-              if (content.adult !== undefined) currentLiveSetting.adult = !!content.adult;
-              if (content.clipActive !== undefined) currentLiveSetting.clipActive = !!content.clipActive;
-              if (content.paidPromotion !== undefined) currentLiveSetting.paidPromotion = !!content.paidPromotion;
-              if (content.replayPublishType) currentLiveSetting.replayPublishType = content.replayPublishType;
-              if (content.krOnlyViewing !== undefined) currentLiveSetting.krOnlyViewing = !!content.krOnlyViewing;
-
-              document.getElementById('toggle-adult').checked = currentLiveSetting.adult;
-              document.getElementById('toggle-clip').checked = currentLiveSetting.clipActive;
-              const elPaid = document.getElementById('toggle-paid-promotion');
-              if (elPaid) elPaid.checked = currentLiveSetting.paidPromotion;
-              const elOverseas = document.getElementById('toggle-overseas');
-              if (elOverseas) elOverseas.checked = !currentLiveSetting.krOnlyViewing;
-              const radio = document.querySelector(`input[name="replayPublishType"][value="${currentLiveSetting.replayPublishType}"]`);
-              if (radio) radio.checked = true;
 
               // 같이보기 상태 확인 및 UI 반영
               if (content.watchParty && content.watchParty.watchPartyNo) {
-                currentLiveSetting.watchPartyNo = content.watchParty.watchPartyNo;
                 const selWp = document.getElementById('select-watch-party');
                 if (selWp) selWp.value = String(content.watchParty.watchPartyNo);
                 const wpItem = availableWatchParties.find(p => String(p.watchPartyNo) === String(content.watchParty.watchPartyNo)) || content.watchParty;
@@ -2222,7 +2285,6 @@ async function initConnection() {
                   validateAndFallbackWatchParty(availableWatchParties, !silent);
                 }
               } else {
-                currentLiveSetting.watchPartyNo = null;
                 const selWp = document.getElementById('select-watch-party');
                 if (selWp) selWp.value = "";
                 preWatchPartySnapshot = null;
@@ -2232,8 +2294,10 @@ async function initConnection() {
               currentLiveSetting.defaultThumbnailImageUrl = content.defaultThumbnailImageUrl || null;
               updateThumbnailToolbarButton();
 
-
               // 드롭스(Drops) 상태 동기화: 치지직 채널 공식 실시간 활성 캠페인 매칭 우선
+              const cat = content.category || {};
+              const catId = cat.categoryId || content.liveCategory || '';
+              const catValue = catId ? (cat.categoryValue || catId) : '';
               const matchedDrop = findActiveDropsCampaign(catId, catValue);
               if (matchedDrop && matchedDrop.campaignNo) {
                 currentDropsCampaignNo = matchedDrop.campaignNo;
@@ -2292,15 +2356,7 @@ async function initConnection() {
       if (loaded) {
         if (!silent) showToast('현재 방송 설정을 불러왔습니다', 'success');
         // 설정 로드 성공 시 헤더 상태도 '연동됨(초록불)'으로 확정
-        const badgeA = document.getElementById('badge-method-a');
-        const btnWebview = document.getElementById('btn-webview-login');
-
-        if (badgeA) { badgeA.textContent = "✅ 쿠키 연동됨"; badgeA.className = "text-[9px] px-1.5 py-0.5 rounded font-bold bg-emerald-950 text-[#00FFA3] border border-emerald-800/60"; }
-        if (btnWebview) {
-          btnWebview.innerHTML = "🚪 로그아웃";
-          btnWebview.className = "w-full py-2 px-3 rounded-lg text-xs font-bold bg-rose-950/60 hover:bg-rose-900/70 text-rose-300 border border-rose-500/35 transition-colors cursor-pointer";
-          btnWebview.onclick = handleLogout;
-        }
+        setAuthConnectedUI();
         updateSavedBroadcastBaseline();
         if (typeof refreshPartyStatus === 'function') {
           refreshPartyStatus(false);
@@ -2469,15 +2525,33 @@ async function initConnection() {
         const resLive = await chzzkApi.saveBroadcast(payloadLive);
 
         if (resLive.ok) {
+          const savedCatEl = document.getElementById('category-search');
+          if (savedCatEl) {
+            savedCatEl.dataset.confirmedValue = catId ? catSearchVal : '';
+            savedCatEl.dataset.confirmedId = catId || '';
+          }
           currentLiveSetting.adult = payloadLive.adult;
           currentLiveSetting.clipActive = payloadLive.clipActive;
+          currentLiveSetting.paidPromotion = payloadLive.paidPromotion;
           currentLiveSetting.krOnlyViewing = payloadLive.krOnlyViewing;
           currentLiveSetting.replayPublishType = payloadLive.replayPublishType;
-          currentLiveSetting.watchPartyNo = payloadLive.watchPartyNo;
           currentLiveSetting.defaultThumbnailImageUrl = payloadLive.defaultThumbnailImageUrl;
-          currentLiveSetting.dropsCampaignNo = payloadLive.dropsCampaignNo;
-          updateThumbnailToolbarButton();
-          updateDropsBadgeUI();
+          currentLiveSetting.rawContent = {
+            ...(currentLiveSetting.rawContent || {}),
+            defaultLiveTitle: payloadLive.defaultLiveTitle,
+            categoryType: payloadLive.categoryType,
+            liveCategory: payloadLive.liveCategory,
+            category: catId ? { categoryType: catType, categoryId: catId, categoryValue: catSearchVal || catId } : null,
+            tags: [...(payloadLive.tags || [])],
+            adult: payloadLive.adult,
+            clipActive: payloadLive.clipActive,
+            paidPromotion: payloadLive.paidPromotion,
+            replayPublishType: payloadLive.replayPublishType,
+            krOnlyViewing: payloadLive.krOnlyViewing,
+            dropsCampaignNo: payloadLive.dropsCampaignNo,
+            defaultThumbnailImageUrl: payloadLive.defaultThumbnailImageUrl
+          };
+          updateSavedBroadcastBaseline();
           liveSuccess = true;
         } else {
           let errorMsg = '치지직 서버 권한을 확인하세요.';
@@ -2499,10 +2573,8 @@ async function initConnection() {
         showToast('방송 정보 저장 오류', 'error', err.message);
       }
 
-        // 2. 방송 설정 저장이 성공한 경우에만 화면에 최신 방송 정보 다시 동기화
-        // (저장이 실패한 경우 사용자가 선택해둔 같이보기나 폼 입력값이 리셋되는 문제 방지)
+        // 2. 저장 성공 시 Chzzk 재조회로 폼이 덮어써지지 않도록 로컬 기준 상태만 즉시 확정
         if (liveSuccess) {
-          await loadCurrentSettings(true);
           saveText.textContent = '✅ 적용 완료!';
           showToast('🎉 방송 설정 적용 완료!', 'success');
           setTimeout(() => { saveText.textContent = '적용'; }, 1500);
@@ -2513,6 +2585,82 @@ async function initConnection() {
         btn.disabled = false;
         spinner.style.display = 'none';
       }
+    }
+
+    function syncAppSettingsFromDock(data) {
+      if (!data || typeof data !== 'object') return;
+      if (typeof data.show_viewer_count === 'boolean') {
+        showViewerCountState = data.show_viewer_count;
+        const toggle = document.getElementById('toggle-show-viewer-count');
+        if (toggle) toggle.checked = showViewerCountState;
+        if (typeof updateLiveStatusUI === 'function') {
+          updateLiveStatusUI(isCurrentlyLive, currentViewerCount);
+        }
+      }
+    }
+
+    function applyBroadcastFieldsToForm(content, { respectFocus = false } = {}) {
+      if (typeof content.defaultLiveTitle === 'string') {
+        const titleEl = document.getElementById('live-title');
+        if (titleEl && (!respectFocus || document.activeElement !== titleEl)) {
+          titleEl.value = content.defaultLiveTitle;
+          const cntEl = document.getElementById('title-count');
+          if (cntEl) cntEl.textContent = `${content.defaultLiveTitle.length}/50`;
+          const clearBtn = document.getElementById('title-clear');
+          if (clearBtn) clearBtn.style.display = content.defaultLiveTitle ? 'block' : 'none';
+        }
+      }
+
+      const elCatSearch = document.getElementById('category-search');
+      if (elCatSearch && (!respectFocus || document.activeElement !== elCatSearch) &&
+          (!respectFocus || content.category !== undefined || content.liveCategory !== undefined)) {
+        const cat = content.category || {};
+        const catId = cat.categoryId || content.liveCategory || '';
+        const catType = catId ? (cat.categoryType || content.categoryType || 'ETC') : '';
+        const catValue = catId ? (cat.categoryValue || catId) : '';
+        document.getElementById('category-id').value = catId;
+        document.getElementById('category-type').value = catType;
+        elCatSearch.value = catValue;
+        elCatSearch.dataset.confirmedValue = catValue;
+        elCatSearch.dataset.confirmedId = catId;
+        const catClearBtn = document.getElementById('category-clear');
+        if (catClearBtn) catClearBtn.style.display = (catId || catValue) ? 'block' : 'none';
+        updateCategoryFavoriteToggleUI();
+      }
+
+      if (Array.isArray(content.tags)) {
+        currentTags = [...content.tags];
+        renderTags();
+      } else if (!respectFocus) {
+        currentTags = [];
+        renderTags();
+      }
+
+      if (content.adult !== undefined) currentLiveSetting.adult = !!content.adult;
+      if (content.clipActive !== undefined) currentLiveSetting.clipActive = !!content.clipActive;
+      if (content.paidPromotion !== undefined) currentLiveSetting.paidPromotion = !!content.paidPromotion;
+      if (content.krOnlyViewing !== undefined) currentLiveSetting.krOnlyViewing = !!content.krOnlyViewing;
+      if (content.replayPublishType) currentLiveSetting.replayPublishType = content.replayPublishType;
+
+      const setChecked = (id, val) => { const el = document.getElementById(id); if (el) el.checked = val; };
+      setChecked('toggle-adult', currentLiveSetting.adult);
+      setChecked('toggle-clip', currentLiveSetting.clipActive);
+      setChecked('toggle-paid-promotion', currentLiveSetting.paidPromotion);
+      setChecked('toggle-overseas', !currentLiveSetting.krOnlyViewing);
+      const radio = document.querySelector(`input[name="replayPublishType"][value="${currentLiveSetting.replayPublishType}"]`);
+      if (radio) radio.checked = true;
+      syncStreamOptionIconButtons();
+    }
+
+    function syncBroadcastFromDock(content) {
+      if (!content || typeof content !== 'object') return;
+      currentLiveSetting.rawContent = { ...(currentLiveSetting.rawContent || {}), ...content };
+      applyBroadcastFieldsToForm(content, { respectFocus: true });
+      if (content.defaultThumbnailImageUrl !== undefined) {
+        currentLiveSetting.defaultThumbnailImageUrl = content.defaultThumbnailImageUrl || null;
+        updateThumbnailToolbarButton();
+      }
+      updateSavedBroadcastBaseline();
     }
 
 
@@ -2738,9 +2886,15 @@ async function initConnection() {
           if (poster && typeof rememberCategoryPoster === 'function') {
             rememberCategoryPoster(catId, catVal, poster);
           }
+          if (typeof rememberCategoryStats === 'function') {
+            rememberCategoryStats(cat);
+          }
+          const stats = (typeof cat.openLiveCount === 'number')
+            ? cat
+            : (typeof getCategoryStats === 'function' ? getCategoryStats(catId, livePopularCategories) : null);
           const dropsCampaignNo = extractDropsCampaignNo(cat);
           const isFav = isCategoryFavorite(catId);
-          return createCategoryRowEl(catType, catId, catVal, poster, dropsCampaignNo, isFav);
+          return createCategoryRowEl(catType, catId, catVal, poster, dropsCampaignNo, isFav, stats);
         }));
         dropdown.style.display = 'block';
       } catch (err) {

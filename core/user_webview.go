@@ -193,10 +193,9 @@ type ToolWindowState struct {
 	Y                 int                 `json:"y"`
 	Width             int                 `json:"width"`
 	Height            int                 `json:"height"`
-	Topmost           bool                `json:"topmost"`
-	OverlayBackground bool                `json:"overlay_background,omitempty"`
-	OverlayCrop       *overlayCrop        `json:"overlay_crop,omitempty"`
-	OverlayHome       *overlayMonitorHome `json:"overlay_home,omitempty"`
+	Topmost     bool                `json:"topmost"`
+	OverlayCrop *overlayCrop        `json:"overlay_crop,omitempty"`
+	OverlayHome *overlayMonitorHome `json:"overlay_home,omitempty"`
 }
 
 type DockWindowState = ToolWindowState
@@ -226,43 +225,12 @@ func GetShowDockMessageId() uint32 {
 	return uint32(msgId)
 }
 
-func getDockWindowStatePath() string {
-	appData := os.Getenv("LOCALAPPDATA")
-	if appData == "" {
-		appData = os.Getenv("USERPROFILE")
-	}
-	return filepath.Join(appData, "ChzzkObsDock", "dock_window.json")
-}
-
 func loadDockWindowState() DockWindowState {
-	defaultState := DockWindowState{
-		X:      0,
-		Y:      0,
-		Width:  480,
-		Height: 850,
-	}
-	data, err := os.ReadFile(getDockWindowStatePath())
-	if err != nil {
-		return defaultState
-	}
-	var state DockWindowState
-	if err := json.Unmarshal(data, &state); err != nil {
-		return defaultState
-	}
-	if state.Width < 360 || state.Height < 480 {
-		state.Width = 480
-		state.Height = 850
-	}
-	return state
+	return loadToolWindowState("dock_window.json", 480, 850, 360, 480)
 }
 
 func saveDockWindowState(state DockWindowState) {
-	path := getDockWindowStatePath()
-	_ = os.MkdirAll(filepath.Dir(path), 0755)
-	data, err := json.MarshalIndent(state, "", "  ")
-	if err == nil {
-		_ = os.WriteFile(path, data, 0644)
-	}
+	saveToolWindowState("dock_window.json", state)
 }
 
 func captureDockWindowState(hwnd uintptr) DockWindowState {
@@ -328,7 +296,7 @@ func GetSharedBrowserArgs() []string {
 }
 
 func dockWndProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintptr {
-	// 버전별 등록 윈도우 메시지 수신 시 (중복 실행 프로세스에서 창 열기 요청)
+	// 전역 등록 윈도우 메시지 수신 시 (중복 실행 프로세스에서 창 열기 요청)
 	if dockRegisteredMsg != 0 && msg == dockRegisteredMsg {
 		procShowWindow.Call(uintptr(hwnd), 9 /* SW_RESTORE */)
 		procUpdateWindow.Call(uintptr(hwnd))
@@ -501,11 +469,7 @@ func InitDockWindow(port int, version string, showInitially bool) uintptr {
 
 	state := loadDockWindowState()
 
-	appData := os.Getenv("LOCALAPPDATA")
-	if appData == "" {
-		appData = os.Getenv("USERPROFILE")
-	}
-	profileDir := filepath.Join(appData, "ChzzkObsDock", "dock_profile")
+	profileDir := filepath.Join(appDataDir(), "dock_profile")
 	_ = os.MkdirAll(profileDir, 0755)
 
 	hInst, _, _ := procGetModuleHandleW.Call(0)
@@ -731,8 +695,7 @@ type ToolWebviewConfig struct {
 	TargetURL      string
 	ProfileDir     string
 	CookieInjector func(chromium *edge.Chromium)
-	ChatOverlay    bool
-	OverlayCSS     string
+	ChatOverlay      bool
 	CustomOverlay    bool
 	OverlayLayer     OverlayLayer
 	AdHudPreviewOnly bool
@@ -746,11 +709,7 @@ func loadToolWindowState(fileName string, defW, defH, minW, minH int) ToolWindow
 		Height:  defH,
 		Topmost: false,
 	}
-	appData := os.Getenv("LOCALAPPDATA")
-	if appData == "" {
-		appData = os.Getenv("USERPROFILE")
-	}
-	path := filepath.Join(appData, "ChzzkObsDock", fileName)
+	path := filepath.Join(appDataDir(), fileName)
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return defState
@@ -767,11 +726,7 @@ func loadToolWindowState(fileName string, defW, defH, minW, minH int) ToolWindow
 }
 
 func saveToolWindowState(fileName string, state ToolWindowState) {
-	appData := os.Getenv("LOCALAPPDATA")
-	if appData == "" {
-		appData = os.Getenv("USERPROFILE")
-	}
-	dir := filepath.Join(appData, "ChzzkObsDock")
+	dir := appDataDir()
 	_ = os.MkdirAll(dir, 0755)
 	path := filepath.Join(dir, fileName)
 	data, err := json.MarshalIndent(state, "", "  ")
@@ -1341,11 +1296,7 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 				if overlay.isAdHud {
 					overlay.updatePage()
 				} else {
-					var cssArg any = cfg.OverlayCSS
-					if cfg.OverlayLayer.ID != "" {
-						cssArg = cfg.OverlayLayer.ModeCSSMap()
-					}
-					chromium.Eval(overlayScriptFor(isChzzkChatURL(src), cssArg, overlay.pageStateArguments()))
+					chromium.Eval(overlayScriptFor(isChzzkChatURL(src), cfg.OverlayLayer.ModeCSSMap(), overlay.pageStateArguments()))
 				}
 			}
 			return
@@ -1392,7 +1343,7 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 // 4. 플로팅 실시간 채팅창 (Floating Chat Window)
 // -----------------------------------------------------------------------------
 
-// RunChatWebview: 치지직 라이브 팝업 채팅창 실행
+// injectUserSessionCookies: 저장된 네이버 인증 쿠키를 도구 웹뷰에 주입
 func injectUserSessionCookies(chromium *edge.Chromium) {
 	cfg := LoadConfig()
 	if cfg.NidAut != "" && cfg.NidSes != "" {
@@ -1406,12 +1357,6 @@ func injectUserSessionCookies(chromium *edge.Chromium) {
 // RunChatWebview: 치지직 실시간 채팅 웹뷰 창 실행
 func RunChatWebview(channelId string) {
 	runChatWebview(channelId, false, OverlayLayer{})
-}
-
-func RunChatOverlay(channelId string) {
-	if err := RunOverlayLayer(channelId, "chzzk"); err != nil {
-		LogError("[Chat Overlay] %v", err)
-	}
 }
 
 func redactURLForLog(raw string) string {
@@ -1471,6 +1416,7 @@ func hardenWebViewSettings(chromium *edge.Chromium, disableContextMenu bool) {
 		}
 		if s4 := settings.GetICoreWebView2Settings4(); s4 != nil {
 			_ = s4.PutIsPasswordAutosaveEnabled(false)
+			_ = s4.PutIsGeneralAutofillEnabled(false)
 		}
 	}
 	chromium.SetGlobalPermission(edge.CoreWebView2PermissionStateDeny)
@@ -1483,11 +1429,7 @@ func runChatWebview(channelId string, overlay bool, layer OverlayLayer) {
 	}
 	LogInfo("[Chat Webview] 치지직 채팅창 구동 요청 (Channel ID: %s, URL: %s)", channelId, targetUrl)
 
-	appData := os.Getenv("LOCALAPPDATA")
-	if appData == "" {
-		appData = os.Getenv("USERPROFILE")
-	}
-	profileDir := filepath.Join(appData, "ChzzkObsDock", "webview_profile")
+	profileDir := filepath.Join(appDataDir(), "webview_profile")
 	_ = os.MkdirAll(profileDir, 0755)
 
 	cfg := ToolWebviewConfig{
@@ -1503,7 +1445,6 @@ func runChatWebview(channelId string, overlay bool, layer OverlayLayer) {
 		ProfileDir:     profileDir,
 		CookieInjector: injectUserSessionCookies,
 		ChatOverlay:    overlay,
-		OverlayCSS:     layer.CSS,
 		OverlayLayer:   layer,
 	}
 	if overlay {
@@ -1516,17 +1457,20 @@ func runChatWebview(channelId string, overlay bool, layer OverlayLayer) {
 	RunToolWebview(cfg)
 }
 
-// BringChatWindowToFront: 이미 켜져 있는 채팅창을 최상단으로 복원
-func BringChatWindowToFront() bool {
-	user32 := syscall.NewLazyDLL("user32.dll")
-	classNamePtr, _ := syscall.UTF16PtrFromString("ChzzkChatWindowClass")
-	hwnd, _, _ := user32.NewProc("FindWindowW").Call(uintptr(unsafe.Pointer(classNamePtr)), 0)
+func bringWindowByClass(className string) bool {
+	classNamePtr, _ := syscall.UTF16PtrFromString(className)
+	hwnd, _, _ := procFindWindowW.Call(uintptr(unsafe.Pointer(classNamePtr)), 0)
 	if hwnd != 0 {
-		user32.NewProc("ShowWindow").Call(hwnd, 9 /* SW_RESTORE */)
+		procShowWindow.Call(hwnd, 9 /* SW_RESTORE */)
 		ForceForegroundWindow(hwnd, false)
 		return true
 	}
 	return false
+}
+
+// BringChatWindowToFront: 이미 켜져 있는 채팅창을 최상단으로 복원
+func BringChatWindowToFront() bool {
+	return bringWindowByClass("ChzzkChatWindowClass")
 }
 
 // -----------------------------------------------------------------------------
@@ -1541,11 +1485,7 @@ func RunRemoteWebview(channelId string) {
 	}
 	LogInfo("[Remote Webview] 치지직 리모컨 창 구동 요청 (Channel ID: %s, URL: %s)", channelId, targetUrl)
 
-	appData := os.Getenv("LOCALAPPDATA")
-	if appData == "" {
-		appData = os.Getenv("USERPROFILE")
-	}
-	profileDir := filepath.Join(appData, "ChzzkObsDock", "webview_profile")
+	profileDir := filepath.Join(appDataDir(), "webview_profile")
 	_ = os.MkdirAll(profileDir, 0755)
 
 	RunToolWebview(ToolWebviewConfig{
@@ -1565,15 +1505,7 @@ func RunRemoteWebview(channelId string) {
 
 // BringRemoteWindowToFront: 이미 켜져 있는 리모컨 창을 최상단으로 복원
 func BringRemoteWindowToFront() bool {
-	user32 := syscall.NewLazyDLL("user32.dll")
-	classNamePtr, _ := syscall.UTF16PtrFromString("ChzzkRemoteWindowClass")
-	hwnd, _, _ := user32.NewProc("FindWindowW").Call(uintptr(unsafe.Pointer(classNamePtr)), 0)
-	if hwnd != 0 {
-		user32.NewProc("ShowWindow").Call(hwnd, 9 /* SW_RESTORE */)
-		ForceForegroundWindow(hwnd, false)
-		return true
-	}
-	return false
+	return bringWindowByClass("ChzzkRemoteWindowClass")
 }
 
 // InjectRemoteCookies: 리모컨/채팅 웹뷰에 네이버 인증 쿠키를 주입

@@ -34,7 +34,7 @@ import (
 // AppSettings: 애플리케이션의 비보안/일반 설정 모델
 type AppSettings struct {
 	SchemaVersion        int               `json:"schema_version,omitempty"`        // 설정 스키마 버전 (기본값: 1)
-	WatchdogTimeoutSec   int               `json:"watchdog_timeout_sec"`             // OBS 미감지 시 자체 종료 대기 시간 (초, 0: 사용 안 함)
+	WatchdogTimeoutSec   int               `json:"watchdog_timeout_sec"`             // OBS 미감지 시 자체 종료 대기 시간 (초, 0: 즉시 종료, -1: 비활성화)
 	WatchdogDisabled     bool              `json:"watchdog_disabled,omitempty"`     // OBS 자동 종료 비활성화 여부
 	HttpPort             int               `json:"http_port"`                        // 기본 HTTP 서버 포트 (기본값: 8081)
 	PopupOnStart         *bool             `json:"popup_on_start,omitempty"`         // 프로그램 시작 시 웹뷰 팝업창 자동 열기 (기본값: false)
@@ -57,19 +57,6 @@ type AppSettings struct {
 	LastCleanedVersion   string             `json:"last_cleaned_version,omitempty"`   // 마지막으로 레거시 잔재 청소를 완료한 앱 버전
 	BroadcastPresets        []BroadcastPreset       `json:"broadcast_presets,omitempty"`          // 방송 정보 프리셋 목록 (최대 10개)
 	CategoryFavorites       []CategoryFavorite      `json:"category_favorites,omitempty"`        // 카테고리 즐겨찾기 목록 (최대 8개)
-	PreWatchPartySnapshot   *WatchPartySnapshot     `json:"pre_watch_party_snapshot,omitempty"`  // 같이보기 전환 직전 방송 옵션 원본 스냅샷
-}
-
-// WatchPartySnapshot: 같이보기 전환 직전의 방송 원본 옵션 데이터 모델
-type WatchPartySnapshot struct {
-	CategoryID     string `json:"categoryId"`
-	CategoryType   string `json:"categoryType"`
-	CategorySearch string `json:"categorySearch"`
-	Adult          bool   `json:"adult"`
-	Clip           bool   `json:"clip"`
-	Overseas       bool   `json:"overseas"`
-	Replay         string `json:"replay"`
-	ChatDonation   bool   `json:"chatDonation"`
 }
 
 // CategoryFavorite: 카테고리 즐겨찾기 데이터 모델
@@ -320,35 +307,27 @@ func OpenBrowser(targetURL string) {
 }
 
 var (
-	defaultPopupVal     = false
-	defaultNotifyVal    = true
-	defaultGPUVal       = true
-	defaultGuardVal     = true
-	defaultAutoCheckVal = true
-	settingsMu          sync.RWMutex
-	cachedSettings      = AppSettings{
-		SchemaVersion:        1,
-		WatchdogTimeoutSec:   60,
-		HttpPort:             8081,
-		PopupOnStart:         &defaultPopupVal,
-		NotifyOnShutdown:     &defaultNotifyVal,
-		EnableGPU:            &defaultGPUVal,
-		ExternalBrowserGuard: &defaultGuardVal,
-		AutoCheckUpdate:      &defaultAutoCheckVal,
-	}
+	settingsMu     sync.RWMutex
+	cachedSettings AppSettings
 	settingsLoaded = false
 )
 
-func getSettingsFilePath() string {
-	localAppData := os.Getenv("LOCALAPPDATA")
-	if localAppData == "" {
-		if configDir, err := os.UserConfigDir(); err == nil {
-			localAppData = configDir
+func appDataDir() string {
+	base := os.Getenv("LOCALAPPDATA")
+	if base == "" {
+		if configDir, err := os.UserConfigDir(); err == nil && configDir != "" {
+			base = configDir
+		} else if home := os.Getenv("USERPROFILE"); home != "" {
+			base = home
 		} else {
-			localAppData = "."
+			base = "."
 		}
 	}
-	return filepath.Join(localAppData, "ChzzkObsDock", "settings.json")
+	return filepath.Join(base, "ChzzkObsDock")
+}
+
+func getSettingsFilePath() string {
+	return filepath.Join(appDataDir(), "settings.json")
 }
 
 func normalizeAppSettings(s *AppSettings) {
@@ -508,21 +487,6 @@ func SaveCategoryFavorites(favs []CategoryFavorite) error {
 	st.CategoryFavorites = favs
 	return SaveSettings(st)
 }
-
-// GetWatchPartySnapshot: 같이보기 전환 직전 방송 옵션 원본 스냅샷 조회 (%LOCALAPPDATA%\ChzzkObsDock\settings.json)
-func GetWatchPartySnapshot() *WatchPartySnapshot {
-	st := LoadSettings()
-	return st.PreWatchPartySnapshot
-}
-
-// SaveWatchPartySnapshot: 같이보기 전환 직전 방송 옵션 원본 스냅샷 저장/초기화 (%LOCALAPPDATA%\ChzzkObsDock\settings.json)
-func SaveWatchPartySnapshot(snap *WatchPartySnapshot) error {
-	st := LoadSettings()
-	st.PreWatchPartySnapshot = snap
-	return SaveSettings(st)
-}
-
-
 
 // -----------------------------------------------------------------------------
 // 2. 인앱 자동 업데이트 파이프라인 (Updater)

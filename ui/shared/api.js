@@ -119,7 +119,6 @@ const chzzkApi = {
     method: 'PUT',
     body: JSON.stringify(payload)
   }),
-  getStreamKey: () => apiFetch('/chzzkdock/streamkey'),
   reissueStreamKey: () => apiFetch('/chzzkdock/streamkey', { method: 'PUT' }),
   getStreamingUrls: () => apiFetch('/chzzkdock/streaming-urls'),
   getRevenueSummary: (yearMonth) => apiFetch(`/chzzkdock/revenue/summary?yearMonth=${encodeURIComponent(yearMonth)}`),
@@ -127,7 +126,10 @@ const chzzkApi = {
   matchDropsCampaign: (campaignNo) => apiFetch(`/chzzkdock/drops/match?campaignNo=${encodeURIComponent(campaignNo)}`),
   getWatchParties: () => apiFetch('/chzzkdock/watch-parties'),
   getRecommendedCategories: () => apiFetch('/chzzkdock/categories/recommended'),
+  getCategoryStats: (items) => apiFetch(`/chzzkdock/categories/stats?items=${encodeURIComponent(items)}`),
   searchCategories: (keyword, size = 50) => apiFetch(`/chzzkdock/categories/search?keyword=${encodeURIComponent(keyword)}&size=${encodeURIComponent(size)}`),
+  getAdTimeline: () => apiFetch('/chzzkdock/ad-timeline'),
+  getMyPage: () => apiFetch('/chzzkdock/mypage'),
 
   // --- [5. 리모컨 & 파티 관리] ---
   getRemoteState: () => apiFetch('/chzzkdock/remote/state'),
@@ -187,7 +189,7 @@ const chzzkApi = {
 /**
  * 독 간 설정 동기화 및 서버 재시작 감지에 사용하는 SSE 연결
  */
-function connectDockEvents(onTheme, onChatMode) {
+function connectDockEvents(onTheme, onChatMode, extraHandlers = {}) {
   if (typeof EventSource === 'undefined') return null;
   let initialInstanceId = null;
   try {
@@ -208,6 +210,20 @@ function connectDockEvents(onTheme, onChatMode) {
         let mode;
         try { mode = JSON.parse(e.data); } catch (_) { return; }
         if (typeof mode?.emojiOnly === 'boolean' && Number.isInteger(mode.slowSec)) onChatMode(mode);
+      });
+    }
+    if (typeof extraHandlers?.onAppSettings === 'function') {
+      es.addEventListener('app-settings', (e) => {
+        let data;
+        try { data = JSON.parse(e.data); } catch (_) { return; }
+        extraHandlers.onAppSettings(data);
+      });
+    }
+    if (typeof extraHandlers?.onBroadcastUpdated === 'function') {
+      es.addEventListener('broadcast-updated', (e) => {
+        let data;
+        try { data = JSON.parse(e.data); } catch (_) { return; }
+        extraHandlers.onBroadcastUpdated(data);
       });
     }
     return es;

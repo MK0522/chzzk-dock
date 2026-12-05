@@ -109,7 +109,7 @@ var overlayLayerID = regexp.MustCompile("^[a-zA-Z0-9-]{1,48}$")
 var overlaySettingsLock sync.Mutex
 
 func overlayDataDir() string {
-	return filepath.Dir(getSettingsFilePath())
+	return appDataDir()
 }
 
 type overlaySettings struct {
@@ -459,11 +459,7 @@ func OverlayAdHudPreviewOpen() bool { return overlayWindow("ad-hud-preview") != 
 func CloseAdHudPreview() { CloseOverlayLayer("ad-hud-preview") }
 
 func OverlayLayerStateExists(id string) bool {
-	appData := os.Getenv("LOCALAPPDATA")
-	if appData == "" {
-		appData = os.Getenv("USERPROFILE")
-	}
-	_, err := os.Stat(filepath.Join(appData, "ChzzkObsDock", overlayLayerStateFile(id)))
+	_, err := os.Stat(filepath.Join(appDataDir(), overlayLayerStateFile(id)))
 	return err == nil
 }
 
@@ -480,6 +476,18 @@ func SetOverlayHudVisible(visible bool) {
 			procPostMessageW.Call(hwnd, overlayHudVisibleMessage, flag, 0)
 		}
 	}
+}
+
+func hudSnapCoords(work RECT, width int32, posCode int) (int32, int32) {
+	const margin = int32(16)
+	x := work.Left + (work.Right-work.Left-width)/2
+	switch posCode {
+	case 0:
+		x = work.Left + margin
+	case 2:
+		x = work.Right - width - margin
+	}
+	return x, work.Top + margin
 }
 
 func SnapOverlayHud(position string) error {
@@ -501,15 +509,7 @@ func SnapOverlayHud(position string) error {
 		return nil
 	}
 	state := loadToolWindowState(overlayLayerStateFile("ad-hud"), 360, 88, minOverlayWidth, minOverlayHeight)
-	const margin = int32(16)
-	x := work.Left + (work.Right-work.Left-int32(state.Width))/2
-	switch code {
-	case 0:
-		x = work.Left + margin
-	case 2:
-		x = work.Right - int32(state.Width) - margin
-	}
-	y := work.Top + margin
+	x, y := hudSnapCoords(work, int32(state.Width), code)
 	state.X = int(x)
 	state.Y = int(y)
 	if device != "" {
@@ -517,10 +517,6 @@ func SnapOverlayHud(position string) error {
 	}
 	saveToolWindowState(overlayLayerStateFile("ad-hud"), state)
 	return nil
-}
-
-func RunOverlayLayer(channelID, id string) error {
-	return RunOverlayLayerWithOptions(channelID, id, false)
 }
 
 func RunOverlayLayerWithOptions(channelID, id string, previewOnly bool) error {
@@ -593,7 +589,7 @@ func RunOverlayLayerWithOptions(channelID, id string, previewOnly bool) error {
 			StateFileName: overlayLayerStateFile(layer.ID),
 			DefaultWidth:  440, DefaultHeight: 720,
 			TargetURL: target.String(), ProfileDir: filepath.Join(overlayDataDir(), "overlay_profiles", layer.ID),
-			ChatOverlay: true, CustomOverlay: true, OverlayCSS: layer.CSS,
+			ChatOverlay: true, CustomOverlay: true,
 			OverlayLayer: layer,
 		}
 		if isChzzkChatURL(cfg.TargetURL) {

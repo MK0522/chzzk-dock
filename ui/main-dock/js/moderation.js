@@ -24,7 +24,6 @@ var isRemoteAlertPaused = false;
 var activeRemoteTab = 'all';
 var activeMissionSort = 'LATEST';
 var locallySettledMissions = {};
-var userSubscriptionAvailable = false;
 var remotePollTimer = null;
 
 var remoteFilterChips = {
@@ -43,14 +42,6 @@ const REMOTE_FILTER_LABELS = {
   DONATION: '후원',
   AD: '광고',
   SHOP: '상품 구매'
-};
-
-var remoteVolumes = {
-  tts: 70,
-  video: 70,
-  chatAlert: 70,
-  videoAlert: 70,
-  missionAlert: 70
 };
 
 var remoteVolumeTimers = {};
@@ -74,23 +65,53 @@ function moveLiquidPill(groupOrId, activeBtn, animate = true) {
   }
 }
 
-// ===== 팝오버 공통 제어 (채널, 채팅모드, 후원, 파티) =====
-const ALL_POPOVER_IDS = ['channel-popover-menu', 'popover-chatmode', 'popover-donations', 'popover-party'];
+// ===== 팝오버 공통 레지스트리 & 제어 (채널, 채팅모드, 후원, 파티, 다시보기) =====
+const POPOVER_REGISTRY = [
+  {
+    id: 'channel-popover-menu',
+    triggerId: 'header-channel-name',
+    onClose: () => {
+      document.getElementById('channel-popover-menu')?.classList.add('hidden');
+      if (typeof stopChannelPopoverPolling === 'function') stopChannelPopoverPolling();
+    }
+  },
+  { id: 'popover-chatmode', triggerId: 'btn-quick-chatmode' },
+  { id: 'popover-donations', triggerId: 'btn-quick-donations' },
+  {
+    id: 'popover-party',
+    triggerId: 'btn-party-popover',
+    onClose: () => closePartyPopover()
+  },
+  {
+    id: 'popover-replay-menu',
+    triggerId: 'replay-picker-wrap',
+    onClose: () => {
+      if (typeof closeReplayMenu === 'function') closeReplayMenu();
+      else document.getElementById('popover-replay-menu')?.classList.add('hidden');
+    }
+  }
+];
 
 function closeAllPopovers(exceptId = '') {
-  ALL_POPOVER_IDS.forEach(id => {
-    if (id !== exceptId) {
-      if (id === 'popover-party') {
-        closePartyPopover();
-      } else {
-        document.getElementById(id)?.classList.add('hidden');
-      }
+  POPOVER_REGISTRY.forEach(entry => {
+    if (entry.id === exceptId) return;
+    if (typeof entry.onClose === 'function') entry.onClose();
+    else document.getElementById(entry.id)?.classList.add('hidden');
+  });
+}
+
+// 바깥 클릭 시 열려 있는 플로팅 팝오버 자동 닫기 (단일 리스너)
+document.addEventListener('click', (e) => {
+  POPOVER_REGISTRY.forEach(entry => {
+    const popover = document.getElementById(entry.id);
+    if (!popover || popover.classList.contains('hidden')) return;
+    const trigger = document.getElementById(entry.triggerId);
+    if (!popover.contains(e.target) && (!trigger || !trigger.contains(e.target))) {
+      if (typeof entry.onClose === 'function') entry.onClose();
+      else popover.classList.add('hidden');
     }
   });
-  if (exceptId !== 'channel-popover-menu' && typeof stopChannelPopoverPolling === 'function') {
-    stopChannelPopoverPolling();
-  }
-}
+});
 
 function toggleChatModePopover() {
   if (typeof checkLoginGuard === 'function' && !checkLoginGuard('실시간 채팅 모드')) return;
@@ -326,11 +347,30 @@ function stopRemotePolling() {
   }
 }
 
+let remoteAdTimelineState = null;
+
+async function refreshRemoteAdTimeline() {
+  if (typeof chzzkApi?.getAdTimeline !== 'function') return null;
+  try {
+    const res = await chzzkApi.getAdTimeline();
+    if (!res.ok) return null;
+    remoteAdTimelineState = await res.json();
+    return remoteAdTimelineState;
+  } catch (_) {
+    return null;
+  }
+}
+
 function toggleRemotePanel() {
   if (typeof checkLoginGuard === 'function' && !checkLoginGuard('치지직 리모컨')) return;
   toggleSidePanel('remote-panel', {
     onOpen: () => {
       loadRemoteState();
+      refreshRemoteAdTimeline().then(() => {
+        if (activeRemoteTab !== 'mission' && Array.isArray(cachedNewsFeeds) && cachedNewsFeeds.length > 0) {
+          renderRemoteFeed(cachedNewsFeeds);
+        }
+      });
       switchRemoteTab(activeRemoteTab || 'all');
       startRemotePolling();
       openRemoteNoticeModal();
@@ -380,11 +420,11 @@ function applyRemoteVolumesUI(vols, videoDonationActive = true) {
     if (l) l.textContent = `${num}%`;
     return num;
   };
-  remoteVolumes.tts = setSlider('remote-tts-volume', 'remote-tts-vol-label', vols.tts);
-  remoteVolumes.video = setSlider('remote-video-volume', 'remote-video-vol-label', vols.video);
-  remoteVolumes.chatAlert = setSlider('remote-alert-chat-vol', 'remote-alert-chat-label', vols.chatAlert);
-  remoteVolumes.videoAlert = setSlider('remote-alert-video-vol', 'remote-alert-video-label', vols.videoAlert);
-  remoteVolumes.missionAlert = setSlider('remote-alert-mission-vol', 'remote-alert-mission-label', vols.missionAlert);
+  setSlider('remote-tts-volume', 'remote-tts-vol-label', vols.tts);
+  setSlider('remote-video-volume', 'remote-video-vol-label', vols.video);
+  setSlider('remote-alert-chat-vol', 'remote-alert-chat-label', vols.chatAlert);
+  setSlider('remote-alert-video-vol', 'remote-alert-video-label', vols.videoAlert);
+  setSlider('remote-alert-mission-vol', 'remote-alert-mission-label', vols.missionAlert);
 
   const vidSlider = document.getElementById('remote-video-volume');
   const vidRow = document.getElementById('remote-video-vol-row');
@@ -436,7 +476,6 @@ function sendVolumeCommandDebounced(targetType, volumeVal) {
 
 function onTTSVolumeChange(val) {
   const num = Number(val);
-  remoteVolumes.tts = num;
   const lbl = document.getElementById('remote-tts-vol-label');
   if (lbl) lbl.textContent = `${num}%`;
   sendVolumeCommandDebounced('TTS', num);
@@ -444,7 +483,6 @@ function onTTSVolumeChange(val) {
 
 function onVideoVolumeChange(val) {
   const num = Number(val);
-  remoteVolumes.video = num;
   const lbl = document.getElementById('remote-video-vol-label');
   if (lbl) lbl.textContent = `${num}%`;
   sendVolumeCommandDebounced('VIDEO', num);
@@ -453,13 +491,12 @@ function onVideoVolumeChange(val) {
 function onAlertVolumeChange(type, val) {
   const num = Number(val);
   const map = {
-    chat: { key: 'chatAlert', labelId: 'remote-alert-chat-label', target: 'CHAT' },
-    video: { key: 'videoAlert', labelId: 'remote-alert-video-label', target: 'VIDEO_ALERT' },
-    mission: { key: 'missionAlert', labelId: 'remote-alert-mission-label', target: 'MISSION' }
+    chat: { labelId: 'remote-alert-chat-label', target: 'CHAT' },
+    video: { labelId: 'remote-alert-video-label', target: 'VIDEO_ALERT' },
+    mission: { labelId: 'remote-alert-mission-label', target: 'MISSION' }
   };
   const cfg = map[type];
   if (!cfg) return;
-  remoteVolumes[cfg.key] = num;
   const lbl = document.getElementById(cfg.labelId);
   if (lbl) lbl.textContent = `${num}%`;
   sendVolumeCommandDebounced(cfg.target, num);
@@ -470,10 +507,22 @@ async function postponeMidrollAd() {
   try {
     const res = await chzzkApi.postponeAd();
     if (res.ok) {
+      const data = await res.json().catch(() => null);
+      if (data?.timeline) {
+        remoteAdTimelineState = data.timeline;
+        if (activeRemoteTab !== 'mission') renderRemoteFeed(cachedNewsFeeds);
+      } else {
+        refreshRemoteAdTimeline().then(() => {
+          if (activeRemoteTab !== 'mission') renderRemoteFeed(cachedNewsFeeds);
+        });
+      }
       showToast('⏰ 광고 10분 미루기 완료', 'success', '중간 광고 시작 시간을 10분 연장했습니다.');
       fetchNewsFeed(true);
     } else {
       const err = await res.json().catch(() => ({}));
+      refreshRemoteAdTimeline().then(() => {
+        if (activeRemoteTab !== 'mission') renderRemoteFeed(cachedNewsFeeds);
+      });
       showToast('광고 미루기 실패', 'error', err.message || '중간 광고를 미룰 수 없습니다.');
     }
   } catch (e) {
@@ -948,6 +997,12 @@ async function fetchNewsFeed(silent = false) {
       const data = await res.json();
       const items = data.feeds || [];
       cachedNewsFeeds = Array.isArray(items) ? items : [];
+      if (cachedNewsFeeds.some(it => {
+        const t = it?.newsFeedType || '';
+        return t === 'LIVE_AD' || t === 'MIDROLL_AD' || t.includes('AD');
+      })) {
+        await refreshRemoteAdTimeline();
+      }
       if (activeRemoteTab === 'mission') {
         renderMissionList(cachedNewsFeeds);
       } else {
@@ -1017,6 +1072,34 @@ function renderRemoteFeed(items) {
 
     if (fType === 'LIVE_AD' || fType === 'MIDROLL_AD' || fType.includes('AD')) {
       const adTitle = bodyText || '5분 뒤 중간 광고가 시작됩니다.';
+      const tl = remoteAdTimelineState;
+      const maxCnt = (tl && tl.maxPostponeCount) ? tl.maxPostponeCount : 2;
+      const remCnt = (tl && typeof tl.remainedPostponeCount === 'number') ? tl.remainedPostponeCount : null;
+      const blocked = tl ? (tl.postponeBlockedReason || '') : '';
+      const canPostpone = !blocked && (remCnt === null || remCnt > 0);
+      let statusText = '방송 당 최대 2회 10분 미루기';
+      let statusCls = 'text-[10.5px] text-slate-400';
+      if (tl) {
+        if (canPostpone && remCnt !== null) {
+          statusText = `미루기 가능 · 남은 횟수 ${remCnt}/${maxCnt}`;
+          statusCls = 'remote-ad-status-on text-[10.5px]';
+        } else if (blocked === 'EXHAUSTED' || blocked === 'RECHARGING' || remCnt === 0) {
+          statusText = `남은 횟수 소진 (0/${maxCnt})`;
+        } else if (blocked === 'UNDER_1MIN') {
+          statusText = '1분 미만 연기 불가';
+          statusCls = 'text-[10.5px] text-amber-300 font-semibold';
+        } else if (blocked === 'PLAYING') {
+          statusText = '광고 재생 중';
+          statusCls = 'text-[10.5px] text-purple-300 font-semibold';
+        } else if (blocked === 'OFFLINE') {
+          statusText = '방송 오프라인';
+        } else if (blocked) {
+          statusText = '미루기 불가';
+        }
+      }
+      const btnCls = canPostpone
+        ? 'remote-ad-btn-on px-2.5 py-0.5 rounded text-[10.5px] font-bold transition-all flex-shrink-0'
+        : 'remote-ad-btn-off px-2.5 py-0.5 rounded text-[10.5px] font-bold flex-shrink-0';
       return domEl('div', {
         className: 'remote-feed-card p-2.5 rounded-lg bg-[#090D13] border border-[#1A2333] hover:border-[#1E2738] transition-colors text-xs space-y-1.5',
         dataset: { feedCat }
@@ -1029,12 +1112,13 @@ function renderRemoteFeed(items) {
           timeStr ? domEl('span', { className: 'text-[10px] text-slate-400 font-medium flex-shrink-0', text: timeStr }) : null
         ),
         domEl('div', { className: 'flex items-center justify-between gap-2' },
-          domEl('span', { className: 'text-[10.5px] text-slate-400', text: '방송 당 최대 2회 10분 미루기' }),
+          domEl('span', { className: statusCls, text: statusText }),
           domEl('button', {
             type: 'button',
-            className: 'px-2 py-0.5 rounded bg-[#161F2E] hover:bg-[#1E2A3D] text-slate-200 border border-[#243044] text-[10.5px] font-bold transition-all cursor-pointer flex-shrink-0',
+            className: btnCls,
+            attrs: canPostpone ? {} : { disabled: 'disabled' },
             text: '⏰ 10분 미루기',
-            on: { click: () => postponeMidrollAd() }
+            on: canPostpone ? { click: () => postponeMidrollAd() } : {}
           })
         )
       );
@@ -1361,8 +1445,11 @@ function updatePartyToolbarButtonUI(data) {
   const labelText = document.getElementById('party-btn-text');
   const badge = document.getElementById('party-btn-count-badge');
   const active = !!(data && data.participating);
-  if (btn) btn.classList.toggle('party-btn-participating', active);
-  if (labelText) labelText.textContent = active ? '파티 진행중' : '파티';
+  if (btn) {
+    btn.classList.toggle('party-btn-participating', active);
+    btn.title = active ? '합방 파티 진행중 (클릭해 관리)' : '치지직 합방 파티 만들기 및 참가';
+  }
+  if (labelText) labelText.textContent = '파티';
   if (badge) {
     badge.classList.toggle('hidden', !active);
     if (active) badge.textContent = String(data.memberCount || (data.members ? data.members.length : 1));
@@ -1699,11 +1786,9 @@ async function checkChannelMonetization() {
     const res = await chzzkApi.getProfile();
     if (res.ok) {
       const profile = await res.json();
-      userSubscriptionAvailable = !!profile.subscriptionAvailable;
-      return userSubscriptionAvailable;
+      return !!profile.subscriptionAvailable;
     }
   } catch (e) {}
-  userSubscriptionAvailable = false;
   return false;
 }
 
@@ -1739,9 +1824,7 @@ async function toggleSubAlertFromMain(checked) {
     const isQualified = await checkChannelMonetization();
     if (!isQualified) {
       if (el) el.checked = false;
-      const existingToasts = document.querySelectorAll('#toast-container .toast');
-      existingToasts.forEach(t => t.remove());
-      showToast('구독 설정 잠김', 'warn', '현재 채널은 루키(ROOKIE) 회원입니다. 구독 알림 설정은 프로(PRO) 또는 파트너 등급 전용 기능입니다.');
+      showToast('구독 설정 잠김', 'warn', '현재 채널은 루키(ROOKIE) 회원입니다. 구독 알림 설정은 프로(PRO) 또는 파트너 등급 전용 기능입니다.', { replace: true });
       updateDonationDetailButtonsState();
       return;
     }
@@ -1878,14 +1961,12 @@ async function saveChatDonationCondition() {
       donationActive: isChatActive,
       minCurrencyPayAmount: minVal
     });
-    const existingToasts = document.querySelectorAll('#toast-container .toast');
-    existingToasts.forEach(t => t.remove());
     if (!res.ok) {
       const errData = await res.json().catch(() => ({}));
-      showToast('후원 조건 설정 저장 실패', 'error', errData.message || `서버 응답 오류 (HTTP ${res.status})`);
+      showToast('후원 조건 설정 저장 실패', 'error', errData.message || `서버 응답 오류 (HTTP ${res.status})`, { replace: true });
       return;
     }
-    showToast('💾 후원 조건 설정 저장', 'success', `최소 후원 금액: ${minVal.toLocaleString()} 치즈`);
+    showToast('💾 후원 조건 설정 저장', 'success', `최소 후원 금액: ${minVal.toLocaleString()} 치즈`, { replace: true });
   } catch (e) {
     showToast('오류 발생', 'error', e.message);
   }
@@ -1896,15 +1977,13 @@ async function toggleChatExposure(checked) {
   const el = document.getElementById('dsetting-chat-exposure');
   try {
     const res = await chzzkApi.saveDonationDetailChat({ exposureDonationAmount: checked ? 1000 : 0 });
-    const existingToasts = document.querySelectorAll('#toast-container .toast');
-    existingToasts.forEach(t => t.remove());
     if (!res.ok) {
       if (el) el.checked = !checked;
       const errData = await res.json().catch(() => ({}));
-      showToast('후원 금액 표시 설정 실패', 'error', errData.message || `서버 응답 오류 (HTTP ${res.status})`);
+      showToast('후원 금액 표시 설정 실패', 'error', errData.message || `서버 응답 오류 (HTTP ${res.status})`, { replace: true });
       return;
     }
-    showToast('후원 금액 표시 설정', 'info', checked ? '채팅창에 후원 금액을 표시합니다.' : '채팅창 후원 금액을 숨깁니다.');
+    showToast('후원 금액 표시 설정', 'info', checked ? '채팅창에 후원 금액을 표시합니다.' : '채팅창 후원 금액을 숨깁니다.', { replace: true });
   } catch (e) {
     if (el) el.checked = !checked;
     showToast('오류 발생', 'error', e.message);
@@ -1920,15 +1999,13 @@ async function toggleEnvelope(checked) {
       donationActive: isChatActive,
       useLargeDonationEnvelope: checked
     });
-    const existingToasts = document.querySelectorAll('#toast-container .toast');
-    existingToasts.forEach(t => t.remove());
     if (!res.ok) {
       if (el) el.checked = !checked;
       const errData = await res.json().catch(() => ({}));
-      showToast('고액 후원 봉투 설정 실패', 'error', errData.message || `서버 응답 오류 (HTTP ${res.status})`);
+      showToast('고액 후원 봉투 설정 실패', 'error', errData.message || `서버 응답 오류 (HTTP ${res.status})`, { replace: true });
       return;
     }
-    showToast('고액 후원 봉투', 'info', checked ? '고액 후원 봉투 기능을 허용합니다.' : '고액 후원 봉투 기능을 차단합니다.');
+    showToast('고액 후원 봉투', 'info', checked ? '고액 후원 봉투 기능을 허용합니다.' : '고액 후원 봉투 기능을 차단합니다.', { replace: true });
   } catch (e) {
     if (el) el.checked = !checked;
     showToast('오류 발생', 'error', e.message);
@@ -1955,14 +2032,12 @@ async function saveVideoDonationSetting() {
       isTitleExpose: titleExp,
       spamFilterLevel: spamLevel
     });
-    const existingToasts = document.querySelectorAll('#toast-container .toast');
-    existingToasts.forEach(t => t.remove());
     if (!res.ok) {
       const errData = await res.json().catch(() => ({}));
-      showToast('영상 후원 설정 저장 실패', 'error', errData.message || `서버 응답 오류 (HTTP ${res.status})`);
+      showToast('영상 후원 설정 저장 실패', 'error', errData.message || `서버 응답 오류 (HTTP ${res.status})`, { replace: true });
       return;
     }
-    showToast('💾 영상 후원 설정 저장 완료', 'success', '영상 후원 규칙이 성공적으로 반영되었습니다.');
+    showToast('💾 영상 후원 설정 저장 완료', 'success', '영상 후원 규칙이 성공적으로 반영되었습니다.', { replace: true });
   } catch (e) {
     showToast('오류 발생', 'error', e.message);
   }
@@ -1996,9 +2071,7 @@ async function saveMissionDonationSetting() {
     currentDonationState.missionDonationActive = isMissionActive;
     updateDonationDetailButtonsState();
 
-    const existingToasts = document.querySelectorAll('#toast-container .toast');
-    existingToasts.forEach(t => t.remove());
-    showToast('💾 미션 후원 설정 저장 완료', 'success', '미션 후원 규칙이 성공적으로 반영되었습니다.');
+    showToast('💾 미션 후원 설정 저장 완료', 'success', '미션 후원 규칙이 성공적으로 반영되었습니다.', { replace: true });
   } catch (e) {
     showToast('오류 발생', 'error', e.message);
   }
@@ -2007,19 +2080,16 @@ async function saveMissionDonationSetting() {
 async function toggleSubAlertActive(checked) {
   try {
     const res = await chzzkApi.toggleDonation('subscription', checked);
-    const existingToasts = document.querySelectorAll('#toast-container .toast');
-    existingToasts.forEach(t => t.remove());
-
     if (res.ok) {
       const don = await res.json();
       if (cachedSubscriptionSetting) cachedSubscriptionSetting.alertActive = don.subscription;
       const mainEl = document.getElementById('toggle-sub-alert');
       if (mainEl) mainEl.checked = !!don.subscription;
       updateDonationDetailButtonsState();
-      showToast(don.subscription ? '⭐ 구독 알림 켜짐' : '⭐ 구독 알림 꺼짐', 'info', `구독 알림이 ${don.subscription ? '활성화' : '비활성화'}되었습니다.`);
+      showToast(don.subscription ? '⭐ 구독 알림 켜짐' : '⭐ 구독 알림 꺼짐', 'info', `구독 알림이 ${don.subscription ? '활성화' : '비활성화'}되었습니다.`, { replace: true });
     } else {
       const data = await res.json().catch(() => ({}));
-      showToast('구독 알림 설정 실패', 'error', data.message || '상태 변경 실패');
+      showToast('구독 알림 설정 실패', 'error', data.message || '상태 변경 실패', { replace: true });
     }
   } catch (e) {
     showToast('오류 발생', 'error', e.message);
@@ -2047,15 +2117,12 @@ async function saveSubscriptionSetting() {
 
   try {
     const res = await chzzkApi.saveDonationDetailSubscription(payload);
-    const existingToasts = document.querySelectorAll('#toast-container .toast');
-    existingToasts.forEach(t => t.remove());
-
     if (res.ok) {
       cachedSubscriptionSetting = payload;
-      showToast('💾 구독 알림 설정 저장 완료', 'success', '구독 알림 및 TTS 음성 볼륨 규칙이 성공적으로 반영되었습니다.');
+      showToast('💾 구독 알림 설정 저장 완료', 'success', '구독 알림 및 TTS 음성 볼륨 규칙이 성공적으로 반영되었습니다.', { replace: true });
     } else {
       const data = await res.json().catch(() => ({}));
-      showToast('구독 알림 설정 저장 실패', 'error', data.message || '설정 저장 실패');
+      showToast('구독 알림 설정 저장 실패', 'error', data.message || '설정 저장 실패', { replace: true });
     }
   } catch (e) {
     showToast('오류 발생', 'error', e.message);
@@ -2196,28 +2263,6 @@ async function updateChatSlowMode(sec) {
   }
 }
 
-function switchStreamOptionTab(tab) {
-  const tabs = ['replay', 'stream'];
-  tabs.forEach(t => {
-    const btn = document.getElementById(`tab-btn-${t}`);
-    const pane = document.getElementById(`tab-pane-${t}`);
-    const isActive = (t === tab);
-    btn?.classList.toggle('active', isActive);
-    if (pane) {
-      if (isActive) {
-        pane.classList.remove('hidden');
-        pane.classList.remove('tab-pane-animate');
-        void pane.offsetWidth;
-        pane.classList.add('tab-pane-animate');
-      } else {
-        pane.classList.add('hidden');
-      }
-    }
-  });
-  moveLiquidPill('stream-option-liquid-tabs', document.getElementById(`tab-btn-${tab}`), true);
-  checkBroadcastStateDirty();
-}
-
 async function applyChatRuleInstant() {
   const group = getSelectedChatGroup();
   const minMin = group === 'FOLLOWER' ? (parseInt(document.getElementById('min-follower-minute')?.value) || 0) : 0;
@@ -2295,15 +2340,20 @@ function switchUrlsPanelTab(tab, animate = true) {
   else fetchStreamingInfo();
 }
 
+function populateLocalDockUrlInputs() {
+  const origin = window.location.origin;
+  const elMainDock = document.getElementById('field-main-dock-url');
+  if (elMainDock) elMainDock.value = `${origin}/`;
+  const elMini = document.getElementById('field-mini-dock-url');
+  if (elMini) elMini.value = `${origin}/mini`;
+  const elStats = document.getElementById('field-stats-dock-url');
+  if (elStats) elStats.value = `${origin}/stats`;
+}
+
 function toggleUrlsPanel(initialTab = null) {
   toggleSidePanel('urls-panel', {
     onOpen: () => {
-      const elMainDock = document.getElementById('field-main-dock-url');
-      if (elMainDock) elMainDock.value = `${window.location.origin}/`;
-      const elMini = document.getElementById('field-mini-dock-url');
-      if (elMini) elMini.value = `${window.location.origin}/mini`;
-      const elStats = document.getElementById('field-stats-dock-url');
-      if (elStats) elStats.value = `${window.location.origin}/stats`;
+      populateLocalDockUrlInputs();
       const hasLogin = userChannelId || (serverConfig.nid_aut && serverConfig.nid_ses);
       const tab = initialTab || ((hasLogin && document.getElementById('urls-tab')?.classList.contains('active')) ? 'urls' : 'layers');
       switchUrlsPanelTab(tab, false);
@@ -2441,15 +2491,7 @@ async function fetchStreamingInfo() {
       if (elShop) elShop.value = urlsData.shopUrl || '';
     }
 
-    const elMainDock = document.getElementById('field-main-dock-url');
-    if (elMainDock) elMainDock.value = `${window.location.origin}/`;
-
-    const elMini = document.getElementById('field-mini-dock-url');
-    if (elMini) elMini.value = `${window.location.origin}/mini`;
-
-    const elStats = document.getElementById('field-stats-dock-url');
-    if (elStats) elStats.value = `${window.location.origin}/stats`;
-
+    populateLocalDockUrlInputs();
     return true;
   } catch (e) {
     showToast('스트리밍 정보 조회 실패', 'error', e.message);
@@ -2617,7 +2659,6 @@ function renderRevenueError(msg) {
 // 초기 로드 시 로컬 독 URL 사전 바인딩 및 물방울 탭 알약 초기화
 function syncAllVisibleLiquidPills() {
   [
-    'stream-option-liquid-tabs',
     'donations-liquid-tabs',
     'urls-liquid-tabs',
     'remote-liquid-tabs',
@@ -2630,12 +2671,7 @@ function syncAllVisibleLiquidPills() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-  const elMainDock = document.getElementById('field-main-dock-url');
-  if (elMainDock) elMainDock.value = `${window.location.origin}/`;
-  const elMini = document.getElementById('field-mini-dock-url');
-  if (elMini) elMini.value = `${window.location.origin}/mini`;
-  const elStats = document.getElementById('field-stats-dock-url');
-  if (elStats) elStats.value = `${window.location.origin}/stats`;
+  populateLocalDockUrlInputs();
   requestAnimationFrame(syncAllVisibleLiquidPills);
 });
 

@@ -291,6 +291,7 @@ func exitApp() {
 	if trayInstance != nil {
 		trayInstance.Stop()
 	}
+	core.FinalizeSessionLog()
 	os.Exit(0)
 }
 
@@ -314,12 +315,9 @@ func restartSelf() {
 	if trayInstance != nil {
 		trayInstance.Stop()
 	}
+	core.FinalizeSessionLog()
 
-	if globalMutexHandle != 0 {
-		kernel32DLL := syscall.NewLazyDLL("kernel32.dll")
-		kernel32DLL.NewProc("CloseHandle").Call(globalMutexHandle)
-		globalMutexHandle = 0
-	}
+	releaseSingleInstanceMutex()
 
 	cmd := exec.Command(exePath, cleanArgs...)
 	core.DetachFromJob(cmd)
@@ -386,6 +384,12 @@ func runTray(silentMode bool) {
 						_ = core.ViewLogsInNotepad()
 					},
 				},
+				{
+					Label: "저장된 오류·크래시 폴더 열기",
+					Callback: func() {
+						_ = core.OpenLogDir()
+					},
+				},
 			},
 		},
 		{IsSeparator: true},
@@ -395,7 +399,6 @@ func runTray(silentMode bool) {
 		},
 	}
 
-	trayInstance = tray
 	tray.Run()
 }
 
@@ -463,13 +466,13 @@ func handleSubcommands() {
 			channelId = strings.TrimSpace(os.Args[2])
 		}
 		if os.Args[1] == "--chat-overlay" {
+			layerID := "chzzk"
 			if len(os.Args) > 3 {
-				preview := len(os.Args) > 4 && os.Args[4] == "--preview"
-				if err := core.RunOverlayLayerWithOptions(channelId, os.Args[3], preview); err != nil {
-					core.LogError("[Chat Overlay] %v", err)
-				}
-			} else {
-				core.RunChatOverlay(channelId)
+				layerID = os.Args[3]
+			}
+			preview := len(os.Args) > 4 && os.Args[4] == "--preview"
+			if err := core.RunOverlayLayerWithOptions(channelId, layerID, preview); err != nil {
+				core.LogError("[Chat Overlay] %v", err)
 			}
 		} else {
 			core.RunChatWebview(channelId)
@@ -571,11 +574,18 @@ func initWatchdog(silentMode bool) {
 func triggerStartupSessionCheck() {
 	go func() {
 		cfg := core.LoadConfig()
-		if cfg.NidAut != "" {
-			core.CheckAndRefreshSessionOnStartup(cfg.NidAut, cfg.NidSes)
-			if cid, _, _, ok := fetchSessionUserStatus(cfg.NidAut, cfg.NidSes); ok && cid != "" {
-				SetCachedActiveChannelId(cid)
+		if cfg.NidAut == "" {
+			return
+		}
+		cid, refreshed := core.CheckAndRefreshSessionOnStartup(cfg.NidAut, cfg.NidSes)
+		if cid == "" && refreshed {
+			cfg = core.LoadConfig()
+			if fetched, _, _, ok := fetchSessionUserStatus(cfg.NidAut, cfg.NidSes); ok {
+				cid = fetched
 			}
+		}
+		if cid != "" {
+			SetCachedActiveChannelId(cid)
 		}
 	}()
 }
@@ -707,6 +717,10 @@ func main() {
 
 	acquireSingleInstanceMutex(silentMode, user32)
 	defer releaseSingleInstanceMutex()
+
+	if err := core.InitSessionLog(); err != nil {
+		core.LogWarn("[Logger] 세션 로그 캐시 초기화 실패: %v", err)
+	}
 
 	initWatchdog(silentMode)
 	go core.CleanupLegacyArtifactsIfNeeded(APP_VERSION)
