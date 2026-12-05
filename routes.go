@@ -58,7 +58,7 @@ func respondErr(w http.ResponseWriter, status int, msg string) {
 func buildRouter() http.Handler {
 	mux := http.NewServeMux()
 
-	// 1. 공통 미들웨어 가드 (보안 헤더, CORS, OPTIONS 프리플라이트)
+	// 1. 공통 미들웨어 가드 (보안 헤더, CORS, API 인증)
 	wrap := func(pattern string, handler http.HandlerFunc, isApi bool) {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			if !core.CheckSecurity(w, r) {
@@ -106,7 +106,7 @@ func buildRouter() http.Handler {
 	wrap("PUT /app-settings", handleAppSettingsPut, true)
 	wrap("GET /events/theme", handleDockEvents, false)
 
-	// 5. OBS 연동 & 업데이트 & 텔레메트리 라우트
+	// 5. OBS 연동 & 업데이트 라우트
 	wrap("GET /obs-script-status", handleObsScriptStatus, true)
 	wrap("POST /browse-obs-folder", handleBrowseObsFolder, true)
 	wrap("POST /install-obs-script", handleInstallObsScript, true)
@@ -134,10 +134,10 @@ func buildRouter() http.Handler {
 	wrap("PATCH /chzzkdock/donations/details/subscription", handleChzzkDonationDetailSubscriptionPatch, true)
 
 	wrap("GET /chzzkdock/streaming-urls", handleChzzkStreamingUrlsGet, true)
-	wrap("GET /chzzkdock/streamkey", handleChzzkStreamKeyGet, true)
 	wrap("PUT /chzzkdock/streamkey", handleChzzkStreamKeyPut, true)
 	wrap("GET /chzzkdock/revenue/summary", handleChzzkRevenueSummaryGet, true)
 	wrap("GET /chzzkdock/profile", handleChzzkProfileGet, true)        // 치지직 쿠키 불필요 (공개 프로필)
+	wrap("GET /chzzkdock/mypage", handleChzzkMyPageGet, true)
 	wrap("GET /chzzkdock/live-status", handleChzzkLiveStatusGet, true) // 치지직 쿠키 불필요 (공개 라이브 상태)
 	wrap("GET /chzzkdock/user-status", handleChzzkUserStatusGet, true)
 	wrap("GET /chzzkdock/session/bootstrap", handleChzzkSessionBootstrap, true)
@@ -147,12 +147,10 @@ func buildRouter() http.Handler {
 	wrap("PUT /chzzkdock/broadcast", handleChzzkBroadcastPut, true)
 	wrap("GET /chzzkdock/categories/search", handleChzzkCategoriesSearchGet, true)           // 치지직 쿠키 불필요 (공개 검색)
 	wrap("GET /chzzkdock/categories/recommended", handleChzzkCategoriesRecommendedGet, true) // 치지직 쿠키 불필요 (공개 추천)
+	wrap("GET /chzzkdock/categories/stats", handleChzzkCategoriesStatsGet, true)             // 치지직 쿠키 불필요 (공개 통계)
 	wrap("GET /chzzkdock/drops/campaigns", handleChzzkDropsCampaignsGet, true)
 	wrap("GET /chzzkdock/drops/match", handleChzzkDropsMatchGet, true) // 치지직 쿠키 불필요 (공개 드롭스)
 	wrap("GET /chzzkdock/watch-parties", handleChzzkWatchPartiesGet, true)
-	wrap("GET /chzzkdock/snapshot", handleChzzkWatchPartySnapshotGet, true)
-	wrap("POST /chzzkdock/snapshot", handleChzzkWatchPartySnapshotPost, true)
-	wrap("DELETE /chzzkdock/snapshot", handleChzzkWatchPartySnapshotDelete, true)
 
 	// 5.6. ChzzkDock 리모컨 & 파티 & 채널 열기 BFF 라우트
 	wrap("GET /chzzkdock/remote/state", handleChzzkRemoteStateGet, true)
@@ -168,7 +166,6 @@ func buildRouter() http.Handler {
 	wrap("GET /chzzkdock/remote/party", handleChzzkRemotePartyGet, true)
 	wrap("POST /chzzkdock/remote/party", handleChzzkRemotePartyCreatePost, true)
 	wrap("PUT /chzzkdock/remote/party/name", handleChzzkRemotePartyNamePut, true)
-	wrap("GET /chzzkdock/remote/party/token", handleChzzkRemotePartyTokenGet, true)
 	wrap("PATCH /chzzkdock/remote/party/token", handleChzzkRemotePartyTokenPatch, true)
 	wrap("POST /chzzkdock/remote/party/join", handleChzzkRemotePartyJoinPost, true)
 	wrap("POST /chzzkdock/remote/party/leave", handleChzzkRemotePartyLeavePost, true)
@@ -194,9 +191,7 @@ func buildRouter() http.Handler {
 
 // --- [인증 및 세션 핸들러] ---
 
-func handleConfig(w http.ResponseWriter, r *http.Request) {
-	core.InvalidateConfigCache()
-	cfg := core.LoadConfig()
+func buildMaskedConfigResponse(cfg core.Config) map[string]any {
 	autMask, sesMask := "", ""
 	if cfg.NidAut != "" {
 		autMask = "••••••••••••••••••••••••••••••••"
@@ -204,10 +199,15 @@ func handleConfig(w http.ResponseWriter, r *http.Request) {
 	if cfg.NidSes != "" {
 		sesMask = "••••••••••••••••••••••••••••••••"
 	}
-	respondOK(w, map[string]any{
+	return map[string]any{
 		"nid_aut": autMask,
 		"nid_ses": sesMask,
-	})
+	}
+}
+
+func handleConfig(w http.ResponseWriter, r *http.Request) {
+	core.InvalidateConfigCache()
+	respondOK(w, buildMaskedConfigResponse(core.LoadConfig()))
 }
 
 type SessionView struct {
@@ -351,6 +351,16 @@ type webviewStderr struct {
 	pending string
 }
 
+func isSubprocessErrorLine(line string) bool {
+	lower := strings.ToLower(line)
+	for _, kw := range []string{"error", "failed", "fatal", "오류", "실패"} {
+		if strings.Contains(lower, kw) {
+			return true
+		}
+	}
+	return false
+}
+
 func (w *webviewStderr) Write(p []byte) (int, error) {
 	w.pending += string(p)
 	for {
@@ -363,12 +373,17 @@ func (w *webviewStderr) Write(p []byte) (int, error) {
 		switch {
 		case strings.HasPrefix(line, "[Watchdog] "):
 			core.LogWarn("%s", line)
-		case strings.Contains(line, "[Webview"),
-			strings.Contains(line, "[Login Webview]"),
-			strings.Contains(line, "[WebView2]"),
-			strings.HasPrefix(line, "Exception "),
+		case strings.HasPrefix(line, "Exception "),
 			strings.HasPrefix(line, "panic:"):
 			core.LogError("[Subprocess] %s", line)
+		case strings.Contains(line, "[Webview"),
+			strings.Contains(line, "[Login Webview]"),
+			strings.Contains(line, "[WebView2]"):
+			if isSubprocessErrorLine(line) {
+				core.LogError("[Subprocess] %s", line)
+			} else {
+				core.LogInfo("[Subprocess] %s", line)
+			}
 		}
 	}
 }
@@ -793,21 +808,6 @@ func handleRemoteWebview(w http.ResponseWriter, r *http.Request) {
 
 func handleChatWebview(w http.ResponseWriter, r *http.Request) {
 	channelId := resolveChannelIdFromRequest(r)
-	if r.URL.Query().Get("overlay") == "1" {
-		if channelId == "" {
-			respondErr(w, http.StatusBadRequest, "채널을 선택한 뒤 채팅 오버레이를 열어 주세요.")
-			return
-		}
-		if !core.ActivateChatOverlay() {
-			if err := startToolWebview("--chat-overlay", channelId); err != nil {
-				core.LogError("[Chat] overlay start failed: %v", err)
-				respondErr(w, http.StatusInternalServerError, "채팅 오버레이를 열 수 없습니다.")
-				return
-			}
-		}
-		respondOK(w, map[string]any{"status": "started"})
-		return
-	}
 	core.LogInfo("[Chat] /chat-webview 요청 수신 (channelId: %s)", channelId)
 	if core.BringChatWindowToFront() {
 		respondOK(w, map[string]any{
@@ -1026,6 +1026,7 @@ func handleAppSettingsPut(w http.ResponseWriter, r *http.Request) {
 	}
 	st := core.LoadSettings()
 	themeUpdated := false
+	viewerUpdated := false
 
 	if v, ok := patch["font_scale"].(float64); ok && v > 0 {
 		st.SetFontScale(v)
@@ -1036,6 +1037,7 @@ func handleAppSettingsPut(w http.ResponseWriter, r *http.Request) {
 	}
 	if v, ok := patch["show_viewer_count"].(bool); ok {
 		st.SetShowViewerCount(v)
+		viewerUpdated = true
 	}
 	if v, ok := patch["auto_check_update"].(bool); ok {
 		st.SetAutoCheckUpdate(v)
@@ -1060,9 +1062,6 @@ func handleAppSettingsPut(w http.ResponseWriter, r *http.Request) {
 		st.WatchdogTimeoutSec = timeout
 		st.WatchdogDisabled = (timeout == -1)
 		core.SetWatchdogTimeoutSec(timeout)
-		if trayInstance != nil {
-			trayInstance.UpdateTooltip(getTrayTooltip())
-		}
 	}
 	if v, ok := patch["skip_update_version"].(string); ok {
 		st.SetSkipUpdateVersion(v)
@@ -1093,6 +1092,11 @@ func handleAppSettingsPut(w http.ResponseWriter, r *http.Request) {
 	}
 	if themeUpdated {
 		broadcastDockEvent("theme", st.GetThemeMode())
+	}
+	if viewerUpdated {
+		if b, err := json.Marshal(map[string]any{"show_viewer_count": st.IsShowViewerCount()}); err == nil {
+			broadcastDockEvent("app-settings", string(b))
+		}
 	}
 	respondOK(w, map[string]any{"code": 200, "message": "설정이 성공적으로 저장되었습니다.", "settings": st})
 }
@@ -1144,7 +1148,7 @@ func sanitizeBoolFlagMap(raw any) map[string]bool {
 	return cleaned
 }
 
-// --- [OBS 연동 & 업데이트 & 텔레메트리 핸들러] ---
+// --- [OBS 연동 & 업데이트 핸들러] ---
 
 func handleObsBitrateTarget(w http.ResponseWriter, r *http.Request) {
 	profile := r.URL.Query().Get("profile")

@@ -549,12 +549,8 @@ func RunLoginWebview() {
 	cookieCaptured = false
 	closeOnce = sync.Once{}
 
-	appData := os.Getenv("LOCALAPPDATA")
-	if appData == "" {
-		appData = os.Getenv("USERPROFILE")
-	}
 	// 치지직 로그인 및 공식 리모컨 창이 공유하는 일원화된 브라우저 프로필
-	profileDir := filepath.Join(appData, "ChzzkObsDock", "webview_profile")
+	profileDir := filepath.Join(appDataDir(), "webview_profile")
 
 	_ = os.MkdirAll(profileDir, 0755)
 

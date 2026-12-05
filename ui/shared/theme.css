@@ -416,8 +416,7 @@ html[data-theme="light"] [class~="bg-[#161B22]"],
 html[data-theme="light"] [class~="bg-[#161B24]"],
 html[data-theme="light"] [class~="bg-[#181D26]"],
 html[data-theme="light"] [class*="bg-chzzk-card"],
-html[data-theme="light"] .bg-obsCard,
-html[data-theme="light"] .mini-card {
+html[data-theme="light"] .bg-obsCard {
   background-color: #FFFFFF !important;
   border-color: #E2E8F0 !important;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
@@ -445,18 +444,13 @@ html[data-theme="light"] [class~="bg-[#070A0F]"],
 html[data-theme="light"] [class~="bg-[#0a0d13]"],
 html[data-theme="light"] [class~="bg-[#0A0D14]"],
 html[data-theme="light"] [class~="bg-[#0A101A]"],
-html[data-theme="light"] [class~="bg-[#0C1118]"],
-html[data-theme="light"] [class~="bg-[#0D1119]"],
 html[data-theme="light"] [class~="bg-[#0D1219]"],
 html[data-theme="light"] [class~="bg-[#0D131B]"],
-html[data-theme="light"] [class~="!bg-[#0D131B]"],
 html[data-theme="light"] [class~="bg-[#0E1522]"],
-html[data-theme="light"] [class~="bg-[#0F0D17]"],
 html[data-theme="light"] [class~="bg-[#101620]"],
 html[data-theme="light"] [class~="bg-[#141517]"],
 html[data-theme="light"] [class~="bg-[#141C2B]"],
 html[data-theme="light"] [class~="bg-[#141E2E]"],
-html[data-theme="light"] [class~="bg-zinc-950/90"],
 html[data-theme="light"] .bg-obsBg,
 html[data-theme="light"] .bg-obsBorderSubtle {
   background-color: #F8FAFC !important;
@@ -493,12 +487,10 @@ html[data-theme="light"] .sub-btn,
 html[data-theme="light"] .mini-btn,
 html[data-theme="light"] [class~="bg-[#161F2E]"],
 html[data-theme="light"] [class~="bg-[#161F2E]/60"],
-html[data-theme="light"] [class~="bg-[#162134]"],
 html[data-theme="light"] [class~="bg-[#1A2233]"],
 html[data-theme="light"] [class~="bg-[#1A2436]"],
 html[data-theme="light"] [class~="bg-[#1B2535]"],
 html[data-theme="light"] [class~="bg-[#1C1C26]"],
-html[data-theme="light"] [class~="bg-[#111722]"],
 html[data-theme="light"] [class~="bg-[#1E2636]"],
 html[data-theme="light"] [class~="bg-[#1E2738]"],
 html[data-theme="light"] [class~="bg-[#1E293B]"],
@@ -523,7 +515,6 @@ html[data-theme="light"] [class*="hover:bg-[#1C283C]"]:hover,
 html[data-theme="light"] [class*="hover:bg-[#1E2738]"]:hover,
 html[data-theme="light"] [class*="hover:bg-[#1E293B]"]:hover,
 html[data-theme="light"] [class*="hover:bg-[#1E2A3D]"]:hover,
-html[data-theme="light"] [class*="hover:bg-[#1E2D47]"]:hover,
 html[data-theme="light"] [class*="hover:bg-[#202B3D]"]:hover,
 html[data-theme="light"] [class*="hover:bg-[#202C3F]"]:hover,
 html[data-theme="light"] [class*="hover:bg-[#253048]"]:hover,
@@ -533,7 +524,6 @@ html[data-theme="light"] [class*="hover:bg-[#2C3B52]"]:hover,
 html[data-theme="light"] [class*="hover:bg-[#2D3748]"]:hover,
 html[data-theme="light"] [class*="hover:bg-slate-800"]:hover,
 html[data-theme="light"] [class~="bg-[#161F2E]"]:hover,
-html[data-theme="light"] [class~="bg-[#162134]"]:hover,
 html[data-theme="light"] [class~="bg-[#1A2233]"]:hover,
 html[data-theme="light"] [class~="bg-[#1B2535]"]:hover,
 html[data-theme="light"] [class~="bg-slate-800"]:hover {
@@ -596,7 +586,6 @@ html[data-theme="light"] [class~="bg-[#0F1726]"],
 html[data-theme="light"] [class~="bg-[#151D28]"],
 html[data-theme="light"] [class~="bg-[#0D131C]"],
 html[data-theme="light"] [class~="bg-[#111116]"],
-html[data-theme="light"] [class~="bg-[#181524]"],
 html[data-theme="light"] #channel-popover-menu,
 html[data-theme="light"] #drops-reward-tooltip,
 html[data-theme="light"] #thumbnail-hover-popover,
@@ -617,17 +606,13 @@ html[data-theme="light"] .category-item.highlighted {
 
 /* 경계선 일괄 보정 */
 html[data-theme="light"] [class*="border-[#1E2738]"],
-html[data-theme="light"] [class*="border-[#1E2636]"],
 html[data-theme="light"] [class*="border-[#1A2333]"],
 html[data-theme="light"] [class*="border-[#1E2B40]"],
 html[data-theme="light"] [class*="border-[#243044]"],
 html[data-theme="light"] [class*="border-[#262635]"],
-html[data-theme="light"] [class*="border-[#273852]"],
 html[data-theme="light"] [class*="border-[#2B3E5E]"],
-html[data-theme="light"] [class*="border-[#2C213D]"],
 html[data-theme="light"] [class*="border-[#2E3F58]"],
 html[data-theme="light"] [class*="border-[#242D42]"],
-html[data-theme="light"] [class*="border-[#3E2E55]"],
 html[data-theme="light"] [class*="border-gray-700"],
 html[data-theme="light"] [class*="border-gray-800"],
 html[data-theme="light"] [class*="border-chzzk-border"],
@@ -655,7 +640,6 @@ html[data-theme="light"] .text-slate-500,
 html[data-theme="light"] .text-zinc-400,
 html[data-theme="light"] .text-zinc-500,
 html[data-theme="light"] .text-gray-400,
-html[data-theme="light"] .text-gray-500,
 html[data-theme="light"] .text-chzzk-muted,
 html[data-theme="light"] [class*="text-obsMuted"] {
   color: #475569 !important;
@@ -663,8 +647,7 @@ html[data-theme="light"] [class*="text-obsMuted"] {
 html[data-theme="light"] button[class*="bg-[#5C3BFF]"]:not([class*="bg-[#5C3BFF]/"]),
 html[data-theme="light"] button[class*="bg-[#5C3BFF]"]:not([class*="bg-[#5C3BFF]/"]) *,
 html[data-theme="light"] button[class*="bg-emerald-6"],
-html[data-theme="light"] button[class*="bg-red-5"],
-html[data-theme="light"] button[class*="bg-rose-6"] {
+html[data-theme="light"] button[class*="bg-red-5"] {
   color: #FFFFFF !important;
 }
 html[data-theme="light"] button[class*="bg-[#5C3BFF]/"] {
@@ -707,9 +690,7 @@ html[data-theme="light"] .text-rose-500 {
 
 /* 치지직 브랜드 그린 듀얼 토큰 (AA 4.52:1+ 보장) */
 html[data-theme="light"] [class*="text-[#00FFA3]"],
-html[data-theme="light"] [class*="text-[#00E59B]"],
 html[data-theme="light"] .text-chzzk-accent,
-html[data-theme="light"] [class*="text-chzzk-green"],
 html[data-theme="light"] [class*="text-obsAccent"] {
   color: #007A4E !important;
 }
@@ -773,9 +754,6 @@ html[data-theme="light"] .liquid-pill {
   border-color: rgba(0, 158, 102, 0.45) !important;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.10) !important;
 }
-html[data-theme="light"] .liquid-tab-group.liquid-amber .liquid-pill {
-  border-color: rgba(217, 119, 6, 0.48) !important;
-}
 html[data-theme="light"] .liquid-tab-btn,
 html[data-theme="light"] .settings-nav-btn {
   color: #64748B !important;
@@ -793,9 +771,6 @@ html[data-theme="light"] .settings-nav-btn:not(.active):hover {
 html[data-theme="light"] .liquid-tab-btn.active,
 html[data-theme="light"] .settings-nav-btn.active {
   color: #007A4E !important;
-}
-html[data-theme="light"] .liquid-tab-group.liquid-amber .liquid-tab-btn.active {
-  color: #B45309 !important;
 }
 
 /* 리모컨 필터 칩 & 볼륨 & 파티 버튼 */
@@ -922,15 +897,10 @@ html[data-theme="light"] #label-disk-free {
   color: #065F46 !important;
   filter: none !important;
 }
-html[data-theme="light"] .stats-accordion > summary,
 html[data-theme="light"] .stats-accordion > .stats-detail-header {
   background-color: #ECFDF5 !important;
   border-left: 3px solid #009E66 !important;
   color: #065F46 !important;
-}
-html[data-theme="light"] .stats-accordion > summary:hover {
-  background-color: #D1FAE5 !important;
-  color: #047857 !important;
 }
 html[data-theme="light"] .stats-detail-toggle-btn {
   background-color: #FFFFFF !important;

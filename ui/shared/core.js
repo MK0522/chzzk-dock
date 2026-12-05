@@ -194,7 +194,7 @@ var activeToastCooldowns = new Set();
  * @param {'success'|'error'|'warn'|'info'} type - 알림 종류
  * @param {string} [detail=''] - 세부 메시지
  */
-function showToast(title, type = 'info', detail = '') {
+function showToast(title, type = 'info', detail = '', { replace = false } = {}) {
   const container = document.getElementById('toast-container');
   if (!container) return;
 
@@ -239,6 +239,16 @@ function showToast(title, type = 'info', detail = '') {
     }, 150);
   };
 
+  const maxBeforeAppend = replace ? 0 : 1;
+  while (container.children && container.children.length > maxBeforeAppend) {
+    const beforeLen = container.children.length;
+    const oldest = container.firstElementChild || container.children[0];
+    if (!oldest) break;
+    if (typeof oldest.remove === 'function') oldest.remove();
+    else if (typeof container.removeChild === 'function') container.removeChild(oldest);
+    else break;
+    if (container.children.length >= beforeLen) break;
+  }
   container.appendChild(toast);
 
   // 3초 후 페이드아웃 및 100% 제거
@@ -454,6 +464,10 @@ function closeTopmostOverlayOnEsc() {
     }
   }
 
+  if (isShown('modal-mypage')) {
+    if (typeof closeMyPageModal === 'function') closeMyPageModal();
+    return true;
+  }
   if (isShown('modal-thumbnail')) {
     if (typeof closeThumbnailModal === 'function') closeThumbnailModal();
     return true;
@@ -474,7 +488,7 @@ function closeTopmostOverlayOnEsc() {
     return true;
   }
 
-  const popoverIds = ['channel-popover-menu', 'popover-chatmode', 'popover-donations', 'popover-party'];
+  const popoverIds = ['channel-popover-menu', 'popover-chatmode', 'popover-donations', 'popover-party', 'popover-replay-menu'];
   if (popoverIds.some(isShown)) {
     if (typeof closeAllPopovers === 'function') {
       closeAllPopovers();
@@ -541,7 +555,7 @@ function toggleSidePanel(panelId, { onOpen, onClose } = {}) {
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !e.isComposing) {
-    if (document.getElementById('overlay-editor')?.matches(':modal, :popover-open')) return;
+    if (document.getElementById('overlay-editor')?.matches?.(':modal')) return;
     if (closeTopmostOverlayOnEsc()) {
       e.preventDefault();
     }

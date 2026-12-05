@@ -59,12 +59,33 @@ type CleanChatRule struct {
 	AllowSubscriberInFollowerMode bool   `json:"allowSubscriberInFollowerMode"`
 }
 
-// resolveChzzkChannelId: 현재 활성 세션 쿠키에서 채널 ID 자동 추출
-func resolveChzzkChannelId(_ *http.Request) (string, error) {
+// requireChannelID: 현재 활성 세션 쿠키에서 채널 ID를 조회하고, 없으면 401 응답을 전송합니다.
+func requireChannelID(w http.ResponseWriter, _ *http.Request) (string, bool) {
 	if id := resolveActiveChannelId(); id != "" {
-		return id, nil
+		return id, true
 	}
-	return "", fmt.Errorf("로그인이 필요하거나 채널 식별자를 확인할 수 없습니다.")
+	respondErr(w, http.StatusUnauthorized, "로그인이 필요하거나 채널 식별자를 확인할 수 없습니다.")
+	return "", false
+}
+
+// mergeChzzkSettingMap: 치지직 실시간 설정을 GET한 뒤 기존 Content 위에 변경 필드만 병합해 PUT/PATCH 전송합니다.
+func mergeChzzkSettingMap(ctx context.Context, method, path string, updates map[string]any) (int, []byte, error) {
+	merged := make(map[string]any, len(updates))
+	if getStatus, getData, getErr := callChzzkCtx(ctx, http.MethodGet, path, nil, true); getErr == nil && getStatus == http.StatusOK {
+		var raw struct {
+			Content map[string]any `json:"content"`
+		}
+		if json.Unmarshal(getData, &raw) == nil && raw.Content != nil {
+			for k, v := range raw.Content {
+				merged[k] = v
+			}
+		}
+	}
+	for k, v := range updates {
+		merged[k] = v
+	}
+	payload, _ := json.Marshal(merged)
+	return callChzzkCtx(ctx, method, path, payload, true)
 }
 
 // doChzzkRequest: 지정된 전체 URL에 대해 치지직 API 공통 인증/보안 헤더를 주입하여 요청을 실행합니다.
@@ -234,21 +255,7 @@ func updateDonationActiveOnChzzk(channelId string, dType string, active bool) er
 
 func updateSubscriptionAlertOnChzzk(channelId string, active bool) error {
 	path := fmt.Sprintf("/manage/v1/channels/%s/donations/subscription-alert-setting", channelId)
-	// 기존 설정 조회하여 필드 병합 후 PATCH
-	status, data, err := callChzzk("GET", path, nil, true)
-	payload := map[string]any{"alertActive": active}
-	if err == nil && status == http.StatusOK {
-		var raw struct {
-			Content map[string]any `json:"content"`
-		}
-		if err := json.Unmarshal(data, &raw); err == nil && raw.Content != nil {
-			payload = raw.Content
-			payload["alertActive"] = active
-		}
-	}
-
-	body, _ := json.Marshal(payload)
-	patchStatus, _, patchErr := callChzzk("PATCH", path, body, true)
+	patchStatus, _, patchErr := mergeChzzkSettingMap(context.Background(), http.MethodPatch, path, map[string]any{"alertActive": active})
 	if patchErr != nil || patchStatus != http.StatusOK {
 		return fmt.Errorf("구독 알림 설정 변경 실패 (status: %d)", patchStatus)
 	}
@@ -263,9 +270,8 @@ func updateSubscriptionAlertOnChzzk(channelId string, active bool) error {
 
 // handleChzzkChatModeGet: GET /chzzkdock/chat-mode (일괄 조회)
 func handleChzzkChatModeGet(w http.ResponseWriter, r *http.Request) {
-	cid, err := resolveChzzkChannelId(r)
-	if err != nil {
-		respondErr(w, http.StatusUnauthorized, err.Error())
+	cid, ok := requireChannelID(w, r)
+	if !ok {
 		return
 	}
 	mode, err := fetchChatModeFromChzzk(cid)
@@ -278,9 +284,8 @@ func handleChzzkChatModeGet(w http.ResponseWriter, r *http.Request) {
 
 // handleChzzkChatEmojiPut: PUT /chzzkdock/chat-mode/emoji (이모티콘 전용 모드 명시적 변경)
 func handleChzzkChatEmojiPut(w http.ResponseWriter, r *http.Request) {
-	cid, err := resolveChzzkChannelId(r)
-	if err != nil {
-		respondErr(w, http.StatusUnauthorized, err.Error())
+	cid, ok := requireChannelID(w, r)
+	if !ok {
 		return
 	}
 	var req struct {
@@ -298,9 +303,8 @@ func handleChzzkChatEmojiPut(w http.ResponseWriter, r *http.Request) {
 
 // handleChzzkChatSlowPut: PUT /chzzkdock/chat-mode/slow (저속 모드 딜레이 시간 명시적 변경)
 func handleChzzkChatSlowPut(w http.ResponseWriter, r *http.Request) {
-	cid, err := resolveChzzkChannelId(r)
-	if err != nil {
-		respondErr(w, http.StatusUnauthorized, err.Error())
+	cid, ok := requireChannelID(w, r)
+	if !ok {
 		return
 	}
 	var req struct {
@@ -330,9 +334,8 @@ func respondUpdatedChatMode(w http.ResponseWriter, cid string) {
 
 // handleChzzkDonationsGet: GET /chzzkdock/donations (4종 일괄 조회)
 func handleChzzkDonationsGet(w http.ResponseWriter, r *http.Request) {
-	cid, err := resolveChzzkChannelId(r)
-	if err != nil {
-		respondErr(w, http.StatusUnauthorized, err.Error())
+	cid, ok := requireChannelID(w, r)
+	if !ok {
 		return
 	}
 	don, err := fetchDonationsFromChzzk(cid)
@@ -346,9 +349,8 @@ func handleChzzkDonationsGet(w http.ResponseWriter, r *http.Request) {
 // handleChzzkDonationToggle: 공통 개별 후원 토글 (chat, video, mission, subscription)
 func handleChzzkDonationToggle(target string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		cid, err := resolveChzzkChannelId(r)
-		if err != nil {
-			respondErr(w, http.StatusUnauthorized, err.Error())
+		cid, ok := requireChannelID(w, r)
+		if !ok {
 			return
 		}
 		var req struct {
@@ -431,9 +433,8 @@ func fetchDonationDetailsFromChzzk(channelId string) (*CleanDonationDetails, err
 
 // handleChzzkDonationDetailsGet: GET /chzzkdock/donations/details (후원 4종 세부 설정 일괄 조회)
 func handleChzzkDonationDetailsGet(w http.ResponseWriter, r *http.Request) {
-	cid, err := resolveChzzkChannelId(r)
-	if err != nil {
-		respondErr(w, http.StatusUnauthorized, err.Error())
+	cid, ok := requireChannelID(w, r)
+	if !ok {
 		return
 	}
 	details, err := fetchDonationDetailsFromChzzk(cid)
@@ -446,9 +447,8 @@ func handleChzzkDonationDetailsGet(w http.ResponseWriter, r *http.Request) {
 
 // handleChzzkDonationDetailChatPut: PUT /chzzkdock/donations/details/chat (채팅 후원 세부 설정 저장)
 func handleChzzkDonationDetailChatPut(w http.ResponseWriter, r *http.Request) {
-	cid, err := resolveChzzkChannelId(r)
-	if err != nil {
-		respondErr(w, http.StatusUnauthorized, err.Error())
+	cid, ok := requireChannelID(w, r)
+	if !ok {
 		return
 	}
 	var body map[string]any
@@ -474,22 +474,7 @@ func handleChzzkDonationDetailChatPut(w http.ResponseWriter, r *http.Request) {
 
 	// 2) 일반 채팅 후원 조건 저장 (치지직 실시간 설정 조회 후 병합하여 부분 수정 시 기존 필드 보존)
 	chatPath := fmt.Sprintf("/manage/v1/channels/%s/donations/chat-setting", cid)
-	mergedChat := make(map[string]any)
-	if getStatus, getData, getErr := callChzzk("GET", chatPath, nil, true); getErr == nil && getStatus == http.StatusOK {
-		var raw struct {
-			Content map[string]any `json:"content"`
-		}
-		if json.Unmarshal(getData, &raw) == nil && raw.Content != nil {
-			for k, v := range raw.Content {
-				mergedChat[k] = v
-			}
-		}
-	}
-	for k, v := range body {
-		mergedChat[k] = v
-	}
-	chatPayload, _ := json.Marshal(mergedChat)
-	status, data, err := callChzzk("PUT", chatPath, chatPayload, true)
+	status, data, err := mergeChzzkSettingMap(r.Context(), http.MethodPut, chatPath, body)
 	if err != nil || status != http.StatusOK {
 		respondErr(w, http.StatusBadGateway, "채팅 후원 조건 저장 실패")
 		return
@@ -507,9 +492,8 @@ func handleChzzkDonationDetailChatPut(w http.ResponseWriter, r *http.Request) {
 
 // handleChzzkDonationDetailVideoPut: PUT /chzzkdock/donations/details/video (영상 후원 세부 설정 저장)
 func handleChzzkDonationDetailVideoPut(w http.ResponseWriter, r *http.Request) {
-	cid, err := resolveChzzkChannelId(r)
-	if err != nil {
-		respondErr(w, http.StatusUnauthorized, err.Error())
+	cid, ok := requireChannelID(w, r)
+	if !ok {
 		return
 	}
 	var body map[string]any
@@ -536,9 +520,8 @@ func handleChzzkDonationDetailVideoPut(w http.ResponseWriter, r *http.Request) {
 
 // handleChzzkDonationDetailMissionPut: PUT /chzzkdock/donations/details/mission (미션 후원 세부 설정 저장)
 func handleChzzkDonationDetailMissionPut(w http.ResponseWriter, r *http.Request) {
-	cid, err := resolveChzzkChannelId(r)
-	if err != nil {
-		respondErr(w, http.StatusUnauthorized, err.Error())
+	cid, ok := requireChannelID(w, r)
+	if !ok {
 		return
 	}
 	var body map[string]any
@@ -566,9 +549,8 @@ func handleChzzkDonationDetailMissionPut(w http.ResponseWriter, r *http.Request)
 
 // handleChzzkDonationDetailSubscriptionPatch: PATCH /chzzkdock/donations/details/subscription (구독 알림 세부 설정 저장)
 func handleChzzkDonationDetailSubscriptionPatch(w http.ResponseWriter, r *http.Request) {
-	cid, err := resolveChzzkChannelId(r)
-	if err != nil {
-		respondErr(w, http.StatusUnauthorized, err.Error())
+	cid, ok := requireChannelID(w, r)
+	if !ok {
 		return
 	}
 	var body map[string]any
@@ -577,22 +559,7 @@ func handleChzzkDonationDetailSubscriptionPatch(w http.ResponseWriter, r *http.R
 	}
 
 	subPath := fmt.Sprintf("/manage/v1/channels/%s/donations/subscription-alert-setting", cid)
-	mergedSub := make(map[string]any)
-	if getStatus, getData, getErr := callChzzk("GET", subPath, nil, true); getErr == nil && getStatus == http.StatusOK {
-		var raw struct {
-			Content map[string]any `json:"content"`
-		}
-		if json.Unmarshal(getData, &raw) == nil && raw.Content != nil {
-			for k, v := range raw.Content {
-				mergedSub[k] = v
-			}
-		}
-	}
-	for k, v := range body {
-		mergedSub[k] = v
-	}
-	payload, _ := json.Marshal(mergedSub)
-	status, data, err := callChzzk("PATCH", subPath, payload, true)
+	status, data, err := mergeChzzkSettingMap(r.Context(), http.MethodPatch, subPath, body)
 	if err != nil || status != http.StatusOK {
 		respondErr(w, http.StatusBadGateway, "구독 알림 설정 저장 실패")
 		return
@@ -605,9 +572,8 @@ func handleChzzkDonationDetailSubscriptionPatch(w http.ResponseWriter, r *http.R
 
 // handleChzzkRevenueSummaryGet: GET /chzzkdock/revenue/summary (월간 정산 수익 요약)
 func handleChzzkRevenueSummaryGet(w http.ResponseWriter, r *http.Request) {
-	cid, err := resolveChzzkChannelId(r)
-	if err != nil {
-		respondErr(w, http.StatusUnauthorized, err.Error())
+	cid, ok := requireChannelID(w, r)
+	if !ok {
 		return
 	}
 	ym := r.URL.Query().Get("yearMonth")
@@ -726,9 +692,8 @@ func fetchStreamingRawFromChzzk(channelId string) (*CleanStreamingInfo, error) {
 
 // handleChzzkStreamingUrlsGet: GET /chzzkdock/streaming-urls (스트림 키 + 방송 위젯 URL 8개 일괄 조회)
 func handleChzzkStreamingUrlsGet(w http.ResponseWriter, r *http.Request) {
-	cid, err := resolveChzzkChannelId(r)
-	if err != nil {
-		respondErr(w, http.StatusUnauthorized, err.Error())
+	cid, ok := requireChannelID(w, r)
+	if !ok {
 		return
 	}
 	info, err := fetchStreamingRawFromChzzk(cid)
@@ -737,24 +702,6 @@ func handleChzzkStreamingUrlsGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	respondOK(w, info)
-}
-
-// handleChzzkStreamKeyGet: GET /chzzkdock/streamkey (스트림 키 단독 조회)
-func handleChzzkStreamKeyGet(w http.ResponseWriter, r *http.Request) {
-	cid, err := resolveChzzkChannelId(r)
-	if err != nil {
-		respondErr(w, http.StatusUnauthorized, err.Error())
-		return
-	}
-	info, err := fetchStreamingRawFromChzzk(cid)
-	if err != nil {
-		respondErr(w, http.StatusBadGateway, err.Error())
-		return
-	}
-	respondOK(w, map[string]string{
-		"streamKey": info.StreamKey,
-		"streamUrl": info.StreamUrl,
-	})
 }
 
 func reissueStreamKeyOnChzzk(channelId string) (string, error) {
@@ -776,9 +723,8 @@ func reissueStreamKeyOnChzzk(channelId string) (string, error) {
 
 // handleChzzkStreamKeyPut: PUT /chzzkdock/streamkey (스트림 키 즉시 재발급)
 func handleChzzkStreamKeyPut(w http.ResponseWriter, r *http.Request) {
-	cid, err := resolveChzzkChannelId(r)
-	if err != nil {
-		respondErr(w, http.StatusUnauthorized, err.Error())
+	cid, ok := requireChannelID(w, r)
+	if !ok {
 		return
 	}
 	newKey, err := reissueStreamKeyOnChzzk(cid)
@@ -824,9 +770,8 @@ func fetchChannelProfileFromChzzk(channelId string) (*CleanChannelProfile, error
 
 // handleChzzkProfileGet: GET /chzzkdock/profile (채널 공개 프로필 조회)
 func handleChzzkProfileGet(w http.ResponseWriter, r *http.Request) {
-	cid, err := resolveChzzkChannelId(r)
-	if err != nil {
-		respondErr(w, http.StatusUnauthorized, err.Error())
+	cid, ok := requireChannelID(w, r)
+	if !ok {
 		return
 	}
 	profile, err := fetchChannelProfileFromChzzk(cid)
@@ -837,44 +782,15 @@ func handleChzzkProfileGet(w http.ResponseWriter, r *http.Request) {
 	respondOK(w, profile)
 }
 
-// fetchLiveStatusFromChzzk: 치지직 공식 실시간 라이브 상태 조회 (쿠키 불필요)
-func fetchLiveStatusFromChzzk(channelID string) (*CleanLiveStatus, error) {
-	status, data, err := callChzzk("GET", fmt.Sprintf("/polling/v2/channels/%s/live-status", channelID), nil, false)
-	if err != nil {
-		core.LogWarn("[BFF] 치지직 라이브 상태 조회 실패: %v", err)
-		return nil, fmt.Errorf("치지직 라이브 상태 조회 실패")
-	}
-	if status != http.StatusOK {
-		return nil, fmt.Errorf("치지직 라이브 상태 조회 실패 (HTTP %d)", status)
-	}
-
-	var raw struct {
-		Content struct {
-			Status              string `json:"status"`
-			ConcurrentUserCount int    `json:"concurrentUserCount"`
-		} `json:"content"`
-	}
-	if err := json.Unmarshal(data, &raw); err != nil {
-		return nil, fmt.Errorf("라이브 상태 파싱 실패: %w", err)
-	}
-
-	isOpen := strings.ToUpper(raw.Content.Status) == "OPEN"
-	return &CleanLiveStatus{
-		Status:              raw.Content.Status,
-		IsLive:              isOpen,
-		ConcurrentUserCount: raw.Content.ConcurrentUserCount,
-	}, nil
-}
-
 // handleChzzkLiveStatusGet: GET /chzzkdock/live-status (실시간 방송 상태 및 시청자 수 조회)
 func handleChzzkLiveStatusGet(w http.ResponseWriter, r *http.Request) {
-	cid, err := resolveChzzkChannelId(r)
-	if err != nil {
-		respondErr(w, http.StatusUnauthorized, err.Error())
+	cid, ok := requireChannelID(w, r)
+	if !ok {
 		return
 	}
-	liveStatus, err := fetchLiveStatusFromChzzk(cid)
+	liveStatus, err := fetchLiveStatusWithCtx(r.Context(), cid)
 	if err != nil {
+		core.LogWarn("[BFF] 치지직 라이브 상태 조회 실패: %v", err)
 		respondErr(w, http.StatusBadGateway, err.Error())
 		return
 	}
@@ -911,19 +827,7 @@ func handleChzzkUserStatusGet(w http.ResponseWriter, r *http.Request) {
 func handleChzzkSessionBootstrap(w http.ResponseWriter, r *http.Request) {
 	core.InvalidateConfigCache()
 	cfg := core.LoadConfig()
-
-	autMask, sesMask := "", ""
-	if cfg.NidAut != "" {
-		autMask = "••••••••••••••••••••••••••••••••"
-	}
-	if cfg.NidSes != "" {
-		sesMask = "••••••••••••••••••••••••••••••••"
-	}
-
-	configMap := map[string]any{
-		"nid_aut": autMask,
-		"nid_ses": sesMask,
-	}
+	configMap := buildMaskedConfigResponse(cfg)
 
 	views := buildSessionViews(cfg)
 
@@ -985,9 +889,8 @@ func handleChzzkSessionBootstrap(w http.ResponseWriter, r *http.Request) {
 
 // handleChzzkChatRuleGet: GET /chzzkdock/chat-rule (채팅 참여 권한 규칙 조회)
 func handleChzzkChatRuleGet(w http.ResponseWriter, r *http.Request) {
-	cid, err := resolveChzzkChannelId(r)
-	if err != nil {
-		respondErr(w, http.StatusUnauthorized, err.Error())
+	cid, ok := requireChannelID(w, r)
+	if !ok {
 		return
 	}
 	path := fmt.Sprintf("/manage/v1/channels/%s/live-setting/chat", cid)
@@ -1005,9 +908,8 @@ func handleChzzkChatRuleGet(w http.ResponseWriter, r *http.Request) {
 
 // handleChzzkChatRulePut: PUT /chzzkdock/chat-rule (채팅 참여 권한 규칙 즉시 변경)
 func handleChzzkChatRulePut(w http.ResponseWriter, r *http.Request) {
-	cid, err := resolveChzzkChannelId(r)
-	if err != nil {
-		respondErr(w, http.StatusUnauthorized, err.Error())
+	cid, ok := requireChannelID(w, r)
+	if !ok {
 		return
 	}
 	var req CleanChatRule
@@ -1033,9 +935,8 @@ func handleChzzkChatRulePut(w http.ResponseWriter, r *http.Request) {
 
 // handleChzzkBroadcastGet: GET /chzzkdock/broadcast (방송 기본 설정 원본 조회)
 func handleChzzkBroadcastGet(w http.ResponseWriter, r *http.Request) {
-	cid, err := resolveChzzkChannelId(r)
-	if err != nil {
-		respondErr(w, http.StatusUnauthorized, err.Error())
+	cid, ok := requireChannelID(w, r)
+	if !ok {
 		return
 	}
 	path := fmt.Sprintf("/manage/v1/channels/%s/live-setting/normal", cid)
@@ -1053,11 +954,26 @@ func handleChzzkBroadcastGet(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(raw.Content)
 }
 
+func broadcastLiveSettingsEvent(sentBody, respData []byte) {
+	merged := make(map[string]any)
+	_ = json.Unmarshal(sentBody, &merged)
+	var res struct {
+		Content map[string]any `json:"content"`
+	}
+	if json.Unmarshal(respData, &res) == nil && len(res.Content) > 0 {
+		for k, v := range res.Content {
+			merged[k] = v
+		}
+	}
+	if b, err := json.Marshal(merged); err == nil {
+		broadcastDockEvent("broadcast-updated", string(b))
+	}
+}
+
 // handleChzzkBroadcastPut: PUT /chzzkdock/broadcast (방송 기본 설정 저장)
 func handleChzzkBroadcastPut(w http.ResponseWriter, r *http.Request) {
-	cid, err := resolveChzzkChannelId(r)
-	if err != nil {
-		respondErr(w, http.StatusUnauthorized, err.Error())
+	cid, ok := requireChannelID(w, r)
+	if !ok {
 		return
 	}
 	body, err := io.ReadAll(r.Body)
@@ -1078,6 +994,7 @@ func handleChzzkBroadcastPut(w http.ResponseWriter, r *http.Request) {
 				retryStatus, retryData, retryErr := callChzzkCtx(r.Context(), "PUT", path, retryBody, true)
 				if retryErr == nil && retryStatus == http.StatusOK {
 					core.LogInfo("[BFF] Broadcast PUT 드롭스 에러 감지 -> dropsCampaignNo: null 자동 복구 성공")
+					broadcastLiveSettingsEvent(retryBody, retryData)
 					w.Header().Set("Content-Type", "application/json")
 					w.Header().Set("X-ChzzkDock-Fallback", "drops_disabled")
 					w.WriteHeader(http.StatusOK)
@@ -1104,6 +1021,7 @@ func handleChzzkBroadcastPut(w http.ResponseWriter, r *http.Request) {
 		respondErr(w, http.StatusBadGateway, msg)
 		return
 	}
+	broadcastLiveSettingsEvent(body, data)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(data)
@@ -1173,7 +1091,163 @@ var categoryAliases = map[string]string{
 	"스팀":                "스팀",
 }
 
-// handleChzzkCategoriesSearchGet: GET /chzzkdock/categories/search?keyword=... (공식 카테고리 자동완성 검색 + ALIAS 지원)
+type CleanCategory struct {
+	CategoryType        string `json:"categoryType"`
+	CategoryID          string `json:"categoryId"`
+	CategoryValue       string `json:"categoryValue"`
+	PosterImageURL      string `json:"posterImageUrl"`
+	DropsCampaignNo     *int   `json:"dropsCampaignNo"`
+	OpenLiveCount       int    `json:"openLiveCount"`
+	ConcurrentUserCount int    `json:"concurrentUserCount"`
+}
+
+type categoryStatEntry struct {
+	OpenLiveCount       int
+	ConcurrentUserCount int
+	fetchedAt           time.Time
+}
+
+var (
+	catStatsMu    sync.RWMutex
+	catStatsCache = make(map[string]categoryStatEntry)
+)
+
+func rememberCategoryStatsFromList(list []CleanCategory) {
+	now := time.Now()
+	catStatsMu.Lock()
+	for _, c := range list {
+		if c.CategoryID == "" {
+			continue
+		}
+		catStatsCache[c.CategoryID] = categoryStatEntry{
+			OpenLiveCount:       c.OpenLiveCount,
+			ConcurrentUserCount: c.ConcurrentUserCount,
+			fetchedAt:           now,
+		}
+	}
+	catStatsMu.Unlock()
+}
+
+func getCachedCategoryStat(catID string) (categoryStatEntry, bool) {
+	if catID == "" {
+		return categoryStatEntry{}, false
+	}
+	catStatsMu.RLock()
+	entry, ok := catStatsCache[catID]
+	catStatsMu.RUnlock()
+	if !ok || time.Since(entry.fetchedAt) > 60*time.Second {
+		return categoryStatEntry{}, false
+	}
+	return entry, true
+}
+
+func fetchCategoryInfoStat(ctx context.Context, catType, catID string) (categoryStatEntry, bool) {
+	catType = strings.TrimSpace(catType)
+	catID = strings.TrimSpace(catID)
+	if catType == "" || catID == "" || strings.Contains(catType, "/") || strings.Contains(catID, "/") {
+		return categoryStatEntry{}, false
+	}
+	if cached, ok := getCachedCategoryStat(catID); ok {
+		return cached, true
+	}
+	reqCtx, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
+	defer cancel()
+	path := fmt.Sprintf("/service/v1/categories/%s/%s/info", url.PathEscape(catType), url.PathEscape(catID))
+	status, data, err := callChzzkCtx(reqCtx, "GET", path, nil, false)
+	if err != nil || status != http.StatusOK {
+		return categoryStatEntry{}, false
+	}
+	var res struct {
+		Content struct {
+			OpenLiveCount       int `json:"openLiveCount"`
+			ConcurrentUserCount int `json:"concurrentUserCount"`
+		} `json:"content"`
+	}
+	if json.Unmarshal(data, &res) != nil {
+		return categoryStatEntry{}, false
+	}
+	entry := categoryStatEntry{
+		OpenLiveCount:       res.Content.OpenLiveCount,
+		ConcurrentUserCount: res.Content.ConcurrentUserCount,
+		fetchedAt:           time.Now(),
+	}
+	catStatsMu.Lock()
+	catStatsCache[catID] = entry
+	catStatsMu.Unlock()
+	return entry, true
+}
+
+const (
+	chzzkRecommendedCategoriesPath = "/service/v1/categories/live?size=50"
+	chzzkRecommendedCategoriesURL  = "https://api.chzzk.naver.com" + chzzkRecommendedCategoriesPath
+)
+
+func loadRecommendedCategories(ctx context.Context) ([]CleanCategory, []byte, error) {
+	targetURL := chzzkRecommendedCategoriesURL
+	if cached, found := core.GetCachedApiResponse("GET", targetURL); found {
+		var cachedRes struct {
+			Categories []CleanCategory `json:"categories"`
+		}
+		if json.Unmarshal(cached.Body, &cachedRes) == nil && len(cachedRes.Categories) > 0 {
+			rememberCategoryStatsFromList(cachedRes.Categories)
+			return cachedRes.Categories, cached.Body, nil
+		}
+	}
+
+	status, data, err := callChzzkCtx(ctx, "GET", chzzkRecommendedCategoriesPath, nil, false)
+	if err != nil || status != http.StatusOK {
+		return nil, nil, fmt.Errorf("치지직 API 응답 실패")
+	}
+
+	var apiRes struct {
+		Content struct {
+			Data []struct {
+				CategoryType        string `json:"categoryType"`
+				CategoryID          string `json:"categoryId"`
+				CategoryValue       string `json:"categoryValue"`
+				PosterImageURL      string `json:"posterImageUrl"`
+				DropsCampaignNos    []int  `json:"dropsCampaignNos"`
+				OpenLiveCount       int    `json:"openLiveCount"`
+				ConcurrentUserCount int    `json:"concurrentUserCount"`
+			} `json:"data"`
+		} `json:"content"`
+	}
+
+	if err := json.Unmarshal(data, &apiRes); err != nil {
+		return nil, nil, fmt.Errorf("응답 파싱 실패")
+	}
+
+	cleaned := make([]CleanCategory, 0, len(apiRes.Content.Data))
+	for _, item := range apiRes.Content.Data {
+		var drops *int
+		if len(item.DropsCampaignNos) > 0 {
+			drops = &item.DropsCampaignNos[0]
+		}
+		catVal := item.CategoryValue
+		if catVal == "" {
+			catVal = item.CategoryID
+		}
+		cleaned = append(cleaned, CleanCategory{
+			CategoryType:        item.CategoryType,
+			CategoryID:          item.CategoryID,
+			CategoryValue:       catVal,
+			PosterImageURL:      item.PosterImageURL,
+			DropsCampaignNo:     drops,
+			OpenLiveCount:       item.OpenLiveCount,
+			ConcurrentUserCount: item.ConcurrentUserCount,
+		})
+	}
+	rememberCategoryStatsFromList(cleaned)
+
+	respData := map[string]any{"code": 200, "categories": cleaned}
+	b, _ := json.Marshal(respData)
+	if len(b) > 0 {
+		core.SetCachedApiResponse("GET", targetURL, b, http.StatusOK, "application/json")
+	}
+	return cleaned, b, nil
+}
+
+// handleChzzkCategoriesSearchGet: GET /chzzkdock/categories/search?keyword=... (공식 카테고리 자동완성 검색 + ALIAS + 시청자/방송수 보강)
 func handleChzzkCategoriesSearchGet(w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(r.URL.Query().Get("keyword"))
 	if q == "" {
@@ -1199,85 +1273,111 @@ func handleChzzkCategoriesSearchGet(w http.ResponseWriter, r *http.Request) {
 	}
 	var raw struct {
 		Content struct {
-			Results []json.RawMessage `json:"results"`
+			Results []map[string]any `json:"results"`
 		} `json:"content"`
 	}
-	_ = json.Unmarshal(data, &raw)
+	if json.Unmarshal(data, &raw) != nil {
+		respondOK(w, []any{})
+		return
+	}
+
+	// Ensure top-50 cache is warm so popular matches get stats with zero extra /info calls.
+	_, _, _ = loadRecommendedCategories(r.Context())
+
+	type missingCat struct {
+		idx     int
+		catType string
+		catID   string
+	}
+	var missing []missingCat
+	for i, item := range raw.Content.Results {
+		catID, _ := item["categoryId"].(string)
+		catType, _ := item["categoryType"].(string)
+		if catID == "" {
+			continue
+		}
+		if stat, ok := getCachedCategoryStat(catID); ok {
+			item["openLiveCount"] = stat.OpenLiveCount
+			item["concurrentUserCount"] = stat.ConcurrentUserCount
+		} else if len(missing) < 6 && catType != "" {
+			missing = append(missing, missingCat{idx: i, catType: catType, catID: catID})
+		}
+	}
+
+	if len(missing) > 0 {
+		var wg sync.WaitGroup
+		var mu sync.Mutex
+		for _, m := range missing {
+			wg.Add(1)
+			go func(target missingCat) {
+				defer wg.Done()
+				if stat, ok := fetchCategoryInfoStat(r.Context(), target.catType, target.catID); ok {
+					mu.Lock()
+					raw.Content.Results[target.idx]["openLiveCount"] = stat.OpenLiveCount
+					raw.Content.Results[target.idx]["concurrentUserCount"] = stat.ConcurrentUserCount
+					mu.Unlock()
+				}
+			}(m)
+		}
+		wg.Wait()
+	}
+
 	respondOK(w, raw.Content.Results)
 }
 
-// handleChzzkCategoriesRecommendedGet: GET /chzzkdock/categories/recommended (치지직 실시간 인기 카테고리 13개 풀 제공: 최대 즐겨찾기 8개 + 추천 5개)
+// handleChzzkCategoriesRecommendedGet: GET /chzzkdock/categories/recommended (치지직 실시간 인기 카테고리 50개 풀 + 시청자/방송수 제공)
 func handleChzzkCategoriesRecommendedGet(w http.ResponseWriter, r *http.Request) {
-	fetchSize := 13
-	targetURL := fmt.Sprintf("https://api.chzzk.naver.com/service/v1/categories/live?size=%d", fetchSize)
-	if cached, found := core.GetCachedApiResponse("GET", targetURL); found {
-		sendBytes(w, cached.Body, cached.Status, cached.ContentType)
+	_, cachedBytes, err := loadRecommendedCategories(r.Context())
+	if err != nil {
+		respondErr(w, http.StatusBadGateway, err.Error())
 		return
 	}
+	sendBytes(w, cachedBytes, http.StatusOK, "application/json")
+}
 
-	path := fmt.Sprintf("/service/v1/categories/live?size=%d", fetchSize)
-	status, data, err := callChzzkCtx(r.Context(), "GET", path, nil, false)
-	if err != nil || status != http.StatusOK {
-		respondErr(w, http.StatusBadGateway, "치지직 API 응답 실패")
+// handleChzzkCategoriesStatsGet: GET /chzzkdock/categories/stats?items=GAME:HUNGER,ETC:talk
+func handleChzzkCategoriesStatsGet(w http.ResponseWriter, r *http.Request) {
+	rawItems := strings.TrimSpace(r.URL.Query().Get("items"))
+	if rawItems == "" {
+		respondOK(w, map[string]any{"code": 200, "stats": map[string]any{}})
 		return
 	}
+	_, _, _ = loadRecommendedCategories(r.Context())
 
-	var apiRes struct {
-		Content struct {
-			Data []struct {
-				CategoryType     string `json:"categoryType"`
-				CategoryID       string `json:"categoryId"`
-				CategoryValue    string `json:"categoryValue"`
-				PosterImageURL   string `json:"posterImageUrl"`
-				DropsCampaignNos []int  `json:"dropsCampaignNos"`
-			} `json:"data"`
-		} `json:"content"`
+	parts := strings.Split(rawItems, ",")
+	if len(parts) > 10 {
+		parts = parts[:10]
 	}
+	stats := make(map[string]map[string]int, len(parts))
+	var mu sync.Mutex
+	var wg sync.WaitGroup
 
-	if err := json.Unmarshal(data, &apiRes); err != nil {
-		respondErr(w, http.StatusInternalServerError, "응답 파싱 실패")
-		return
-	}
-
-	type CleanCategory struct {
-		CategoryType    string `json:"categoryType"`
-		CategoryID      string `json:"categoryId"`
-		CategoryValue   string `json:"categoryValue"`
-		PosterImageURL  string `json:"posterImageUrl"`
-		DropsCampaignNo *int   `json:"dropsCampaignNo"`
-	}
-
-	cleaned := make([]CleanCategory, 0, len(apiRes.Content.Data))
-	for _, item := range apiRes.Content.Data {
-		var drops *int
-		if len(item.DropsCampaignNos) > 0 {
-			drops = &item.DropsCampaignNos[0]
+	for _, part := range parts {
+		catType, catID, ok := strings.Cut(strings.TrimSpace(part), ":")
+		if !ok || catType == "" || catID == "" {
+			continue
 		}
-		catVal := item.CategoryValue
-		if catVal == "" {
-			catVal = item.CategoryID
-		}
-		cleaned = append(cleaned, CleanCategory{
-			CategoryType:    item.CategoryType,
-			CategoryID:      item.CategoryID,
-			CategoryValue:   catVal,
-			PosterImageURL:  item.PosterImageURL,
-			DropsCampaignNo: drops,
-		})
+		wg.Add(1)
+		go func(t, id string) {
+			defer wg.Done()
+			if st, found := fetchCategoryInfoStat(r.Context(), t, id); found {
+				mu.Lock()
+				stats[id] = map[string]int{
+					"openLiveCount":       st.OpenLiveCount,
+					"concurrentUserCount": st.ConcurrentUserCount,
+				}
+				mu.Unlock()
+			}
+		}(catType, catID)
 	}
-
-	respData := map[string]any{"code": 200, "categories": cleaned}
-	if b, err := json.Marshal(respData); err == nil {
-		core.SetCachedApiResponse("GET", targetURL, b, http.StatusOK, "application/json")
-	}
-	respondOK(w, respData)
+	wg.Wait()
+	respondOK(w, map[string]any{"code": 200, "stats": stats})
 }
 
 // handleChzzkWatchPartiesGet: GET /chzzkdock/watch-parties (현재 채널의 같이보기 목록 조회)
 func handleChzzkWatchPartiesGet(w http.ResponseWriter, r *http.Request) {
-	cid, err := resolveChzzkChannelId(r)
-	if err != nil {
-		respondErr(w, http.StatusUnauthorized, err.Error())
+	cid, ok := requireChannelID(w, r)
+	if !ok {
 		return
 	}
 	path := fmt.Sprintf("/manage/v1/channels/%s/watch-parties", cid)
@@ -1295,36 +1395,6 @@ func handleChzzkWatchPartiesGet(w http.ResponseWriter, r *http.Request) {
 	respondOK(w, map[string]any{"watchParties": raw.Content.WatchParties})
 }
 
-// handleChzzkWatchPartySnapshotGet: GET /chzzkdock/snapshot (영속화된 같이보기 직전 원본 방송 설정 스냅샷 조회)
-func handleChzzkWatchPartySnapshotGet(w http.ResponseWriter, r *http.Request) {
-	snap := core.GetWatchPartySnapshot()
-	respondOK(w, map[string]any{"snapshot": snap})
-}
-
-// handleChzzkWatchPartySnapshotPost: POST /chzzkdock/snapshot (같이보기 직전 원본 방송 설정 스냅샷 저장)
-func handleChzzkWatchPartySnapshotPost(w http.ResponseWriter, r *http.Request) {
-	var snap core.WatchPartySnapshot
-	if !bindJSON(w, r, &snap) {
-		return
-	}
-	if err := core.SaveWatchPartySnapshot(&snap); err != nil {
-		core.LogError("[Settings] 같이보기 스냅샷 저장 실패: %v", err)
-		respondErr(w, http.StatusInternalServerError, "스냅샷 저장에 실패했습니다.")
-		return
-	}
-	respondOK(w, map[string]any{"snapshot": snap, "saved": true})
-}
-
-// handleChzzkWatchPartySnapshotDelete: DELETE /chzzkdock/snapshot (일반 방송 복귀 후 스냅샷 초기화)
-func handleChzzkWatchPartySnapshotDelete(w http.ResponseWriter, r *http.Request) {
-	if err := core.SaveWatchPartySnapshot(nil); err != nil {
-		core.LogError("[Settings] 같이보기 스냅샷 삭제 실패: %v", err)
-		respondErr(w, http.StatusInternalServerError, "스냅샷 삭제에 실패했습니다.")
-		return
-	}
-	respondOK(w, map[string]any{"deleted": true})
-}
-
 type CleanDropsCampaign struct {
 	CampaignNo     int64  `json:"campaignNo"`
 	CampaignName   string `json:"campaignName"`
@@ -1336,9 +1406,8 @@ type CleanDropsCampaign struct {
 
 // handleChzzkDropsCampaignsGet: GET /chzzkdock/drops/campaigns (채널 실시간 활성 드롭스 캠페인 목록)
 func handleChzzkDropsCampaignsGet(w http.ResponseWriter, r *http.Request) {
-	cid, err := resolveChzzkChannelId(r)
-	if err != nil {
-		respondErr(w, http.StatusUnauthorized, err.Error())
+	cid, ok := requireChannelID(w, r)
+	if !ok {
 		return
 	}
 	path := fmt.Sprintf("/manage/v1/channels/%s/drops/campaigns", cid)
@@ -1383,7 +1452,7 @@ func handleChzzkDropsCampaignsGet(w http.ResponseWriter, r *http.Request) {
 
 	// 이미 캐시된 인기 카테고리 포스터가 있으면 추가 HTTP 호출 없이 재활용
 	posterByCat := map[string]string{}
-	if cached, found := core.GetCachedApiResponse(http.MethodGet, "https://api.chzzk.naver.com/service/v1/categories/live?size=13"); found {
+	if cached, found := core.GetCachedApiResponse(http.MethodGet, chzzkRecommendedCategoriesURL); found {
 		var rec struct {
 			Categories []struct {
 				CategoryID     string `json:"categoryId"`
@@ -1508,8 +1577,8 @@ func handleChzzkDropsMatchGet(w http.ResponseWriter, r *http.Request) {
 		matchedCampaignNo = no
 	} else {
 		// 2. 카테고리 문자열이 전달된 경우의 폴백: 채널 활성 목록에서 카테고리명/ID 대조
-		cid, err := resolveChzzkChannelId(r)
-		if err != nil {
+		cid := resolveActiveChannelId()
+		if cid == "" {
 			respondOK(w, dropsMatchResponse{Supported: false})
 			return
 		}
@@ -1694,9 +1763,8 @@ func callChzzkCheckedCtx(ctx context.Context, w http.ResponseWriter, method, pat
 }
 
 func handleChzzkRemoteStateGet(w http.ResponseWriter, r *http.Request) {
-	cid, err := resolveChzzkChannelId(r)
-	if err != nil {
-		respondErr(w, http.StatusUnauthorized, err.Error())
+	cid, ok := requireChannelID(w, r)
+	if !ok {
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
@@ -1813,9 +1881,8 @@ func handleChzzkRemoteStateGet(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleChzzkRemoteFeedsGet(w http.ResponseWriter, r *http.Request) {
-	cid, err := resolveChzzkChannelId(r)
-	if err != nil {
-		respondErr(w, http.StatusUnauthorized, err.Error())
+	cid, ok := requireChannelID(w, r)
+	if !ok {
 		return
 	}
 
@@ -1859,9 +1926,8 @@ func handleChzzkRemoteFeedsGet(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleChzzkRemotePausePut(w http.ResponseWriter, r *http.Request) {
-	cid, err := resolveChzzkChannelId(r)
-	if err != nil {
-		respondErr(w, http.StatusUnauthorized, err.Error())
+	cid, ok := requireChannelID(w, r)
+	if !ok {
 		return
 	}
 	var req struct {
@@ -1880,9 +1946,8 @@ func handleChzzkRemotePausePut(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleChzzkRemoteVolumePatch(w http.ResponseWriter, r *http.Request) {
-	cid, err := resolveChzzkChannelId(r)
-	if err != nil {
-		respondErr(w, http.StatusUnauthorized, err.Error())
+	cid, ok := requireChannelID(w, r)
+	if !ok {
 		return
 	}
 	var req struct {
@@ -1954,9 +2019,8 @@ func handleChzzkRemoteVolumePatch(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleChzzkRemoteCommandPost(w http.ResponseWriter, r *http.Request) {
-	cid, err := resolveChzzkChannelId(r)
-	if err != nil {
-		respondErr(w, http.StatusUnauthorized, err.Error())
+	cid, ok := requireChannelID(w, r)
+	if !ok {
 		return
 	}
 	var req struct {
@@ -1997,9 +2061,8 @@ func handleChzzkRemoteCommandPost(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleChzzkAdTimelineGet(w http.ResponseWriter, r *http.Request) {
-	cid, err := resolveChzzkChannelId(r)
-	if err != nil {
-		respondErr(w, http.StatusUnauthorized, err.Error())
+	cid, ok := requireChannelID(w, r)
+	if !ok {
 		return
 	}
 	st, _, err := fetchAdTimelineState(r.Context(), cid)
@@ -2012,9 +2075,8 @@ func handleChzzkAdTimelineGet(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleChzzkRemoteAdPostponePost(w http.ResponseWriter, r *http.Request) {
-	cid, err := resolveChzzkChannelId(r)
-	if err != nil {
-		respondErr(w, http.StatusUnauthorized, err.Error())
+	cid, ok := requireChannelID(w, r)
+	if !ok {
 		return
 	}
 	path := fmt.Sprintf("/manage/v2/channels/%s/live-ad-schedule/postpone", cid)
@@ -2031,9 +2093,8 @@ func handleChzzkRemoteAdPostponePost(w http.ResponseWriter, r *http.Request) {
 
 func handleChzzkRemoteMissionSettlePut(outcome string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		cid, err := resolveChzzkChannelId(r)
-		if err != nil {
-			respondErr(w, http.StatusUnauthorized, err.Error())
+		cid, ok := requireChannelID(w, r)
+		if !ok {
 			return
 		}
 		missionID := strings.TrimSpace(r.URL.Query().Get("missionDonationId"))
@@ -2098,9 +2159,8 @@ func extractInviteTokenFromContent(data []byte) string {
 }
 
 func handleChzzkRemotePartyGet(w http.ResponseWriter, r *http.Request) {
-	cid, err := resolveChzzkChannelId(r)
-	if err != nil {
-		respondErr(w, http.StatusUnauthorized, err.Error())
+	cid, ok := requireChannelID(w, r)
+	if !ok {
 		return
 	}
 
@@ -2203,9 +2263,8 @@ func handleChzzkRemotePartyGet(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleChzzkRemotePartyCreatePost(w http.ResponseWriter, r *http.Request) {
-	cid, err := resolveChzzkChannelId(r)
-	if err != nil {
-		respondErr(w, http.StatusUnauthorized, err.Error())
+	cid, ok := requireChannelID(w, r)
+	if !ok {
 		return
 	}
 	var req struct {
@@ -2228,9 +2287,8 @@ func handleChzzkRemotePartyCreatePost(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleChzzkRemotePartyNamePut(w http.ResponseWriter, r *http.Request) {
-	cid, err := resolveChzzkChannelId(r)
-	if err != nil {
-		respondErr(w, http.StatusUnauthorized, err.Error())
+	cid, ok := requireChannelID(w, r)
+	if !ok {
 		return
 	}
 	var req struct {
@@ -2252,10 +2310,9 @@ func handleChzzkRemotePartyNamePut(w http.ResponseWriter, r *http.Request) {
 	respondOK(w, map[string]any{"status": "ok", "partyName": name})
 }
 
-func handlePartyTokenRequest(w http.ResponseWriter, r *http.Request, method string) {
-	cid, err := resolveChzzkChannelId(r)
-	if err != nil {
-		respondErr(w, http.StatusUnauthorized, err.Error())
+func handleChzzkRemotePartyTokenPatch(w http.ResponseWriter, r *http.Request) {
+	cid, ok := requireChannelID(w, r)
+	if !ok {
 		return
 	}
 	partyNo, convErr := strconv.ParseInt(strings.TrimSpace(r.URL.Query().Get("partyNo")), 10, 64)
@@ -2264,12 +2321,8 @@ func handlePartyTokenRequest(w http.ResponseWriter, r *http.Request, method stri
 		return
 	}
 
-	var body []byte
-	if method == http.MethodPatch {
-		body = []byte("{}")
-	}
 	path := fmt.Sprintf("/manage/v1/channels/%s/parties/%d/invitation/token", cid, partyNo)
-	_, data, ok := callChzzkCheckedCtx(r.Context(), w, method, path, body, "초대 링크 처리 실패")
+	_, data, ok := callChzzkCheckedCtx(r.Context(), w, http.MethodPatch, path, []byte("{}"), "초대 링크 처리 실패")
 	if !ok {
 		return
 	}
@@ -2282,18 +2335,9 @@ func handlePartyTokenRequest(w http.ResponseWriter, r *http.Request, method stri
 	respondOK(w, map[string]any{"token": token, "inviteUrl": inviteURL})
 }
 
-func handleChzzkRemotePartyTokenGet(w http.ResponseWriter, r *http.Request) {
-	handlePartyTokenRequest(w, r, http.MethodGet)
-}
-
-func handleChzzkRemotePartyTokenPatch(w http.ResponseWriter, r *http.Request) {
-	handlePartyTokenRequest(w, r, http.MethodPatch)
-}
-
 func handleChzzkRemotePartyJoinPost(w http.ResponseWriter, r *http.Request) {
-	cid, err := resolveChzzkChannelId(r)
-	if err != nil {
-		respondErr(w, http.StatusUnauthorized, err.Error())
+	cid, ok := requireChannelID(w, r)
+	if !ok {
 		return
 	}
 	var req struct {
@@ -2336,9 +2380,8 @@ func handleChzzkRemotePartyJoinPost(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleChzzkRemotePartyLeavePost(w http.ResponseWriter, r *http.Request) {
-	cid, err := resolveChzzkChannelId(r)
-	if err != nil {
-		respondErr(w, http.StatusUnauthorized, err.Error())
+	cid, ok := requireChannelID(w, r)
+	if !ok {
 		return
 	}
 	var req struct {
@@ -2360,9 +2403,8 @@ func handleChzzkRemotePartyLeavePost(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleChzzkRemotePartyEndPost(w http.ResponseWriter, r *http.Request) {
-	cid, err := resolveChzzkChannelId(r)
-	if err != nil {
-		respondErr(w, http.StatusUnauthorized, err.Error())
+	cid, ok := requireChannelID(w, r)
+	if !ok {
 		return
 	}
 	var req struct {
@@ -2418,4 +2460,182 @@ func handleChzzkOpenChannelPost(w http.ResponseWriter, r *http.Request) {
 	}
 	openBrowserFn("https://chzzk.naver.com/live/" + cid)
 	respondOK(w, map[string]any{"status": "ok"})
+}
+
+func formatChzzkDate(raw string) string {
+	s := strings.TrimSpace(raw)
+	if len(s) >= 10 && s[4] == '-' && s[7] == '-' {
+		return strings.ReplaceAll(s[:10], "-", ".") + "."
+	}
+	return s
+}
+
+func normalizeChzzkGrade(rawGrade, historyGradeName string) string {
+	g := strings.ToUpper(strings.TrimSpace(rawGrade))
+	switch g {
+	case "ROOKIE", "GRADE_3":
+		return "ROOKIE"
+	case "PRO", "GRADE_2":
+		return "PRO"
+	case "CHALLENGER", "GRADE_1_5":
+		return "CHALLENGER"
+	case "PARTNER", "GRADE_1":
+		return "PARTNER"
+	}
+	switch strings.TrimSpace(historyGradeName) {
+	case "루키":
+		return "ROOKIE"
+	case "프로":
+		return "PRO"
+	case "챌린저":
+		return "CHALLENGER"
+	case "파트너":
+		return "PARTNER"
+	}
+	if g == "" {
+		return "ROOKIE"
+	}
+	return g
+}
+
+// handleChzzkMyPageGet: GET /chzzkdock/mypage (컴팩트 마이페이지용 요약·등급·전환요건·변경이력 통합 조회)
+func handleChzzkMyPageGet(w http.ResponseWriter, r *http.Request) {
+	cid, ok := requireChannelID(w, r)
+	if !ok {
+		return
+	}
+
+	type profileSummaryContent struct {
+		FollowerCount            int `json:"followerCount"`
+		SubscriberCount          int `json:"subscriberCount"`
+		TotalLiveDurationSeconds int `json:"totalLiveDurationSeconds"`
+	}
+	type proQualContent struct {
+		NumberOfFollowers              int    `json:"numberOfFollowers"`
+		NumberOfViewers                int    `json:"numberOfViewers"`
+		MinutesOfLiveStreamingTime     int    `json:"minutesOfLiveStreamingTime"`
+		IsTwoFactorAuthenticationEnabled bool `json:"isTwoFactorAuthenticationEnabled"`
+		IsQualified                    bool   `json:"isQualified"`
+		StreamerCurrentGrade           string `json:"streamerCurrentGrade"`
+		IsCpAvailable                  bool   `json:"isCpAvailable"`
+	}
+	type gradeHistoryItem struct {
+		Grade                    string  `json:"grade"`
+		GradeName                string  `json:"gradeName"`
+		IsAvailableToEarnProfit  bool    `json:"isAvailableToEarnProfit"`
+		DonationCommissionRate   float64 `json:"donationCommissionRate"`
+		SubscriptionCommissionRate float64 `json:"subscriptionCommissionRate"`
+		AdCommissionRate         float64 `json:"adCommissionRate"`
+		CreatedDate              string  `json:"createdDate"`
+	}
+
+	var (
+		wg        sync.WaitGroup
+		summary   *profileSummaryContent
+		proQual   *proQualContent
+		history   []gradeHistoryItem
+		initGrade string
+		agreedAt  string
+		twoFAInit bool
+		cpAvail   bool
+	)
+
+	wg.Add(4)
+	go func() {
+		defer wg.Done()
+		path := fmt.Sprintf("/manage/v1/channels/%s/profile-summary", cid)
+		if st, data, callErr := callChzzkCtx(r.Context(), "GET", path, nil, true); callErr == nil && st == http.StatusOK {
+			var res struct {
+				Content profileSummaryContent `json:"content"`
+			}
+			if json.Unmarshal(data, &res) == nil {
+				summary = &res.Content
+			}
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		path := fmt.Sprintf("/manage/v1/channels/%s/monetization/init", cid)
+		if st, data, callErr := callChzzkCtx(r.Context(), "GET", path, nil, true); callErr == nil && st == http.StatusOK {
+			var res struct {
+				Content struct {
+					StreamerCurrentGrade             string `json:"streamerCurrentGrade"`
+					IsTwoFactorAuthenticationEnabled bool   `json:"isTwoFactorAuthenticationEnabled"`
+					CpAvailable                      bool   `json:"cpAvailable"`
+					StreamerAgreement                struct {
+						AgreedDate string `json:"agreedDate"`
+					} `json:"streamerAgreement"`
+				} `json:"content"`
+			}
+			if json.Unmarshal(data, &res) == nil {
+				initGrade = strings.ToUpper(strings.TrimSpace(res.Content.StreamerCurrentGrade))
+				agreedAt = formatChzzkDate(res.Content.StreamerAgreement.AgreedDate)
+				twoFAInit = res.Content.IsTwoFactorAuthenticationEnabled
+				cpAvail = res.Content.CpAvailable
+			}
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		path := fmt.Sprintf("/manage/v1/channels/%s/pro-contract/qualification/metrics", cid)
+		if st, data, callErr := callChzzkCtx(r.Context(), "GET", path, nil, true); callErr == nil && st == http.StatusOK {
+			var res struct {
+				Content proQualContent `json:"content"`
+			}
+			if json.Unmarshal(data, &res) == nil {
+				proQual = &res.Content
+			}
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		path := fmt.Sprintf("/manage/v1/channels/%s/streamer/grade/history", cid)
+		if st, data, callErr := callChzzkCtx(r.Context(), "GET", path, nil, true); callErr == nil && st == http.StatusOK {
+			var res struct {
+				Content struct {
+					List []gradeHistoryItem `json:"streamerCenterGradeHistoryResponseList"`
+				} `json:"content"`
+			}
+			if json.Unmarshal(data, &res) == nil {
+				history = res.Content.List
+			}
+		}
+	}()
+	wg.Wait()
+
+	rawGrade := initGrade
+	if rawGrade == "" && proQual != nil {
+		rawGrade = strings.ToUpper(strings.TrimSpace(proQual.StreamerCurrentGrade))
+	}
+	historyGradeName := ""
+	if len(history) > 0 {
+		if rawGrade == "" {
+			rawGrade = strings.ToUpper(strings.TrimSpace(history[0].Grade))
+		}
+		historyGradeName = history[0].GradeName
+	}
+	grade := normalizeChzzkGrade(rawGrade, historyGradeName)
+	if agreedAt == "" && len(history) > 0 {
+		agreedAt = formatChzzkDate(history[len(history)-1].CreatedDate)
+	}
+	if proQual != nil && !proQual.IsTwoFactorAuthenticationEnabled && twoFAInit {
+		proQual.IsTwoFactorAuthenticationEnabled = true
+	}
+	if proQual != nil && !proQual.IsCpAvailable && cpAvail {
+		proQual.IsCpAvailable = true
+	}
+	if history == nil {
+		history = []gradeHistoryItem{}
+	}
+
+	respondOK(w, map[string]any{
+		"code":             200,
+		"channelId":        cid,
+		"grade":            grade,
+		"joinedDate":       agreedAt,
+		"summary":          summary,
+		"proQualification": proQual,
+		"history":          history,
+		"studioMyPageUrl":  fmt.Sprintf("https://studio.chzzk.naver.com/%s/my", cid),
+	})
 }

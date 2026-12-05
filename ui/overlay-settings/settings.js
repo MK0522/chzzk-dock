@@ -79,7 +79,7 @@
       row.dataset.visible = String(Boolean(running[layer.id]));
       row.draggable = true;
       row.addEventListener('dragstart', event => {
-        if (busy || event.target.closest('.visibility')) { event.preventDefault(); return; }
+        if (busy || event.target.closest('.visibility, .capture-toggle')) { event.preventDefault(); return; }
         draggedId = layer.id;
         event.dataTransfer.effectAllowed = 'move';
         event.dataTransfer.setData('text/plain', layer.id);
@@ -131,8 +131,7 @@
       toggle.append(icon);
       row.append(toggle, name);
       const hasPresetBadge = layer.id === 'chzzk' || layer.id === 'ad-hud';
-      const hasCaptureIcon = captureExcludeSupported && !globalCaptureExclude && (layer.excludeFromCapture ?? true);
-      if (hasPresetBadge || hasCaptureIcon) {
+      if (hasPresetBadge || captureExcludeSupported) {
         const meta = document.createElement('span');
         meta.className = 'row-meta';
         if (hasPresetBadge) {
@@ -142,13 +141,25 @@
           badge.textContent = layer.id === 'chzzk' ? '내 채널' : '광고 HUD';
           meta.append(badge);
         }
-        if (hasCaptureIcon) {
-          const capIcon = document.createElement('span');
-          capIcon.className = 'capture-hidden-icon';
-          capIcon.title = '화면 캡처에서 숨겨짐';
-          capIcon.setAttribute('aria-hidden', 'true');
-          capIcon.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 17H4a2 2 0 0 1-2-2V5c0-1.1.9-2 2-2h1m5 0h10a2 2 0 0 1 2 2v10a2 2 0 0 1-.5 1.3"/><path d="M12 17v4"/><path d="M8 21h8"/><line x1="2" y1="2" x2="22" y2="22"/></svg>';
-          meta.append(capIcon);
+        if (captureExcludeSupported) {
+          const isLayerExcluded = layer.excludeFromCapture ?? true;
+          const effectiveExcluded = globalCaptureExclude || isLayerExcluded;
+          const capBtn = button('', () => {
+            if (globalCaptureExclude) return;
+            perform(async () => {
+              const next = layers.map(item => item.id === layer.id ? { ...item, excludeFromCapture: !(item.excludeFromCapture ?? true) } : item);
+              await save(next);
+            });
+          });
+          capBtn.className = 'capture-toggle';
+          capBtn.setAttribute('aria-pressed', String(effectiveExcluded));
+          capBtn.disabled = globalCaptureExclude;
+          capBtn.title = globalCaptureExclude
+            ? '전체 숨기기 적용 중'
+            : (effectiveExcluded ? '화면 캡처에서 숨김 (클릭해 해제)' : '화면 캡처에 표시됨 (클릭해 숨기기)');
+          capBtn.setAttribute('aria-label', capBtn.title);
+          capBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 17H4a2 2 0 0 1-2-2V5c0-1.1.9-2 2-2h1m5 0h10a2 2 0 0 1 2 2v10a2 2 0 0 1-.5 1.3"/><path d="M12 17v4"/><path d="M8 21h8"/><line x1="2" y1="2" x2="22" y2="22"/></svg>';
+          meta.append(capBtn);
         }
         row.append(meta);
       }
@@ -512,7 +523,6 @@
     editorTrigger = trigger;
     trigger.setAttribute('aria-expanded', 'true');
     dialog.removeAttribute('style');
-    dialog.removeAttribute('popover');
     dialog.showModal();
     editor.elements.name.focus({ preventScroll: true });
   }
@@ -565,12 +575,9 @@
   dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
   addBtn?.addEventListener('click', event => {
     event.stopPropagation();
-    if (addMenu) {
-      if (addMenu.hidden) openAddMenu();
-      else closeAddMenu();
-    } else {
-      openEditor(event.currentTarget);
-    }
+    if (!addMenu) return;
+    if (addMenu.hidden) openAddMenu();
+    else closeAddMenu();
   });
   addChzzkBtn?.addEventListener('click', () => openEditor(addBtn, null, 'chzzk'));
   addAdHudBtn?.addEventListener('click', () => openEditor(addBtn, null, 'ad-hud'));

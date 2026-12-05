@@ -27,7 +27,6 @@
   --row-inactive-eye: #4e7566;
   --row-hover-ring: rgb(255 255 255 / 45%);
   --row-select-ring: #60a5fa;
-  --row-select-sheen: rgb(96 165 250 / 22%);
   --preset-chzzk: #00ffa3;
   --preset-hud: #f59e0b;
   font: 14px/1.45 Pretendard, system-ui, sans-serif;
@@ -62,7 +61,6 @@ html[data-theme="light"] .overlay-manager {
   --row-inactive-eye: #527365;
   --row-hover-ring: rgb(15 23 42 / 35%);
   --row-select-ring: #0284c7;
-  --row-select-sheen: rgb(2 132 199 / 18%);
   --preset-chzzk: #059669;
   --preset-hud: #d97706;
 }
@@ -233,8 +231,8 @@ html[data-theme="light"] .overlay-manager {
 .overlay-manager .row-meta {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding-right: 8px;
+  gap: 3px;
+  padding-right: 4px;
 }
 .overlay-manager .preset-badge {
   font-size: 10px;
@@ -250,14 +248,30 @@ html[data-theme="light"] .overlay-manager .preset-badge {
 }
 .overlay-manager .preset-badge[data-preset="chzzk"] { color: var(--preset-chzzk); }
 .overlay-manager .preset-badge[data-preset="ad-hud"] { color: var(--preset-hud); }
-.overlay-manager .capture-hidden-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--muted);
-  opacity: 0.78;
+.overlay-manager .source-row button.capture-toggle {
+  display: inline-grid;
+  place-items: center;
+  padding: 4px 5px;
+  border-radius: 5px;
+  color: var(--row-active-eye);
+  opacity: 0.92;
+  cursor: pointer;
+  transition: color 0.12s, background 0.12s, opacity 0.12s;
 }
-.overlay-manager .source-row[data-selected="true"] .capture-hidden-icon { color: var(--row-select-ring); opacity: 0.95; }
+.overlay-manager .source-row button.capture-toggle:hover:not(:disabled) {
+  background: rgb(255 255 255 / 6%);
+}
+html[data-theme="light"] .overlay-manager .source-row button.capture-toggle:hover:not(:disabled) {
+  background: rgb(15 23 42 / 6%);
+}
+.overlay-manager .source-row button.capture-toggle[aria-pressed="false"] {
+  color: var(--row-inactive-eye);
+  opacity: 0.45;
+}
+.overlay-manager .source-row button.capture-toggle:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
 .overlay-manager .source-row button { background: transparent; border: 0; border-radius: 0; padding: 4px 7px; }
 .overlay-manager .source-row button:focus-visible { outline-offset: -2px; }
 .overlay-manager .source-name { text-align: left; overflow: hidden; text-overflow: ellipsis; }
