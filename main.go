@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -45,6 +46,9 @@ var embeddedGuide2 []byte
 
 //go:embed icon.ico
 var embeddedAppIcon []byte
+
+//go:embed docs/icon.png
+var embeddedAppIconPNG []byte
 
 //go:embed scripts/chzzk_dock_launcher.lua
 var embeddedLauncherScript []byte
@@ -99,7 +103,14 @@ var (
 	webviewWaitCh       chan struct{}
 	webviewLock         sync.Mutex
 	trayInstance        *core.PureWinTrayIcon
-	httpClient          = &http.Client{Timeout: 10 * time.Second}
+	httpClient = &http.Client{
+		Timeout: 10 * time.Second,
+		Transport: &http.Transport{
+			MaxIdleConns:        64,
+			MaxIdleConnsPerHost: 16,
+			IdleConnTimeout:     90 * time.Second,
+		},
+	}
 	chzzkApiBaseURL     = "https://api.chzzk.naver.com"
 	naverGameApiBaseURL = "https://comm-api.game.naver.com"
 )
@@ -213,11 +224,13 @@ func getLauncherScriptData() []byte {
 // setCORSHeaders: [SEC-01] CORS Origin 엄격한 화이트리스트 제한
 func setCORSHeaders(w http.ResponseWriter, r *http.Request) {
 	origin := r.Header.Get("Origin")
-	allowedOrigins := map[string]bool{
-		fmt.Sprintf("http://localhost:%d", activeHttpPort): true,
-		fmt.Sprintf("http://127.0.0.1:%d", activeHttpPort): true,
+	if origin == "" {
+		return
 	}
-	if allowedOrigins[origin] {
+	portStr := strconv.Itoa(activeHttpPort)
+	isAllowed := (strings.HasPrefix(origin, "http://localhost:") && origin[len("http://localhost:"):] == portStr) ||
+		(strings.HasPrefix(origin, "http://127.0.0.1:") && origin[len("http://127.0.0.1:"):] == portStr)
+	if isAllowed {
 		w.Header().Set("Access-Control-Allow-Origin", origin)
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With")
@@ -458,6 +471,16 @@ func handleSubcommands() {
 			channelId = strings.TrimSpace(os.Args[2])
 		}
 		core.RunRemoteWebview(channelId)
+		os.Exit(0)
+	case "--custom-remote":
+		core.StartParentWatchdog()
+		port := DEFAULT_HTTP_PORT
+		if len(os.Args) > 2 {
+			if p, err := strconv.Atoi(strings.TrimSpace(os.Args[2])); err == nil && p > 0 {
+				port = p
+			}
+		}
+		core.RunCustomRemoteWebview(port)
 		os.Exit(0)
 	case "--chat", "-c", "--chat-overlay":
 		core.StartParentWatchdog()

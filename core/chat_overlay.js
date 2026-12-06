@@ -13,6 +13,7 @@
       '.chzzk-dock-overlay #root aside { background: transparent !important; }',
       '.chzzk-dock-overlay #root aside { border-color: transparent !important; outline: 0 !important; box-shadow: none !important; }',
       '.chzzk-dock-overlay [class*="_chatting_message_"] { text-shadow: 0 1px 3px #000, 0 0 4px #000; }',
+      'html.chzzk-dock-overlay[data-overlay-mode="0"] [role="log"] * { -webkit-text-stroke: 2px #000; paint-order: stroke fill; }',
     ].join('\n') : ':where(html.chzzk-dock-overlay, html.chzzk-dock-overlay body) { background: transparent; }';
   const cssByMode = (css && typeof css === 'object')
     ? { 0: String(css[0] || ''), 1: String(css[1] || ''), 2: String(css[2] || '') }

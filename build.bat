@@ -61,11 +61,8 @@ if not defined ISCC goto :no_iscc
 echo [*] Inno Setup compiler detected: "!ISCC!"
 echo [*] Generating Windows Installer chzzk-dock-setup.exe...
 "!ISCC!" installer.iss
-if errorlevel 1 (
-    echo [WARNING] Installer compilation failed.
-) else (
-    echo [SUCCESS] chzzk-dock-setup.exe generated!
-)
+if errorlevel 1 goto :fail
+echo [SUCCESS] chzzk-dock-setup.exe generated!
 goto :summary
 
 :no_iscc

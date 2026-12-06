@@ -237,6 +237,17 @@ type OsTcpRow struct {
 	OwningPid  uint32
 }
 
+type osTcp6Row struct {
+	LocalAddr     [16]byte
+	LocalScopeId  uint32
+	LocalPort     uint32
+	RemoteAddr    [16]byte
+	RemoteScopeId uint32
+	RemotePort    uint32
+	State         uint32
+	OwningPid     uint32
+}
+
 // -----------------------------------------------------------------------------
 // 2. 프로세스 조회 및 스냅샷 (Process Inspection)
 // -----------------------------------------------------------------------------
@@ -271,15 +282,46 @@ func forEachProcess(fn func(pid uint32, exeName string) bool) {
 
 // IsProcessRunning: 특정 실행 파일명(예: "obs64.exe")이 시스템에서 실행 중인지 확인
 func IsProcessRunning(targetExe string) bool {
-	var found bool
+	pid, _ := FindFirstProcessPID(targetExe)
+	return pid != 0
+}
+
+// FindFirstProcessPID: 단일 Toolhelp32 스냅샷으로 후보 실행 파일 중 첫 번째 실행 중인 프로세스의 PID와 이름을 반환합니다.
+func FindFirstProcessPID(targets ...string) (uint32, string) {
+	if len(targets) == 0 {
+		return 0, ""
+	}
+	var foundPID uint32
+	var foundName string
 	forEachProcess(func(pid uint32, exeName string) bool {
-		if strings.EqualFold(exeName, targetExe) {
-			found = true
-			return false
+		for _, target := range targets {
+			if strings.EqualFold(exeName, target) {
+				foundPID = pid
+				foundName = exeName
+				return false
+			}
 		}
 		return true
 	})
-	return found
+	return foundPID, foundName
+}
+
+// WaitForProcessExit: SYNCHRONIZE 핸들을 열어 대상 프로세스가 종료될 때까지 커널 이벤트로 대기합니다.
+// 핸들 열기에 실패하면 false를 반환해 호출자가 폴링으로 안전하게 폴백할 수 있게 합니다.
+func WaitForProcessExit(pid uint32) bool {
+	if runtime.GOOS != "windows" || pid == 0 {
+		return false
+	}
+	const synchronize = 0x00100000
+	const infinite = 0xFFFFFFFF
+	hProc, _, _ := procOpenProcess.Call(uintptr(synchronize), 0, uintptr(pid))
+	if hProc == 0 {
+		return false
+	}
+	defer procCloseHandle.Call(hProc)
+
+	ret, _, _ := procWaitForSingleObject.Call(hProc, uintptr(infinite))
+	return ret == 0 // WAIT_OBJECT_0
 }
 
 // FindRunningObsPath: 실행 중인 obs64.exe / obs32.exe의 전체 실행 파일 경로 검색
@@ -308,8 +350,87 @@ func FindRunningObsPath() string {
 // 3. 네트워크 포트 탐색기 (Port Detector & Fallback Allocator)
 // -----------------------------------------------------------------------------
 
-// FindProcessUsingPort: 지정된 TCP 포트를 점유(LISTEN) 중인 프로세스의 PID와 이름을 반환합니다.
+func findProcessNameByPID(targetPID uint32) string {
+	if targetPID == 0 {
+		return ""
+	}
+	var pname string
+	forEachProcess(func(pid uint32, exeName string) bool {
+		if pid == targetPID {
+			pname = exeName
+			return false
+		}
+		return true
+	})
+	return pname
+}
+
+func decodeTcpPort(rawPort uint32) int {
+	return int(((rawPort & 0xFF) << 8) | ((rawPort >> 8) & 0xFF))
+}
+
+func findTcpListenerPID(port int, addressFamily uint32) uint32 {
+	const tcpTableOwnerPidListener = 3
+	var size uint32
+	procGetOsTcpTable.Call(0, uintptr(unsafe.Pointer(&size)), 1, uintptr(addressFamily), tcpTableOwnerPidListener, 0)
+	if size < 4 {
+		return 0
+	}
+
+	buf := make([]byte, size)
+	r1, _, _ := procGetOsTcpTable.Call(
+		uintptr(unsafe.Pointer(&buf[0])),
+		uintptr(unsafe.Pointer(&size)),
+		1, uintptr(addressFamily), tcpTableOwnerPidListener, 0,
+	)
+	if r1 != 0 {
+		return 0
+	}
+
+	numEntries := int(binary.LittleEndian.Uint32(buf[0:4]))
+	rowSize := int(unsafe.Sizeof(OsTcpRow{}))
+	if addressFamily == 23 { // AF_INET6
+		rowSize = int(unsafe.Sizeof(osTcp6Row{}))
+	}
+
+	for i := 0; i < numEntries; i++ {
+		offset := 4 + (i * rowSize)
+		if offset+rowSize > len(buf) {
+			break
+		}
+		if addressFamily == 23 {
+			row := (*osTcp6Row)(unsafe.Pointer(&buf[offset]))
+			if decodeTcpPort(row.LocalPort) == port && row.OwningPid != 0 {
+				return row.OwningPid
+			}
+		} else {
+			row := (*OsTcpRow)(unsafe.Pointer(&buf[offset]))
+			if decodeTcpPort(row.LocalPort) == port && row.OwningPid != 0 {
+				return row.OwningPid
+			}
+		}
+	}
+	return 0
+}
+
+// FindListeningProcessUsingPort: IPv4/IPv6 TCP LISTEN 테이블에서 지정 포트를 점유 중인 프로세스(PID, 이름)를 반환합니다.
+func FindListeningProcessUsingPort(port int) (uint32, string) {
+	if port <= 0 {
+		return 0, ""
+	}
+	for _, af := range []uint32{2 /* AF_INET */, 23 /* AF_INET6 */} {
+		if pid := findTcpListenerPID(port, af); pid != 0 {
+			return pid, findProcessNameByPID(pid)
+		}
+	}
+	return 0, ""
+}
+
+// FindProcessUsingPort: 지정된 TCP 포트를 점유 중인 프로세스의 PID와 이름을 반환합니다.
 func FindProcessUsingPort(port int) (uint32, string) {
+	if pid, name := FindListeningProcessUsingPort(port); pid != 0 {
+		return pid, name
+	}
 	var size uint32
 	procGetOsTcpTable.Call(0, uintptr(unsafe.Pointer(&size)), 1, 2, 5, 0)
 	if size == 0 {
@@ -336,22 +457,8 @@ func FindProcessUsingPort(port int) (uint32, string) {
 		}
 
 		row := (*OsTcpRow)(unsafe.Pointer(&buf[offset]))
-
-		// 포트 번호 변환 (네트워크 바이트 순서)
-		p := ((row.LocalPort & 0xFF) << 8) | ((row.LocalPort >> 8) & 0xFF)
-
-		if int(p) == port {
-			var pname string = ""
-			if row.OwningPid != 0 {
-				forEachProcess(func(pid uint32, exeName string) bool {
-					if pid == row.OwningPid {
-						pname = exeName
-						return false
-					}
-					return true
-				})
-			}
-			return row.OwningPid, pname
+		if decodeTcpPort(row.LocalPort) == port {
+			return row.OwningPid, findProcessNameByPID(row.OwningPid)
 		}
 	}
 	return 0, ""
@@ -547,6 +654,45 @@ func DetectObs33PathMigration(targetDir string, previousDirs ...string) bool {
 	return false
 }
 
+// DeriveObsRootDir: OBS 실행 파일, 스크립트 폴더, 하위 디렉터리 경로에서 OBS 설치 루트 폴더를 추출합니다.
+func DeriveObsRootDir(inputPath string) string {
+	cleanPath := strings.TrimSpace(inputPath)
+	cleanPath = strings.Trim(cleanPath, `"'`)
+	if cleanPath == "" {
+		return ""
+	}
+
+	cleanPath = filepath.Clean(cleanPath)
+	lowerClean := strings.ToLower(cleanPath)
+	if strings.HasSuffix(lowerClean, ".lua") || strings.HasSuffix(lowerClean, ".exe") {
+		cleanPath = filepath.Dir(cleanPath)
+	}
+
+	norm := filepath.ToSlash(cleanPath)
+	lowerNorm := strings.ToLower(norm)
+	for _, marker := range []string{"/bin/64bit", "/bin/32bit", "/core/frontend-tools", "/data/obs-plugins"} {
+		if idx := strings.Index(lowerNorm, marker); idx != -1 {
+			return cleanPath[:idx]
+		}
+	}
+	if strings.HasSuffix(lowerNorm, "/bin") {
+		return filepath.Dir(cleanPath)
+	}
+	if strings.HasSuffix(lowerNorm, "/core") || strings.HasSuffix(lowerNorm, "/data") {
+		parent := filepath.Dir(cleanPath)
+		if st, err := os.Stat(filepath.Join(parent, "bin")); err == nil && st.IsDir() {
+			return parent
+		}
+	}
+	if strings.EqualFold(filepath.Base(cleanPath), "scripts") {
+		parent := filepath.Dir(cleanPath)
+		if st, err := os.Stat(filepath.Join(parent, "bin")); err == nil && st.IsDir() {
+			return parent
+		}
+	}
+	return cleanPath
+}
+
 // ResolveObsScriptsDir: 사용자가 입력하거나 선택한 폴더 경로로부터 scripts 디렉터리 경로를 도출합니다.
 func ResolveObsScriptsDir(inputPath string) string {
 	cleanPath := strings.TrimSpace(inputPath)
@@ -568,33 +714,8 @@ func ResolveObsScriptsDir(inputPath string) string {
 		return cleanPath
 	}
 
-	// 2. bin\64bit, bin, core, data 등 하위 경로가 선택된 경우 루트 디렉터리로 거슬러 올라가 탐색
-	norm := filepath.ToSlash(cleanPath)
-	lowerNorm := strings.ToLower(norm)
-	if idx := strings.Index(lowerNorm, "/bin/64bit"); idx != -1 {
-		return resolveObsRootScriptsDir(cleanPath[:idx])
-	}
-	if idx := strings.Index(lowerNorm, "/bin/32bit"); idx != -1 {
-		return resolveObsRootScriptsDir(cleanPath[:idx])
-	}
-	if strings.HasSuffix(lowerNorm, "/bin") {
-		return resolveObsRootScriptsDir(filepath.Dir(cleanPath))
-	}
-	if idx := strings.Index(lowerNorm, "/core/frontend-tools"); idx != -1 {
-		return resolveObsRootScriptsDir(cleanPath[:idx])
-	}
-	if idx := strings.Index(lowerNorm, "/data/obs-plugins"); idx != -1 {
-		return resolveObsRootScriptsDir(cleanPath[:idx])
-	}
-	if strings.HasSuffix(lowerNorm, "/core") || strings.HasSuffix(lowerNorm, "/data") {
-		parent := filepath.Dir(cleanPath)
-		if st, err := os.Stat(filepath.Join(parent, "bin")); err == nil && st.IsDir() {
-			return resolveObsRootScriptsDir(parent)
-		}
-	}
-
-	// 3. 폴더 이름과 무관하게 OBS 루트 폴더로 간주하여 내부 bin/core/data 구조로 scripts 경로 탐색
-	return resolveObsRootScriptsDir(cleanPath)
+	// 2. OBS 루트 폴더를 추출해 내부 bin/core/data 구조로 scripts 경로 도출
+	return resolveObsRootScriptsDir(DeriveObsRootDir(cleanPath))
 }
 
 type winGUID struct {
