@@ -99,7 +99,31 @@
           통계 (Stats)
         </h1>
       </div>
-      <span id="stats-connection" role="status" class="text-[10px] text-obsMuted inline-flex items-center gap-1">OBS 연결 중...</span>
+      <div id="stats-connection-wrap" class="relative inline-flex items-center">
+        <span id="stats-connection" role="status" class="text-[10px] text-obsMuted inline-flex items-center gap-1">OBS 연결 중...</span>
+        <div id="stats-conn-help-popover" role="tooltip" style="width: min(360px, calc(100vw - 24px)); min-width: 260px;" class="hidden absolute left-0 top-full mt-1.5 z-50 rounded-lg border border-obsBorder bg-obsCard p-3 shadow-xl text-[11px] leading-relaxed text-obsText">
+          <div class="flex items-center justify-between gap-2 pb-1.5 mb-2 border-b border-obsBorderSubtle">
+            <span id="stats-diag-title" class="font-bold text-rose-400">OBS 연결 진단 중...</span>
+            <span class="text-[9.5px] text-obsMuted shrink-0">클릭 고정</span>
+          </div>
+          <div class="space-y-1.5 text-[10.5px]">
+            <div class="flex items-start justify-between gap-3">
+              <span class="text-obsMuted shrink-0 whitespace-nowrap">OBS 감지</span>
+              <span id="stats-diag-obs" class="text-right font-mono text-obsText break-words">확인 중...</span>
+            </div>
+            <div class="flex items-start justify-between gap-3">
+              <span class="text-obsMuted shrink-0 whitespace-nowrap">웹소켓 설정</span>
+              <span id="stats-diag-port" class="text-right font-mono text-obsText whitespace-nowrap">—</span>
+            </div>
+            <div class="flex items-start justify-between gap-3">
+              <span class="text-obsMuted shrink-0 whitespace-nowrap">포트 상태</span>
+              <span id="stats-diag-state" class="text-right font-mono text-obsText whitespace-nowrap">—</span>
+            </div>
+          </div>
+          <div id="stats-diag-summary" class="mt-2 pt-1.5 border-t border-obsBorderSubtle text-[10.5px] text-obsText leading-snug">연결 실패 원인을 확인하고 있습니다...</div>
+          <div id="stats-diag-hint" class="mt-1 text-[10px] text-obsMuted leading-snug"></div>
+        </div>
+      </div>
     </div>
 
     <!-- 우측 단위 전환, 초기화 컨트롤 -->
@@ -191,8 +215,12 @@
         </div>
       </div>
 
-      <!-- 3열: 저장 영역 (고시인성 프로그레스 바 & 녹화 시에만 하단에 추정 시간 노출) -->
-      <div class="space-y-1.5 pl-3 flex flex-col justify-center">
+      <!-- 3열: 저장 영역 (드라이브 루트 라벨 + 고시인성 프로그레스 바 & 녹화 시에만 하단에 추정 시간 노출) -->
+      <div class="space-y-1 pl-3 flex flex-col justify-center">
+        <div class="flex items-center justify-between text-[10px] leading-none px-0.5">
+          <span class="text-obsMuted font-semibold">저장 드라이브</span>
+          <span id="label-disk-drive" class="mono-num font-bold text-obsAccent tracking-tight">—</span>
+        </div>
         <!-- 저장 영역: 전체 용량 뱃지(마우스 호버 시 탐색기 용량 툴팁) + 프로그레스 바(클릭 시 폴더 열기) -->
         <div class="flex items-center gap-2 select-none">
           <!-- 전체 용량 뱃지 (마우스 올리면 윈도우 파일 탐색기 기준 용량 툴팁 표시) -->
@@ -385,40 +413,205 @@
     const MAX_LOADING_RETRIES = 3;
     let hasEverConnected = false;
     let hasReceivedStats = false;
+    let wsReconnectTimer = null;
+    let obsDiagData = null;
+    let obsDiagLastFetchedAt = 0;
+    let obsDiagInFlight = false;
+    let obsDiagPinned = false;
+    let obsConnState = 'connecting';
+
+    function renderObsDiagnosisPopover(d) {
+      const titleEl = document.getElementById('stats-diag-title');
+      const obsEl = document.getElementById('stats-diag-obs');
+      const portEl = document.getElementById('stats-diag-port');
+      const stateEl = document.getElementById('stats-diag-state');
+      const summaryEl = document.getElementById('stats-diag-summary');
+      const hintEl = document.getElementById('stats-diag-hint');
+      if (!titleEl || !obsEl || !portEl || !stateEl || !summaryEl || !hintEl) return;
+
+      if (!d) {
+        titleEl.textContent = 'OBS 연결 진단 중...';
+        obsEl.textContent = '확인 중...';
+        portEl.textContent = '—';
+        stateEl.textContent = '—';
+        summaryEl.textContent = '로컬 서버에서 OBS 상태와 웹소켓 포트를 확인하고 있습니다.';
+        hintEl.textContent = '';
+        return;
+      }
+
+      titleEl.textContent = d.title || 'OBS 연결 진단';
+      if (!d.obsDetected) {
+        obsEl.textContent = '감지 안 됨';
+      } else if (d.obsRunning) {
+        obsEl.textContent = d.obsInstallDir ? `실행 중 (${d.obsInstallDir})` : '실행 중';
+      } else {
+        obsEl.textContent = d.obsInstallDir ? `미실행 (${d.obsInstallDir})` : '미실행';
+      }
+
+      if (!d.obsDetected) {
+        portEl.textContent = 'OBS 미감지';
+      } else if (!d.configFound) {
+        portEl.textContent = `설정 없음 (기본 ${d.configuredPort || 4455})`;
+      } else {
+        const enabledTxt = d.serverEnabled ? '켜짐' : '꺼짐';
+        const authTxt = d.authRequired ? ' · 인증 ON' : '';
+        portEl.textContent = `포트 ${d.configuredPort || 4455} · ${enabledTxt}${authTxt}`;
+      }
+
+      if (!d.obsDetected || !d.obsRunning) {
+        stateEl.textContent = '확인 대기';
+      } else if (d.status === 'port_occupied') {
+        const owner = d.portOwnerName || '다른 프로세스';
+        stateEl.textContent = `${owner} (PID ${d.portOwnerPid || '?'}) 점유 중`;
+      } else if (d.portListening) {
+        stateEl.textContent = '작동 중 (리스닝)';
+      } else {
+        stateEl.textContent = '열리지 않음';
+      }
+
+      summaryEl.textContent = d.summary || '';
+      hintEl.textContent = d.hint || '';
+    }
+
+    async function fetchObsWsDiagnosis(force = false) {
+      if (typeof chzzkApi?.getObsWsDiagnosis !== 'function') return;
+      const now = performance.now();
+      if (obsDiagInFlight) return;
+      if (!force && obsDiagLastFetchedAt > 0 && (now - obsDiagLastFetchedAt) < 3000) return;
+
+      obsDiagInFlight = true;
+      try {
+        const res = await chzzkApi.getObsWsDiagnosis();
+        if (res && res.ok) {
+          obsDiagData = await res.json();
+          obsDiagLastFetchedAt = performance.now();
+          renderObsDiagnosisPopover(obsDiagData);
+        }
+      } catch (_) {
+        // 백엔드 일시 응답 지연 시 기본 안내 유지
+      } finally {
+        obsDiagInFlight = false;
+      }
+    }
+
+    function setObsDiagnosisPopoverVisible(show) {
+      const pop = document.getElementById('stats-conn-help-popover');
+      if (!pop || !pop.classList) return;
+      if (show && obsConnState === 'disconnected') {
+        pop.classList.remove('hidden');
+        renderObsDiagnosisPopover(obsDiagData);
+        fetchObsWsDiagnosis(false);
+      } else {
+        pop.classList.add('hidden');
+      }
+    }
+
+    (function initStatsConnectionHelpListeners() {
+      const wrap = document.getElementById('stats-connection-wrap');
+      const connEl = document.getElementById('stats-connection');
+      if (!wrap || typeof wrap.addEventListener !== 'function') return;
+      wrap.addEventListener('mouseenter', () => setObsDiagnosisPopoverVisible(true));
+      wrap.addEventListener('mouseleave', () => {
+        if (!obsDiagPinned) setObsDiagnosisPopoverVisible(false);
+      });
+      wrap.addEventListener('focusin', () => setObsDiagnosisPopoverVisible(true));
+      wrap.addEventListener('focusout', (e) => {
+        if (!obsDiagPinned && (!e.relatedTarget || !wrap.contains(e.relatedTarget))) {
+          setObsDiagnosisPopoverVisible(false);
+        }
+      });
+      if (connEl && typeof connEl.addEventListener === 'function') {
+        connEl.addEventListener('click', (e) => {
+          if (obsConnState !== 'disconnected') return;
+          e.stopPropagation();
+          obsDiagPinned = !obsDiagPinned;
+          setObsDiagnosisPopoverVisible(obsDiagPinned);
+        });
+      }
+      if (typeof document.addEventListener === 'function') {
+        document.addEventListener('click', (e) => {
+          if (!obsDiagPinned) return;
+          if (!wrap.contains(e.target)) {
+            obsDiagPinned = false;
+            setObsDiagnosisPopoverVisible(false);
+          }
+        });
+      }
+    })();
+
+    function scheduleObsReconnect() {
+      if (wsReconnectTimer) {
+        clearTimeout(wsReconnectTimer);
+        wsReconnectTimer = null;
+      }
+      const delayMs = Math.min(10000, 2000 * Math.pow(2, Math.max(0, Math.min(reconnectAttempts - 1, 3))));
+      wsReconnectTimer = setTimeout(() => {
+        wsReconnectTimer = null;
+        connectOBS();
+      }, delayMs);
+    }
 
     function setStatsConnectionUI(state, attempt = 0) {
+      obsConnState = state;
       const connEl = document.getElementById('stats-connection');
       const mainEl = document.getElementById('stats-main');
       const spinnerSvg = '<svg class="w-3 h-3 animate-spin shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>';
       if (state === 'connected') {
+        obsDiagPinned = false;
+        obsDiagData = null;
+        obsDiagLastFetchedAt = 0;
+        setObsDiagnosisPopoverVisible(false);
         if (connEl) {
           connEl.className = 'text-[10px] text-obsMuted inline-flex items-center gap-1';
           connEl.innerHTML = '';
+          if (typeof connEl.removeAttribute === 'function') {
+            connEl.removeAttribute('title');
+            connEl.removeAttribute('tabindex');
+          }
         }
         if (mainEl) mainEl.classList.remove('opacity-65');
       } else if (state === 'connecting' || state === 'retrying') {
+        obsDiagPinned = false;
+        setObsDiagnosisPopoverVisible(false);
         if (connEl) {
           connEl.className = 'text-[10px] text-amber-400 inline-flex items-center gap-1 font-medium';
           const label = state === 'retrying'
             ? `OBS 재연결 중... (${attempt}/${MAX_LOADING_RETRIES})`
             : 'OBS 연결 중...';
           connEl.innerHTML = spinnerSvg + `<span>${label}</span>`;
+          if (typeof connEl.removeAttribute === 'function') {
+            connEl.removeAttribute('title');
+            connEl.removeAttribute('tabindex');
+          }
         }
         if (mainEl) mainEl.classList.remove('opacity-65');
       } else {
         if (connEl) {
-          connEl.className = 'text-[10px] text-rose-400 inline-flex items-center gap-1 font-medium';
-          connEl.textContent = hasReceivedStats ? 'OBS 연결 끊김 (마지막 수신)' : 'OBS 연결 끊김';
+          connEl.className = 'text-[10px] text-rose-400 inline-flex items-center gap-1 font-medium cursor-help underline decoration-dotted underline-offset-2';
+          const label = hasReceivedStats ? 'OBS 연결 끊김 (마지막 수신)' : 'OBS 연결 끊김';
+          connEl.innerHTML = `<span>${label}</span><span class="inline-flex items-center justify-center w-3.5 h-3.5 rounded-full border border-rose-400/70 text-[9px] font-bold leading-none">?</span>`;
+          if (typeof connEl.setAttribute === 'function') {
+            connEl.setAttribute('tabindex', '0');
+          }
+          if (typeof connEl.removeAttribute === 'function') {
+            connEl.removeAttribute('title');
+          }
         }
         updateStreamState(false);
         updateRecordState(false);
         if (mainEl) mainEl.classList.add('opacity-65');
+        fetchObsWsDiagnosis(false);
+        publishObsTelemetry(false);
       }
     }
 
     function connectOBS() {
+      if (wsReconnectTimer) {
+        clearTimeout(wsReconnectTimer);
+        wsReconnectTimer = null;
+      }
       if (ws) {
-        try { ws.close(); } catch (_) {}
+        try { ws.onclose = null; ws.onerror = null; ws.close(); } catch (_) {}
       }
       isConnected = false;
       expectedNextPoll = 0;
@@ -465,11 +658,13 @@
           } else {
             setStatsConnectionUI('disconnected');
           }
-          setTimeout(connectOBS, 2000);
+          scheduleObsReconnect();
         };
 
         ws.onerror = () => {
-          if (ws) ws.close();
+          if (ws && ws.readyState !== WebSocket.CLOSED && ws.readyState !== WebSocket.CLOSING) {
+            try { ws.close(); } catch (_) {}
+          }
         };
       } catch (err) {
         reconnectAttempts++;
@@ -478,7 +673,7 @@
         } else {
           setStatsConnectionUI('disconnected');
         }
-        setTimeout(connectOBS, 2000);
+        scheduleObsReconnect();
       }
     }
 
@@ -556,6 +751,8 @@
     function fetchTotalDiskSpace(path) {
       if (!path) return;
       const drive = path.charAt(0).toUpperCase();
+      const driveEl = document.getElementById('label-disk-drive');
+      if (driveEl && /^[A-Z]$/.test(drive)) driveEl.textContent = `${drive}:`;
       if (drive === lastFetchedDrive && (cachedTotalDiskBytes > 0 || diskRequest)) return;
       const driveChanged = drive !== lastFetchedDrive;
       lastFetchedDrive = drive;
@@ -827,6 +1024,20 @@
     };
     let lastStreamActive = false;
     let lastRecordActive = false;
+    let lastStreamTimecode = '00:00:00';
+    const obsTelemetryChannel = (typeof BroadcastChannel === 'function') ? new BroadcastChannel('chzzk_obs_telemetry') : null;
+    function publishObsTelemetry(connected) {
+      if (!obsTelemetryChannel) return;
+      try {
+        obsTelemetryChannel.postMessage({
+          connected: !!connected,
+          streaming: !!lastStreamActive,
+          kbps: lastStreamKbps || 0,
+          fps: lastActiveFps,
+          time: lastStreamTimecode || '00:00:00'
+        });
+      } catch (_) {}
+    }
     let lastStreamKbps = 0;
     let lastRecordKbps = 0;
 
@@ -942,6 +1153,7 @@
       lastActiveFps = d.activeFps || 0;
       applyFpsThreshold(document.getElementById('val-fps'), lastActiveFps, targetFps);
       document.getElementById('val-render-time').textContent = (d.averageFrameRenderTime || 0).toFixed(1);
+      publishObsTelemetry(true);
 
       // 렌더링 지연 손실 (초기화 시점 기준 차분)
       const rDrop = Math.max(0, rawCounters.rndSkipped - statsOffset.rndSkipped);
@@ -976,15 +1188,20 @@
         return 0;
       }
       const now = performance.now();
-      if (state.lastTime > 0 && currentBytes > state.lastBytes) {
-        const deltaSec = (now - state.lastTime) / 1000;
-        if (deltaSec >= 0.4) {
+      if (state.lastTime === 0 || currentBytes < state.lastBytes) {
+        state.lastBytes = currentBytes;
+        state.lastTime = now;
+        state.kbps = 0;
+        return 0;
+      }
+      const deltaSec = (now - state.lastTime) / 1000;
+      if (deltaSec >= 0.4) {
+        if (currentBytes === state.lastBytes) {
+          state.kbps = 0;
+        } else {
           state.kbps = Math.round(((currentBytes - state.lastBytes) * 8) / (deltaSec * 1000));
           state.lastBytes = currentBytes;
-          state.lastTime = now;
         }
-      } else if (state.lastTime === 0) {
-        state.lastBytes = currentBytes;
         state.lastTime = now;
       }
       return state.kbps;
@@ -1007,6 +1224,8 @@
       const cleanStreamTime = rawStreamTime.split('.')[0] || '00:00:00';
       const streamTimeEl = document.getElementById('stream-time');
       if (streamTimeEl) streamTimeEl.textContent = cleanStreamTime;
+      lastStreamTimecode = cleanStreamTime;
+      publishObsTelemetry(true);
 
       rawCounters.netSkipped = d.outputSkippedFrames || 0;
       rawCounters.netTotal = d.outputTotalFrames || 0;
@@ -1031,6 +1250,75 @@
       hasReceivedStats = true;
       rawStreamBytes = d.outputBytes || 0;
       updateBytesDisplay();
+    }
+
+    const RECORD_AVG_WINDOW = 12;
+    const recordAvgState = {
+      lastSampleTime: 0,
+      lastSampleBytes: 0,
+      samples: [],
+      avgKbps: 0,
+      lastRenderAt: 0,
+      stagnantSince: 0
+    };
+
+    function resetRecordAvgState() {
+      recordAvgState.lastSampleTime = 0;
+      recordAvgState.lastSampleBytes = 0;
+      recordAvgState.samples = [];
+      recordAvgState.avgKbps = 0;
+      recordAvgState.lastRenderAt = 0;
+      recordAvgState.stagnantSince = 0;
+    }
+
+    function sampleRecordAverageKbps(currentBytes, isRecording) {
+      if (!isRecording || currentBytes <= 0) {
+        resetRecordAvgState();
+        return { ready: true, avgKbps: 0 };
+      }
+      const now = performance.now();
+      if (recordAvgState.lastSampleTime === 0 || currentBytes < recordAvgState.lastSampleBytes) {
+        recordAvgState.lastSampleTime = now;
+        recordAvgState.lastSampleBytes = currentBytes;
+        recordAvgState.samples = [];
+        recordAvgState.avgKbps = 0;
+        recordAvgState.lastRenderAt = 0;
+        recordAvgState.stagnantSince = 0;
+        return { ready: true, avgKbps: 0 };
+      }
+      const elapsedMs = now - recordAvgState.lastSampleTime;
+      if (elapsedMs < 1000) {
+        return { ready: false, avgKbps: recordAvgState.avgKbps };
+      }
+      if (currentBytes > recordAvgState.lastSampleBytes) {
+        const dtSec = elapsedMs / 1000;
+        const sampleKbps = Math.round(((currentBytes - recordAvgState.lastSampleBytes) * 8) / (dtSec * 1000));
+        recordAvgState.lastSampleBytes = currentBytes;
+        recordAvgState.lastSampleTime = now;
+        recordAvgState.stagnantSince = 0;
+        if (sampleKbps > 0) {
+          recordAvgState.samples.push(sampleKbps);
+          if (recordAvgState.samples.length > RECORD_AVG_WINDOW) {
+            recordAvgState.samples.shift();
+          }
+          const sum = recordAvgState.samples.reduce((acc, v) => acc + v, 0);
+          recordAvgState.avgKbps = Math.round(sum / recordAvgState.samples.length);
+        }
+        recordAvgState.lastRenderAt = now;
+        return { ready: true, avgKbps: recordAvgState.avgKbps };
+      }
+      // 바이트 증가가 없는 상태(일시정지/정체): 2초 이상 정체 시 추정 시간 숨김
+      if (recordAvgState.stagnantSince === 0) {
+        recordAvgState.stagnantSince = now;
+      }
+      recordAvgState.lastSampleTime = now;
+      if ((now - recordAvgState.stagnantSince) >= 2000) {
+        recordAvgState.samples = [];
+        recordAvgState.avgKbps = 0;
+        recordAvgState.lastRenderAt = now;
+        return { ready: true, avgKbps: 0 };
+      }
+      return { ready: false, avgKbps: recordAvgState.avgKbps };
     }
 
     // 3. 녹화 출력 (시간 앞, 용량 뒤, 실시간 비트레이트 지원)
@@ -1059,16 +1347,27 @@
       }
       applyBitrateColor(recBitrateEl, recBitrateUnitEl, kbps, lastRecordActive && kbps > 0, obsBitrateTarget.record);
 
-      // 녹화 시에만 실시간 비트레이트 기반 남은 녹화 가능 시간(추정) 노출
-      updateEstimatedRecordTime(d.outputActive, kbps);
+      // 녹화 시에만 1초 간격 이동 평균 비트레이트 기반 남은 녹화 가능 시간(추정) 갱신
+      const avgSample = sampleRecordAverageKbps(d.outputBytes || 0, d.outputActive);
+      const timeEl = document.getElementById('val-disk-time');
+      const needsInitialText = Boolean(d.outputActive && avgSample.avgKbps > 0 && timeEl && !timeEl.textContent && currentFreeDiskBytes > 0);
+      if (avgSample.ready || needsInitialText) {
+        updateEstimatedRecordTime(d.outputActive, avgSample.avgKbps);
+      }
     }
 
     // 상태 배지: 꺼져있는 불 vs 불 켜짐(방송: 네온 그린 / 녹화: 탤리 레드)
     // 시각적 명확화: 박스 자체는 깜빡이지 않고 고정, 오직 dot(점)만 반짝임
+    let lastRenderedStreamBadgeActive = null;
+    let lastRenderedRecordBadgeActive = null;
+
     function updateStreamState(active) {
+      const nextActive = Boolean(active);
+      if (lastRenderedStreamBadgeActive === nextActive) return;
       const badge = document.getElementById('badge-stream-status');
       if (!badge) return;
-      if (active) {
+      lastRenderedStreamBadgeActive = nextActive;
+      if (nextActive) {
         badge.className = 'is-live inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-bold bg-[#00FFA3]/15 text-[#00FFA3] border border-[#00FFA3]/60 shadow-[0_0_8px_rgba(0,255,163,0.25)] tracking-wide transition-colors';
         badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-[#00FFA3] dot-pulse shrink-0"></span><span>방송</span>';
       } else {
@@ -1078,9 +1377,12 @@
     }
 
     function updateRecordState(active) {
+      const nextActive = Boolean(active);
+      if (lastRenderedRecordBadgeActive === nextActive) return;
       const badge = document.getElementById('badge-record-status');
       if (!badge) return;
-      if (active) {
+      lastRenderedRecordBadgeActive = nextActive;
+      if (nextActive) {
         badge.className = 'is-live inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-bold bg-rose-500/15 text-rose-300 border border-rose-500/60 shadow-[0_0_8px_rgba(244,63,94,0.3)] tracking-wide transition-colors';
         badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-rose-500 dot-pulse shrink-0"></span><span>녹화</span>';
       } else {

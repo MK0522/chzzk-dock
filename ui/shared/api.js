@@ -101,9 +101,12 @@ const chzzkApi = {
   openChatWebview: (channelId = '') =>
     apiFetch(`/chat-webview?channelId=${encodeURIComponent(channelId || '')}`),
   openRemoteWebview: (channelId = '') => apiFetch(`/remote-webview?channelId=${encodeURIComponent(channelId || '')}`),
+  openCustomRemoteWebview: () => apiFetch('/custom-remote-webview'),
   openFolder: (path) => apiFetch(`/api/open-folder?path=${encodeURIComponent(path)}`),
   getDiskTotal: (drive = 'C') => apiFetch(`/api/disk-total?drive=${encodeURIComponent(drive)}`),
   getObsBitrateTarget: (profile = '') => apiFetch(`/api/obs-bitrate-target?profile=${encodeURIComponent(profile)}`),
+  getObsWsDiagnosis: () => apiFetch('/api/obs-ws-diagnosis'),
+  getClipboardImage: () => apiFetch('/api/clipboard-image'),
 
   // --- [4. 방송 설정 & 치지직 상태] ---
   getSessionBootstrap: () => apiFetch('/chzzkdock/session/bootstrap'),
@@ -121,6 +124,10 @@ const chzzkApi = {
   }),
   reissueStreamKey: () => apiFetch('/chzzkdock/streamkey', { method: 'PUT' }),
   getStreamingUrls: () => apiFetch('/chzzkdock/streaming-urls'),
+  sendDonationTest: (type) => apiFetch('/chzzkdock/donations/test', {
+    method: 'POST',
+    body: JSON.stringify({ type })
+  }),
   getRevenueSummary: (yearMonth) => apiFetch(`/chzzkdock/revenue/summary?yearMonth=${encodeURIComponent(yearMonth)}`),
   getDropsCampaigns: () => apiFetch('/chzzkdock/drops/campaigns'),
   matchDropsCampaign: (campaignNo) => apiFetch(`/chzzkdock/drops/match?campaignNo=${encodeURIComponent(campaignNo)}`),
@@ -226,6 +233,17 @@ function connectDockEvents(onTheme, onChatMode, extraHandlers = {}) {
         extraHandlers.onBroadcastUpdated(data);
       });
     }
+    es.addEventListener('session-changed', (e) => {
+      const cid = (e && typeof e.data === 'string') ? e.data : '';
+      if (typeof extraHandlers?.onSessionChanged === 'function') {
+        extraHandlers.onSessionChanged(cid);
+      } else {
+        window.location.reload();
+      }
+    });
+    window.addEventListener('pagehide', () => {
+      try { es.close(); } catch (_) {}
+    }, { once: true });
     return es;
   } catch (_) {
     return null;

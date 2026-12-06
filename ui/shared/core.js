@@ -510,6 +510,12 @@ function closeTopmostOverlayOnEsc() {
     return true;
   }
 
+  const menuDrawer = document.getElementById('menu-drawer');
+  if (menuDrawer && menuDrawer.classList.contains('open')) {
+    if (typeof closeMenuDrawer === 'function') closeMenuDrawer();
+    return true;
+  }
+
   const settingsPanel = document.getElementById('settings-panel');
   if (settingsPanel && settingsPanel.classList.contains('open')) {
     if (typeof toggleSettings === 'function') toggleSettings();
@@ -528,11 +534,18 @@ function closeTopmostOverlayOnEsc() {
     return true;
   }
 
+  const thumbView = document.getElementById('broadcast-card-thumbnail');
+  if (thumbView && !thumbView.classList.contains('hidden')) {
+    if (typeof toggleBroadcastThumbView === 'function') toggleBroadcastThumbView(false);
+    return true;
+  }
+
   return false;
 }
 
 function toggleSidePanel(panelId, { onOpen, onClose } = {}) {
   if (typeof closeAllPopovers === 'function') closeAllPopovers();
+  if (typeof closeMenuDrawer === 'function') closeMenuDrawer();
   ['settings-panel', 'urls-panel', 'remote-panel'].forEach(id => {
     if (id === panelId) return;
     const other = document.getElementById(id);
@@ -554,6 +567,10 @@ function toggleSidePanel(panelId, { onOpen, onClose } = {}) {
 }
 
 document.addEventListener('keydown', (e) => {
+  if (e.ctrlKey && !e.altKey && (e.key === '+' || e.key === '=' || e.key === '-' || e.key === '_' || e.key === '0')) {
+    e.preventDefault();
+    return;
+  }
   if (e.key === 'Escape' && !e.isComposing) {
     if (document.getElementById('overlay-editor')?.matches?.(':modal')) return;
     if (closeTopmostOverlayOnEsc()) {
@@ -561,5 +578,10 @@ document.addEventListener('keydown', (e) => {
     }
   }
 });
+
+// 네이티브 브라우저 Ctrl+휠 배율 변경 차단 (UI 설정의 공식 화면 크기만 사용)
+document.addEventListener('wheel', (e) => {
+  if (e.ctrlKey) e.preventDefault();
+}, { passive: false });
 
 
