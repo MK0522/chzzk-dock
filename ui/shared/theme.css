@@ -418,11 +418,11 @@ html[data-theme="light"] [class~="bg-[#181D26]"],
 html[data-theme="light"] [class*="bg-chzzk-card"],
 html[data-theme="light"] .bg-obsCard {
   background-color: #FFFFFF !important;
-  border-color: #E2E8F0 !important;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  border-color: rgba(15, 23, 42, 0.08) !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
 }
 html[data-theme="light"] .section-card:hover {
-  border-color: #CBD5E1 !important;
+  border-color: rgba(15, 23, 42, 0.14) !important;
 }
 
 /* L2 입력/우물/도움말/라이선스 전문 표면 */
@@ -453,8 +453,8 @@ html[data-theme="light"] [class~="bg-[#141C2B]"],
 html[data-theme="light"] [class~="bg-[#141E2E]"],
 html[data-theme="light"] .bg-obsBg,
 html[data-theme="light"] .bg-obsBorderSubtle {
-  background-color: #F8FAFC !important;
-  border-color: #CBD5E1 !important;
+  background-color: #F1F5F9 !important;
+  border-color: rgba(15, 23, 42, 0.11) !important;
   color: #0F172A !important;
 }
 html[data-theme="light"] .chzzk-input:focus,
@@ -698,7 +698,6 @@ html[data-theme="light"] .text-chzzk-accent,
 html[data-theme="light"] [class*="text-obsAccent"] {
   color: #007A4E !important;
 }
-html[data-theme="light"] .save-btn,
 html[data-theme="light"] button[class*="bg-[#00FFA3]"] {
   color: #052E1C !important;
 }

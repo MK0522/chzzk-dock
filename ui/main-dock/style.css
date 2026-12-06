@@ -3,6 +3,12 @@
    ui/main-dock/style.css
    ============================================================ */
 
+:root {
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 160ms;
+  --dur-mid: 220ms;
+}
+
 /* 카테고리 검색 드롭다운 & 즐겨찾기 */
 .category-dropdown {
   position: absolute;
@@ -115,13 +121,13 @@ html[data-theme="light"] .tag-add-chip:hover {
 /* 카드 및 섹션 컨테이너 */
 .section-card {
   background: #0E131A;
-  border: 1px solid #1B2332;
-  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  border-radius: 12px;
   padding: 12px;
-  transition: border-color 0.2s, box-shadow 0.2s;
+  transition: border-color var(--dur-mid) var(--ease-spring), box-shadow var(--dur-mid) var(--ease-spring);
 }
 .section-card:hover {
-  border-color: #243044;
+  border-color: rgba(148, 163, 184, 0.24);
 }
 
 /* 치지직 같이보기로 잠긴 컨트롤 */
@@ -134,20 +140,23 @@ html[data-theme="light"] .tag-add-chip:hover {
   pointer-events: none !important;
 }
 
-/* 저장 버튼 & 변경 상태(Dirty) 하이라이트 */
+/* 저장 버튼 & 변경 상태(Dirty) 기반 CTA 하이라이트 */
 .save-btn {
-  background: linear-gradient(135deg, #00FFA3, #00D287);
-  color: #080A0D !important;
+  background: #182233;
+  color: #CBD5E1 !important;
   font-weight: 800;
-  border: 1.5px solid transparent;
-  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 9px;
   padding: 8px 10px;
   font-size: 12px;
   cursor: pointer;
   width: 100%;
-  transition: all 0.2s;
+  transition: background var(--dur-mid) var(--ease-spring), color var(--dur-fast) var(--ease-spring), border-color var(--dur-fast) var(--ease-spring), transform var(--dur-fast) var(--ease-spring), box-shadow var(--dur-mid) var(--ease-spring);
 }
 .save-btn:hover {
+  background: #1F2C42;
+  color: #F8FAFC !important;
+  border-color: rgba(148, 163, 184, 0.28);
   transform: translateY(-1px);
 }
 .save-btn:disabled {
@@ -156,7 +165,37 @@ html[data-theme="light"] .tag-add-chip:hover {
   transform: none;
 }
 .save-btn.is-dirty {
-  border: 1.5px solid #F59E0B !important;
+  background: linear-gradient(135deg, #00FFA3, #00D287);
+  color: #080A0D !important;
+  border: 1px solid transparent !important;
+  box-shadow: 0 4px 14px rgba(0, 255, 163, 0.25);
+}
+.save-btn.is-dirty:hover {
+  background: linear-gradient(135deg, #1AFFAC, #00E091);
+  color: #080A0D !important;
+  box-shadow: 0 6px 18px rgba(0, 255, 163, 0.34);
+}
+html[data-theme="light"] .save-btn {
+  background: #E2E8F0;
+  color: #475569 !important;
+  border-color: rgba(15, 23, 42, 0.08);
+  box-shadow: none;
+}
+html[data-theme="light"] .save-btn:hover {
+  background: #CBD5E1;
+  color: #0F172A !important;
+  border-color: rgba(15, 23, 42, 0.14);
+}
+html[data-theme="light"] .save-btn.is-dirty {
+  background: linear-gradient(135deg, #00B876, #009E66);
+  color: #FFFFFF !important;
+  border-color: transparent !important;
+  box-shadow: 0 4px 12px rgba(0, 158, 102, 0.26);
+}
+html[data-theme="light"] .save-btn.is-dirty:hover {
+  background: linear-gradient(135deg, #00C982, #00A86D);
+  color: #FFFFFF !important;
+  box-shadow: 0 6px 16px rgba(0, 158, 102, 0.34);
 }
 .border-dirty {
   border-color: #F59E0B !important;
@@ -1055,52 +1094,117 @@ html[data-theme="light"] .stream-opt-btn[data-tooltip]:not([aria-expanded="true"
   padding-right: 12px;
 }
 
-/* 파티 멤버 겹침 아바타 칩 */
+/* 파티 멤버 겹침 아바타 스택 (시안 C · Apple 보더리스 플로팅 스택) */
 .party-avatar-stack-chip {
   display: inline-flex;
   align-items: center;
-  padding: 2px 3px;
+  padding: 1px 0;
   border-radius: 9999px;
-  background: #121824;
-  border: 1.5px solid rgba(0, 255, 163, 0.6);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+  background: transparent;
+  border: none;
+  box-shadow: none;
   cursor: pointer;
-  transition: transform 0.14s, border-color 0.14s;
+  transition: transform var(--dur-fast) var(--ease-spring), opacity var(--dur-fast) var(--ease-spring);
 }
 .party-avatar-stack-chip.hidden {
   display: none;
 }
 .party-avatar-stack-chip:hover {
   transform: translateY(-1px);
-  border-color: #00FFA3;
 }
 .party-avatar-stack-item {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   border-radius: 9999px;
   object-fit: cover;
-  border: 2px solid #121824;
+  border: none;
+  box-shadow: 0 0 0 2px #0E131A;
   background: #1E293B;
   color: #E2E8F0;
-  font-size: 9px;
+  font-size: 9.5px;
   font-weight: 800;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
 }
-.party-avatar-stack-item + .party-avatar-stack-item {
-  margin-left: -6px;
+.party-avatar-stack-item + .party-avatar-stack-item,
+.party-avatar-stack-item + .party-avatar-stack-extra {
+  margin-left: -7px;
+}
+.party-avatar-stack-extra {
+  height: 22px;
+  min-width: 22px;
+  padding: 0 6px;
+  border-radius: 9999px;
+  background: #232D3F;
+  color: #E2E8F0;
+  box-shadow: 0 0 0 2px #0E131A;
+  font-size: 10px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
 }
 html[data-theme="light"] .party-avatar-stack-chip {
-  background: #F1F5F9;
-  border-color: #009E66;
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.15);
+  background: transparent;
+  border: none;
+  box-shadow: none;
 }
 html[data-theme="light"] .party-avatar-stack-item {
-  border-color: #F1F5F9;
+  box-shadow: 0 0 0 2px #FFFFFF;
   background: #CBD5E1;
   color: #0F172A;
+}
+html[data-theme="light"] .party-avatar-stack-extra {
+  background: #334155;
+  color: #FFFFFF;
+  box-shadow: 0 0 0 2px #FFFFFF;
+}
+
+/* Apple HIG 정돈: 중첩 테두리 완화 · 스프링 모션 통일 · 보조 버튼 터치/클릭 영역 보강 · 레이아웃 시프트 완화 */
+#card-broadcast .chzzk-input,
+#card-broadcast .chzzk-select {
+  border-color: rgba(148, 163, 184, 0.16);
+  transition: border-color var(--dur-fast) var(--ease-spring), background-color var(--dur-fast) var(--ease-spring), box-shadow var(--dur-fast) var(--ease-spring);
+}
+#card-broadcast .stream-opt-group {
+  border-color: rgba(148, 163, 184, 0.16);
+}
+html[data-theme="light"] #card-broadcast .stream-opt-group {
+  border-color: rgba(15, 23, 42, 0.12);
+}
+.menu-drawer,
+.menu-drawer-backdrop,
+.replay-menu,
+.card-flip-btn,
+.stream-opt-btn {
+  transition-timing-function: var(--ease-spring);
+}
+#title-clear,
+#category-clear,
+#category-favorite-toggle {
+  min-width: 24px;
+  min-height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+}
+@keyframes smoothNoticeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+#watch-party-notice {
+  animation: smoothNoticeIn var(--dur-mid) var(--ease-spring);
 }
 
 /* 헤더 채널명 (테두리 없음 · 확대 · 은은한 글로우) */

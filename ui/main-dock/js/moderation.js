@@ -1621,7 +1621,7 @@ function updatePartyToolbarButtonUI(data) {
       const visibleMembers = members.slice(0, 4);
       const nodes = visibleMembers.map(m => createPartyAvatarNode(m, 'party-avatar-stack-item'));
       if (members.length > 4) {
-        nodes.push(domEl('span', { className: 'party-avatar-stack-item', text: `+${members.length - 4}` }));
+        nodes.push(domEl('span', { className: 'party-avatar-stack-extra', text: `+${members.length - 4}` }));
       }
       if (nodes.length === 0) {
         nodes.push(domEl('span', { className: 'px-1.5 text-[9.5px] font-extrabold text-[#00FFA3]', text: `${count}명` }));
