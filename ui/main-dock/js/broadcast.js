@@ -3412,7 +3412,7 @@ async function initConnection() {
 
           html += `
             <span class="tag-chip ${badgeClass} font-semibold cursor-default flex items-center gap-1 select-none" title="치지직 같이보기 규정 태그 (자동 부여 및 고정)">
-              <span class="text-[9.5px]">🔒</span>
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" class="flex-shrink-0" aria-hidden="true"><path d="M8 10V7.5a4 4 0 0 1 8 0V10" stroke="#CBD5E1" stroke-width="2.6" stroke-linecap="round"/><rect x="4.5" y="10" width="15" height="11" rx="2.6" fill="#FBBF24"/><path d="M12 10h4.9a2.6 2.6 0 0 1 2.6 2.6v5.8a2.6 2.6 0 0 1-2.6 2.6H12V10Z" fill="#F59E0B"/><circle cx="12" cy="15" r="1.7" fill="#78350F"/><rect x="11.2" y="15.5" width="1.6" height="2.8" rx="0.8" fill="#78350F"/></svg>
               <span>${escapeHtml(activeWatchParty.watchPartyTag)}</span>
             </span>
           `;
