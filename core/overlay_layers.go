@@ -18,6 +18,13 @@ import (
 
 const OverlayRestartCode = 73
 
+// OverlayValidationError marks user-facing input validation errors (safe for HTTP 400).
+type OverlayValidationError struct {
+	Msg string
+}
+
+func (e OverlayValidationError) Error() string { return e.Msg }
+
 type AdHudAlerts struct {
 	Warn10m   *bool `json:"warn10m,omitempty"`
 	Urgent10s *bool `json:"urgent10s,omitempty"`
@@ -319,7 +326,7 @@ func overlaySourceMatches(source, target string, custom bool) bool {
 
 func SaveOverlayLayers(layers []OverlayLayer) error {
 	if len(layers) > 20 {
-		return errors.New("레이어는 20개까지 저장할 수 있습니다.")
+		return OverlayValidationError{Msg: "레이어는 20개까지 저장할 수 있습니다."}
 	}
 	seen := make(map[string]bool, len(layers))
 	for i := range layers {
@@ -328,28 +335,28 @@ func SaveOverlayLayers(layers []OverlayLayer) error {
 		layer.URL = strings.TrimSpace(layer.URL)
 		if !overlayLayerID.MatchString(layer.ID) || seen[layer.ID] || layer.Name == "" || len(layer.Name) > 240 ||
 			len(layer.CSS) > 64*1024 || len(layer.CSSPass) > 64*1024 || len(layer.CSSArrange) > 64*1024 || len(layer.CSSInteract) > 64*1024 {
-			return errors.New("레이어 이름, ID 또는 CSS를 확인해 주세요.")
+			return OverlayValidationError{Msg: "레이어 이름, ID 또는 CSS를 확인해 주세요."}
 		}
 		for _, opacity := range []*int{layer.WindowOpacity, layer.BackgroundOpacity, layer.DonationBackgroundOpacity} {
 			if opacity != nil && (*opacity < 0 || *opacity > 100) {
-				return errors.New("불투명도는 0~100 사이여야 합니다.")
+				return OverlayValidationError{Msg: "불투명도는 0~100 사이여야 합니다."}
 			}
 		}
 		if layer.ChatScale != nil && (*layer.ChatScale < 100 || *layer.ChatScale > 170) {
-			return errors.New("채팅 크기는 100~170% 사이여야 합니다.")
+			return OverlayValidationError{Msg: "채팅 크기는 100~170% 사이여야 합니다."}
 		}
 		if layer.HudPosition != "" && layer.HudPosition != "top-left" && layer.HudPosition != "top-center" && layer.HudPosition != "top-right" {
-			return errors.New("올바른 알림 위치를 선택해 주세요.")
+			return OverlayValidationError{Msg: "올바른 알림 위치를 선택해 주세요."}
 		}
 		if layer.HudDurationSec != nil && (*layer.HudDurationSec < 5 || *layer.HudDurationSec > 10) {
-			return errors.New("알림 표시 시간은 5~10초 사이여야 합니다.")
+			return OverlayValidationError{Msg: "알림 표시 시간은 5~10초 사이여야 합니다."}
 		}
 		if layer.BackgroundColor != "" {
 			if len(layer.BackgroundColor) != 7 || layer.BackgroundColor[0] != '#' {
-				return errors.New("올바른 배경 색상을 선택해 주세요.")
+				return OverlayValidationError{Msg: "올바른 배경 색상을 선택해 주세요."}
 			}
 			if _, err := strconv.ParseUint(layer.BackgroundColor[1:], 16, 24); err != nil {
-				return err
+				return OverlayValidationError{Msg: "올바른 배경 색상을 선택해 주세요."}
 			}
 		}
 		seen[layer.ID] = true
@@ -357,7 +364,7 @@ func SaveOverlayLayers(layers []OverlayLayer) error {
 			continue
 		}
 		if _, ok := overlayURL(layer.URL); !ok || len(layer.URL) > 4096 {
-			return fmt.Errorf("%s의 URL은 http:// 또는 https:// 주소여야 합니다.", layer.Name)
+			return OverlayValidationError{Msg: fmt.Sprintf("%s의 URL은 http:// 또는 https:// 주소여야 합니다.", layer.Name)}
 		}
 	}
 	if layers == nil {
@@ -420,7 +427,9 @@ func ApplyOverlayAppearance(layer OverlayLayer) {
 		}
 		color := uint64(0x141517)
 		if len(layer.BackgroundColor) == 7 {
-			color, _ = strconv.ParseUint(layer.BackgroundColor[1:], 16, 24)
+			if parsed, err := strconv.ParseUint(layer.BackgroundColor[1:], 16, 24); err == nil {
+				color = parsed
+			}
 		}
 		donation := 100
 		if layer.DonationBackgroundOpacity != nil {
@@ -518,7 +527,7 @@ func hudSnapCoords(work RECT, width int32, posCode int) (int32, int32) {
 
 func SnapOverlayHud(position string) error {
 	if position != "top-left" && position != "top-center" && position != "top-right" {
-		return errors.New("올바른 알림 위치를 선택해 주세요.")
+		return OverlayValidationError{Msg: "올바른 알림 위치를 선택해 주세요."}
 	}
 	code := hudPositionCode(position)
 	if hwnd := overlayWindow("ad-hud-preview"); hwnd != 0 {

@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -249,7 +250,7 @@ func LoadConfig() Config {
 }
 
 // SaveConfig: 신규 세션 추가 또는 활성화 (동일 토큰이면 활성화, 새 토큰이면 맨 앞 추가)
-func SaveConfig(newData map[string]interface{}) Config {
+func SaveConfig(newData map[string]interface{}) (Config, bool) {
 	target := GetTargetName()
 	var newAut, newSes string
 	if newData != nil {
@@ -281,11 +282,13 @@ func SaveConfig(newData map[string]interface{}) Config {
 			// 새 세션이면 맨 앞(0번)에 삽입
 			sessions = append([]SessionToken{newToken}, sessions...)
 		}
-		CredWriteSessions(target, sessions)
+		if !CredWriteSessions(target, sessions) {
+			return LoadConfig(), false
+		}
 	}
 
 	InvalidateConfigCache()
-	return LoadConfig()
+	return LoadConfig(), true
 }
 
 // SwitchSession: index번째 세션을 활성(0번) 세션으로 전환
@@ -303,7 +306,9 @@ func SwitchSession(index int) bool {
 				newSessions = append(newSessions, s)
 			}
 		}
-		CredWriteSessions(target, newSessions)
+		if !CredWriteSessions(target, newSessions) {
+			return false
+		}
 	}
 	InvalidateConfigCache()
 	ClearApiCache()
@@ -324,9 +329,13 @@ func RemoveSession(index int) bool {
 		}
 	}
 	if len(newSessions) == 0 {
-		CredDelete(target)
+		if !CredDelete(target) {
+			return false
+		}
 	} else {
-		CredWriteSessions(target, newSessions)
+		if !CredWriteSessions(target, newSessions) {
+			return false
+		}
 	}
 	InvalidateConfigCache()
 	ClearApiCache()
@@ -426,7 +435,7 @@ func RefreshNaverSession(nidAut string) (newAut, newSes string, err error) {
 	if err != nil {
 		return "", "", fmt.Errorf("갱신 요청 생성 실패: %w", err)
 	}
-	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+	req.Header.Set("User-Agent", naverUserAgent)
 
 	resp, err := client.Do(req)
 	if err != nil {
@@ -474,6 +483,62 @@ func RefreshNaverSession(nidAut string) (newAut, newSes string, err error) {
 	return capturedAut, capturedSes, nil
 }
 
+const naverUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+
+// NaverUserStatus represents the decoded response from Naver's getUserStatus endpoint.
+type NaverUserStatus struct {
+	StatusCode      int
+	LoggedIn        bool
+	UserIdHash      string
+	Nickname        string
+	ProfileImageUrl string
+}
+
+// FetchNaverUserStatus queries /nng_main/v1/user/getUserStatus using the given session cookies.
+func FetchNaverUserStatus(ctx context.Context, baseURL, nidAut, nidSes string) (NaverUserStatus, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if strings.TrimSpace(baseURL) == "" {
+		baseURL = "https://comm-api.game.naver.com"
+	}
+	req, err := http.NewRequestWithContext(ctx, "GET", strings.TrimRight(baseURL, "/")+"/nng_main/v1/user/getUserStatus", nil)
+	if err != nil {
+		return NaverUserStatus{}, err
+	}
+	req.Header.Set("User-Agent", naverUserAgent)
+	req.Header.Set("Cookie", fmt.Sprintf("NID_AUT=%s; NID_SES=%s", nidAut, nidSes))
+	req.Header.Set("Origin", "https://chzzk.naver.com")
+
+	client := &http.Client{Timeout: 5 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return NaverUserStatus{}, err
+	}
+	defer resp.Body.Close()
+
+	out := NaverUserStatus{StatusCode: resp.StatusCode}
+	if resp.StatusCode != http.StatusOK {
+		return out, nil
+	}
+	var statusResp struct {
+		Content struct {
+			LoggedIn        bool   `json:"loggedIn"`
+			UserIdHash      string `json:"userIdHash"`
+			Nickname        string `json:"nickname"`
+			ProfileImageUrl string `json:"profileImageUrl"`
+		} `json:"content"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&statusResp); err != nil {
+		return out, err
+	}
+	out.LoggedIn = statusResp.Content.LoggedIn
+	out.UserIdHash = statusResp.Content.UserIdHash
+	out.Nickname = statusResp.Content.Nickname
+	out.ProfileImageUrl = statusResp.Content.ProfileImageUrl
+	return out, nil
+}
+
 // CheckAndRefreshSessionOnStartup: 프로그램 시작 시 백그라운드에서 세션 유효성을 점검하고 만료 시 자동 갱신합니다.
 // 세션이 이미 유효하면 확인된 userIdHash를 반환하여 중복 조회를 생략하며, 갱신이 발생하면 refreshed=true를 반환합니다.
 func CheckAndRefreshSessionOnStartup(nidAut, nidSes string) (userIdHash string, refreshed bool) {
@@ -492,22 +557,13 @@ func CheckAndRefreshSessionOnStartup(nidAut, nidSes string) (userIdHash string, 
 	}
 
 	// NID_SES가 유효한지 사용자 상태 API(/nng_main/v1/user/getUserStatus)로 가볍게 점검
-	client := &http.Client{Timeout: 5 * time.Second}
-	req, err := http.NewRequest("GET", "https://comm-api.game.naver.com/nng_main/v1/user/getUserStatus", nil)
-	if err != nil {
-		return "", false
-	}
-	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
-	req.Header.Set("Cookie", fmt.Sprintf("NID_AUT=%s; NID_SES=%s", nidAut, nidSes))
-
-	resp, err := client.Do(req)
+	st, err := FetchNaverUserStatus(context.Background(), "", nidAut, nidSes)
 	if err != nil {
 		// 네트워크 일시 오류일 수 있으므로 무시
 		return "", false
 	}
-	defer resp.Body.Close()
 
-	if resp.StatusCode == http.StatusUnauthorized {
+	if st.StatusCode == http.StatusUnauthorized {
 		LogInfo("[Auth] 시작 시 세션 만료 감지 (HTTP 401) -> 자동 갱신 수행")
 		if _, _, err := RefreshNaverSession(nidAut); err != nil {
 			LogWarn("[Auth] 시작 시 세션 자동 갱신 실패: %v", err)
@@ -516,24 +572,16 @@ func CheckAndRefreshSessionOnStartup(nidAut, nidSes string) (userIdHash string, 
 		return "", true
 	}
 
-	if resp.StatusCode == http.StatusOK {
-		var statusResp struct {
-			Content struct {
-				LoggedIn   bool   `json:"loggedIn"`
-				UserIdHash string `json:"userIdHash"`
-			} `json:"content"`
+	if st.StatusCode == http.StatusOK {
+		if st.LoggedIn {
+			return st.UserIdHash, false
 		}
-		if err := json.NewDecoder(resp.Body).Decode(&statusResp); err == nil {
-			if statusResp.Content.LoggedIn {
-				return statusResp.Content.UserIdHash, false
-			}
-			LogInfo("[Auth] 시작 시 세션 미인증 상태 감지 (loggedIn=false) -> 자동 갱신 수행")
-			if _, _, err := RefreshNaverSession(nidAut); err != nil {
-				LogWarn("[Auth] 시작 시 세션 자동 갱신 실패: %v", err)
-				return "", false
-			}
-			return "", true
+		LogInfo("[Auth] 시작 시 세션 미인증 상태 감지 (loggedIn=false) -> 자동 갱신 수행")
+		if _, _, err := RefreshNaverSession(nidAut); err != nil {
+			LogWarn("[Auth] 시작 시 세션 자동 갱신 실패: %v", err)
+			return "", false
 		}
+		return "", true
 	}
 	return "", false
 }

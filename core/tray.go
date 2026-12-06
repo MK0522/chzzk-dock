@@ -44,6 +44,8 @@ var (
 	procGlobalLock       = kernel32.NewProc("GlobalLock")
 	procGlobalUnlock     = kernel32.NewProc("GlobalUnlock")
 	procGlobalFree       = kernel32.NewProc("GlobalFree")
+	procCreateMutexW     = kernel32.NewProc("CreateMutexW")
+	procMessageBoxW      = user32.NewProc("MessageBoxW")
 )
 
 const (
@@ -311,6 +313,16 @@ func (t *PureWinTrayIcon) ShowErrorNotification(title, msg string) {
 	t.sendNotification(title, msg, NIIF_ERROR)
 }
 
+func openClipboardWithRetry() bool {
+	for i := 0; i < 10; i++ {
+		if r, _, _ := procOpenClipboard.Call(0); r != 0 {
+			return true
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return false
+}
+
 // SetClipboardText: [SYS-501] Win32 네이티브 API(OpenClipboard / SetClipboardData)를 사용하여
 // cmd.exe 및 clip.exe 호출 없이 즉각적이고 안전하게 텍스트를 클립보드에 복사합니다.
 func SetClipboardText(text string) error {
@@ -336,17 +348,7 @@ func SetClipboardText(text string) error {
 
 	procGlobalUnlock.Call(hMem)
 
-	// 타 프로세스의 클립보드 점유 가능성을 고려한 재시도 루프
-	var opened bool
-	for i := 0; i < 10; i++ {
-		r, _, _ := procOpenClipboard.Call(0)
-		if r != 0 {
-			opened = true
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	if !opened {
+	if !openClipboardWithRetry() {
 		procGlobalFree.Call(hMem)
 		return fmt.Errorf("OpenClipboard failed")
 	}

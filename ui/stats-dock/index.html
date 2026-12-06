@@ -1041,6 +1041,13 @@
     let lastStreamKbps = 0;
     let lastRecordKbps = 0;
 
+    window.addEventListener('pagehide', () => {
+      if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+      if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+      try { if (ws) ws.close(); } catch (_) {}
+      try { if (obsTelemetryChannel) obsTelemetryChannel.close(); } catch (_) {}
+    }, { once: true });
+
     async function fetchObsBitrateTarget(profileName) {
       if (!profileName || typeof chzzkApi?.getObsBitrateTarget !== 'function') return;
       try {

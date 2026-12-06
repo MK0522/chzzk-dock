@@ -457,7 +457,7 @@ func FindProcessUsingPort(port int) (uint32, string) {
 		}
 
 		row := (*OsTcpRow)(unsafe.Pointer(&buf[offset]))
-		if decodeTcpPort(row.LocalPort) == port {
+		if decodeTcpPort(row.LocalPort) == port && row.OwningPid != 0 {
 			return row.OwningPid, findProcessNameByPID(row.OwningPid)
 		}
 	}
@@ -930,20 +930,8 @@ func ValidateObsScriptsDir(resolvedDir, rawSelected string) (bool, string) {
 		return false, "OBS scripts 폴더 경로를 확인할 수 없습니다. OBS 설치 폴더(예: obs-studio), bin\\64bit 또는 scripts 폴더를 선택해 주세요."
 	}
 
-	hasDir := func(p string) bool {
-		if p == "" {
-			return false
-		}
-		st, err := os.Stat(p)
-		return err == nil && st.IsDir()
-	}
-	hasFile := func(p string) bool {
-		if p == "" {
-			return false
-		}
-		st, err := os.Stat(p)
-		return err == nil && !st.IsDir()
-	}
+	hasDir := dirExists
+	hasFile := fileExistsNonDir
 
 	// rawSelected가 .exe 파일로 들어온 경우(예: 사용자가 obs64.exe 외의 다른 .exe를 고른 경우) 파일명 확인
 	if raw := strings.TrimSpace(strings.Trim(rawSelected, `"'`)); raw != "" {

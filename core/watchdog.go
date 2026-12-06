@@ -12,12 +12,6 @@ var (
 	OnShutdownCallback func()
 )
 
-// IsObsRunning: 단일 프로세스 스냅샷으로 obs64.exe 또는 obs32.exe 실행 여부 확인
-func IsObsRunning() bool {
-	pid, _ := FindFirstProcessPID("obs64.exe", "obs32.exe")
-	return pid != 0
-}
-
 var (
 	watchdogMu         sync.RWMutex
 	currentWatchdogSec int = 60
@@ -52,6 +46,7 @@ func StartObsWatchdog(silentMode bool, obsLaunchMode bool) {
 		LogInfo("[Watchdog] OBS 프로세스 감시 시작 (종료 대기 유예 시간: %d초, Silent: %v, ObsLaunch: %v)", GetWatchdogTimeoutSec(), silentMode, obsLaunchMode)
 
 		obsEverDetected := false
+		disabledLogged := false
 		var obsStoppedAt time.Time
 		startTime := time.Now()
 
@@ -64,9 +59,10 @@ func StartObsWatchdog(silentMode bool, obsLaunchMode bool) {
 					LogInfo("[Watchdog] OBS Studio 프로세스(%s, PID %d) 감지 완료 -> 연동 모드 활성화", exeName, pid)
 					obsEverDetected = true
 				}
-				if !obsStoppedAt.IsZero() {
+				if !obsStoppedAt.IsZero() || disabledLogged {
 					LogInfo("[Watchdog] OBS Studio 재실행 감지 -> 자동 종료 카운트다운 취소 및 정상 모드 복구")
 					obsStoppedAt = time.Time{}
+					disabledLogged = false
 				}
 				if WaitForProcessExit(pid) {
 					// OBS 프로세스 종료 신호를 받은 즉시 아래 종료/카운트다운 분기로 진입하기 위해 재확인
@@ -79,8 +75,9 @@ func StartObsWatchdog(silentMode bool, obsLaunchMode bool) {
 					// OBS가 실행 중이었다가 종료된 경우
 					timeoutSec := GetWatchdogTimeoutSec()
 					if timeoutSec < 0 {
-						if obsStoppedAt.IsZero() {
-							obsStoppedAt = time.Now()
+						obsStoppedAt = time.Time{}
+						if !disabledLogged {
+							disabledLogged = true
 							LogInfo("[Watchdog] OBS Studio 프로세스 종료 감지됨 (자동 종료 비활성화 설정으로 인해 서버 상주 유지)")
 						}
 					} else {

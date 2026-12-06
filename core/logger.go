@@ -29,16 +29,13 @@ const (
 type LogLevel int
 
 const (
-	LevelDebug LogLevel = iota
-	LevelInfo
+	LevelInfo LogLevel = iota
 	LevelWarn
 	LevelError
 )
 
 func (l LogLevel) String() string {
 	switch l {
-	case LevelDebug:
-		return "DEBUG"
 	case LevelInfo:
 		return "INFO"
 	case LevelWarn:

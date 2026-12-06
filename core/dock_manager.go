@@ -299,15 +299,13 @@ func OpenBrowser(targetURL string) {
 		LogWarn("[Security] 허용되지 않은 외부 URL 실행 차단")
 		return
 	}
-	shell32 := syscall.NewLazyDLL("shell32.dll")
-	procShellExecuteW := shell32.NewProc("ShellExecuteW")
 	verbPtr, _ := syscall.UTF16PtrFromString("open")
 	urlPtr, _ := syscall.UTF16PtrFromString(safeURL)
 	procShellExecuteW.Call(0, uintptr(unsafe.Pointer(verbPtr)), uintptr(unsafe.Pointer(urlPtr)), 0, 0, 1 /* SW_SHOWNORMAL */)
 }
 
 var (
-	settingsMu     sync.RWMutex
+	settingsMu     sync.Mutex
 	cachedSettings AppSettings
 	settingsLoaded = false
 )
@@ -525,6 +523,7 @@ type UpdateProgress struct {
 var (
 	updateCacheMu   sync.RWMutex
 	cachedUpdate    *UpdateInfo
+	cachedAllowBeta bool
 	lastCheckTime   time.Time
 	progressMu      sync.RWMutex
 	currentProgress UpdateProgress
@@ -787,7 +786,7 @@ func CheckForUpdate(currentVersion string, force bool) (*UpdateInfo, error) {
 
 	allowBeta := LoadSettings().IsEnableBetaUpdates()
 
-	if !force && cachedUpdate != nil && time.Since(lastCheckTime) < 10*time.Minute {
+	if !force && cachedUpdate != nil && cachedAllowBeta == allowBeta && time.Since(lastCheckTime) < 10*time.Minute {
 		cachedCopy := *cachedUpdate
 		// 🛡️ 캐시 유효성 재검증: 베타 옵션이 꺼져있는데 캐시된 대상이 테스트 버전이면 강제 차단
 		if !allowBeta && IsPreRelease(cachedCopy.LatestVersion) {
@@ -805,7 +804,6 @@ func CheckForUpdate(currentVersion string, force bool) (*UpdateInfo, error) {
 		Body       string `json:"body"`
 		HTMLURL    string `json:"html_url"`
 		Prerelease bool   `json:"prerelease"`
-		Draft      bool   `json:"draft"`
 		Assets     []struct {
 			Name               string `json:"name"`
 			Size               int64  `json:"size"`
@@ -893,6 +891,7 @@ func CheckForUpdate(currentVersion string, force bool) (*UpdateInfo, error) {
 	}
 
 	cachedUpdate = info
+	cachedAllowBeta = allowBeta
 	lastCheckTime = time.Now()
 
 	return info, nil

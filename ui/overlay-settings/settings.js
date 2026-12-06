@@ -8,6 +8,7 @@
   const status = document.querySelector('#status');
   const editorStatus = document.querySelector('#editor-status');
   const editorTitle = document.querySelector('#editor-title');
+  const batchCaptureToggle = manager.querySelector('#batch-capture-exclude');
   const globalCaptureToggle = manager.querySelector('#global-capture-exclude');
   const addBtn = manager.querySelector('#add');
   const addMenu = manager.querySelector('#overlay-add-menu');
@@ -289,7 +290,6 @@
     if (persist) {
       apiFetch('/app-settings', {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ overlay_source_columns: normalized }),
       }).catch(() => {});
     }
@@ -311,9 +311,21 @@
     }
   }
 
+  function allLayersCaptureExcluded() {
+    return layers.length === 0 || layers.every(layer => (layer.excludeFromCapture ?? true) !== false);
+  }
+
   function syncGlobalCaptureUI() {
+    if (batchCaptureToggle) {
+      const allExcluded = allLayersCaptureExcluded();
+      batchCaptureToggle.setAttribute('aria-pressed', String(allExcluded));
+      batchCaptureToggle.disabled = !captureExcludeSupported || layers.length === 0;
+      batchCaptureToggle.title = !captureExcludeSupported
+        ? 'Windows 10 2004 이상에서만 지원됩니다.'
+        : (allExcluded ? '모든 소스 개별 캡처 숨김 끄기' : '모든 소스 개별 캡처 숨김 켜기');
+    }
     if (!globalCaptureToggle) return;
-    globalCaptureToggle.checked = globalCaptureExclude;
+    globalCaptureToggle.setAttribute('aria-pressed', String(globalCaptureExclude));
     globalCaptureToggle.disabled = !captureExcludeSupported;
   }
 
@@ -624,13 +636,22 @@
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && addMenu && !addMenu.hidden) closeAddMenu();
   });
-  globalCaptureToggle?.addEventListener('change', () => {
-    const next = globalCaptureToggle.checked;
+  batchCaptureToggle?.addEventListener('click', () => {
+    if (!captureExcludeSupported || layers.length === 0) return;
+    const nextExclude = !allLayersCaptureExcluded();
+    perform(async () => {
+      const next = layers.map(item => ({ ...item, excludeFromCapture: nextExclude }));
+      await save(next);
+    });
+  });
+  globalCaptureToggle?.addEventListener('click', () => {
+    if (!captureExcludeSupported) return;
+    const next = !globalCaptureExclude;
     perform(async () => {
       await request('/action', 'POST', { action: 'captureExclude', excludeFromCapture: next });
       await refresh();
     }, message => {
-      globalCaptureToggle.checked = globalCaptureExclude;
+      syncGlobalCaptureUI();
       announce(message, true);
     });
   });

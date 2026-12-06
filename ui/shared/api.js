@@ -40,7 +40,7 @@ async function apiFetch(url, options = {}) {
 
   try {
     const res = await fetch(url, mergedOptions);
-    if ((res.status === 401 || res.status === 403) && typeof handleSessionExpired === 'function') {
+    if (!options.skipSessionCheck && (res.status === 401 || res.status === 403) && typeof handleSessionExpired === 'function') {
       handleSessionExpired();
     }
     return res;
@@ -128,7 +128,7 @@ const chzzkApi = {
     method: 'POST',
     body: JSON.stringify({ type })
   }),
-  getRevenueSummary: (yearMonth) => apiFetch(`/chzzkdock/revenue/summary?yearMonth=${encodeURIComponent(yearMonth)}`),
+  getRevenueSummary: (yearMonth) => apiFetch(`/chzzkdock/revenue/summary?yearMonth=${encodeURIComponent(yearMonth)}`, { skipSessionCheck: true }),
   getDropsCampaigns: () => apiFetch('/chzzkdock/drops/campaigns'),
   matchDropsCampaign: (campaignNo) => apiFetch(`/chzzkdock/drops/match?campaignNo=${encodeURIComponent(campaignNo)}`),
   getWatchParties: () => apiFetch('/chzzkdock/watch-parties'),

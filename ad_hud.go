@@ -886,11 +886,6 @@ func (m *AdMonitor) executePostpone(cid string, layer core.OverlayLayer, prev *A
 	maxPostpone := prev.MaxPostponeCount
 	remSec := prev.RemainedSecond
 	if reErr == nil && after != nil {
-		m.mu.Lock()
-		m.cached = after
-		m.cachedAt = time.Now()
-		m.mu.Unlock()
-
 		// Handle brief server lag if postpone count hasn't decremented yet.
 		if prev.RemainedPostponeCount != nil && after.RemainedPostponeCount != nil && *after.RemainedPostponeCount >= *prev.RemainedPostponeCount {
 			optimistic := max(0, *prev.RemainedPostponeCount-1)
@@ -901,6 +896,11 @@ func (m *AdMonitor) executePostpone(cid string, layer core.OverlayLayer, prev *A
 		} else {
 			postponeCount = after.RemainedPostponeCount
 		}
+
+		m.mu.Lock()
+		m.cached = after
+		m.cachedAt = time.Now()
+		m.mu.Unlock()
 		maxPostpone = after.MaxPostponeCount
 		remSec = after.RemainedSecond
 		core.LogInfo("[AdHUD] postpone 후 재조회 완료 state=%s rem=%s count=%s recharge=%s raw=%s",

@@ -4,7 +4,6 @@ import (
 	"encoding/binary"
 	"fmt"
 	"syscall"
-	"time"
 	"unsafe"
 )
 
@@ -34,16 +33,7 @@ func GetClipboardImageBytes() ([]byte, string, error) {
 		return nil, "", fmt.Errorf("no image in clipboard")
 	}
 
-	var opened bool
-	for i := 0; i < 10; i++ {
-		r, _, _ := procOpenClipboard.Call(0)
-		if r != 0 {
-			opened = true
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	if !opened {
+	if !openClipboardWithRetry() {
 		return nil, "", fmt.Errorf("OpenClipboard failed")
 	}
 	defer procCloseClipboard.Call()
