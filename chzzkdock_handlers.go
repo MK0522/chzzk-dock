@@ -445,6 +445,16 @@ func handleChzzkDonationDetailsGet(w http.ResponseWriter, r *http.Request) {
 	respondOK(w, details)
 }
 
+func respondRawJSON(w http.ResponseWriter, data []byte) {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) == 0 || !json.Valid(trimmed) {
+		respondOK(w, map[string]any{})
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	sendBytes(w, trimmed, http.StatusOK, "application/json; charset=utf-8")
+}
+
 // handleChzzkDonationDetailChatPut: PUT /chzzkdock/donations/details/chat (채팅 후원 세부 설정 저장)
 func handleChzzkDonationDetailChatPut(w http.ResponseWriter, r *http.Request) {
 	cid, ok := requireChannelID(w, r)
@@ -485,9 +495,7 @@ func handleChzzkDonationDetailChatPut(w http.ResponseWriter, r *http.Request) {
 		_ = updateDonationActiveOnChzzk(cid, "CHAT", activeVal)
 	}
 
-	var resObj any
-	_ = json.Unmarshal(data, &resObj)
-	respondOK(w, resObj)
+	respondRawJSON(w, data)
 }
 
 // handleChzzkDonationDetailVideoPut: PUT /chzzkdock/donations/details/video (영상 후원 세부 설정 저장)
@@ -513,9 +521,7 @@ func handleChzzkDonationDetailVideoPut(w http.ResponseWriter, r *http.Request) {
 		_ = updateDonationActiveOnChzzk(cid, "VIDEO", activeVal)
 	}
 
-	var resObj any
-	_ = json.Unmarshal(data, &resObj)
-	respondOK(w, resObj)
+	respondRawJSON(w, data)
 }
 
 // handleChzzkDonationDetailMissionPut: PUT /chzzkdock/donations/details/mission (미션 후원 세부 설정 저장)
@@ -542,9 +548,7 @@ func handleChzzkDonationDetailMissionPut(w http.ResponseWriter, r *http.Request)
 		_ = updateDonationActiveOnChzzk(cid, "MISSION", activeVal)
 	}
 
-	var resObj any
-	_ = json.Unmarshal(data, &resObj)
-	respondOK(w, resObj)
+	respondRawJSON(w, data)
 }
 
 // handleChzzkDonationDetailSubscriptionPatch: PATCH /chzzkdock/donations/details/subscription (구독 알림 세부 설정 저장)
@@ -565,9 +569,7 @@ func handleChzzkDonationDetailSubscriptionPatch(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	var resObj any
-	_ = json.Unmarshal(data, &resObj)
-	respondOK(w, resObj)
+	respondRawJSON(w, data)
 }
 
 // handleChzzkRevenueSummaryGet: GET /chzzkdock/revenue/summary (월간 정산 수익 요약)
@@ -605,14 +607,16 @@ func handleChzzkRevenueSummaryGet(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var raw struct {
-		Content any `json:"content"`
+		Content json.RawMessage `json:"content"`
 	}
-	if err := json.Unmarshal(data, &raw); err == nil && raw.Content != nil {
-		respondOK(w, raw.Content)
+	trimmedContent := bytes.TrimSpace(raw.Content)
+	if err := json.Unmarshal(data, &raw); err == nil {
+		trimmedContent = bytes.TrimSpace(raw.Content)
+	}
+	if len(trimmedContent) > 0 && string(trimmedContent) != "null" {
+		respondRawJSON(w, trimmedContent)
 	} else {
-		var rawObj any
-		_ = json.Unmarshal(data, &rawObj)
-		respondOK(w, rawObj)
+		respondRawJSON(w, data)
 	}
 }
 // --- [스트림 키 & 방송 위젯 정보 서비스 & 핸들러] ---
@@ -733,6 +737,40 @@ func handleChzzkStreamKeyPut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	respondOK(w, map[string]string{"streamKey": newKey})
+}
+
+var donationTestEndpointByType = map[string]string{
+	"chat":    "donation-test",
+	"video":   "video-donation-test",
+	"mission": "mission-donation-test",
+	"party":   "party-donation-test",
+}
+
+// handleChzzkDonationTestPost: POST /chzzkdock/donations/test (후원 오버레이 테스트 알림 발송)
+func handleChzzkDonationTestPost(w http.ResponseWriter, r *http.Request) {
+	cid, ok := requireChannelID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Type string `json:"type"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		respondErr(w, http.StatusBadRequest, "잘못된 요청 형식입니다.")
+		return
+	}
+	endpoint, ok := donationTestEndpointByType[strings.TrimSpace(req.Type)]
+	if !ok {
+		respondErr(w, http.StatusBadRequest, "지원하지 않는 테스트 알림 유형입니다.")
+		return
+	}
+	path := fmt.Sprintf("/manage/v1/channels/%s/chats/%s", cid, endpoint)
+	status, _, err := callChzzk("POST", path, nil, true)
+	if err != nil || status < 200 || status >= 300 {
+		respondErr(w, http.StatusBadGateway, fmt.Sprintf("테스트 알림 발송 실패 (status: %d)", status))
+		return
+	}
+	respondOK(w, map[string]string{"type": req.Type})
 }
 
 // --- [채널 프로필 서비스 & 핸들러] ---
@@ -1115,6 +1153,7 @@ var (
 func rememberCategoryStatsFromList(list []CleanCategory) {
 	now := time.Now()
 	catStatsMu.Lock()
+	clear(catStatsCache)
 	for _, c := range list {
 		if c.CategoryID == "" {
 			continue
@@ -1135,7 +1174,15 @@ func getCachedCategoryStat(catID string) (categoryStatEntry, bool) {
 	catStatsMu.RLock()
 	entry, ok := catStatsCache[catID]
 	catStatsMu.RUnlock()
-	if !ok || time.Since(entry.fetchedAt) > 60*time.Second {
+	if !ok {
+		return categoryStatEntry{}, false
+	}
+	if time.Since(entry.fetchedAt) > 60*time.Second {
+		catStatsMu.Lock()
+		if cur, exists := catStatsCache[catID]; exists && time.Since(cur.fetchedAt) > 60*time.Second {
+			delete(catStatsCache, catID)
+		}
+		catStatsMu.Unlock()
 		return categoryStatEntry{}, false
 	}
 	return entry, true

@@ -45,7 +45,10 @@
   let selected = null;
   let busy = false;
   let previewQueue = Promise.resolve();
+  let previewPendingValues = null;
+  let previewThrottleTimer = null;
   let previewOriginal = null;
+  let hudConfigThrottleTimer = null;
   let draggedId = null;
 
   function announce(message, error = false) {
@@ -218,9 +221,27 @@
       }
     });
   }
-  function queuePreview(values) {
+  function flushPreview() {
+    if (previewThrottleTimer) {
+      clearTimeout(previewThrottleTimer);
+      previewThrottleTimer = null;
+    }
+    if (!previewPendingValues) return previewQueue;
+    const values = previewPendingValues;
+    previewPendingValues = null;
     previewQueue = previewQueue.catch(() => {}).then(() => request('/action', 'POST', { action: 'preview', ...values }));
     previewQueue.catch(error => { editorStatus.textContent = error.message; editorStatus.hidden = false; });
+    return previewQueue;
+  }
+
+  function queuePreview(values) {
+    previewPendingValues = values;
+    if (!previewThrottleTimer) {
+      previewThrottleTimer = setTimeout(() => {
+        previewThrottleTimer = null;
+        flushPreview();
+      }, 60);
+    }
     return previewQueue;
   }
   document.querySelector('#properties').addEventListener('click', event => {
@@ -379,13 +400,26 @@
     if (hudDurationValue) hudDurationValue.textContent = hudDurationInput.value + '초';
   });
 
-  function pushLiveHudConfig() {
-    request('/action', 'POST', {
+  function pushLiveHudConfig(immediate = false) {
+    const send = () => request('/action', 'POST', {
       id: 'ad-hud',
       action: 'adHudConfig',
       backgroundOpacity: Number(hudBgOpacityInput?.value ?? 80),
       crispAccent: Boolean(hudCrispInput?.checked ?? true),
     }).catch(() => {});
+    if (immediate) {
+      if (hudConfigThrottleTimer) {
+        clearTimeout(hudConfigThrottleTimer);
+        hudConfigThrottleTimer = null;
+      }
+      return send();
+    }
+    if (!hudConfigThrottleTimer) {
+      hudConfigThrottleTimer = setTimeout(() => {
+        hudConfigThrottleTimer = null;
+        send();
+      }, 60);
+    }
   }
 
   hudBgOpacityInput?.addEventListener('input', () => {
@@ -404,7 +438,7 @@
   });
 
   hudCrispInput?.addEventListener('change', () => {
-    pushLiveHudConfig();
+    pushLiveHudConfig(true);
   });
 
   for (const btn of hudPreviewButtons) {
@@ -644,7 +678,7 @@
       const resolvedUrl = (isChzzk || isAdHud) ? '' : (values.url ?? '');
       const layer = { ...before, ...values, ...hudExtra, css: '', url: resolvedUrl, id: targetId ?? crypto.randomUUID() };
       const next = editing ? layers.map(item => item.id === editing ? layer : item) : [...layers, layer];
-      await previewQueue;
+      await flushPreview();
       await save(next);
       previewOriginal = null;
       select(layer.id);
@@ -659,7 +693,7 @@
   if (urlsPanel) manager.addEventListener('overlay-activated', () => perform(refresh));
 
   setInterval(() => {
-    if (!busy && !draggedId && manager.getClientRects().length && (!urlsPanel || urlsPanel.classList.contains('open'))) {
+    if (!document.hidden && !busy && !draggedId && (!urlsPanel || urlsPanel.classList.contains('open')) && manager.getClientRects().length) {
       refresh().catch(() => {});
     }
   }, 1200);

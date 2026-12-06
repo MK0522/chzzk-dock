@@ -92,6 +92,7 @@ func buildRouter() http.Handler {
 	// 4. 시스템 설정 & 윈도우 웹뷰 제어 라우트
 	wrap("GET /open-browser", handleOpenBrowser, true)
 	wrap("GET /remote-webview", handleRemoteWebview, true)
+	wrap("GET /custom-remote-webview", handleCustomRemoteWebview, true)
 	wrap("GET /chat-webview", handleChatWebview, true)
 	wrap("GET /overlay-layers", handleOverlayLayers, true)
 	wrap("PUT /overlay-layers", handleOverlayLayers, true)
@@ -116,6 +117,8 @@ func buildRouter() http.Handler {
 	wrap("GET /api/disk-total", handleDiskTotal, true)
 	wrap("GET /api/open-folder", handleOpenFolder, true)
 	wrap("GET /api/obs-bitrate-target", handleObsBitrateTarget, true)
+	wrap("GET /api/obs-ws-diagnosis", handleObsWsDiagnosis, true)
+	wrap("GET /api/clipboard-image", handleClipboardImage, true)
 
 	// 5.5. ChzzkDock BFF (Backend-For-Frontend) 신설 라우트
 	wrap("GET /chzzkdock/chat-mode", handleChzzkChatModeGet, true)
@@ -132,6 +135,7 @@ func buildRouter() http.Handler {
 	wrap("PUT /chzzkdock/donations/details/video", handleChzzkDonationDetailVideoPut, true)
 	wrap("PUT /chzzkdock/donations/details/mission", handleChzzkDonationDetailMissionPut, true)
 	wrap("PATCH /chzzkdock/donations/details/subscription", handleChzzkDonationDetailSubscriptionPatch, true)
+	wrap("POST /chzzkdock/donations/test", handleChzzkDonationTestPost, true)
 
 	wrap("GET /chzzkdock/streaming-urls", handleChzzkStreamingUrlsGet, true)
 	wrap("PUT /chzzkdock/streamkey", handleChzzkStreamKeyPut, true)
@@ -173,6 +177,7 @@ func buildRouter() http.Handler {
 	wrap("POST /chzzkdock/open-channel", handleChzzkOpenChannelPost, true)
 
 	// 6. 정적 자산 & 공개 문서 (API Auth 불필요)
+	wrap("GET /app-icon.png", handleAppIconPNG, false)
 	wrap("GET /guide-image/1", handleGuideImage1, false)
 	wrap("GET /guide-image/2", handleGuideImage2, false)
 	wrap("GET /stats", handleStatsHtml, false)
@@ -260,6 +265,14 @@ func handleSessions(w http.ResponseWriter, r *http.Request) {
 	respondOK(w, map[string]any{"sessions": views})
 }
 
+func closeToolWebviewsLocked() {
+	for stdin := range toolWebviews.inputs {
+		_, _ = stdin.Write([]byte{1})
+		_ = stdin.Close()
+		delete(toolWebviews.inputs, stdin)
+	}
+}
+
 func handleSwitchSession(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Index int `json:"index"`
@@ -271,6 +284,12 @@ func handleSwitchSession(w http.ResponseWriter, r *http.Request) {
 		respondErr(w, http.StatusNotFound, "해당 세션을 찾을 수 없습니다.")
 		return
 	}
+	SetCachedActiveChannelId("")
+	invalidateAdReminderCache("")
+	toolWebviews.Lock()
+	closeToolWebviewsLocked()
+	toolWebviews.Unlock()
+
 	cfg := core.LoadConfig()
 	cid, cname, _, ok := fetchSessionUserStatus(cfg.NidAut, cfg.NidSes)
 	if ok && cid != "" {
@@ -281,6 +300,7 @@ func handleSwitchSession(w http.ResponseWriter, r *http.Request) {
 	} else {
 		core.LogInfo("[Auth] 계정 전환 완료 (인덱스: %d)", req.Index)
 	}
+	broadcastDockEvent("session-changed", cid)
 	respondOK(w, map[string]any{"code": 200, "message": "계정 전환 완료"})
 }
 
@@ -294,6 +314,14 @@ func handleRemoveSession(w http.ResponseWriter, r *http.Request) {
 	if !core.RemoveSession(req.Index) {
 		respondErr(w, http.StatusNotFound, "해당 세션을 찾을 수 없습니다.")
 		return
+	}
+	if req.Index == 0 {
+		SetCachedActiveChannelId("")
+		invalidateAdReminderCache("")
+		toolWebviews.Lock()
+		closeToolWebviewsLocked()
+		toolWebviews.Unlock()
+		broadcastDockEvent("session-changed", "")
 	}
 	respondOK(w, map[string]any{"code": 200, "message": "계정 삭제 완료"})
 }
@@ -338,12 +366,10 @@ func handleLogout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	SetCachedActiveChannelId("")
-	for stdin := range toolWebviews.inputs {
-		_, _ = stdin.Write([]byte{1})
-		_ = stdin.Close()
-		delete(toolWebviews.inputs, stdin)
-	}
+	invalidateAdReminderCache("")
+	closeToolWebviewsLocked()
 	toolWebviews.Unlock()
+	broadcastDockEvent("session-changed", "")
 	respondOK(w, map[string]any{"code": 200, "message": "성공적으로 로그아웃되었습니다."})
 }
 
@@ -546,10 +572,6 @@ func handleSaveBroadcastPresets(w http.ResponseWriter, r *http.Request) {
 	if !bindJSON(w, r, &req) {
 		return
 	}
-	if len(req.Presets) > 10 {
-		respondErr(w, http.StatusBadRequest, "프리셋은 최대 10개까지만 저장할 수 있습니다.")
-		return
-	}
 	for i, p := range req.Presets {
 		name := strings.TrimSpace(p.Name)
 		title := strings.TrimSpace(p.Title)
@@ -609,38 +631,56 @@ func handleUploadThumbnail(w http.ResponseWriter, r *http.Request) {
 		respondErr(w, http.StatusBadRequest, "파일을 읽을 수 없습니다 (최대 5MB).")
 		return
 	}
+	defer func() {
+		if r.MultipartForm != nil {
+			_ = r.MultipartForm.RemoveAll()
+		}
+	}()
 	file, header, err := r.FormFile("file")
 	if err != nil {
 		respondErr(w, http.StatusBadRequest, "업로드할 파일이 없습니다.")
 		return
 	}
-	defer file.Close()
 
 	if header.Size > 5*1024*1024 {
+		_ = file.Close()
 		respondErr(w, http.StatusBadRequest, "이미지 파일 크기는 5MB 이하여야 합니다.")
 		return
 	}
 
-	bodyBuf := &bytes.Buffer{}
-	mpWriter := multipart.NewWriter(bodyBuf)
-	part, err := mpWriter.CreateFormFile("file", header.Filename)
-	if err != nil {
-		respondErr(w, http.StatusInternalServerError, "요청 생성 실패")
-		return
-	}
-	if _, err := io.Copy(part, file); err != nil {
-		respondErr(w, http.StatusInternalServerError, "파일 버퍼 복사 실패")
-		return
-	}
-	mpWriter.Close()
+	pr, pw := io.Pipe()
+	mpWriter := multipart.NewWriter(pw)
+	contentType := mpWriter.FormDataContentType()
+	copyDone := make(chan struct{})
+	go func() {
+		defer close(copyDone)
+		defer file.Close()
+		part, pErr := mpWriter.CreateFormFile("file", header.Filename)
+		if pErr != nil {
+			_ = pw.CloseWithError(pErr)
+			return
+		}
+		if _, cErr := io.Copy(part, file); cErr != nil {
+			_ = pw.CloseWithError(cErr)
+			return
+		}
+		if mErr := mpWriter.Close(); mErr != nil {
+			_ = pw.CloseWithError(mErr)
+			return
+		}
+		_ = pw.Close()
+	}()
 
-	status, respBytes, err := doChzzkRequest(
+	status, respBytes, err := doChzzkRequestCtx(
+		r.Context(),
 		"POST",
 		"https://comm-api.game.naver.com/nng_main/v1/remote/photo/upload",
-		bodyBuf,
-		mpWriter.FormDataContentType(),
+		pr,
+		contentType,
 		true,
 	)
+	_ = pr.Close()
+	<-copyDone
 	if status == http.StatusUnauthorized {
 		respondErr(w, http.StatusUnauthorized, "로그인 쿠키가 설정되지 않았습니다. 설정에서 로그인하세요.")
 		return
@@ -804,6 +844,23 @@ func handleRemoteWebview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	respondOK(w, map[string]any{"status": "started", "message": "치지직 리모컨 창이 열렸습니다."})
+}
+
+func handleCustomRemoteWebview(w http.ResponseWriter, r *http.Request) {
+	core.LogInfo("[Remote] /custom-remote-webview 요청 수신 (port: %d)", activeHttpPort)
+	if core.BringCustomRemoteWindowToFront() {
+		respondOK(w, map[string]any{
+			"status":  "started",
+			"message": "이미 실행 중인 커스텀 리모컨 창을 앞으로 가져왔습니다.",
+		})
+		return
+	}
+	if err := startToolWebview("--custom-remote", fmt.Sprintf("%d", activeHttpPort)); err != nil {
+		core.LogError("[Remote] /custom-remote-webview start failed: %v", err)
+		respondErr(w, http.StatusInternalServerError, "커스텀 리모컨 창을 시작할 수 없습니다.")
+		return
+	}
+	respondOK(w, map[string]any{"status": "started", "message": "커스텀 리모컨 창이 열렸습니다."})
 }
 
 func handleChatWebview(w http.ResponseWriter, r *http.Request) {
@@ -1155,6 +1212,22 @@ func handleObsBitrateTarget(w http.ResponseWriter, r *http.Request) {
 	respondOK(w, core.GetObsBitrateTargets(profile))
 }
 
+func handleObsWsDiagnosis(w http.ResponseWriter, r *http.Request) {
+	respondOK(w, core.DiagnoseObsWebSocket())
+}
+
+func handleClipboardImage(w http.ResponseWriter, r *http.Request) {
+	data, mime, err := core.GetClipboardImageBytes()
+	if err != nil || len(data) == 0 {
+		http.Error(w, "no image in clipboard", http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", mime)
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(data)
+}
+
 var (
 	detectObsScriptsDir = core.DetectObsScriptsDir
 	updateShutdownFn    = exitApp
@@ -1339,6 +1412,10 @@ func handleStatsHtml(w http.ResponseWriter, r *http.Request) {
 
 func handleMiniHtml(w http.ResponseWriter, r *http.Request) {
 	serveDockPage(w, getRenderedMiniHTML())
+}
+
+func handleAppIconPNG(w http.ResponseWriter, r *http.Request) {
+	sendBytes(w, embeddedAppIconPNG, http.StatusOK, "image/png")
 }
 
 func handleGuideImage1(w http.ResponseWriter, r *http.Request) {
