@@ -30,18 +30,21 @@
   <div id="main-view" class="flex flex-col gap-1.5 px-2 pt-1.5 pb-1 animate-fade-in">
 
     <!-- Header -->
-    <div class="flex items-center justify-between gap-2 pb-1 border-b border-chzzk-border/40">
-      <div class="flex items-center gap-1.5 min-w-0 flex-1">
-        <!-- 채널 마이페이지 모달 트리거 아바타 (라이브 시 2px 레드 테두리, 오프라인 시 테두리 없음) -->
-        <button id="header-live-icon" onclick="openMyPageModal()" class="w-9 h-9 rounded-full overflow-hidden flex items-center justify-center flex-shrink-0 cursor-pointer transition-all p-0 border-0 bg-[#161F2E]" title="내 채널 마이페이지 보기">
-          <img id="header-avatar-img" src="" class="w-full h-full object-cover hidden" alt="프로필" onerror="this.classList.add('hidden'); document.getElementById('header-live-svg').classList.remove('hidden');" />
-          <svg id="header-live-svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#6EE7B7" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="opacity-70"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
-        </button>
-        <!-- 채널 전환 드롭다운 칩 (기존 11px -> 16px로 50% 확대, 좁은 화면에서 URL 버튼과 겹치지 않도록 자동 말줄임) -->
+    <div id="main-header-row" class="relative flex items-center justify-between gap-2 pb-1 border-b border-chzzk-border/40">
+      <div class="flex items-center gap-1.5 min-w-0">
+        <!-- 채널 마이페이지 모달 트리거 아바타 (라이브 시 2px 레드 테두리 + 하단 LIVE 배지, 오프라인 시 테두리 없음) -->
+        <div class="relative flex-shrink-0">
+          <button id="header-live-icon" onclick="openMyPageModal()" class="w-9 h-9 rounded-full overflow-hidden flex items-center justify-center cursor-pointer transition-all p-0 border-0 bg-[#161F2E]" title="내 채널 마이페이지 보기">
+            <img id="header-avatar-img" src="" class="w-full h-full object-cover hidden" alt="프로필" onerror="this.classList.add('hidden'); document.getElementById('header-live-svg').classList.remove('hidden');" />
+            <svg id="header-live-svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#6EE7B7" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="opacity-70"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+          </button>
+          <span id="header-live-badge" class="hidden pointer-events-none absolute -bottom-1 left-1/2 -translate-x-1/2 px-1 rounded-full bg-[#FF4D6A] border border-[#080A0D] text-white text-[7.5px] font-extrabold tracking-wide leading-[11px] shadow-sm">LIVE</span>
+        </div>
+        <!-- 채널 전환 드롭다운 칩 -->
         <div class="relative min-w-0 max-w-[195px]">
-          <button id="header-channel-name" onclick="toggleChannelMenu()" class="h-9 text-[16px] font-bold text-[#A7F3D0]/90 bg-[#6EE7B7]/5 hover:bg-[#6EE7B7]/15 border border-[#6EE7B7]/25 hover:border-[#6EE7B7]/50 px-3 rounded-lg transition-all truncate max-w-full min-w-0 cursor-pointer select-none items-center gap-1.5" style="display:none;" title="클릭하여 채널 전환 및 관리">
+          <button id="header-channel-name" onclick="toggleChannelMenu()" class="h-9 font-extrabold transition-all truncate max-w-full min-w-0 cursor-pointer select-none items-center gap-1" style="display:none;" title="클릭하여 채널 전환 및 관리">
             <span id="header-channel-text" class="truncate min-w-0"></span>
-            <span class="text-[12px] text-[#00FFA3] flex-shrink-0">▼</span>
+            <svg class="w-3.5 h-3.5 text-[#00FFA3] flex-shrink-0 opacity-85" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
           </button>
           <!-- 채널 팝오버 메뉴 -->
           <div id="channel-popover-menu" class="absolute left-0 top-full mt-1.5 w-64 bg-[#121721] border border-[#2E3F58] rounded-xl shadow-[0_16px_36px_rgba(0,0,0,0.95)] z-50 p-2 space-y-1.5 hidden">
@@ -66,511 +69,129 @@
         </span>
       </div>
       <div class="flex items-center gap-1.5 flex-shrink-0">
-        <button type="button" id="header-btn-urls" onclick="toggleUrlsPanel()" aria-controls="urls-panel" class="h-9 px-2 rounded-lg bg-[#121721] border border-[#1E2738] hover:border-[#00FFA3]/50 text-[12px] font-bold text-slate-300 hover:text-[#00FFA3] transition-all flex-shrink-0 cursor-pointer shadow-sm" title="오버레이 &amp; 방송 소스" aria-label="오버레이 및 방송 소스"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg></button>
-        <!-- 원클릭 다크 / 라이트 테마 전환 버튼 -->
-        <button id="header-btn-theme" onclick="toggleThemeMode()" class="h-9 w-9 flex items-center justify-center rounded-lg bg-[#121721] border border-[#1E2738] hover:border-[#00FFA3]/50 text-[15px] transition-all flex-shrink-0 cursor-pointer shadow-sm" title="다크 / 라이트 모드 전환" aria-label="화면 테마 전환">
-          <span id="header-theme-icon">🌙</span>
+        <!-- 원클릭 다크 / 라이트 테마 전환 버튼 (SVG) -->
+        <button id="header-btn-theme" onclick="toggleThemeMode()" class="h-9 w-9 flex items-center justify-center rounded-lg bg-[#121721] border border-[#1E2738] hover:border-[#00FFA3]/50 text-slate-300 hover:text-[#00FFA3] transition-all flex-shrink-0 cursor-pointer shadow-sm" title="다크 / 라이트 모드 전환" aria-label="화면 테마 전환">
+          <span id="header-theme-icon" class="inline-flex items-center justify-center">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="#FACC15" stroke="#FACC15" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+          </span>
         </button>
-        <!-- 순수 독 환경 설정 버튼 (h-9 36px 통일 · 이모지 아이콘) -->
-        <button id="btn-settings" onclick="toggleSettings()" class="h-9 w-9 flex items-center justify-center rounded-lg bg-[#121721] border border-[#1E2738] hover:border-[#00FFA3]/50 text-[15px] transition-all flex-shrink-0 cursor-pointer shadow-sm" title="독 환경 설정" aria-label="독 환경 설정">
-          ⚙️
+        <!-- 우측 도구 메뉴 서랍 트리거 버튼 (SVG 햄버거) -->
+        <button type="button" id="btn-menu-drawer" onclick="toggleMenuDrawer()" aria-controls="menu-drawer" aria-expanded="false" class="h-9 w-9 flex items-center justify-center rounded-lg bg-[#121721] border border-[#1E2738] hover:border-[#00FFA3]/50 text-slate-200 hover:text-[#00FFA3] transition-all flex-shrink-0 cursor-pointer shadow-sm" title="기능 · 방송 메뉴 열기" aria-label="메뉴 열기">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
         </button>
-      </div>
-    </div>
-
-    <!-- ===== 빠른 액션 패널 버튼 4종 (후원 -> 채팅모드 -> 채팅창 -> 리모컨) ===== -->
-    <div class="relative">
-      <div class="grid grid-cols-4 gap-1 animate-slide-up" style="animation-delay: 0.04s">
-        <!-- 1. 후원 (팝오버) -->
-        <button id="btn-quick-donations" onclick="toggleDonationsPopover()" class="flex items-center justify-center gap-1 py-1.5 px-0.5 rounded-lg bg-[#121721] border border-[#1E2738] hover:border-[#00FFA3]/60 hover:bg-[#00FFA3]/5 text-[11px] font-bold text-slate-200 hover:text-[#00FFA3] transition-all cursor-pointer shadow-sm group" title="후원 제어 및 후원 수익 요약">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="text-slate-400 group-hover:text-[#00FFA3] transition-colors"><circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 18V6"/></svg>
-          <span>후원</span>
-        </button>
-
-        <!-- 2. 채팅모드 (팝오버) -->
-        <button id="btn-quick-chatmode" onclick="toggleChatModePopover()" class="relative flex items-center justify-center gap-1 py-1.5 px-0.5 rounded-lg bg-[#121721] border border-[#1E2738] hover:border-[#00FFA3]/60 hover:bg-[#00FFA3]/5 text-[11px] font-bold text-slate-200 hover:text-[#00FFA3] transition-all cursor-pointer shadow-sm group" title="실시간 채팅 제어 (이모티콘 전용 / 저속 모드 / 참여 권한)">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="text-slate-400 group-hover:text-[#00FFA3] transition-colors"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-          <span>채팅모드</span>
-        </button>
-
-        <!-- 3. 채팅창 -->
-        <button id="btn-quick-chat" onclick="openChatWebview()" class="flex items-center justify-center gap-1 py-1.5 px-0.5 rounded-lg bg-[#121721] border border-[#1E2738] hover:border-[#00FFA3]/60 hover:bg-[#00FFA3]/5 text-[11px] font-bold text-slate-200 hover:text-[#00FFA3] transition-all cursor-pointer shadow-sm group" title="치지직 실시간 채팅창 독립 웹뷰 열기">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="text-slate-400 group-hover:text-[#00FFA3] transition-colors"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
-          <span>채팅창</span>
-        </button>
-
-        <!-- 4. 리모컨 -->
-        <button id="btn-quick-remote" onclick="toggleRemotePanel()" class="flex items-center justify-center gap-1 py-1.5 px-0.5 rounded-lg bg-[#121721] border border-[#1E2738] hover:border-[#00FFA3]/60 hover:bg-[#00FFA3]/5 text-[11px] font-bold text-slate-200 hover:text-[#00FFA3] transition-all cursor-pointer shadow-sm group" title="치지직 리모컨 패널 열기">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="text-slate-400 group-hover:text-[#00FFA3] transition-colors"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
-          <span>리모컨</span>
-        </button>
-      </div>
-
-      <!-- [팝오버 1] 실시간 채팅 모드 팝오버 -->
-      <div id="popover-chatmode" class="absolute left-0 right-0 top-full mt-1.5 bg-[#0F1726] border border-[#2B3E5E] rounded-xl shadow-[0_20px_45px_rgba(0,0,0,0.95)] z-40 p-2.5 space-y-2 hidden ring-1 ring-[#00FFA3]/20">
-        <!-- 팝오버 헤더: 틸/에메랄드 톤 포인트 -->
-        <div class="flex items-center justify-between pb-1.5 border-b border-[#1E2B40]">
-          <div class="flex items-center gap-1.5">
-            <span class="p-1 rounded-md bg-[#00FFA3]/15 text-[#00FFA3] text-[11px] leading-none">🛡️</span>
-            <span class="text-xs font-bold text-slate-100">채팅모드</span>
-            <span class="text-[9.5px] text-[#00FFA3] font-medium bg-[#00FFA3]/10 px-1 py-0.2 rounded border border-[#00FFA3]/20 leading-none">실시간 반영</span>
-          </div>
-          <button type="button" onclick="fetchChatSettingsOnly()" class="icon-refresh-btn" title="채팅 설정 새로고침" aria-label="채팅 설정 새로고침">
-            <svg id="chatmode-refresh-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
-          </button>
-        </div>
-
-        <div class="space-y-1.5">
-          <!-- 1. 채팅 이용 권한 (전체 / 팔로워 / 운영자) -->
-          <div class="p-2 rounded-lg bg-[#141E2E] border border-[#24354D] space-y-1.5">
-            <div class="flex items-center justify-between">
-              <span class="text-[11px] font-bold text-slate-200 flex items-center gap-1">
-                <span>👥</span> <span>채팅 참여 권한</span>
-              </span>
-            </div>
-            <div class="grid grid-cols-3 gap-1">
-              <label class="cursor-pointer select-none flex items-center justify-between px-1.5 py-1 rounded-md bg-[#0A101A] border border-[#1E2E44] hover:border-[#00FFA3]/50 transition-all text-[10.5px] text-slate-200 font-medium">
-                <span class="flex items-center gap-1"><span>🤗</span> <span>모두</span></span>
-                <input type="radio" name="chatAvailableGroup" value="ALL" class="chzzk-radio" checked onchange="onChatGroupChange('ALL')" />
-              </label>
-              <label class="cursor-pointer select-none flex items-center justify-between px-1.5 py-1 rounded-md bg-[#0A101A] border border-[#1E2E44] hover:border-[#00FFA3]/50 transition-all text-[10.5px] text-slate-200 font-medium">
-                <span class="flex items-center gap-1"><span>🤩</span> <span>팔로워</span></span>
-                <input type="radio" name="chatAvailableGroup" value="FOLLOWER" class="chzzk-radio" onchange="onChatGroupChange('FOLLOWER')" />
-              </label>
-              <label class="cursor-pointer select-none flex items-center justify-between px-1.5 py-1 rounded-md bg-[#0A101A] border border-[#1E2E44] hover:border-[#00FFA3]/50 transition-all text-[10.5px] text-slate-200 font-medium">
-                <span class="flex items-center gap-1"><span>👮</span> <span>운영자</span></span>
-                <input type="radio" name="chatAvailableGroup" value="MANAGER" class="chzzk-radio" onchange="onChatGroupChange('MANAGER')" />
-              </label>
-            </div>
-
-            <!-- 팔로우 세부 설정 (팔로워 선택 시 노출) -->
-            <div id="follower-options" class="pt-1.5 border-t border-[#1E2E44] flex items-center justify-between gap-2" style="display:none;">
-              <div class="flex items-center gap-1.5 flex-1 min-w-0">
-                <label class="text-[10px] text-slate-300 font-medium whitespace-nowrap flex items-center gap-1">
-                  <span>🔒</span> 최소 팔로우
-                </label>
-                <select id="min-follower-minute" onchange="applyChatRuleInstant()" class="chzzk-select text-[10px] py-0.5 px-1.5 flex-1 bg-[#0A101A] border-[#1E2E44]">
-                  <option value="0">제한 없음</option>
-                  <option value="5">5분 이상</option>
-                  <option value="10">10분 이상</option>
-                  <option value="30">30분 이상</option>
-                  <option value="60">1시간 이상</option>
-                </select>
-              </div>
-              <label for="toggle-sub-exception" class="flex items-center gap-1.5 cursor-pointer select-none pl-2 border-l border-[#1E2E44] flex-shrink-0" title="구독자는 팔로우 시간 제한 무관하게 채팅 가능">
-                <span class="text-[10px] text-slate-200 font-medium whitespace-nowrap">구독자 예외</span>
-                <input type="checkbox" id="toggle-sub-exception" onchange="applyChatRuleInstant()" class="chzzk-checkbox-input" checked />
-              </label>
-            </div>
-          </div>
-
-          <!-- 2. 이모티콘 전용 모드 -->
-          <div class="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[#141E2E] border border-[#24354D]">
-            <div class="flex flex-col">
-              <span class="flex items-center gap-1.5 text-xs font-medium text-slate-200">
-                <span>😀</span> <span>이모티콘 전용 모드</span>
-              </span>
-              <span class="text-[9.5px] text-slate-400 ml-5">이모티콘만 전송 허용 (채팅 도배 방지)</span>
-            </div>
-            <label class="toggle-switch">
-              <input type="checkbox" id="toggle-emoji-mode" aria-label="이모티콘 전용 모드" onchange="updateChatEmojiMode(this.checked)">
-              <span class="toggle-slider"></span>
-            </label>
-          </div>
-
-          <!-- 3. 저속 모드 -->
-          <div class="px-2.5 py-1.5 rounded-lg bg-[#141E2E] border border-[#24354D] space-y-1.5">
-            <div class="flex items-center justify-between">
-              <div class="flex flex-col">
-                <span class="flex items-center gap-1.5 text-xs font-medium text-slate-200">
-                  <span>⏱️</span> <span>저속 모드</span>
-                </span>
-                <span class="text-[9.5px] text-slate-400 ml-5">메시지 재전송 딜레이 지정</span>
-              </div>
-              <span id="slow-mode-status" class="px-1.5 py-0.5 rounded text-[10px] bg-[#0A101A] border border-[#1E2E44] text-slate-300 font-mono font-bold">OFF</span>
-            </div>
-            <select id="select-slow-mode" class="chzzk-select text-xs py-1 px-2 bg-[#0A101A] border-[#1E2E44] w-full" onchange="updateChatSlowMode(Number(this.value))">
-              <option value="0">끄기 (일반 속도)</option>
-              <option value="3">3초 간격</option>
-              <option value="5">5초 간격</option>
-              <option value="10">10초 간격</option>
-              <option value="30">30초 간격</option>
-              <option value="60">1분 간격</option>
-              <option value="120">2분 간격</option>
-              <option value="300">5분 간격</option>
-            </select>
-          </div>
-        </div>
-      </div>
-
-      <!-- [팝오버 2] 후원 & 수익 요약 팝오버 -->
-      <div id="popover-donations" class="absolute left-0 right-0 top-full mt-1.5 bg-[#0F1522] border border-[#2B3E5E] rounded-xl shadow-[0_20px_45px_rgba(0,0,0,0.95)] z-40 p-2.5 space-y-2 hidden max-h-[420px] overflow-y-auto ring-1 ring-[#00FFA3]/20">
-        <!-- 팝오버 헤더 및 탭 전환: 물방울 2-Way 세그먼트 알약 탭 -->
-        <div class="flex items-center justify-between gap-1.5 pb-1.5 border-b border-[#1E2B40]">
-          <div id="donations-liquid-tabs" class="flex-1 liquid-tab-group liquid-full">
-            <div class="liquid-pill"></div>
-            <button type="button" id="donations-popover-tab-settings" onclick="switchDonationsPopoverTab('settings')" class="liquid-tab-btn active !py-1">
-              <span>⭐</span> <span>후원 제어</span>
-            </button>
-            <button type="button" id="donations-popover-tab-revenue" onclick="switchDonationsPopoverTab('revenue')" class="liquid-tab-btn !py-1">
-              <span>🪙</span> <span>수익 요약</span>
-            </button>
-          </div>
-          <button type="button" onclick="refreshDonationsAndRevenue()" class="icon-refresh-btn" title="후원 &amp; 수익 새로고침" aria-label="후원 및 수익 새로고침">
-            <svg id="donations-popover-refresh-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
-          </button>
-        </div>
-
-        <!-- 탭 1: 후원 제어 (채팅/영상/미션/구독) -->
-        <div id="donations-popover-content-settings" class="space-y-1.5 tab-pane-animate">
-          <!-- 채팅 후원 -->
-          <div class="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[#0B0F15] border border-[#1E2738]">
-            <span class="flex items-center gap-2 text-xs font-medium text-slate-200">
-              <span>💬</span> <span>채팅 후원</span>
-            </span>
-            <div class="flex items-center gap-1.5">
-              <button type="button" id="btn-dsetting-chat" onclick="openDonationModal('chat')" class="px-2 py-0.5 rounded text-[10px] font-semibold flex items-center gap-1 transition-all bg-[#121721] border border-[#243044] hover:border-[#00FFA3]/50 text-slate-200 hover:text-white cursor-pointer" title="채팅 후원 세부 설정">
-                <span>⚙️</span><span>설정</span>
-              </button>
-              <label class="toggle-switch">
-                <input type="checkbox" id="toggle-chat-donation" aria-label="채팅 후원" onchange="updateDonationSetting('CHAT')">
-                <span class="toggle-slider"></span>
-              </label>
-            </div>
-          </div>
-
-          <!-- 영상 후원 -->
-          <div class="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[#0B0F15] border border-[#1E2738]">
-            <span class="flex items-center gap-2 text-xs font-medium text-slate-200">
-              <span>🎬</span> <span>영상(영도) 후원</span>
-            </span>
-            <div class="flex items-center gap-1.5">
-              <button type="button" id="btn-dsetting-video" onclick="openDonationModal('video')" class="px-2 py-0.5 rounded text-[10px] font-semibold flex items-center gap-1 transition-all bg-[#121721] border border-[#243044] hover:border-[#00FFA3]/50 text-slate-200 hover:text-white cursor-pointer" title="영상 후원 세부 설정">
-                <span>⚙️</span><span>설정</span>
-              </button>
-              <label class="toggle-switch">
-                <input type="checkbox" id="toggle-video-donation" aria-label="영상 후원" onchange="updateDonationSetting('VIDEO')">
-                <span class="toggle-slider"></span>
-              </label>
-            </div>
-          </div>
-
-          <!-- 미션 후원 -->
-          <div class="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[#0B0F15] border border-[#1E2738]">
-            <span class="flex items-center gap-2 text-xs font-medium text-slate-200">
-              <span>🎯</span> <span>미션 후원</span>
-            </span>
-            <div class="flex items-center gap-1.5">
-              <button type="button" id="btn-dsetting-mission" onclick="openDonationModal('mission')" class="px-2 py-0.5 rounded text-[10px] font-semibold flex items-center gap-1 transition-all bg-[#121721] border border-[#243044] hover:border-[#00FFA3]/50 text-slate-200 hover:text-white cursor-pointer" title="미션 후원 세부 설정">
-                <span>⚙️</span><span>설정</span>
-              </button>
-              <label class="toggle-switch">
-                <input type="checkbox" id="toggle-mission-donation" aria-label="미션 후원" onchange="updateDonationSetting('MISSION')">
-                <span class="toggle-slider"></span>
-              </label>
-            </div>
-          </div>
-
-          <!-- 구독 알림 -->
-          <div class="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[#0B0F15] border border-[#1E2738]">
-            <span class="flex items-center gap-2 text-xs font-medium text-slate-200">
-              <span>⭐</span> <span>구독 알림</span>
-            </span>
-            <div class="flex items-center gap-1.5">
-              <button type="button" id="btn-dsetting-sub" onclick="openDonationModal('sub')" class="px-2 py-0.5 rounded text-[10px] font-semibold flex items-center gap-1 transition-all bg-[#121721] border border-[#243044] hover:border-[#00FFA3]/50 text-slate-200 hover:text-white cursor-pointer" title="구독 알림 세부 설정">
-                <span>⚙️</span><span>설정</span>
-              </button>
-              <label class="toggle-switch">
-                <input type="checkbox" id="toggle-sub-alert" aria-label="구독 알림" onchange="toggleSubAlertFromMain(this.checked)">
-                <span class="toggle-slider"></span>
-              </label>
-            </div>
-          </div>
-        </div>
-
-        <!-- 탭 2: 후원 수익 요약 -->
-        <div id="donations-popover-content-revenue" class="space-y-2 hidden">
-          <!-- 월 선택기 & 조회 -->
-          <div class="flex items-center justify-between bg-[#101620] p-1.5 rounded-lg border border-[#1E2738]">
-            <button onclick="changeRevenueMonth(-1)" class="px-2 py-1 rounded bg-[#161F2E] hover:bg-[#1E2738] text-[10.5px] font-bold text-slate-300 cursor-pointer">◀ 이전 달</button>
-            <div class="text-[10.5px] font-bold text-white flex items-center gap-1.5">
-              <span id="revenue-month-display">2026년 9월</span>
-              <span id="revenue-loading-spinner" class="animate-spin inline-block text-[#00FFA3]" style="display:none;">⏳</span>
-            </div>
-            <button onclick="changeRevenueMonth(1)" class="px-2 py-1 rounded bg-[#161F2E] hover:bg-[#1E2738] text-[10.5px] font-bold text-slate-300 cursor-pointer">다음 달 ▶</button>
-          </div>
-
-          <!-- 프라이버시 보호 안내 -->
-          <div class="flex items-center justify-between px-2 py-1 bg-[#0B0F15] rounded border border-[#1E2738] text-[9.5px] text-slate-400">
-            <span>방송 노출 방지: <span class="text-amber-400">프라이버시 모드</span></span>
-            <button onclick="toggleRevenuePrivacy()" id="btn-toggle-privacy" class="px-1.5 py-0.5 rounded bg-[#161F2E] text-slate-300 hover:text-white font-medium cursor-pointer">👁️ 금액 표시</button>
-          </div>
-
-          <!-- 2열 레이아웃: 좌측(총 후원액 + 정산 예정액) / 우측(후원 건수, 정산 상태, 정산 입금일) -->
-          <div class="grid grid-cols-2 gap-1.5 items-stretch">
-            <div class="flex flex-col gap-1 justify-between">
-              <!-- 총 후원액 -->
-              <div class="section-card !p-1.5 space-y-0.5 flex-1 flex flex-col justify-center">
-                <div class="text-[9.5px] text-slate-400 font-medium flex items-center gap-1">
-                  <span>🧀</span> 총 후원액
-                </div>
-                <div id="revenue-total-amount" class="text-xs font-bold text-amber-300 font-mono filter blur-[5px] select-none transition-all">
-                  ₩ ••••••
-                </div>
-              </div>
-              <!-- 정산 예정액 -->
-              <div class="section-card !p-1.5 space-y-0.5 flex-1 flex flex-col justify-center">
-                <div class="text-[9.5px] text-slate-400 font-medium flex items-center gap-1">
-                  <span>💵</span> 정산 예정액
-                </div>
-                <div id="revenue-settlement-amount" class="text-xs font-bold text-[#00FFA3] font-mono filter blur-[5px] select-none transition-all">
-                  ₩ ••••••
-                </div>
-              </div>
-            </div>
-
-            <!-- 우측 열: 후원 건수 및 정산 상태 카드 -->
-            <div class="section-card !p-2 flex flex-col justify-between space-y-1">
-              <div class="flex items-center justify-between text-[10px]">
-                <span class="text-slate-400">후원 건수</span>
-                <span id="revenue-donation-count" class="font-bold text-slate-200 font-mono">0건</span>
-              </div>
-              <div class="flex items-center justify-between text-[10px] pt-1 border-t border-[#1E2738]">
-                <span class="text-slate-400">정산 상태</span>
-                <span id="revenue-settlement-status" class="px-1.5 py-0.2 rounded text-[8.5px] font-bold bg-[#161F2E] text-slate-300">미정산</span>
-              </div>
-              <div class="flex items-center justify-between text-[10px] pt-1 border-t border-[#1E2738]">
-                <span class="text-slate-400">정산 입금일</span>
-                <span id="revenue-paid-date" class="font-mono text-slate-300 text-[9.5px]">-</span>
-              </div>
-            </div>
-          </div>
-        </div>
       </div>
     </div>
 
     <!-- ===== 통합 방송 설정 카드 (단일 블록) ===== -->
-    <div id="card-broadcast" class="section-card !p-2 space-y-1.5 shadow-lg border border-[#1E2738] animate-slide-up" style="animation-delay: 0.08s">
-      
-      <!-- 썸네일(좌) & 다시보기 · 방송옵션 4종 · 파티(우) 1열 툴바 -->
-      <div id="preset-toolbar-wrapper" class="relative flex items-center justify-between pb-1.5 border-b border-[#1E2738]/70 text-xs">
-        <!-- 좌측: 썸네일 관리 버튼 + 호버 미리보기 팝오버 -->
-        <div id="thumbnail-toolbar-wrap" class="relative inline-flex items-center thumb-hover-wrap flex-shrink-0" data-has-thumb="false">
-          <button type="button" id="btn-thumbnail" onclick="openThumbnailModal()" class="flex items-center rounded-lg bg-[#121721] hover:bg-[#161F2E] border border-[#243044] hover:border-[#00FFA3]/50 text-slate-200 hover:text-white transition-all cursor-pointer leading-none group" title="방송 미리보기 썸네일 관리 (없음 · 클릭해 등록)">
-            <span class="toolbar-btn-label font-bold flex items-center gap-1 leading-none transition-colors">
-              <span>🖼️</span><span>썸네일</span>
-              <span id="dot-dirty-thumbnail" class="dot-dirty" style="display:none;" title="썸네일 변경됨"></span>
-            </span>
-          </button>
+    <div id="card-broadcast" class="section-card !p-3 space-y-3 shadow-lg border border-[#1E2738] animate-slide-up" style="animation-delay: 0.08s">
+      <div id="broadcast-card-main" class="space-y-3">
 
-          <div id="thumbnail-hover-popover" class="thumb-tooltip-card absolute left-0 top-full mt-1.5 w-[220px] bg-[#0F1522] border border-[#2B3E5E] rounded-xl shadow-[0_20px_45px_rgba(0,0,0,0.95)] p-2 z-50 space-y-1.5">
-            <div class="flex items-center justify-between text-[10px] font-bold text-slate-300">
-              <span>🖼️ 등록된 방송 썸네일</span>
-              <span class="font-mono text-[9px] text-slate-400">16:9</span>
-            </div>
-            <div class="w-full aspect-video rounded-lg overflow-hidden border border-[#1E2738] bg-[#080B10]">
-              <img id="thumbnail-hover-img" src="" alt="방송 썸네일 미리보기" class="w-full h-full object-cover" />
-            </div>
-          </div>
-        </div>
-
-        <!-- 우측 묶음: 다시보기 3지선다 + 4종 방송 옵션 세그먼트 박스 + 파티 관리 -->
-        <div id="toolbar-stream-actions" class="flex items-center flex-shrink-0">
-          <!-- 다시보기 선택 드롭다운 -->
-          <div id="replay-picker-wrap" class="relative flex items-center">
-            <button type="button" id="btn-opt-replay" onclick="toggleReplayMenu(event)" class="stream-replay-btn is-manual" data-tooltip="다시보기: 확인 후 공개 (클릭해 선택)" aria-haspopup="true" aria-expanded="false" aria-label="다시보기 설정">
-              <svg id="svg-opt-replay" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="9"/>
-                <path d="m8.5 12.5 2.5 2.5 4.5-5"/>
-              </svg>
-              <span id="opt-replay-label">다시보기</span>
-              <span class="text-[9px] opacity-75 leading-none">▾</span>
+      <!-- 방송 제목 (좌: 제목 / 우: 방송시간 + 방송 세부 옵션) -->
+      <div class="space-y-1.5">
+        <div class="flex justify-between items-center gap-2 min-h-[26px]">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <label class="text-[15px] font-bold text-slate-100 uppercase tracking-wider leading-none flex items-center gap-1 flex-shrink-0">
+              <span>방송 제목</span>
+              <span id="dot-dirty-title" class="dot-dirty" style="display:none;" title="방송 제목 변경됨"></span>
+            </label>
+            <button type="button" id="btn-preset-manage" onclick="openPresetLoadModal()" class="card-flip-btn border-[#243044]" title="방송 프리셋 불러오기 / 관리">
+              <span id="preset-toolbar-name" class="truncate">프리셋</span>
             </button>
-            <div id="popover-replay-menu" class="replay-menu hidden" role="menu" aria-label="다시보기 설정 선택">
-              <button type="button" class="replay-menu-item" data-replay="MANUAL" onclick="selectReplayPublishType('MANUAL')" role="menuitem">
-                <span>✅</span>
-                <span class="flex-1 text-left">
-                  <strong class="block text-[11px]">확인 후 공개</strong>
-                  <span class="block text-[9.5px] opacity-70">방송 종료 후 직접 게시</span>
-                </span>
-                <span class="replay-check">✓</span>
-              </button>
-              <button type="button" class="replay-menu-item" data-replay="AUTO" onclick="selectReplayPublishType('AUTO')" role="menuitem">
-                <span>⚡</span>
-                <span class="flex-1 text-left">
-                  <strong class="block text-[11px]">자동 공개</strong>
-                  <span class="block text-[9.5px] opacity-70">종료 즉시 자동으로 게시</span>
-                </span>
-                <span class="replay-check">✓</span>
-              </button>
-              <button type="button" class="replay-menu-item" data-replay="NONE" onclick="selectReplayPublishType('NONE')" role="menuitem">
-                <span>🚫</span>
-                <span class="flex-1 text-left">
-                  <strong class="block text-[11px]">생성 안함</strong>
-                  <span class="block text-[9.5px] opacity-70">다시보기 저장하지 않음</span>
-                </span>
-                <span class="replay-check">✓</span>
-              </button>
-            </div>
           </div>
 
-          <!-- 4종 방송 옵션 세그먼트 박스 -->
-          <div class="stream-opt-group" role="group" aria-label="방송 세부 옵션">
+          <div class="flex items-center gap-2 flex-shrink-0">
+            <span id="stream-elapsed-badge" class="hidden text-[11px] font-mono font-medium text-slate-400 tabular-nums leading-none" title="현재 OBS 방송 경과 시간">00:00:00</span>
+
+            <!-- 5종 방송 옵션 세그먼트 박스 (가장 좌측: 다시보기 팝오버) -->
+            <div class="stream-opt-group stream-opt-inline" role="group" aria-label="방송 세부 옵션">
+            <!-- 0. 다시보기 설정 팝오버 버튼 -->
+            <div id="replay-picker-wrap" class="relative inline-flex">
+              <button type="button" id="btn-opt-replay" onclick="toggleReplayMenu(event)" class="stream-opt-btn in-replay-wrap is-manual" data-tooltip="다시보기: 확인 후 공개" aria-haspopup="true" aria-expanded="false" aria-label="다시보기: 확인 후 공개">
+                <svg id="svg-opt-replay" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9"/>
+                  <path d="m8.5 12.5 2.5 2.5 4.5-5"/>
+                </svg>
+                <svg class="opt-lock-svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+              </button>
+              <div id="popover-replay-menu" class="replay-menu hidden" role="menu" aria-label="다시보기 설정 선택">
+                <button type="button" class="replay-menu-item" data-replay="MANUAL" onclick="selectReplayPublishType('MANUAL')" role="menuitem">
+                  <span>✅</span>
+                  <span class="flex-1 text-left">
+                    <strong class="block text-[11px]">확인 후 공개</strong>
+                    <span class="block text-[9.5px] opacity-70">방송 종료 후 직접 게시</span>
+                  </span>
+                  <span class="replay-check">✓</span>
+                </button>
+                <button type="button" class="replay-menu-item" data-replay="AUTO" onclick="selectReplayPublishType('AUTO')" role="menuitem">
+                  <span>⚡</span>
+                  <span class="flex-1 text-left">
+                    <strong class="block text-[11px]">자동 공개</strong>
+                    <span class="block text-[9.5px] opacity-70">종료 즉시 자동으로 게시</span>
+                  </span>
+                  <span class="replay-check">✓</span>
+                </button>
+                <button type="button" class="replay-menu-item" data-replay="NONE" onclick="selectReplayPublishType('NONE')" role="menuitem">
+                  <span>🚫</span>
+                  <span class="flex-1 text-left">
+                    <strong class="block text-[11px]">생성 안함</strong>
+                    <span class="block text-[9.5px] opacity-70">다시보기 저장하지 않음</span>
+                  </span>
+                  <span class="replay-check">✓</span>
+                </button>
+              </div>
+            </div>
             <!-- 1. 연령 제한 (19) -->
-            <button type="button" id="btn-opt-adult" onclick="toggleStreamOptionCheckbox('toggle-adult')" class="stream-opt-btn" data-tooltip="연령제한 (19세): OFF" aria-pressed="false" aria-label="연령제한 설정">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <button type="button" id="btn-opt-adult" onclick="toggleStreamOptionCheckbox('toggle-adult')" class="stream-opt-btn" data-tooltip="연령제한 OFF" aria-pressed="false" aria-label="연령제한">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
                 <circle cx="12" cy="12" r="9.5"/>
-                <text x="12" y="15.3" text-anchor="middle" fill="currentColor" stroke="none" font-size="9.5" font-weight="800" font-family="system-ui,sans-serif">19</text>
+                <text x="12" y="15.6" text-anchor="middle" fill="currentColor" stroke="none" font-size="10.2" font-weight="800" font-family="system-ui,sans-serif">19</text>
               </svg>
+              <svg class="opt-lock-svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
             </button>
             <!-- 2. 클립 허용 -->
-            <button type="button" id="btn-opt-clip" onclick="toggleStreamOptionCheckbox('toggle-clip')" class="stream-opt-btn is-clip-on" data-tooltip="클립 허용: ON" aria-pressed="true" aria-label="클립 허용">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <button type="button" id="btn-opt-clip" onclick="toggleStreamOptionCheckbox('toggle-clip')" class="stream-opt-btn is-clip-on" data-tooltip="클립 ON" aria-pressed="true" aria-label="클립">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="6" cy="6" r="3"/>
                 <circle cx="6" cy="18" r="3"/>
                 <line x1="20" y1="4" x2="8.12" y2="15.88"/>
                 <line x1="14.47" y1="14.48" x2="20" y2="20"/>
                 <line x1="8.12" y1="8.12" x2="12" y2="12"/>
               </svg>
+              <svg class="opt-lock-svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
             </button>
             <!-- 3. 해외 시청 허용 (2선 지구본) -->
-            <button type="button" id="btn-opt-overseas" onclick="toggleStreamOptionCheckbox('toggle-overseas')" class="stream-opt-btn is-overseas-on" data-tooltip="해외 시청 허용: ON" aria-pressed="true" aria-label="해외 시청 허용">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <button type="button" id="btn-opt-overseas" onclick="toggleStreamOptionCheckbox('toggle-overseas')" class="stream-opt-btn is-overseas-on" data-tooltip="해외 시청 ON" aria-pressed="true" aria-label="해외 시청">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="12" cy="12" r="9"/>
                 <path d="M3.6 9h16.8M3.6 15h16.8"/>
                 <path d="M12 3a11 11 0 0 1 3 9 11 11 0 0 1-3 9 11 11 0 0 1-3-9 11 11 0 0 1 3-9z"/>
               </svg>
+              <svg class="opt-lock-svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
             </button>
             <!-- 4. 유료 프로모션 (AD) -->
-            <button type="button" id="btn-opt-paid" onclick="toggleStreamOptionCheckbox('toggle-paid-promotion')" class="stream-opt-btn" data-tooltip="유료 프로모션 (AD): OFF" aria-pressed="false" aria-label="유료 프로모션 포함">
-              <svg width="18" height="14" viewBox="0 0 26 18" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+            <button type="button" id="btn-opt-paid" onclick="toggleStreamOptionCheckbox('toggle-paid-promotion')" class="stream-opt-btn" data-tooltip="유료 광고 OFF" aria-pressed="false" aria-label="유료 광고">
+              <svg width="20" height="15" viewBox="0 0 26 18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
                 <rect x="1" y="1.5" width="24" height="15" rx="6"/>
-                <text x="13" y="12.2" text-anchor="middle" fill="currentColor" stroke="none" font-size="8.5" font-weight="800" font-family="system-ui,sans-serif">AD</text>
+                <text x="13" y="12.4" text-anchor="middle" fill="currentColor" stroke="none" font-size="9.5" font-weight="800" font-family="system-ui,sans-serif">AD</text>
               </svg>
+              <svg class="opt-lock-svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
             </button>
+            </div>
           </div>
-
-          <!-- 파티 관리 버튼 (참가 중일 때 녹색 강조 + 인원 뱃지) -->
-          <button type="button" id="btn-party-popover" onclick="togglePartyPopover()" class="flex items-center rounded-lg bg-[#121721] hover:bg-[#161F2E] border border-[#243044] hover:border-[#00FFA3]/50 text-slate-200 hover:text-white transition-all cursor-pointer leading-none group" title="치지직 합방 파티 만들기 및 참가">
-            <span class="toolbar-btn-label font-bold flex items-center gap-1 leading-none">
-              <span>🎉</span><span id="party-btn-text">파티</span>
-            </span>
-            <span id="party-btn-count-badge" class="hidden text-[9px] px-1 py-0.5 rounded bg-[#00FFA3] text-[#080A0D] font-mono font-extrabold leading-none">0</span>
-          </button>
-        </div>
-
-        <!-- [팝오버 3] 합방 파티 관리 팝오버 -->
-        <div id="popover-party" class="hidden absolute right-0 top-full mt-1.5 w-[86px] bg-[#0F1522] border border-[#2B3E5E] rounded-xl shadow-[0_20px_45px_rgba(0,0,0,0.95)] z-40 p-1.5 space-y-2 ring-1 ring-[#00FFA3]/20 text-xs">
-          <!-- Step 1: 미참여 선택지 (세로 생성 / 참가 2버튼) -->
-          <div id="party-step-choose" class="flex flex-col gap-1">
-            <button type="button" onclick="showPartySubView('create')" class="w-full py-1.5 px-2 rounded-lg bg-[#5C3BFF]/20 hover:bg-[#5C3BFF]/35 border border-[#5C3BFF]/50 text-white text-[11.5px] font-bold text-center cursor-pointer transition-colors">
-              생성
-            </button>
-            <button type="button" onclick="showPartySubView('join')" class="w-full py-1.5 px-2 rounded-lg bg-[#00FFA3]/12 hover:bg-[#00FFA3]/22 border border-[#00FFA3]/40 text-[#00FFA3] text-[11.5px] font-bold text-center cursor-pointer transition-colors">
-              참가
-            </button>
-          </div>
-
-          <!-- Step 2A: 파티 생성 입력 폼 -->
-          <div id="party-step-create" class="hidden space-y-2">
-            <div class="flex items-center justify-between">
-              <button type="button" onclick="showPartySubView('choose')" class="text-[11px] text-slate-400 hover:text-white cursor-pointer">← 뒤로</button>
-              <button type="button" onclick="togglePartyPopover()" class="text-slate-400 hover:text-white px-1 leading-none cursor-pointer">✕</button>
-            </div>
-            <div class="space-y-1">
-              <div class="flex items-center justify-between text-[10.5px]">
-                <label class="text-slate-300 font-medium">파티명</label>
-                <span id="party-create-len" class="text-slate-400 font-mono text-[10px]">0/60</span>
-              </div>
-              <input type="text" id="input-party-create-name" maxlength="60" placeholder="파티명을 입력하세요" oninput="document.getElementById('party-create-len').textContent=this.value.length+'/60'" class="chzzk-input text-xs" autocomplete="off" />
-            </div>
-            <button type="button" onclick="createPartySubmit()" class="w-full py-1.5 rounded-lg bg-[#5C3BFF] hover:bg-[#6E50FF] text-white text-xs font-bold cursor-pointer transition-colors">
-              🎉 파티 생성하기
-            </button>
-          </div>
-
-          <!-- Step 2B: 초대 링크 참가 입력 폼 -->
-          <div id="party-step-join" class="hidden space-y-2">
-            <div class="flex items-center justify-between">
-              <button type="button" onclick="showPartySubView('choose')" class="text-[11px] text-slate-400 hover:text-white cursor-pointer">← 뒤로</button>
-              <button type="button" onclick="togglePartyPopover()" class="text-slate-400 hover:text-white px-1 leading-none cursor-pointer">✕</button>
-            </div>
-            <div class="flex gap-1.5">
-              <input type="text" id="input-party-join-link" placeholder="studio.chzzk.naver.com/party-invite/..." class="chzzk-input flex-1 font-mono text-[10.5px]" autocomplete="off" />
-              <button type="button" onclick="pastePartyInviteClipboard()" class="px-2 rounded-md bg-[#161F2E] hover:bg-[#202B3D] border border-[#2B3E5E] text-slate-200 text-[10.5px] font-bold flex-shrink-0 cursor-pointer">
-                📋 붙여넣기
-              </button>
-            </div>
-            <button type="button" onclick="joinPartyByInviteLink('input-party-join-link')" class="w-full py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer transition-colors">
-              🤝 파티 참가하기
-            </button>
-          </div>
-
-          <!-- Step 3: 파티 참여 중 화면 (파티명 직접 노출 + 숫자 인원 + 참여자 클릭 시 방송 열기) -->
-          <div id="party-step-active" class="hidden space-y-2">
-            <div class="flex items-center justify-between gap-2 pb-1.5 border-b border-[#1E2B40]">
-              <div class="flex items-center gap-1.5 min-w-0">
-                <span id="party-active-name-title" class="font-bold text-white truncate">파티명</span>
-                <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#161F2E] text-[#00FFA3] text-[10.5px] font-mono font-bold flex-shrink-0" title="현재 참여 인원">
-                  👥 <span id="party-member-count">1</span>
-                </span>
-              </div>
-              <div class="flex items-center gap-1 flex-shrink-0">
-                <button type="button" onclick="refreshPartyStatus(true)" class="icon-refresh-btn" title="파티 정보 새로고침" aria-label="파티 정보 새로고침">
-                  <svg id="party-refresh-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
-                </button>
-                <button type="button" onclick="togglePartyPopover()" class="text-slate-400 hover:text-white px-1 leading-none cursor-pointer" title="닫기">✕</button>
-              </div>
-            </div>
-
-            <!-- 방장 전용: 파티명 변경 & 초대 링크 관리 -->
-            <div id="party-host-controls" class="space-y-1.5">
-              <div class="flex gap-1">
-                <input type="text" id="input-party-edit-name" maxlength="60" placeholder="파티명" class="chzzk-input flex-1 text-xs" autocomplete="off" />
-                <button type="button" id="btn-party-rename" onclick="renamePartySubmit()" class="px-2.5 rounded-md bg-[#161F2E] hover:bg-[#202B3D] border border-[#243044] text-slate-200 text-[11px] font-bold flex-shrink-0 cursor-pointer">
-                  변경
-                </button>
-              </div>
-              <div class="flex gap-1">
-                <input type="password" id="field-party-invite-url" readonly class="chzzk-input flex-1 font-mono text-[10px] select-all" placeholder="초대 링크 불러오는 중..." />
-                <button type="button" id="btn-party-invite-mask" onclick="toggleFieldMask('field-party-invite-url', this)" class="px-1.5 rounded-md bg-[#161F2E] border border-[#243044] text-slate-300 text-xs cursor-pointer" title="보기/숨기기">👁️</button>
-                <button type="button" onclick="copyFieldValue('field-party-invite-url', '초대 링크')" class="px-2 rounded-md bg-[#161F2E] border border-[#243044] text-slate-200 text-[10.5px] font-bold flex-shrink-0 cursor-pointer">복사</button>
-                <button type="button" id="btn-party-reissue-token" onclick="reissuePartyInviteToken()" class="px-2 rounded-md bg-[#00FFA3]/15 hover:bg-[#00FFA3]/25 border border-[#00FFA3]/40 text-[#00FFA3] text-[10.5px] font-bold flex-shrink-0 cursor-pointer" title="새 초대 링크 발급">🔄 재발급</button>
-              </div>
-            </div>
-
-            <!-- 참여자 목록 (방장만 👑 방장 표시, 나 테두리 강조, 클릭 시 방송 열기) -->
-            <div id="party-member-list" class="bg-[#080B12] rounded-lg border border-[#1E2738] p-1.5 space-y-1 max-h-[140px] overflow-y-auto"></div>
-
-            <!-- 종료 / 나가기 단일 버튼 -->
-            <button type="button" id="btn-party-exit" class="w-full py-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900/70 border border-rose-700/60 text-rose-300 text-[11.5px] font-bold cursor-pointer transition-colors">
-              파티 종료
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <!-- 방송 제목 -->
-      <div class="space-y-0.5">
-        <div class="flex justify-between items-center h-5">
-          <label class="text-[11px] font-bold text-slate-100 uppercase tracking-wider leading-none flex items-center gap-1">
-            <span>방송 제목</span>
-            <span id="dot-dirty-title" class="dot-dirty" style="display:none;" title="방송 제목 변경됨"></span>
-          </label>
-          <span id="title-count" class="text-[10.5px] text-slate-400 font-medium leading-none">0/50</span>
         </div>
         <div class="relative">
-          <input id="live-title" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" class="chzzk-input text-xs pr-7" placeholder="방송 제목을 입력하세요" maxlength="50" />
+          <input id="live-title" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" class="chzzk-input" placeholder="방송 제목을 입력하세요" maxlength="50" />
+          <span id="title-count" class="hidden pointer-events-none absolute right-7 top-1/2 -translate-y-1/2 text-[10.5px] font-mono font-medium leading-none tabular-nums">0/50</span>
           <button id="title-clear" onclick="clearTitle()" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-chzzk-danger text-xs font-bold cursor-pointer" style="display:none;" title="제목 지우기">✕</button>
         </div>
       </div>
 
-      <!-- 2열 그리드: 카테고리 (좌) & 같이보기 방송 (우) -->
-      <div class="grid grid-cols-2 gap-1.5 items-start">
+      <!-- 2열 그리드: 카테고리 (좌) & 같이보기 (우) -->
+      <div class="grid grid-cols-2 gap-2 items-start">
         <!-- 열 1: 카테고리 -->
-        <div class="space-y-0.5 relative" id="category-wrapper">
+        <div class="space-y-1.5 relative" id="category-wrapper">
           <div class="flex items-center justify-between h-5">
-            <label class="text-[11px] font-bold text-slate-100 uppercase tracking-wider leading-none flex items-center gap-1">
+            <label class="text-[15px] font-bold text-slate-100 uppercase tracking-wider leading-none flex items-center gap-1">
               카테고리
               <span id="dot-dirty-category" class="dot-dirty" style="display:none;" title="카테고리 변경됨"></span>
             </label>
@@ -603,7 +224,7 @@
             </div>
           </div>
           <div class="relative">
-            <input id="category-search" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" class="chzzk-input text-xs pr-14 transition-colors" placeholder="카테고리 검색..." />
+            <input id="category-search" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" style="font-size: 13.5px; padding: 8px 52px 8px 11px; min-height: 37px;" class="chzzk-input transition-colors" placeholder="카테고리 검색..." />
             <input id="category-id" type="hidden" />
             <input id="category-type" type="hidden" />
             <button id="category-favorite-toggle" type="button" onclick="toggleCurrentCategoryFavorite(event)" class="absolute right-7 top-1/2 -translate-y-1/2 text-slate-500 hover:text-amber-400 text-xs font-bold leading-none cursor-pointer p-0.5 transition-colors" style="display:none;" title="즐겨찾기 등록/해제">★</button>
@@ -613,14 +234,14 @@
           <div id="category-error-msg" class="text-[10px] text-rose-400 font-medium hidden items-center gap-1 pt-0.5">
             <span>⚠️</span> <span>카테고리 지정 필요</span>
           </div>
-          <div id="category-dropdown" class="category-dropdown" style="display:none;" onmousedown="event.preventDefault()"></div>
+          <div id="category-dropdown" class="category-dropdown min-w-[260px]" style="display:none;" onmousedown="event.preventDefault()"></div>
         </div>
 
         <!-- 열 2: 같이보기 방송 -->
-        <div class="space-y-0.5 relative" id="watch-party-wrapper">
+        <div class="space-y-1.5 relative" id="watch-party-wrapper">
           <div class="flex items-center justify-between h-5">
             <div class="flex items-center gap-1 leading-none">
-              <label class="text-[11px] font-bold text-slate-100 uppercase tracking-wider leading-none flex items-center gap-1">
+              <label class="text-[15px] font-bold text-slate-100 uppercase tracking-wider leading-none flex items-center gap-1">
                 같이보기
                 <span id="dot-dirty-watch-party" class="dot-dirty" style="display:none;" title="같이보기 변경됨"></span>
               </label>
@@ -631,10 +252,49 @@
             <span id="watch-party-badge" class="text-[9.5px] px-1.5 py-0.5 rounded font-medium text-slate-400 bg-slate-800/80 border border-slate-700/50 leading-none">일반 방송</span>
           </div>
           <div class="relative">
-            <select id="select-watch-party" class="chzzk-select text-xs">
+            <select id="select-watch-party" style="font-size: 12px; padding: 0 24px 0 8px; min-height: 37px;" class="chzzk-select text-xs">
               <option value="">사용 안 함 (일반 방송)</option>
             </select>
           </div>
+        </div>
+      </div>
+
+      <!-- 태그 (기존 다시보기 위치) + 우측 썸네일 카드 플립 버튼 -->
+      <div class="space-y-1.5 min-w-0">
+        <div class="flex items-center justify-between h-5 gap-2">
+          <div class="flex items-center gap-1.5">
+            <label class="text-[15px] font-bold text-slate-100 uppercase tracking-wider leading-none flex items-center gap-1">
+              <span>태그</span>
+              <span id="dot-dirty-tags" class="dot-dirty" style="display:none;" title="태그 변경됨"></span>
+            </label>
+            <span id="tag-count-label" class="text-[11px] text-slate-400 font-medium leading-none tabular-nums">0/5</span>
+          </div>
+          <button type="button" id="btn-toggle-thumb-view" onclick="toggleBroadcastThumbView(true)" class="card-flip-btn" title="썸네일 설정 화면으로 전환">
+            <span>썸네일</span>
+            <span id="dot-dirty-thumbnail" class="dot-dirty" style="display:none;" title="썸네일 변경됨"></span>
+            <span>▸</span>
+          </button>
+        </div>
+        <div class="flex items-start justify-between gap-2 min-w-0">
+          <div id="tag-container" class="flex-1 flex flex-wrap items-center gap-1 min-h-[22px] min-w-0">
+            <!-- 태그 칩 목록 (동적 렌더링) -->
+            <div id="tag-chips-wrapper" class="flex flex-wrap items-center gap-1"></div>
+
+            <!-- 인라인 태그 입력 상자 (정적 DOM 유지: 한글 IME 좌표 이탈 방지) -->
+            <div id="tag-inline-box" class="relative inline-flex items-center gap-1 bg-[#0B0F15] border border-[#00FFA3] rounded px-1.5 py-0.5 shadow-[0_0_8px_rgba(0,255,163,0.25)]" style="display:none;">
+              <!-- 플로팅 글자수 카운터 배지 (n/15) -->
+              <span id="tag-char-counter" class="absolute -top-3 right-0 text-[8.5px] font-bold px-1 py-0 rounded bg-[#0B0F15] border border-[#00FFA3]/50 text-[#00FFA3] shadow-md select-none pointer-events-none transition-colors duration-150">0/15</span>
+              <span class="text-[#00FFA3] text-xs font-bold select-none leading-none">#</span>
+              <input id="tag-inline-input" type="text" oninput="updateTagCharCounter()" class="bg-transparent text-white text-xs outline-none w-20 sm:w-24 leading-normal" placeholder="태그 입력" maxlength="15" autocomplete="off" spellcheck="false" />
+              <button type="button" onclick="confirmTagInput()" class="text-[#00FFA3] hover:text-white text-xs font-bold px-0.5 leading-none cursor-pointer" title="태그 추가 (Enter)">↵</button>
+              <button type="button" onclick="closeTagInput()" class="text-slate-400 hover:text-rose-400 text-xs font-bold px-0.5 leading-none cursor-pointer" title="입력 닫기 (Esc)">✕</button>
+            </div>
+
+            <!-- 태그 추가 열기 버튼 -->
+            <button id="btn-open-tag" type="button" onclick="openTagInput()" class="tag-add-chip" title="새 태그 추가">+</button>
+          </div>
+          <!-- 파티 참여 중일 때 썸네일 버튼 아래쪽에 표시되는 아바타 스택 -->
+          <button type="button" id="channel-party-chip" onclick="togglePartyPopover()" class="hidden party-avatar-stack-chip flex-shrink-0" title="합방 파티 참여자 보기"></button>
         </div>
       </div>
 
@@ -648,35 +308,31 @@
           <span>📣</span> 전광판 설정
         </button>
       </div>
+      </div>
 
-      <!-- 태그 영역 (+ 버튼 상호작용 방식) -->
-      <div class="space-y-0.5">
-        <div class="flex items-center justify-between h-5">
-          <label class="text-[11px] font-bold text-slate-100 uppercase tracking-wider leading-none flex items-center gap-1">
-            <span>태그</span>
-            <span id="dot-dirty-tags" class="dot-dirty" style="display:none;" title="태그 변경됨"></span>
-          </label>
-          <span id="tag-count-label" class="text-[9.5px] text-slate-400 font-medium leading-none">0/5</span>
-        </div>
-        <div id="tag-container" class="flex flex-wrap items-center gap-1 min-h-[22px]">
-          <!-- 태그 칩 목록 (동적 렌더링) -->
-          <div id="tag-chips-wrapper" class="flex flex-wrap items-center gap-1"></div>
-
-          <!-- 인라인 태그 입력 상자 (정적 DOM 유지: 한글 IME 좌표 이탈 방지) -->
-          <div id="tag-inline-box" class="relative inline-flex items-center gap-1 bg-[#0B0F15] border border-[#00FFA3] rounded px-1.5 py-0.5 shadow-[0_0_8px_rgba(0,255,163,0.25)]" style="display:none;">
-            <!-- 플로팅 글자수 카운터 배지 (n/15) -->
-            <span id="tag-char-counter" class="absolute -top-3 right-0 text-[8.5px] font-bold px-1 py-0 rounded bg-[#0B0F15] border border-[#00FFA3]/50 text-[#00FFA3] shadow-md select-none pointer-events-none transition-colors duration-150">0/15</span>
-            <span class="text-[#00FFA3] text-xs font-bold select-none leading-none">#</span>
-            <input id="tag-inline-input" type="text" oninput="updateTagCharCounter()" class="bg-transparent text-white text-xs outline-none w-20 sm:w-24 leading-normal" placeholder="태그 입력" maxlength="15" autocomplete="off" spellcheck="false" />
-            <button type="button" onclick="confirmTagInput()" class="text-[#00FFA3] hover:text-white text-xs font-bold px-0.5 leading-none cursor-pointer" title="태그 추가 (Enter)">↵</button>
-            <button type="button" onclick="closeTagInput()" class="text-slate-400 hover:text-rose-400 text-xs font-bold px-0.5 leading-none cursor-pointer" title="입력 닫기 (Esc)">✕</button>
+      <!-- 카드 플립: 썸네일 편집 전용 화면 (16:9 풀폭 + 프로그램 아이콘 + 상단 삭제 + X 복귀) -->
+      <div id="broadcast-card-thumbnail" class="hidden space-y-2.5">
+        <div class="flex items-center justify-between h-6">
+          <div class="flex items-center gap-2">
+            <label class="text-[15px] font-bold text-slate-100 uppercase tracking-wider leading-none">방송 썸네일</label>
+            <button type="button" onclick="deleteCurrentThumbnail()" class="thumb-header-del-btn" title="등록된 썸네일 삭제">삭제</button>
           </div>
-
-          <!-- 태그 추가 열기 버튼 -->
-          <button id="btn-open-tag" type="button" onclick="openTagInput()" class="inline-flex items-center gap-1 text-[10.5px] font-medium text-slate-300 hover:text-[#00FFA3] bg-[#121721] hover:bg-[#161F2E] border border-dashed border-[#1E2738] hover:border-[#00FFA3]/50 px-1.5 py-0.2 rounded transition-all cursor-pointer select-none" title="새 태그 추가">
-            <span class="text-xs font-bold leading-none">+</span>
-            <span class="leading-none">태그 추가</span>
+          <button type="button" id="btn-close-thumb-view" onclick="toggleBroadcastThumbView(false)" aria-label="기본 설정으로 돌아가기" title="기본 설정으로 돌아가기" class="w-6 h-6 rounded-md bg-chzzk-card border border-chzzk-border flex items-center justify-center hover:border-chzzk-muted transition-colors cursor-pointer">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#5A6577" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
           </button>
+        </div>
+        <div id="thumbnail-toolbar-wrap" class="relative w-full" data-has-thumb="false">
+          <div id="btn-thumbnail" role="button" tabindex="0" onclick="openThumbnailModal()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openThumbnailModal();}" class="relative w-full aspect-video rounded-lg bg-[#090D13] hover:bg-[#121721] border border-dashed border-[#243044] hover:border-[#00FFA3]/50 text-slate-200 hover:text-white overflow-hidden flex items-center justify-center transition-all cursor-pointer group" title="방송 썸네일 관리 (없음 · 클릭해 등록)">
+            <img id="thumbnail-btn-img" src="" alt="방송 썸네일" class="hidden w-full h-full object-cover" />
+            <span id="thumbnail-empty-state" class="flex flex-col items-center justify-center gap-1.5 text-[11px] font-semibold text-slate-400 group-hover:text-[#00FFA3] transition-colors pointer-events-none">
+              <img src="/app-icon.png" alt="CHZZK Dock" class="w-8 h-8 rounded-lg opacity-80" />
+              <span class="leading-none">이미지 선택</span>
+            </span>
+            <div id="thumbnail-hover-edit" class="hidden absolute inset-0 bg-[#080B10]/70 items-center justify-center gap-1.5 opacity-0 transition-opacity">
+              <button type="button" onclick="event.stopPropagation(); openThumbnailModal()" class="thumb-hover-btn-edit">변경</button>
+              <button type="button" onclick="event.stopPropagation(); deleteCurrentThumbnail()" class="thumb-hover-btn-del">삭제</button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -695,21 +351,437 @@
 
     <!-- ===== Load & Save & Preset Action (UI 하단 종료점) ===== -->
     <div class="flex items-center gap-1.5 animate-slide-up pt-0.5 pb-0" style="animation-delay: 0.1s">
-      <button id="btn-load-settings" onclick="if (checkLoginGuard('방송 설정 불러오기')) loadCurrentSettings()" class="px-2.5 py-1.5 rounded-lg bg-[#161F2E] border border-[#1E2738] hover:border-[#00FFA3]/50 text-slate-300 hover:text-[#00FFA3] transition-all text-[11.5px] font-medium flex items-center justify-center gap-1.5 cursor-pointer flex-shrink-0" title="치지직 현재 방송 설정 다시 불러오기 (수정 취소/동기화)">
-        <svg id="load-spinner" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
+      <button id="btn-load-settings" onclick="if (checkLoginGuard('방송 설정 불러오기')) loadCurrentSettings()" class="h-[38px] px-3 rounded-lg bg-[#161F2E] border border-[#1E2738] hover:border-[#00FFA3]/50 text-slate-300 hover:text-[#00FFA3] transition-all text-[12.5px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer flex-shrink-0" title="치지직 현재 방송 설정 다시 불러오기 (수정 취소/동기화)">
+        <svg id="load-spinner" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
         <span>불러오기</span>
       </button>
-      <button id="btn-save" class="save-btn flex-1 !w-auto !py-1.5 text-xs font-bold" onclick="saveAll()">
+      <button id="btn-save" class="save-btn flex-1 !w-auto !h-[38px] !py-0 text-[15px] font-bold" onclick="saveAll()">
         <span id="save-text">적용</span>
         <svg id="save-spinner" class="animate-spin ml-1.5 inline-block" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="display:none;"><circle cx="12" cy="12" r="10" stroke-opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" stroke-linecap="round"/></svg>
       </button>
-      <button type="button" id="btn-preset-manage" onclick="openPresetLoadModal()" class="px-2.5 py-1.5 rounded-lg bg-[#121721] hover:bg-[#161F2E] border border-[#243044] hover:border-[#00FFA3]/50 text-slate-200 hover:text-[#00FFA3] transition-all text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer flex-shrink-0 max-w-[135px]" title="방송 프리셋 관리 (불러오기, 저장, 덮어쓰기)">
-        <span>📋</span>
-        <span id="preset-toolbar-name" class="truncate">프리셋</span>
-        <span id="preset-slot-count-badge" class="text-[9.5px] font-mono text-[#00FFA3]">0/10</span>
-      </button>
     </div>
   </div>
+
+  <!-- ===== 우측 슬라이드 도구 메뉴 서랍 ===== -->
+  <div id="menu-drawer-backdrop" class="menu-drawer-backdrop" onclick="closeMenuDrawer()" aria-hidden="true"></div>
+  <aside id="menu-drawer" class="menu-drawer" aria-label="도구 메뉴" aria-hidden="true">
+    <div class="flex items-center justify-between pb-2 border-b border-[#1E2738] flex-shrink-0">
+      <span id="menu-drawer-title" class="text-[15px] font-extrabold text-white tracking-wide">메뉴</span>
+      <button type="button" id="btn-close-menu-drawer" onclick="closeMenuDrawer()" aria-label="메뉴 닫기" title="닫기" class="w-6 h-6 rounded-md bg-chzzk-card border border-chzzk-border flex items-center justify-center hover:border-chzzk-muted transition-colors cursor-pointer">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#5A6577" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+
+    <div id="menu-drawer-main" class="flex-1 flex flex-col min-h-0 gap-2">
+      <div class="flex-1 overflow-y-auto space-y-1.5 pr-0.5">
+        <div class="text-[10px] font-extrabold text-slate-500 tracking-wider px-1 pt-1">기능</div>
+        <button type="button" id="menu-item-chat" onclick="openMenuFeature('chat')" class="menu-drawer-item menu-drawer-new-window" title="치지직 실시간 채팅창 새 창으로 열기">
+          <span class="menu-drawer-icon" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5Z" fill="#10B981"/><line x1="8" y1="10.5" x2="16" y2="10.5" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/><line x1="8" y1="14" x2="13.5" y2="14" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/></svg>
+          </span>
+          <span class="menu-drawer-label">채팅창</span>
+        </button>
+        <button type="button" id="menu-item-remote" onclick="openMenuFeature('remote')" class="menu-drawer-item" title="치지직 리모컨 패널 열기">
+          <span class="menu-drawer-icon" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><rect x="5" y="2" width="14" height="20" rx="2.5" fill="#7C3AED"/><rect x="7.5" y="5" width="9" height="7" rx="1.2" fill="#C4B5FD"/><circle cx="12" cy="17.2" r="1.7" fill="#FFFFFF"/></svg>
+          </span>
+          <span class="menu-drawer-label">리모컨</span>
+        </button>
+        <button type="button" id="menu-item-urls" onclick="openMenuFeature('urls')" class="menu-drawer-item" title="오버레이 &amp; 방송 소스 열기">
+          <span class="menu-drawer-icon" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="m12 3 10 5-10 5L2 8z" fill="#00FFA3" fill-opacity="0.85"/><path d="m2 12 10 5 10-5" stroke="#38BDF8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="m2 16.5 10 5 10-5" stroke="#A78BFA" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+          <span class="menu-drawer-label">오버레이</span>
+        </button>
+
+        <div class="text-[10px] font-extrabold text-slate-500 tracking-wider px-1 pt-2">방송관리</div>
+        <button type="button" id="btn-party-popover" onclick="openMenuFeature('party')" class="menu-drawer-item" title="치지직 합방 파티 관리">
+          <span class="menu-drawer-icon" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><circle cx="9" cy="7.5" r="3.5" fill="#06B6D4"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0" fill="#0891B2"/><circle cx="17.5" cy="8.5" r="2.5" fill="#34D399"/><path d="M16.5 14.2a4.5 4.5 0 0 1 5 4.8" stroke="#34D399" stroke-width="2.2" stroke-linecap="round"/></svg>
+          </span>
+          <span id="party-btn-text" class="menu-drawer-label">파티</span>
+          <span id="party-btn-count-badge" class="hidden absolute right-2.5 text-[9.5px] px-1.5 py-0.5 rounded-full bg-[#00FFA3]/15 border border-[#00FFA3]/40 text-[#00FFA3] font-mono font-extrabold leading-none">0명</span>
+        </button>
+        <button type="button" id="menu-item-donations" onclick="openMenuFeature('donations')" class="menu-drawer-item" title="후원 제어 및 수익 요약">
+          <span class="menu-drawer-icon" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+              <path d="M3 10.5L17.2 4.5C19.6 5.9 21 7.9 21.5 10.2L3 11.2V10.5Z" fill="#FFE066"/>
+              <path d="M3 11L21.5 10.2V18.8C21.5 19.5 21 20 20.3 20H4.2C3.5 20 3 19.5 3 18.8V11Z" fill="#FBBF24"/>
+              <path d="M18.2 10.3L21.5 10.2V18.8C21.5 19.5 21 20 20.3 20H18.2V10.3Z" fill="#F59E0B"/>
+              <circle cx="15" cy="7.6" r="1.35" fill="#EA580C"/>
+              <circle cx="7.5" cy="14.5" r="2.1" fill="#EA580C"/>
+              <circle cx="13.5" cy="14" r="1.45" fill="#D97706"/>
+              <circle cx="16.8" cy="17.2" r="1.5" fill="#D97706"/>
+              <circle cx="11.2" cy="17.8" r="1.15" fill="#EA580C"/>
+            </svg>
+          </span>
+          <span class="menu-drawer-label">후원</span>
+        </button>
+        <button type="button" id="menu-item-chatmode" onclick="openMenuFeature('chatmode')" class="menu-drawer-item" title="실시간 채팅 제어">
+          <span class="menu-drawer-icon" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" fill="#2563EB"/><path d="m9 12 2 2 4-4" stroke="#00FFA3" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+          <span class="menu-drawer-label">채팅</span>
+        </button>
+      </div>
+
+      <div class="pt-2 border-t border-[#1E2738] flex-shrink-0">
+        <button type="button" id="btn-settings" onclick="openMenuFeature('settings')" class="menu-drawer-item" title="설정">
+          <span class="menu-drawer-icon" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" fill="#94A3B8"/><path d="M12 2a10 10 0 0 1 8.66 5L12 12V2Z" fill="#E2E8F0" fill-opacity="0.55"/><circle cx="12" cy="12" r="5" fill="#475569"/><circle cx="12" cy="12" r="2.6" fill="#F8FAFC"/></svg>
+          </span>
+          <span class="menu-drawer-label">설정</span>
+        </button>
+      </div>
+    </div>
+
+    <div id="menu-drawer-subview" class="hidden flex-1 flex-col min-h-0 gap-2">
+      <div class="flex items-center justify-end flex-shrink-0">
+        <button type="button" id="btn-menu-drawer-back" onclick="backToMenuDrawerMain()" class="menu-drawer-back-btn">
+          <span>메뉴</span>
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>
+      </div>
+      <div class="flex-1 overflow-y-auto pr-0.5 space-y-2">
+        <!-- [드로어 서브뷰 3] 합방 파티 관리 -->
+        <div id="popover-party" class="hidden bg-[#0F1522] border border-[#2B3E5E] rounded-xl p-2.5 space-y-2 text-xs">
+          <!-- Step 1: 미참여 선택지 (생성 / 참가) -->
+          <div id="party-step-choose" class="space-y-1.5">
+            <div class="flex items-center justify-between pb-1 border-b border-[#1E2B40]">
+              <span class="text-xs font-bold text-white">합방 파티</span>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5">
+              <button type="button" onclick="showPartySubView('create')" class="w-full py-2 px-2 rounded-lg bg-[#5C3BFF]/20 hover:bg-[#5C3BFF]/35 border border-[#5C3BFF]/50 text-white text-[12px] font-bold text-center cursor-pointer transition-colors">
+                생성
+              </button>
+              <button type="button" onclick="showPartySubView('join')" class="w-full py-2 px-2 rounded-lg bg-[#00FFA3]/12 hover:bg-[#00FFA3]/22 border border-[#00FFA3]/40 text-[#00FFA3] text-[12px] font-bold text-center cursor-pointer transition-colors">
+                참가
+              </button>
+            </div>
+          </div>
+
+          <!-- Step 2A: 파티 생성 입력 폼 -->
+          <div id="party-step-create" class="hidden space-y-2">
+            <div class="flex items-center justify-between">
+              <button type="button" onclick="showPartySubView('choose')" class="text-[11px] text-slate-400 hover:text-white cursor-pointer">← 뒤로</button>
+            </div>
+            <div class="space-y-1">
+              <div class="flex items-center justify-between text-[10.5px]">
+                <label class="text-slate-300 font-medium">파티명</label>
+                <span id="party-create-len" class="text-slate-400 font-mono text-[10px]">0/60</span>
+              </div>
+              <input type="text" id="input-party-create-name" maxlength="60" placeholder="파티명을 입력하세요" oninput="document.getElementById('party-create-len').textContent=this.value.length+'/60'" class="chzzk-input text-xs" autocomplete="off" />
+            </div>
+            <button type="button" onclick="createPartySubmit()" class="w-full py-1.5 rounded-lg bg-[#5C3BFF] hover:bg-[#6E50FF] text-white text-xs font-bold cursor-pointer transition-colors">
+              파티 생성하기
+            </button>
+          </div>
+
+          <!-- Step 2B: 초대 링크 참가 입력 폼 -->
+          <div id="party-step-join" class="hidden space-y-2">
+            <div class="flex items-center justify-between">
+              <button type="button" onclick="showPartySubView('choose')" class="text-[11px] text-slate-400 hover:text-white cursor-pointer">← 뒤로</button>
+            </div>
+            <div class="space-y-1">
+              <label class="text-[10.5px] text-slate-300 font-medium">초대 링크</label>
+              <div class="flex gap-1.5">
+                <input type="text" id="input-party-join-link" placeholder="studio.chzzk.naver.com/party-invite/..." class="chzzk-input flex-1 font-mono text-[10.5px]" autocomplete="off" />
+                <button type="button" onclick="pastePartyInviteClipboard()" class="px-2 rounded-md bg-[#161F2E] hover:bg-[#202B3D] border border-[#2B3E5E] text-slate-200 text-[10.5px] font-bold flex-shrink-0 cursor-pointer">
+                  붙여넣기
+                </button>
+              </div>
+            </div>
+            <button type="button" onclick="joinPartyByInviteLink('input-party-join-link')" class="w-full py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer transition-colors">
+              파티 참가하기
+            </button>
+          </div>
+
+          <!-- Step 3: 파티 참여 중 화면 -->
+          <div id="party-step-active" class="hidden space-y-2">
+            <div class="flex items-center justify-between gap-2 pb-1.5 border-b border-[#1E2B40]">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="font-bold text-white truncate">파티 설정</span>
+                <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#161F2E] text-[#00FFA3] text-[10.5px] font-mono font-bold flex-shrink-0" title="현재 참여 인원">
+                  <span id="party-member-count">1</span>명
+                </span>
+              </div>
+              <div class="flex items-center gap-1 flex-shrink-0">
+                <button type="button" onclick="refreshPartyStatus(true)" class="icon-refresh-btn" title="파티 정보 새로고침" aria-label="파티 정보 새로고침">
+                  <svg id="party-refresh-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- 방장 전용: 파티명 변경 & 초대 링크 관리 -->
+            <div id="party-host-controls" class="space-y-2">
+              <div class="space-y-1">
+                <label for="input-party-edit-name" class="block text-[10.5px] text-slate-400 font-semibold">파티명</label>
+                <div class="flex gap-1">
+                  <input type="text" id="input-party-edit-name" maxlength="60" placeholder="파티명" class="chzzk-input flex-1 text-xs" autocomplete="off" />
+                  <button type="button" id="btn-party-rename" onclick="renamePartySubmit()" class="px-2.5 rounded-md bg-[#161F2E] hover:bg-[#202B3D] border border-[#243044] text-slate-200 text-[11px] font-bold flex-shrink-0 cursor-pointer">
+                    변경
+                  </button>
+                </div>
+              </div>
+              <div class="space-y-1">
+                <label for="field-party-invite-url" class="block text-[10.5px] text-slate-400 font-semibold">초대 링크</label>
+                <div class="flex gap-1">
+                  <input type="password" id="field-party-invite-url" readonly class="chzzk-input flex-1 font-mono text-[10px] select-all" placeholder="초대 링크 불러오는 중..." />
+                  <button type="button" id="btn-party-invite-mask" onclick="toggleFieldMask('field-party-invite-url', this)" class="px-1.5 rounded-md bg-[#161F2E] border border-[#243044] text-slate-300 text-xs cursor-pointer" title="보기/숨기기">👁️</button>
+                  <button type="button" onclick="copyFieldValue('field-party-invite-url', '초대 링크')" class="px-2 rounded-md bg-[#161F2E] border border-[#243044] text-slate-200 text-[10.5px] font-bold flex-shrink-0 cursor-pointer">복사</button>
+                  <button type="button" id="btn-party-reissue-token" onclick="reissuePartyInviteToken()" class="px-2 rounded-md bg-[#00FFA3]/15 hover:bg-[#00FFA3]/25 border border-[#00FFA3]/40 text-[#00FFA3] text-[10.5px] font-bold flex-shrink-0 cursor-pointer" title="새 초대 링크 발급">재발급</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 참여자 목록 -->
+            <div id="party-member-list" class="bg-[#080B12] rounded-lg border border-[#1E2738] p-1.5 space-y-1 max-h-[140px] overflow-y-auto"></div>
+
+            <!-- 종료 / 나가기 단일 버튼 -->
+            <button type="button" id="btn-party-exit" class="w-full py-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900/70 border border-rose-700/60 text-rose-300 text-[11.5px] font-bold cursor-pointer transition-colors">
+              파티 종료
+            </button>
+          </div>
+        </div>
+
+        <!-- [드로어 서브뷰 1] 실시간 채팅 모드 -->
+        <div id="popover-chatmode" class="bg-[#0F1726] border border-[#2B3E5E] rounded-xl p-2.5 space-y-2 hidden">
+          <div class="flex items-center justify-between pb-1.5 border-b border-[#1E2B40]">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="p-1 rounded-md bg-[#161F2E] text-slate-300 text-[11px] leading-none">🛡️</span>
+              <span class="text-xs font-bold text-slate-100">채팅모드</span>
+              <span class="text-[10px] text-slate-400 font-normal truncate">변경 시 방송에 즉시 반영돼요</span>
+            </div>
+            <button type="button" onclick="fetchChatSettingsOnly()" class="icon-refresh-btn" title="채팅 설정 새로고침" aria-label="채팅 설정 새로고침">
+              <svg id="chatmode-refresh-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
+            </button>
+          </div>
+
+          <div class="space-y-1.5">
+            <!-- 1. 채팅 이용 권한 (전체 / 팔로워 / 운영자) -->
+            <div class="p-2 rounded-lg bg-[#141E2E] border border-[#24354D] space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-bold text-slate-200 flex items-center gap-1">
+                  <span>👥</span> <span>채팅 참여 권한</span>
+                </span>
+              </div>
+              <div class="grid grid-cols-3 gap-1">
+                <label class="cursor-pointer select-none flex items-center justify-between px-1.5 py-1 rounded-md bg-[#0A101A] border border-[#1E2E44] hover:border-[#00FFA3]/50 transition-all text-[10.5px] text-slate-200 font-medium min-w-0">
+                  <span class="truncate">모두</span>
+                  <input type="radio" name="chatAvailableGroup" value="ALL" class="chzzk-radio flex-shrink-0" checked onchange="onChatGroupChange('ALL')" />
+                </label>
+                <label class="cursor-pointer select-none flex items-center justify-between px-1.5 py-1 rounded-md bg-[#0A101A] border border-[#1E2E44] hover:border-[#00FFA3]/50 transition-all text-[10.5px] text-slate-200 font-medium min-w-0">
+                  <span class="truncate">팔로워</span>
+                  <input type="radio" name="chatAvailableGroup" value="FOLLOWER" class="chzzk-radio flex-shrink-0" onchange="onChatGroupChange('FOLLOWER')" />
+                </label>
+                <label class="cursor-pointer select-none flex items-center justify-between px-1.5 py-1 rounded-md bg-[#0A101A] border border-[#1E2E44] hover:border-[#00FFA3]/50 transition-all text-[10.5px] text-slate-200 font-medium min-w-0">
+                  <span class="truncate">운영자</span>
+                  <input type="radio" name="chatAvailableGroup" value="MANAGER" class="chzzk-radio flex-shrink-0" onchange="onChatGroupChange('MANAGER')" />
+                </label>
+              </div>
+
+              <!-- 팔로우 세부 설정 -->
+              <div id="follower-options" class="pt-1.5 border-t border-[#1E2E44] flex items-center justify-between gap-2" style="display:none;">
+                <div class="flex items-center gap-1.5 flex-1 min-w-0">
+                  <label class="text-[10px] text-slate-300 font-medium whitespace-nowrap flex items-center gap-1">
+                    <span>🔒</span> 최소 팔로우
+                  </label>
+                  <select id="min-follower-minute" onchange="applyChatRuleInstant()" class="chzzk-select text-[10px] py-0.5 px-1.5 flex-1 bg-[#0A101A] border-[#1E2E44]">
+                    <option value="0">제한 없음</option>
+                    <option value="5">5분 이상</option>
+                    <option value="10">10분 이상</option>
+                    <option value="30">30분 이상</option>
+                    <option value="60">1시간 이상</option>
+                  </select>
+                </div>
+                <label for="toggle-sub-exception" class="flex items-center gap-1.5 cursor-pointer select-none pl-2 border-l border-[#1E2E44] flex-shrink-0" title="구독자는 팔로우 시간 제한 무관하게 채팅 가능">
+                  <span class="text-[10px] text-slate-200 font-medium whitespace-nowrap">구독자 예외</span>
+                  <input type="checkbox" id="toggle-sub-exception" onchange="applyChatRuleInstant()" class="chzzk-checkbox-input" checked />
+                </label>
+              </div>
+            </div>
+
+            <!-- 2. 이모티콘 전용 모드 -->
+            <div class="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[#141E2E] border border-[#24354D]">
+              <div class="flex flex-col">
+                <span class="flex items-center gap-1.5 text-xs font-medium text-slate-200">
+                  <span>😀</span> <span>이모티콘 전용 모드</span>
+                </span>
+                <span class="text-[9.5px] text-slate-400 ml-5">이모티콘만 전송 허용 (채팅 도배 방지)</span>
+              </div>
+              <label class="toggle-switch">
+                <input type="checkbox" id="toggle-emoji-mode" aria-label="이모티콘 전용 모드" onchange="updateChatEmojiMode(this.checked)">
+                <span class="toggle-slider"></span>
+              </label>
+            </div>
+
+            <!-- 3. 저속 모드 -->
+            <div class="px-2.5 py-1.5 rounded-lg bg-[#141E2E] border border-[#24354D] space-y-1.5">
+              <div class="flex items-center justify-between">
+                <div class="flex flex-col">
+                  <span class="flex items-center gap-1.5 text-xs font-medium text-slate-200">
+                    <span>⏱️</span> <span>저속 모드</span>
+                  </span>
+                  <span class="text-[9.5px] text-slate-400 ml-5">메시지 재전송 딜레이 지정</span>
+                </div>
+                <span id="slow-mode-status" class="px-1.5 py-0.5 rounded text-[10px] bg-[#0A101A] border border-[#1E2E44] text-slate-300 font-mono font-bold">OFF</span>
+              </div>
+              <select id="select-slow-mode" class="chzzk-select text-xs py-1 px-2 bg-[#0A101A] border-[#1E2E44] w-full" onchange="updateChatSlowMode(Number(this.value))">
+                <option value="0">끄기 (일반 속도)</option>
+                <option value="3">3초 간격</option>
+                <option value="5">5초 간격</option>
+                <option value="10">10초 간격</option>
+                <option value="30">30초 간격</option>
+                <option value="60">1분 간격</option>
+                <option value="120">2분 간격</option>
+                <option value="300">5분 간격</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- [드로어 서브뷰 2] 후원 & 수익 요약 -->
+        <div id="popover-donations" class="bg-[#0F1522] border border-[#2B3E5E] rounded-xl p-2.5 space-y-2 hidden">
+          <div class="flex items-center justify-between gap-1.5 pb-1.5 border-b border-[#1E2B40]">
+            <div id="donations-liquid-tabs" class="flex-1 liquid-tab-group liquid-full">
+              <div class="liquid-pill"></div>
+              <button type="button" id="donations-popover-tab-settings" onclick="switchDonationsPopoverTab('settings')" class="liquid-tab-btn active !py-1">
+                <span>⭐</span> <span>후원 제어</span>
+              </button>
+              <button type="button" id="donations-popover-tab-revenue" onclick="switchDonationsPopoverTab('revenue')" class="liquid-tab-btn !py-1">
+                <span>🪙</span> <span>수익 요약</span>
+              </button>
+            </div>
+            <button type="button" onclick="refreshDonationsAndRevenue()" class="icon-refresh-btn" title="후원 &amp; 수익 새로고침" aria-label="후원 및 수익 새로고침">
+              <svg id="donations-popover-refresh-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
+            </button>
+          </div>
+
+          <!-- 탭 1: 후원 제어 -->
+          <div id="donations-popover-content-settings" class="space-y-1.5 tab-pane-animate">
+            <!-- 채팅 후원 -->
+            <div class="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[#0B0F15] border border-[#1E2738]">
+              <span class="flex items-center gap-2 text-xs font-medium text-slate-200">
+                <span>💬</span> <span>채팅 후원</span>
+              </span>
+              <div class="flex items-center gap-1.5">
+                <button type="button" id="btn-dsetting-chat" onclick="openDonationModal('chat')" class="px-2 py-0.5 rounded text-[10px] font-semibold flex items-center gap-1 transition-all bg-[#121721] border border-[#243044] hover:border-[#00FFA3]/50 text-slate-200 hover:text-white cursor-pointer" title="채팅 후원 세부 설정">
+                  <span>⚙️</span><span>설정</span>
+                </button>
+                <label class="toggle-switch">
+                  <input type="checkbox" id="toggle-chat-donation" aria-label="채팅 후원" onchange="updateDonationSetting('CHAT')">
+                  <span class="toggle-slider"></span>
+                </label>
+              </div>
+            </div>
+
+            <!-- 영상 후원 -->
+            <div class="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[#0B0F15] border border-[#1E2738]">
+              <span class="flex items-center gap-2 text-xs font-medium text-slate-200">
+                <span>🎬</span> <span>영상(영도) 후원</span>
+              </span>
+              <div class="flex items-center gap-1.5">
+                <button type="button" id="btn-dsetting-video" onclick="openDonationModal('video')" class="px-2 py-0.5 rounded text-[10px] font-semibold flex items-center gap-1 transition-all bg-[#121721] border border-[#243044] hover:border-[#00FFA3]/50 text-slate-200 hover:text-white cursor-pointer" title="영상 후원 세부 설정">
+                  <span>⚙️</span><span>설정</span>
+                </button>
+                <label class="toggle-switch">
+                  <input type="checkbox" id="toggle-video-donation" aria-label="영상 후원" onchange="updateDonationSetting('VIDEO')">
+                  <span class="toggle-slider"></span>
+                </label>
+              </div>
+            </div>
+
+            <!-- 미션 후원 -->
+            <div class="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[#0B0F15] border border-[#1E2738]">
+              <span class="flex items-center gap-2 text-xs font-medium text-slate-200">
+                <span>🎯</span> <span>미션 후원</span>
+              </span>
+              <div class="flex items-center gap-1.5">
+                <button type="button" id="btn-dsetting-mission" onclick="openDonationModal('mission')" class="px-2 py-0.5 rounded text-[10px] font-semibold flex items-center gap-1 transition-all bg-[#121721] border border-[#243044] hover:border-[#00FFA3]/50 text-slate-200 hover:text-white cursor-pointer" title="미션 후원 세부 설정">
+                  <span>⚙️</span><span>설정</span>
+                </button>
+                <label class="toggle-switch">
+                  <input type="checkbox" id="toggle-mission-donation" aria-label="미션 후원" onchange="updateDonationSetting('MISSION')">
+                  <span class="toggle-slider"></span>
+                </label>
+              </div>
+            </div>
+
+            <!-- 구독 알림 -->
+            <div class="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[#0B0F15] border border-[#1E2738]">
+              <span class="flex items-center gap-2 text-xs font-medium text-slate-200">
+                <span>⭐</span> <span>구독 알림</span>
+              </span>
+              <div class="flex items-center gap-1.5">
+                <button type="button" id="btn-dsetting-sub" onclick="openDonationModal('sub')" class="px-2 py-0.5 rounded text-[10px] font-semibold flex items-center gap-1 transition-all bg-[#121721] border border-[#243044] hover:border-[#00FFA3]/50 text-slate-200 hover:text-white cursor-pointer" title="구독 알림 세부 설정">
+                  <span>⚙️</span><span>설정</span>
+                </button>
+                <label class="toggle-switch">
+                  <input type="checkbox" id="toggle-sub-alert" aria-label="구독 알림" onchange="toggleSubAlertFromMain(this.checked)">
+                  <span class="toggle-slider"></span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <!-- 탭 2: 후원 수익 요약 -->
+          <div id="donations-popover-content-revenue" class="space-y-2 hidden">
+            <!-- 월 선택기 & 조회 -->
+            <div class="flex items-center justify-between bg-[#101620] p-1.5 rounded-lg border border-[#1E2738]">
+              <button onclick="changeRevenueMonth(-1)" class="px-2 py-1 rounded bg-[#161F2E] hover:bg-[#1E2738] text-[10.5px] font-bold text-slate-300 cursor-pointer">◀ 이전 달</button>
+              <div class="text-[10.5px] font-bold text-white flex items-center gap-1.5">
+                <span id="revenue-month-display">2026년 9월</span>
+                <span id="revenue-loading-spinner" class="animate-spin inline-block text-[#00FFA3]" style="display:none;">⏳</span>
+              </div>
+              <button onclick="changeRevenueMonth(1)" class="px-2 py-1 rounded bg-[#161F2E] hover:bg-[#1E2738] text-[10.5px] font-bold text-slate-300 cursor-pointer">다음 달 ▶</button>
+            </div>
+
+            <!-- 2열 레이아웃 -->
+            <div class="grid grid-cols-2 gap-1.5 items-stretch">
+              <div class="flex flex-col gap-1 justify-between">
+                <!-- 총 후원액 -->
+                <div class="section-card !p-1.5 space-y-0.5 flex-1 flex flex-col justify-center">
+                  <div class="flex items-center justify-between gap-1 text-[9.5px] text-slate-400 font-medium">
+                    <span class="flex items-center gap-1"><span>🧀</span> 총 후원액</span>
+                    <button type="button" id="btn-toggle-rev-total" onclick="toggleRevenueFieldPrivacy('total')" class="px-1 py-0.5 rounded bg-[#161F2E] hover:bg-[#1E2738] text-slate-300 hover:text-white leading-none cursor-pointer" title="총 후원액 표시/숨김" aria-label="총 후원액 표시 전환">👁️</button>
+                  </div>
+                  <div id="revenue-total-amount" class="text-xs font-bold text-amber-300 font-mono filter blur-[5px] select-none transition-all">
+                    ₩ ••••••
+                  </div>
+                </div>
+                <!-- 정산 예정액 -->
+                <div class="section-card !p-1.5 space-y-0.5 flex-1 flex flex-col justify-center">
+                  <div class="flex items-center justify-between gap-1 text-[9.5px] text-slate-400 font-medium">
+                    <span class="flex items-center gap-1"><span>💵</span> 정산 예정액</span>
+                    <button type="button" id="btn-toggle-rev-settlement" onclick="toggleRevenueFieldPrivacy('settlement')" class="px-1 py-0.5 rounded bg-[#161F2E] hover:bg-[#1E2738] text-slate-300 hover:text-white leading-none cursor-pointer" title="정산 예정액 표시/숨김" aria-label="정산 예정액 표시 전환">👁️</button>
+                  </div>
+                  <div id="revenue-settlement-amount" class="text-xs font-bold text-[#00FFA3] font-mono filter blur-[5px] select-none transition-all">
+                    ₩ ••••••
+                  </div>
+                </div>
+              </div>
+
+              <!-- 우측 열: 후원 건수 및 정산 상태 카드 -->
+              <div class="section-card !p-2 flex flex-col justify-between space-y-1 min-w-0">
+                <div class="flex items-center justify-between gap-1 text-[9.5px]">
+                  <span class="text-slate-400 whitespace-nowrap">후원 건수</span>
+                  <span id="revenue-donation-count" class="font-bold text-slate-200 font-mono whitespace-nowrap">0건</span>
+                </div>
+                <div class="flex items-center justify-between gap-1 text-[9.5px] pt-1 border-t border-[#1E2738]">
+                  <span class="text-slate-400 whitespace-nowrap">정산 상태</span>
+                  <span id="revenue-settlement-status" class="px-1 py-0.5 rounded text-[8px] font-bold bg-[#161F2E] text-slate-300 truncate max-w-[74px]">미정산</span>
+                </div>
+                <div class="flex items-center justify-between gap-1 text-[9.5px] pt-1 border-t border-[#1E2738]">
+                  <span class="text-slate-400 whitespace-nowrap">정산 입금일</span>
+                  <span id="revenue-paid-date" class="font-mono text-slate-300 text-[9px] whitespace-nowrap">-</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </aside>
 
   <section id="urls-panel" class="settings-panel px-2.5 pt-2 pb-3" aria-labelledby="urls-panel-title">
     <header class="flex items-center justify-between mb-2 border-b border-chzzk-border pb-2">
@@ -872,18 +944,55 @@
           </div>
         </div>
       </details>
+
+      <!-- [그룹 4] 🧪 후원 테스트 알림 (아코디언 접기) -->
+      <details id="accordion-donation-test" class="url-accordion section-card !p-0 overflow-hidden border border-[#243248] hover:border-[#00FFA3]/60 transition-colors group">
+        <summary class="url-accordion-summary cursor-pointer select-none list-none px-2.5 py-2 bg-[#121926] hover:bg-[#172133] flex items-center justify-between text-xs font-bold text-slate-200 transition-colors">
+          <span class="flex items-center gap-1">
+            <span>🧪</span> <span>후원 테스트 알림</span>
+          </span>
+          <span class="url-accordion-pill px-1.5 py-0.5 rounded bg-[#00FFA3]/12 border border-[#00FFA3]/35 text-[#00FFA3] text-[9.5px] font-bold flex items-center gap-1">
+            <span>4종</span>
+            <span class="inline-block transition-transform duration-150 group-open:rotate-90">▸</span>
+          </span>
+        </summary>
+        <div class="p-2 border-t border-[#1E2738] space-y-1.5">
+          <div class="text-[10px] text-slate-400 leading-snug">
+            클릭 시 치지직 후원 알림 오버레이 URL로 테스트 알림을 즉시 발송합니다.
+          </div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button type="button" onclick="sendDonationTestAlert('chat', this)" class="py-2 px-2 rounded-lg bg-[#131B29] hover:bg-[#00FFA3]/10 border border-[#243248] hover:border-[#00FFA3]/60 text-[11px] font-bold text-slate-200 hover:text-[#00FFA3] transition-all flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+              <span>💬 채팅 후원 테스트</span>
+            </button>
+            <button type="button" onclick="sendDonationTestAlert('video', this)" class="py-2 px-2 rounded-lg bg-[#131B29] hover:bg-[#00FFA3]/10 border border-[#243248] hover:border-[#00FFA3]/60 text-[11px] font-bold text-slate-200 hover:text-[#00FFA3] transition-all flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+              <span>🎬 영상 후원 테스트</span>
+            </button>
+            <button type="button" onclick="sendDonationTestAlert('mission', this)" class="py-2 px-2 rounded-lg bg-[#131B29] hover:bg-[#00FFA3]/10 border border-[#243248] hover:border-[#00FFA3]/60 text-[11px] font-bold text-slate-200 hover:text-[#00FFA3] transition-all flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+              <span>🎯 미션 후원 테스트</span>
+            </button>
+            <button type="button" onclick="sendDonationTestAlert('party', this)" class="py-2 px-2 rounded-lg bg-[#131B29] hover:bg-[#00FFA3]/10 border border-[#243248] hover:border-[#00FFA3]/60 text-[11px] font-bold text-slate-200 hover:text-[#00FFA3] transition-all flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+              <span>🎉 파티 후원 테스트</span>
+            </button>
+          </div>
+        </div>
+      </details>
     </div>
   </section>
 
   <!-- ===== CHZZK REMOTE CONTROL PANEL ===== -->
   <div id="remote-panel" class="settings-panel !px-2.5 !py-2.5 !flex flex-col gap-2 !overflow-hidden">
-    <!-- 1행 통합 헤더: 클릭 가능한 공식 리모컨 버튼(좌) + 물방울 탭(우) + 닫기 -->
+    <!-- 1행 통합 헤더: 커스텀 리모컨 새창(좌) + 공식 리모컨 버튼 + 물방울 탭(우) + 닫기 -->
     <div class="flex items-center justify-between gap-1 pb-2 border-b border-chzzk-border flex-shrink-0">
-      <button type="button" onclick="openRemoteWebview()" class="remote-official-btn" title="공식 리모컨 열기">
-        <span class="text-xs">🎮</span>
-        <span class="text-[11.5px] font-bold text-white">치지직 리모컨</span>
-        <svg class="ext-arrow" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7"/><path d="M7 7h10v10"/></svg>
-      </button>
+      <div class="flex items-center gap-1 min-w-0">
+        <button type="button" id="btn-custom-remote-popout" onclick="openCustomRemoteWebview()" class="w-6 h-6 rounded-md bg-chzzk-card border border-chzzk-border flex items-center justify-center text-slate-300 hover:border-[#00FFA3]/60 hover:text-[#00FFA3] transition-colors flex-shrink-0 cursor-pointer" title="커스텀 리모컨 새 창으로 열기" aria-label="커스텀 리모컨 새 창으로 열기">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+        </button>
+        <button type="button" onclick="openRemoteWebview()" class="remote-official-btn" title="공식 리모컨 열기">
+          <span class="text-xs">🎮</span>
+          <span class="text-[11.5px] font-bold text-white">치지직 리모컨</span>
+          <svg class="ext-arrow" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7"/><path d="M7 7h10v10"/></svg>
+        </button>
+      </div>
       <div class="flex items-center gap-1 min-w-0">
         <div id="remote-liquid-tabs" class="liquid-tab-group">
           <div class="liquid-pill"></div>
@@ -892,7 +1001,7 @@
           <button type="button" id="remote-tab-btn-mission" onclick="switchRemoteTab('mission')" class="liquid-tab-btn">미션</button>
           <button type="button" id="remote-tab-btn-party" onclick="switchRemoteTab('party')" class="liquid-tab-btn">파티 후원</button>
         </div>
-        <button type="button" onclick="toggleRemotePanel()" class="w-6 h-6 rounded-md bg-chzzk-card border border-chzzk-border flex items-center justify-center hover:border-chzzk-muted transition-colors flex-shrink-0 cursor-pointer" title="리모컨 닫기">
+        <button type="button" id="btn-close-remote-panel" onclick="toggleRemotePanel()" class="w-6 h-6 rounded-md bg-chzzk-card border border-chzzk-border flex items-center justify-center hover:border-chzzk-muted transition-colors flex-shrink-0 cursor-pointer" title="리모컨 닫기">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#5A6577" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </div>
@@ -1867,13 +1976,16 @@ SOFTWARE.</div>
           </button>
         </div>
 
-        <!-- 우측 액션: 이미지 변경 / 삭제 -->
+        <!-- 우측 액션: 이미지 변경 / 붙여넣기 / 삭제 -->
         <div class="flex items-center gap-1">
           <button type="button" onclick="triggerThumbnailFileInput()" class="px-2 py-0.5 rounded bg-[#161F2E] hover:bg-[#1E2738] border border-[#243044] hover:border-[#00FFA3]/50 text-slate-200 hover:text-white text-[10.5px] font-medium cursor-pointer transition-colors flex items-center gap-1" title="새 이미지 파일 선택">
-            <span>📁</span> <span>이미지 변경</span>
+            <span>📁</span> <span>변경</span>
           </button>
-          <button type="button" id="btn-thumbnail-delete" onclick="deleteCurrentThumbnail()" class="px-1.5 py-0.5 rounded bg-[#1F1418] hover:bg-rose-950/60 border border-rose-900/40 hover:border-rose-500/60 text-rose-300 text-[10.5px] font-medium cursor-pointer transition-colors hidden" title="썸네일 제거 (방송 화면으로 복원)">
-            <span>🗑️</span>
+          <button type="button" onclick="pasteThumbnailFromClipboard()" class="px-2 py-0.5 rounded bg-[#161F2E] hover:bg-[#1E2738] border border-[#243044] hover:border-[#00FFA3]/50 text-slate-200 hover:text-white text-[10.5px] font-medium cursor-pointer transition-colors flex items-center gap-1" title="클립보드 이미지 붙여넣기 (Ctrl+V)">
+            <span>📋</span> <span>붙여넣기</span>
+          </button>
+          <button type="button" id="btn-thumbnail-delete" onclick="deleteCurrentThumbnail()" class="px-2 py-0.5 rounded bg-[#1F1418] hover:bg-rose-950/60 border border-rose-900/40 hover:border-rose-500/60 text-rose-300 text-[10.5px] font-medium cursor-pointer transition-colors hidden flex items-center gap-1" title="썸네일 제거 (방송 화면으로 복원)">
+            <span>🗑️</span> <span>삭제</span>
           </button>
         </div>
       </div>
@@ -1885,7 +1997,7 @@ SOFTWARE.</div>
           <div id="thumb-empty-placeholder" onclick="triggerThumbnailFileInput()" class="flex flex-col items-center justify-center gap-1.5 p-4 text-center cursor-pointer hover:bg-[#161F2E]/40 transition-colors w-full h-full">
             <span class="text-2xl text-slate-500">➕</span>
             <div class="text-xs font-semibold text-slate-200">썸네일 이미지 등록</div>
-            <div class="text-[10px] text-slate-400">1280x720 권장 (클릭하여 파일 선택)</div>
+            <div class="text-[10px] text-slate-400">1280x720 권장 (클릭 선택 또는 Ctrl+V 붙여넣기)</div>
           </div>
 
           <!-- 단 하나의 원본 이미지 (Fill 맞춤 및 상하/좌우 이동) -->
@@ -1949,7 +2061,7 @@ SOFTWARE.</div>
           <span class="text-sm">📋</span>
           <span class="text-xs font-bold text-white">방송 프리셋</span>
           <span id="load-modal-slot-count" class="text-[9.5px] px-1.5 py-0.2 rounded bg-[#0D131B] text-slate-400 font-mono border border-[#243044]">
-            0 / 10
+            0개
           </span>
         </div>
         <button type="button" onclick="closePresetLoadModal()" class="w-6 h-6 rounded hover:bg-white/5 text-slate-400 hover:text-white flex items-center justify-center text-xs font-bold cursor-pointer">

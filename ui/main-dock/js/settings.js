@@ -80,7 +80,11 @@
       const hdrIcon = document.getElementById('header-theme-icon');
       if (iconEl) iconEl.textContent = normalized === 'light' ? '☀️' : '🌙';
       if (textEl) textEl.textContent = normalized === 'light' ? '라이트 모드' : '다크 모드';
-      if (hdrIcon) hdrIcon.textContent = normalized === 'light' ? '☀️' : '🌙';
+      if (hdrIcon) {
+        hdrIcon.innerHTML = normalized === 'light'
+          ? '<svg width="17" height="17" viewBox="0 0 24 24" fill="#EF4444" stroke="#EF4444" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>'
+          : '<svg width="17" height="17" viewBox="0 0 24 24" fill="#FACC15" stroke="#FACC15" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>';
+      }
       if (typeof refreshRemoteFilterChipContrast === 'function') {
         refreshRemoteFilterChipContrast();
       }
@@ -118,6 +122,11 @@
           },
           onBroadcastUpdated: (b) => {
             if (typeof syncBroadcastFromDock === 'function') syncBroadcastFromDock(b);
+          },
+          onSessionChanged: (cid) => {
+            if (typeof refreshActiveSession === 'function' && (!cid || cid !== userChannelId)) {
+              refreshActiveSession();
+            }
           }
         }
       );
@@ -550,8 +559,7 @@
       if (ok && typeof checkForUpdate === 'function') checkForUpdate(true);
     }
 
-    // ===== [FEAT-06-03] 방송 정보 프리셋 관리 파이프라인 (최대 10개, 단일 모달) =====
-    const MAX_PRESET_SLOTS = 10;
+    // ===== [FEAT-06-03] 방송 정보 프리셋 관리 파이프라인 (개수 제한 없음, 단일 모달) =====
     const MAX_PRESET_NAME_LEN = 10;
     let broadcastPresets = [];
     let activePresetId = null;
@@ -591,10 +599,6 @@
 
 
     function updatePresetToolbarLabel() {
-      const badgeEl = document.getElementById('preset-slot-count-badge');
-      if (badgeEl) {
-        badgeEl.textContent = `${broadcastPresets.length}/${MAX_PRESET_SLOTS}`;
-      }
       const nameEl = document.getElementById('preset-toolbar-name');
       const btnEl = document.getElementById('btn-preset-manage');
       const activePreset = activePresetId ? broadcastPresets.find(p => p.id === activePresetId) : null;
@@ -616,6 +620,7 @@
     // ===== [FEAT-06-06] 썸네일 이미지 관리 & 멀티 비율 크롭 엔진 (Wallpaper Engine Fill 맞춤 방식) =====
     // ===== [FEAT-06-06] 썸네일 이미지 관리 & 멀티 비율 크롭 엔진 (단일 뷰 통합) =====
     let currentCropImage = null;
+    let currentCropObjectUrl = null;
     let cropAspectRatio = '16:9'; // '16:9' | '1:1' | 'free'
     let cropBoxW = 320;
     let cropBoxH = 180;
@@ -672,22 +677,32 @@
     }
 
 
-    function resetThumbnailModalToEmpty() {
+    function releaseThumbnailCropResources() {
+      if (currentCropObjectUrl) {
+        URL.revokeObjectURL(currentCropObjectUrl);
+        currentCropObjectUrl = null;
+      }
       currentCropImage = null;
-      currentBaseScale = 1.0;
+      activeCropDrag = null;
+      unbindCropWindowListeners();
       const cropImg = document.getElementById('thumb-crop-img');
+      if (cropImg) {
+        cropImg.src = '';
+        cropImg.classList.add('hidden');
+      }
+    }
+
+    function resetThumbnailModalToEmpty() {
+      releaseThumbnailCropResources();
+      currentBaseScale = 1.0;
       const box = document.getElementById('thumb-crop-box');
       const emptyEl = document.getElementById('thumb-empty-placeholder');
       const delBtn = document.getElementById('btn-thumbnail-delete');
       const controls = document.getElementById('thumb-crop-controls');
 
-      if (cropImg) {
-        cropImg.src = '';
-        cropImg.classList.add('hidden');
-      }
       if (box) box.style.display = 'none';
       if (emptyEl) emptyEl.classList.remove('hidden');
-      if (delBtn) delBtn.classList.add('hidden');
+      if (delBtn) delBtn.classList.toggle('hidden', !(currentLiveSetting && currentLiveSetting.defaultThumbnailImageUrl));
       if (controls) controls.classList.add('opacity-40', 'pointer-events-none');
     }
 
@@ -695,7 +710,7 @@
     function closeThumbnailModal() {
       const modal = document.getElementById('modal-thumbnail');
       if (modal) modal.classList.add('hidden');
-      activeCropDrag = null;
+      releaseThumbnailCropResources();
     }
 
 
@@ -717,39 +732,98 @@
     }
 
 
-    function handleThumbnailFileSelect(e) {
-      const file = e.target.files && e.target.files[0];
+    function loadThumbnailFile(file, clearInputEl = null) {
       if (!file) return;
 
-      // 1. 파일 크기 검증 (5MB)
       if (file.size > 5 * 1024 * 1024) {
         showToast('용량 초과', 'warn', '이미지 파일 크기는 5MB 이하여야 합니다.');
-        e.target.value = '';
+        if (clearInputEl) clearInputEl.value = '';
         return;
       }
 
-      // 2. 확장자 검증
       const allowedExts = ['png', 'pjp', 'jfif', 'jpe', 'pjpeg', 'jpeg', 'jpg', 'gif', 'bmp', 'webp'];
-      const ext = (file.name.split('.').pop() || '').toLowerCase();
-      if (!allowedExts.includes(ext)) {
+      const ext = ((file.name || '').split('.').pop() || '').toLowerCase();
+      const isMimeImage = typeof file.type === 'string' && file.type.startsWith('image/');
+      if (!allowedExts.includes(ext) && !isMimeImage) {
         showToast('형식 오류', 'warn', '지원되지 않는 이미지 파일 형식입니다.');
-        e.target.value = '';
+        if (clearInputEl) clearInputEl.value = '';
         return;
       }
 
-      // 3. 브라우저 디코더로 유효성 검증 후 크롭 화면으로 즉시 전환
+      releaseThumbnailCropResources();
       const objectUrl = URL.createObjectURL(file);
+      currentCropObjectUrl = objectUrl;
       const img = new Image();
       img.onload = () => {
-        startThumbnailCrop(img, file.name);
+        if (currentCropObjectUrl !== objectUrl) {
+          URL.revokeObjectURL(objectUrl);
+          return;
+        }
+        startThumbnailCrop(img, file.name || 'clipboard.png');
       };
       img.onerror = () => {
         showToast('이미지 오류', 'warn', '손상되었거나 읽을 수 없는 이미지 파일입니다.');
+        if (currentCropObjectUrl === objectUrl) currentCropObjectUrl = null;
         URL.revokeObjectURL(objectUrl);
-        e.target.value = '';
+        if (clearInputEl) clearInputEl.value = '';
       };
       img.src = objectUrl;
     }
+
+    function handleThumbnailFileSelect(e) {
+      const file = e.target.files && e.target.files[0];
+      loadThumbnailFile(file, e.target);
+    }
+
+    async function pasteThumbnailFromClipboard() {
+      try {
+        const res = await chzzkApi.getClipboardImage();
+        if (res.ok) {
+          const blob = await res.blob();
+          if (blob && blob.size > 0) {
+            loadThumbnailFile(blob);
+            return;
+          }
+        } else if (res.status === 404) {
+          showToast('이미지 없음', 'warn', '클립보드에 복사된 이미지가 없습니다.');
+          return;
+        }
+      } catch (_) {}
+
+      if (navigator.clipboard && typeof navigator.clipboard.read === 'function') {
+        try {
+          const items = await navigator.clipboard.read();
+          for (const item of items) {
+            const imgType = item.types.find(t => t.startsWith('image/'));
+            if (imgType) {
+              const blob = await item.getType(imgType);
+              loadThumbnailFile(blob);
+              return;
+            }
+          }
+          showToast('이미지 없음', 'warn', '클립보드에 복사된 이미지가 없습니다.');
+          return;
+        } catch (_) {}
+      }
+      showToast('붙여넣기 안내', 'info', 'Ctrl+V를 눌러 클립보드 이미지를 붙여넣어 주세요.');
+    }
+
+    document.addEventListener('paste', (e) => {
+      const modal = document.getElementById('modal-thumbnail');
+      if (!modal || modal.classList.contains('hidden')) return;
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (const item of items) {
+        if (item.type && item.type.startsWith('image/')) {
+          const file = item.getAsFile();
+          if (file) {
+            e.preventDefault();
+            loadThumbnailFile(file);
+            return;
+          }
+        }
+      }
+    });
 
 
     function startThumbnailCrop(img, fileName) {
@@ -936,7 +1010,64 @@
     }
 
 
+    function handleCropWindowMouseMove(e) {
+      if (!activeCropDrag) return;
+
+      const dx = e.clientX - cropDragStart.mouseX;
+      const dy = e.clientY - cropDragStart.mouseY;
+
+      if (activeCropDrag === 'pan') {
+        // 이미지 이동 (상하/좌우 Pan)
+        cropPanX = cropDragStart.panX + dx;
+        cropPanY = cropDragStart.panY + dy;
+        clampCropPan();
+        applyCropTransform();
+      } else if (cropAspectRatio === 'free') {
+        // 자유 비율 핸들 리사이즈 (이미지 크기는 고정 유지하고 박스만 조절)
+        const stage = document.getElementById('thumb-stage-container');
+        const stageW = (stage && stage.clientWidth) ? stage.clientWidth : 320;
+        const stageH = (stage && stage.clientHeight) ? stage.clientHeight : 220;
+        const info = getCropScaleInfo();
+        const minSize = 60;
+        const maxW = Math.max(minSize, Math.min(info.renderedW, stageW - 8));
+        const maxH = Math.max(minSize, Math.min(info.renderedH, stageH - 8));
+
+        let newW = cropDragStart.boxW;
+        let newH = cropDragStart.boxH;
+
+        if (activeCropDrag.includes('e')) newW = Math.max(minSize, Math.min(maxW, cropDragStart.boxW + dx));
+        if (activeCropDrag.includes('w')) newW = Math.max(minSize, Math.min(maxW, cropDragStart.boxW - dx));
+        if (activeCropDrag.includes('s')) newH = Math.max(minSize, Math.min(maxH, cropDragStart.boxH + dy));
+        if (activeCropDrag.includes('n')) newH = Math.max(minSize, Math.min(maxH, cropDragStart.boxH - dy));
+
+        cropBoxW = Math.round(newW);
+        cropBoxH = Math.round(newH);
+        clampCropPan();
+        applyCropTransform();
+      }
+    }
+
+    function handleCropWindowMouseUp() {
+      activeCropDrag = null;
+    }
+
+    let cropWindowListenersBound = false;
+    function bindCropWindowListeners() {
+      if (cropWindowListenersBound) return;
+      window.addEventListener('mousemove', handleCropWindowMouseMove);
+      window.addEventListener('mouseup', handleCropWindowMouseUp);
+      cropWindowListenersBound = true;
+    }
+
+    function unbindCropWindowListeners() {
+      if (!cropWindowListenersBound) return;
+      window.removeEventListener('mousemove', handleCropWindowMouseMove);
+      window.removeEventListener('mouseup', handleCropWindowMouseUp);
+      cropWindowListenersBound = false;
+    }
+
     function initCropBoxInteractions() {
+      bindCropWindowListeners();
       const stage = document.getElementById('thumb-stage-container');
       const box = document.getElementById('thumb-crop-box');
       if (!stage || !box || box._hasInteractions) return;
@@ -979,49 +1110,6 @@
           boxW: cropBoxW,
           boxH: cropBoxH
         };
-      });
-
-
-
-      window.addEventListener('mousemove', (e) => {
-        if (!activeCropDrag) return;
-
-        const dx = e.clientX - cropDragStart.mouseX;
-        const dy = e.clientY - cropDragStart.mouseY;
-
-        if (activeCropDrag === 'pan') {
-          // 이미지 이동 (상하/좌우 Pan)
-          cropPanX = cropDragStart.panX + dx;
-          cropPanY = cropDragStart.panY + dy;
-          clampCropPan();
-          applyCropTransform();
-        } else if (cropAspectRatio === 'free') {
-          // 자유 비율 핸들 리사이즈 (이미지 크기는 고정 유지하고 박스만 조절)
-          const stage = document.getElementById('thumb-stage-container');
-          const stageW = (stage && stage.clientWidth) ? stage.clientWidth : 320;
-          const stageH = (stage && stage.clientHeight) ? stage.clientHeight : 220;
-          const info = getCropScaleInfo();
-          const minSize = 60;
-          const maxW = Math.max(minSize, Math.min(info.renderedW, stageW - 8));
-          const maxH = Math.max(minSize, Math.min(info.renderedH, stageH - 8));
-
-          let newW = cropDragStart.boxW;
-          let newH = cropDragStart.boxH;
-
-          if (activeCropDrag.includes('e')) newW = Math.max(minSize, Math.min(maxW, cropDragStart.boxW + dx));
-          if (activeCropDrag.includes('w')) newW = Math.max(minSize, Math.min(maxW, cropDragStart.boxW - dx));
-          if (activeCropDrag.includes('s')) newH = Math.max(minSize, Math.min(maxH, cropDragStart.boxH + dy));
-          if (activeCropDrag.includes('n')) newH = Math.max(minSize, Math.min(maxH, cropDragStart.boxH - dy));
-
-          cropBoxW = Math.round(newW);
-          cropBoxH = Math.round(newH);
-          clampCropPan();
-          applyCropTransform();
-        }
-      });
-
-      window.addEventListener('mouseup', () => {
-        activeCropDrag = null;
       });
     }
 
@@ -1075,6 +1163,8 @@
         offCtx.drawImage(currentCropImage, srcX, srcY, srcW, srcH, 0, 0, outW, outH);
 
         const blob = await new Promise((resolve) => offCanvas.toBlob(resolve, 'image/jpeg', 0.92));
+        offCanvas.width = 0;
+        offCanvas.height = 0;
         if (!blob) throw new Error('이미지 변환에 실패했습니다.');
 
         const formData = new FormData();
@@ -1117,10 +1207,8 @@
       } catch (_) {}
 
       if (slotEl) {
-        slotEl.textContent = `${broadcastPresets.length} / ${MAX_PRESET_SLOTS}`;
-        slotEl.className = (broadcastPresets.length >= MAX_PRESET_SLOTS)
-          ? 'text-[9.5px] px-1.5 py-0.2 rounded bg-rose-950 text-rose-400 font-mono border border-rose-800/40'
-          : 'text-[9.5px] px-1.5 py-0.2 rounded bg-[#161F2E] text-slate-400 font-mono border border-[#243044]';
+        slotEl.textContent = `${broadcastPresets.length}개`;
+        slotEl.className = 'text-[9.5px] px-1.5 py-0.2 rounded bg-[#161F2E] text-slate-400 font-mono border border-[#243044]';
       }
 
       renderPresetLoadList();
@@ -1236,7 +1324,7 @@
           domEl('div', { className: 'flex items-center gap-1.5 text-[10px] flex-wrap' },
             domEl('span', {
               className: 'text-[#00FFA3] bg-[#00FFA3]/10 px-1 py-0.2 rounded border border-[#00FFA3]/20 font-medium',
-              text: preset.category_name || '-'
+              text: preset.category_name || '카테고리 없음'
             }),
             ...(preset.tags || []).map(t => domEl('span', { className: 'text-slate-400 bg-[#161F2E] px-1 py-0.2 rounded', text: `#${t}` }))
           ),
@@ -1282,8 +1370,8 @@
       const category_name = (document.getElementById('category-search')?.value || '').trim();
       const category_id = (document.getElementById('category-id')?.value || '').trim();
       const category_type = (document.getElementById('category-type')?.value || '').trim();
-      if (!title || !category_name) {
-        showToast('저장 불가', 'warn', '방송 제목과 카테고리를 먼저 설정해 주세요.');
+      if (!title) {
+        showToast('저장 불가', 'warn', '방송 제목을 먼저 입력해 주세요.');
         return null;
       }
       if (currentTags.length > 5) {
@@ -1390,12 +1478,9 @@
 
       // 1. 방송 제목 적용
       const elTitle = document.getElementById('live-title');
-      const elTitleClear = document.getElementById('title-clear');
-      const countEl = document.getElementById('title-count');
       if (elTitle) {
         elTitle.value = target.title || '';
-        if (countEl) countEl.textContent = `${elTitle.value.length}/50`;
-        if (elTitleClear) elTitleClear.style.display = elTitle.value ? 'block' : 'none';
+        if (typeof syncLiveTitleUI === 'function') syncLiveTitleUI(elTitle.value.length);
         flashElement(elTitle);
       }
 
@@ -1409,6 +1494,7 @@
         if (elCatId) elCatId.value = target.category_id || '';
         if (elCatType) elCatType.value = target.category_type || '';
         if (elCatClear) elCatClear.style.display = (target.category_id || target.category_name) ? 'block' : 'none';
+        if (typeof updateCategoryFavoriteToggleUI === 'function') updateCategoryFavoriteToggleUI();
         flashElement(elCatSearch);
       }
 
@@ -1437,10 +1523,6 @@
       const nameInput = document.getElementById('input-save-new-name');
       const name = nameInput ? nameInput.value.trim() : '';
 
-      if (broadcastPresets.length >= MAX_PRESET_SLOTS) {
-        showToast('슬롯 초과', 'warn', `프리셋은 최대 ${MAX_PRESET_SLOTS}개까지만 등록할 수 있습니다.`);
-        return;
-      }
       if (!name) {
         showToast('이름 필요', 'warn', '프리셋 이름을 입력해 주세요 (최대 10자).');
         if (nameInput) nameInput.focus();
@@ -1786,9 +1868,16 @@
         }
 
         // 실행 중인 업데이트에서는 old server가 반드시 active=true 또는 done=true를 반환함.
-        // active=false && done=false && error=""는 새 서버 프로세스가 기동한 상태이므로 즉시 새로고침.
+        // active=false && done=false && error=""는 새 서버 프로세스가 기동한 상태이므로 목표 버전 일치 여부를 확인 후 새로고침.
         if (!p.active && !p.done) {
-          completeUpdateAndReload(pData.version || cachedUpdateInfo?.latest_version || '');
+          const normVer = (v) => String(v || '').trim().replace(/^v/i, '');
+          const currentVer = normVer(pData.version);
+          const targetVer = normVer(cachedUpdateInfo?.latest_version);
+          if (!targetVer || !currentVer || currentVer === targetVer) {
+            completeUpdateAndReload(pData.version || cachedUpdateInfo?.latest_version || '');
+            return;
+          }
+          handleUpdateRestartWait();
           return;
         }
 
@@ -1831,7 +1920,7 @@
           throw new Error(execData.message || '업데이트 실행 요청 실패');
         }
 
-        updatePollTimer = setInterval(pollUpdateStatusOnce, 300);
+        updatePollTimer = setInterval(pollUpdateStatusOnce, 500);
       } catch (err) {
         resetUpdateModalToPrompt(err.message);
         showToast('업데이트 시작 실패', 'error', err.message);
@@ -2304,18 +2393,25 @@
     }
 
 
+    const CATEGORY_CACHE_TTL_MS = 5000;
     var categoryPosterCache = {};
     function rememberCategoryPoster(catId, catVal, poster) {
       const safe = safeHttpUrl(poster || '');
       if (!safe) return;
-      if (catId) categoryPosterCache[String(catId).toLowerCase()] = safe;
-      if (catVal) categoryPosterCache[String(catVal).toLowerCase()] = safe;
+      const entry = { url: safe, ts: Date.now() };
+      if (catId) categoryPosterCache[String(catId).toLowerCase()] = entry;
+      if (catVal) categoryPosterCache[String(catVal).toLowerCase()] = entry;
     }
 
     function resolveCategoryPoster(catId, catVal, popList, dropsList) {
+      const now = Date.now();
       const keys = [catId, catVal].filter(Boolean).map(k => String(k).toLowerCase());
       for (const k of keys) {
-        if (categoryPosterCache[k]) return categoryPosterCache[k];
+        const hit = categoryPosterCache[k];
+        if (hit) {
+          if (now - hit.ts < CATEGORY_CACHE_TTL_MS) return hit.url;
+          delete categoryPosterCache[k];
+        }
       }
       const pools = [
         ...(Array.isArray(popList) ? popList : (typeof livePopularCategories !== 'undefined' && Array.isArray(livePopularCategories) ? livePopularCategories : [])),
@@ -2385,13 +2481,19 @@
       if (!cat || !cat.categoryId || typeof cat.openLiveCount !== 'number') return;
       categoryStatsCache.set(cat.categoryId, {
         openLiveCount: cat.openLiveCount,
-        concurrentUserCount: Number(cat.concurrentUserCount || 0)
+        concurrentUserCount: Number(cat.concurrentUserCount || 0),
+        ts: Date.now()
       });
     }
 
     function getCategoryStats(catId, popList = null) {
       if (!catId) return null;
-      if (categoryStatsCache.has(catId)) return categoryStatsCache.get(catId);
+      const now = Date.now();
+      if (categoryStatsCache.has(catId)) {
+        const cached = categoryStatsCache.get(catId);
+        if (cached && (now - cached.ts < CATEGORY_CACHE_TTL_MS)) return cached;
+        categoryStatsCache.delete(catId);
+      }
       if (Array.isArray(popList)) {
         const hit = popList.find(c => c && c.categoryId === catId && typeof c.openLiveCount === 'number');
         if (hit) {
