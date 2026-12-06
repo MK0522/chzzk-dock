@@ -76,6 +76,9 @@ function applyBootstrapState(content) {
 
     setAuthConnectedUI();
     setBroadcastFormLocked(false);
+    if (typeof IS_STANDALONE_REMOTE_VIEW !== 'undefined' && IS_STANDALONE_REMOTE_VIEW && typeof openRemotePanelData === 'function') {
+      openRemotePanelData();
+    }
     return userChannelId;
   } else {
     userChannelId = "";
@@ -195,26 +198,37 @@ async function initConnection() {
     function updateThumbnailToolbarButton() {
       const wrap = document.getElementById('thumbnail-toolbar-wrap');
       const btn = document.getElementById('btn-thumbnail');
-      const hoverImg = document.getElementById('thumbnail-hover-img');
+      const btnImg = document.getElementById('thumbnail-btn-img');
+      const emptyEl = document.getElementById('thumbnail-empty-state');
+      const editOverlay = document.getElementById('thumbnail-hover-edit');
       if (!btn) return;
 
       const thumbUrl = currentLiveSetting.defaultThumbnailImageUrl || '';
       const hasThumb = !!thumbUrl;
       if (wrap) wrap.setAttribute('data-has-thumb', hasThumb ? 'true' : 'false');
-      if (hoverImg) hoverImg.src = hasThumb ? thumbUrl : '';
+      if (btnImg) {
+        btnImg.src = hasThumb ? thumbUrl : '';
+        btnImg.classList.toggle('hidden', !hasThumb);
+      }
+      if (emptyEl) emptyEl.classList.toggle('hidden', hasThumb);
+      if (editOverlay) {
+        editOverlay.classList.toggle('hidden', !hasThumb);
+        editOverlay.classList.toggle('flex', hasThumb);
+      }
 
       if (hasThumb) {
-        btn.classList.remove('bg-[#121721]', 'border-[#243044]', 'text-slate-200');
+        btn.classList.remove('bg-[#121721]', 'bg-[#090D13]', 'border-dashed', 'border-[#243044]', 'text-slate-200');
         btn.classList.add('bg-[#00FFA3]/10', 'border-[#00FFA3]/60', 'text-[#00FFA3]');
-        btn.title = '방송 미리보기 썸네일 관리 (등록됨 · 클릭해 변경/삭제)';
+        btn.title = '방송 썸네일 관리 (등록됨 · 클릭해 변경/삭제)';
       } else {
         btn.classList.remove('bg-[#00FFA3]/10', 'border-[#00FFA3]/60', 'text-[#00FFA3]');
-        btn.classList.add('bg-[#121721]', 'border-[#243044]', 'text-slate-200');
-        btn.title = '방송 미리보기 썸네일 관리 (없음 · 클릭해 등록)';
+        btn.classList.add('bg-[#090D13]', 'border-dashed', 'border-[#243044]', 'text-slate-200');
+        btn.title = '방송 썸네일 관리 (없음 · 클릭해 등록)';
       }
     }
 
     // ── 드롭스(Drops) 캠페인 도우미 함수 ──
+    const DROPS_CACHE_TTL_MS = 5000;
     const dropsCampaignDetailsCache = {};
 
 
@@ -239,10 +253,13 @@ async function initConnection() {
 
     async function fetchDropsCampaignDetails(campaignNo) {
       if (!campaignNo) return null;
-      if (dropsCampaignDetailsCache[campaignNo]) {
-        applyDropsCampaignDetails(dropsCampaignDetailsCache[campaignNo]);
-        return dropsCampaignDetailsCache[campaignNo];
+      const now = Date.now();
+      const cached = dropsCampaignDetailsCache[campaignNo];
+      if (cached && (now - cached.ts < DROPS_CACHE_TTL_MS)) {
+        applyDropsCampaignDetails(cached.details);
+        return cached.details;
       }
+      delete dropsCampaignDetailsCache[campaignNo];
       try {
         const res = await chzzkApi.matchDropsCampaign(campaignNo);
         if (res.ok) {
@@ -255,7 +272,7 @@ async function initConnection() {
               rewards: matchData.rewards || [],
               linkUrl: matchData.linkUrl
             };
-            dropsCampaignDetailsCache[campaignNo] = details;
+            dropsCampaignDetailsCache[campaignNo] = { details, ts: Date.now() };
             applyDropsCampaignDetails(details);
             return details;
           }
@@ -583,6 +600,16 @@ async function initConnection() {
       if (btn) btn.setAttribute('aria-expanded', 'false');
     }
 
+    function toggleBroadcastThumbView(show) {
+      const mainView = document.getElementById('broadcast-card-main');
+      const thumbView = document.getElementById('broadcast-card-thumbnail');
+      if (!mainView || !thumbView) return;
+      const openThumb = (typeof show === 'boolean') ? show : thumbView.classList.contains('hidden');
+      if (openThumb && typeof closeAllPopovers === 'function') closeAllPopovers();
+      mainView.classList.toggle('hidden', openThumb);
+      thumbView.classList.toggle('hidden', !openThumb);
+    }
+
     function selectReplayPublishType(val) {
       const radios = Array.from(document.querySelectorAll('input[name="replayPublishType"]'));
       if (!radios.length || radios.every(r => r.disabled)) return;
@@ -599,31 +626,31 @@ async function initConnection() {
       const replayLocked = replayRadios.length > 0 && replayRadios.every(r => r.disabled);
       const replayVal = replayRadios.find(r => r.checked)?.value || 'MANUAL';
       const btnReplay = document.getElementById('btn-opt-replay');
-      const lblReplay = document.getElementById('opt-replay-label');
       const svgReplay = document.getElementById('svg-opt-replay');
       if (btnReplay) {
         btnReplay.disabled = replayLocked;
         btnReplay.classList.remove('is-on', 'is-manual');
-        if (lblReplay) lblReplay.textContent = '다시보기';
+        let replayTip = '다시보기: 확인 후 공개';
         if (replayVal === 'AUTO') {
           btnReplay.classList.add('is-on');
-          btnReplay.dataset.tooltip = replayLocked ? '다시보기: 자동 공개 (고정됨)' : '다시보기: 자동 공개 (클릭해 선택)';
+          replayTip = replayLocked ? '다시보기: 자동 공개 (고정)' : '다시보기: 자동 공개';
           if (svgReplay) {
             svgReplay.innerHTML = '<path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>';
           }
         } else if (replayVal === 'NONE') {
-          btnReplay.dataset.tooltip = replayLocked ? '다시보기: 생성 안함 (같이보기 규정)' : '다시보기: 생성 안함 (클릭해 선택)';
+          replayTip = replayLocked ? '다시보기: 생성 안함 (고정)' : '다시보기: 생성 안함';
           if (svgReplay) {
             svgReplay.innerHTML = '<circle cx="12" cy="12" r="9"/><line x1="5.6" y1="5.6" x2="18.4" y2="18.4"/>';
           }
         } else {
           btnReplay.classList.add('is-manual');
-          btnReplay.dataset.tooltip = replayLocked ? '다시보기: 확인 후 공개 (고정됨)' : '다시보기: 확인 후 공개 (클릭해 선택)';
+          replayTip = replayLocked ? '다시보기: 확인 후 공개 (고정)' : '다시보기: 확인 후 공개';
           if (svgReplay) {
             svgReplay.innerHTML = '<circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/>';
           }
         }
-        btnReplay.setAttribute('aria-label', btnReplay.dataset.tooltip);
+        btnReplay.dataset.tooltip = replayTip;
+        btnReplay.setAttribute('aria-label', replayTip);
         if (replayLocked) closeReplayMenu();
       }
       document.querySelectorAll('#popover-replay-menu .replay-menu-item').forEach(item => {
@@ -644,16 +671,17 @@ async function initConnection() {
         btn.setAttribute('aria-label', tip);
       };
 
-      syncToggle('toggle-adult', 'btn-opt-adult', 'is-adult-on', '연령제한 (19세): ON', '연령제한 (19세): OFF', '연령제한: ON (같이보기 규정)');
-      syncToggle('toggle-clip', 'btn-opt-clip', 'is-clip-on', '클립 허용: ON', '클립 허용: OFF', '클립 허용: OFF (같이보기 규정)');
-      syncToggle('toggle-overseas', 'btn-opt-overseas', 'is-overseas-on', '해외 시청 허용: ON', '해외 시청 허용: OFF (한국만)', '해외 시청: 같이보기 규정 고정');
-      syncToggle('toggle-paid-promotion', 'btn-opt-paid', 'is-paid-on', '유료 프로모션 (AD): ON', '유료 프로모션 (AD): OFF', '유료 프로모션: 고정됨');
+      syncToggle('toggle-adult', 'btn-opt-adult', 'is-adult-on', '연령제한 ON', '연령제한 OFF', '연령제한 (고정)');
+      syncToggle('toggle-clip', 'btn-opt-clip', 'is-clip-on', '클립 ON', '클립 OFF', '클립 (고정)');
+      syncToggle('toggle-overseas', 'btn-opt-overseas', 'is-overseas-on', '해외 시청 ON', '해외 시청 OFF', '해외 시청 (고정)');
+      syncToggle('toggle-paid-promotion', 'btn-opt-paid', 'is-paid-on', '유료 광고 ON', '유료 광고 OFF', '유료 광고 (고정)');
     }
 
 
 
     // ===== Live Status & Real-time Viewers Polling (방송 중: 10초 실시간 갱신, 오프라인: 15초) =====
     let liveCheckTimeout = null;
+    let isCheckingLiveStatus = false;
     let isCurrentlyLive = false;
     let currentViewerCount = 0;
     let showViewerCountState = true;
@@ -661,11 +689,13 @@ async function initConnection() {
 
     async function checkLiveStatus() {
       clearTimeout(liveCheckTimeout);
-      if (!userChannelId) {
+      if (isCheckingLiveStatus) return;
+      if (!userChannelId || document.hidden) {
         liveCheckTimeout = setTimeout(checkLiveStatus, 10000);
         return;
       }
 
+      isCheckingLiveStatus = true;
       try {
         let isLive = false;
         let viewerCount = 0;
@@ -685,6 +715,8 @@ async function initConnection() {
         updateLiveStatusUI(isLive, viewerCount);
       } catch (e) {
         console.warn('[CHZZK Dock] 라이브 상태 확인 오류:', e);
+      } finally {
+        isCheckingLiveStatus = false;
       }
 
       // 방송 중일 때는 10초마다 시청자 증감 실시간 반영, 오프라인일 때는 15초마다 확인
@@ -696,6 +728,7 @@ async function initConnection() {
     function updateLiveStatusUI(openLive, viewerCount = 0) {
       const iconBtn = document.getElementById('header-live-icon');
       const iconSvg = document.getElementById('header-live-svg');
+      const liveBadge = document.getElementById('header-live-badge');
       const elChannelName = document.getElementById('header-channel-name');
       const elChannelText = document.getElementById('header-channel-text');
       const elViewerBadge = document.getElementById('header-viewer-count');
@@ -703,11 +736,16 @@ async function initConnection() {
       if (!iconBtn) return;
 
       if (openLive) {
-        // 방송 중 (ON / LIVE): 2px 솔리드 레드 테두리 (글로우/블러 금지)
+        // 방송 중 (ON / LIVE): 2px 솔리드 레드 테두리 + 아바타 하단 LIVE 배지
+        iconBtn.classList.add('is-live');
         iconBtn.style.border = '2px solid #FF4D6A';
         iconBtn.style.boxShadow = 'none';
         iconBtn.style.filter = 'none';
         iconBtn.title = '치지직 방송 중 (ON) - 클릭 시 마이페이지 보기';
+        if (liveBadge) {
+          liveBadge.classList.remove('hidden');
+          liveBadge.classList.add('inline-flex');
+        }
         if (iconSvg) {
           iconSvg.setAttribute('stroke', '#FF4D6A');
           iconSvg.classList.remove('opacity-70');
@@ -726,11 +764,16 @@ async function initConnection() {
           }
         }
       } else {
-        // 방송 꺼짐 (OFF): 테두리 없음
+        // 방송 꺼짐 (OFF): 테두리 없음 + LIVE 배지 숨김
+        iconBtn.classList.remove('is-live');
         iconBtn.style.border = 'none';
         iconBtn.style.boxShadow = 'none';
         iconBtn.style.filter = 'none';
         iconBtn.title = '치지직 방송 꺼짐 (OFF) - 클릭 시 마이페이지 보기';
+        if (liveBadge) {
+          liveBadge.classList.add('hidden');
+          liveBadge.classList.remove('inline-flex');
+        }
         if (iconSvg) {
           iconSvg.setAttribute('stroke', '#64748B');
           iconSvg.classList.add('opacity-70');
@@ -754,6 +797,90 @@ async function initConnection() {
         renderChannelPopoverList();
       }
     }
+
+    const obsStreamTelemetry = {
+      streaming: false,
+      time: '00:00:00',
+      lastBroadcastAt: 0
+    };
+
+    function updateStreamElapsedBadge(patch = {}) {
+      Object.assign(obsStreamTelemetry, patch);
+      const elapsedEl = document.getElementById('stream-elapsed-badge');
+      if (!elapsedEl) return;
+      const isStreaming = !!obsStreamTelemetry.streaming;
+      elapsedEl.classList.toggle('hidden', !isStreaming);
+      elapsedEl.textContent = isStreaming ? (obsStreamTelemetry.time || '00:00:00') : '00:00:00';
+    }
+
+    (function initMainDockObsTelemetry() {
+      if (typeof window === 'undefined') return;
+      try {
+        if (typeof BroadcastChannel === 'function') {
+          const ch = new BroadcastChannel('chzzk_obs_telemetry');
+          ch.onmessage = (e) => {
+            if (!e || !e.data) return;
+            updateStreamElapsedBadge({
+              streaming: !!e.data.streaming,
+              time: e.data.time || '00:00:00',
+              lastBroadcastAt: Date.now()
+            });
+          };
+        }
+      } catch (_) {}
+
+      let mainWs = null;
+      let mainPollTimer = null;
+      let mainReqSeq = 0;
+
+      const connectFallbackObs = () => {
+        if (typeof WebSocket !== 'function') return;
+        if (Date.now() - obsStreamTelemetry.lastBroadcastAt < 3500) {
+          mainPollTimer = setTimeout(connectFallbackObs, 3000);
+          return;
+        }
+        try {
+          mainWs = new WebSocket('ws://127.0.0.1:4455');
+          mainWs.onmessage = (ev) => {
+            try {
+              const msg = JSON.parse(ev.data);
+              if (msg.op === 0) {
+                mainWs.send(JSON.stringify({ op: 1, d: { rpcVersion: 1 } }));
+              } else if (msg.op === 2) {
+                const poll = () => {
+                  if (!mainWs || mainWs.readyState !== WebSocket.OPEN) return;
+                  if (Date.now() - obsStreamTelemetry.lastBroadcastAt < 3500) {
+                    mainPollTimer = setTimeout(poll, 2000);
+                    return;
+                  }
+                  mainReqSeq++;
+                  mainWs.send(JSON.stringify({ op: 6, d: { requestType: 'GetStreamStatus', requestId: `mt-${mainReqSeq}` } }));
+                  mainPollTimer = setTimeout(poll, 1000);
+                };
+                poll();
+              } else if (msg.op === 7 && msg.d?.responseData && msg.d.requestStatus?.result !== false) {
+                if (Date.now() - obsStreamTelemetry.lastBroadcastAt < 3500) return;
+                const d = msg.d.responseData;
+                if (msg.d.requestType === 'GetStreamStatus') {
+                  updateStreamElapsedBadge({
+                    streaming: !!d.outputActive,
+                    time: (d.outputTimecode || '00:00:00').split('.')[0] || '00:00:00'
+                  });
+                }
+              }
+            } catch (_) {}
+          };
+          mainWs.onclose = () => {
+            if (Date.now() - obsStreamTelemetry.lastBroadcastAt >= 3500) {
+              updateStreamElapsedBadge({ streaming: false, time: '00:00:00' });
+            }
+            mainPollTimer = setTimeout(connectFallbackObs, 5000);
+          };
+          mainWs.onerror = () => { try { mainWs.close(); } catch (_) {} };
+        } catch (_) {}
+      };
+      setTimeout(connectFallbackObs, 1200);
+    })();
 
 
     let channelPopoverPollTimer = null;
@@ -914,7 +1041,31 @@ async function initConnection() {
     }
 
 
+    function clearAccountCaches() {
+      if (typeof myPageRequestSeq !== 'undefined') myPageRequestSeq++;
+      if (typeof cachedMyPageData !== 'undefined') cachedMyPageData = null;
+      if (typeof myPageLoading !== 'undefined') myPageLoading = false;
+      Object.keys(dropsCampaignDetailsCache).forEach(k => delete dropsCampaignDetailsCache[k]);
+      activeChannelDrops = [];
+      livePopularCategories = [];
+      livePopularCategoriesLastFetch = 0;
+      if (typeof categoryPosterCache !== 'undefined' && categoryPosterCache) {
+        Object.keys(categoryPosterCache).forEach(k => delete categoryPosterCache[k]);
+      }
+      if (typeof categoryStatsCache !== 'undefined' && categoryStatsCache) {
+        categoryStatsCache.clear();
+      }
+      if (typeof revenueCache !== 'undefined' && revenueCache) {
+        Object.keys(revenueCache).forEach(k => delete revenueCache[k]);
+      }
+      if (typeof cachedNewsFeeds !== 'undefined') cachedNewsFeeds = [];
+      if (typeof locallySettledMissions !== 'undefined' && locallySettledMissions) {
+        Object.keys(locallySettledMissions).forEach(k => delete locallySettledMissions[k]);
+      }
+    }
+
     async function refreshActiveSession() {
+      clearAccountCaches();
       cachedSessions = null;
       serverConfig = {};
       userChannelId = "";
@@ -922,6 +1073,15 @@ async function initConnection() {
       currentChannelAvatarUrl = "";
       const channelId = await updateConnectionStatus();
       if (channelId) await loadCurrentSettings(true);
+      const myPageModal = document.getElementById('modal-mypage');
+      if (myPageModal && !myPageModal.classList.contains('hidden')) {
+        if (channelId) {
+          renderMyPageLoading();
+          refreshMyPageModal(false);
+        } else {
+          closeMyPageModal();
+        }
+      }
       return channelId;
     }
 
@@ -975,6 +1135,7 @@ async function initConnection() {
           body: JSON.stringify({ index })
         });
         if (res.ok) {
+          clearAccountCaches();
           cachedSessions = null; // 캐시 무효화
           showToast('계정 연동 해제', 'info', '계정이 삭제되었습니다.');
           await updateConnectionStatus();
@@ -1006,6 +1167,7 @@ async function initConnection() {
 
     let cachedMyPageData = null;
     let myPageLoading = false;
+    let myPageRequestSeq = 0;
 
     function getMyPageGradeMeta(grade) {
       switch (String(grade || '').trim().toUpperCase()) {
@@ -1048,16 +1210,19 @@ async function initConnection() {
     async function refreshMyPageModal(showFeedback = true) {
       if (myPageLoading) return;
       myPageLoading = true;
+      const reqSeq = ++myPageRequestSeq;
       try {
         const res = await chzzkApi.getMyPage();
         if (!res.ok) throw new Error('마이페이지 정보를 가져오지 못했습니다.');
         const data = await res.json();
+        if (reqSeq !== myPageRequestSeq) return;
         cachedMyPageData = data;
         renderMyPageModal(data);
         if (showFeedback && typeof showToast === 'function') {
           showToast('마이페이지 갱신', 'info', '최신 채널 등급 및 통계를 불러왔습니다.');
         }
       } catch (err) {
+        if (reqSeq !== myPageRequestSeq) return;
         if (!cachedMyPageData) {
           const body = document.getElementById('mypage-modal-body');
           if (body) {
@@ -1071,7 +1236,9 @@ async function initConnection() {
           }
         }
       } finally {
-        myPageLoading = false;
+        if (reqSeq === myPageRequestSeq) {
+          myPageLoading = false;
+        }
       }
     }
 
@@ -1765,13 +1932,9 @@ async function initConnection() {
 
       // ── 1. 이벤트 리스너 즉시 등록 (UI 반응성 확보) ──
       const titleInput = document.getElementById('live-title');
-      const titleClearBtn = document.getElementById('title-clear');
       if (titleInput) {
         titleInput.addEventListener('input', () => {
-          document.getElementById('title-count').textContent = `${titleInput.value.length}/50`;
-          if (titleClearBtn) {
-            titleClearBtn.style.display = titleInput.value.length > 0 ? 'block' : 'none';
-          }
+          syncLiveTitleUI(titleInput.value.length);
           checkBroadcastStateDirty();
         });
       }
@@ -1945,6 +2108,14 @@ async function initConnection() {
             }
           }
         });
+        document.addEventListener('mousedown', (e) => {
+          if (!isTagInputOpen) return;
+          const inlineBox = document.getElementById('tag-inline-box');
+          const btnOpen = document.getElementById('btn-open-tag');
+          if (inlineBox && inlineBox.contains(e.target)) return;
+          if (btnOpen && btnOpen.contains(e.target)) return;
+          closeTagInput();
+        });
       }
 
       // ── 2. 백그라운드에서 연결 시도 및 통합 설정 1회 로드 (원리 A) ──
@@ -2053,6 +2224,7 @@ async function initConnection() {
       try {
         const res = await apiFetch('/logout', { method: 'POST' });
         if (res.ok) {
+          clearAccountCaches();
           document.getElementById('channel-popover-menu')?.classList.add('hidden');
           const inputAut = document.getElementById('cookie-nid-aut');
           const inputSes = document.getElementById('cookie-nid-ses');
@@ -2249,22 +2421,19 @@ async function initConnection() {
 
         let loaded = false;
 
-        // 0. 같이보기(Watch Party) 목록 조회 (BFF)
-        let watchPartiesFetchOk = false;
-        try {
-          const wpResult = await fetchAndRenderWatchParties();
-          watchPartiesFetchOk = wpResult.ok;
-        } catch (e) {}
-
-        // 0-1. 치지직 스튜디오 공식 API: 채널 실시간 활성 드롭스 캠페인 목록 조회
-        try {
-          await fetchChannelDropsCampaigns(userChannelId);
-        } catch (e) {}
+        // 독립 API 4종 병렬 조회 (초기 로딩 지연 최소화)
+        const [wpSettled, , broadcastSettled, chatSettled] = await Promise.all([
+          fetchAndRenderWatchParties().catch(() => ({ ok: false })),
+          fetchChannelDropsCampaigns(userChannelId).catch(() => null),
+          chzzkApi.getBroadcast().catch(() => null),
+          chzzkApi.getChatRule().catch(() => null)
+        ]);
+        const watchPartiesFetchOk = !!(wpSettled && wpSettled.ok);
 
         // 1. 방송 정보 및 다시보기/연령제한/클립 설정 (BFF)
         try {
-          const res = await chzzkApi.getBroadcast();
-          if (res.ok) {
+          const res = broadcastSettled;
+          if (res && res.ok) {
             const data = await res.json();
             const content = data.content || data;
             if (content) {
@@ -2294,15 +2463,16 @@ async function initConnection() {
               currentLiveSetting.defaultThumbnailImageUrl = content.defaultThumbnailImageUrl || null;
               updateThumbnailToolbarButton();
 
-              // 드롭스(Drops) 상태 동기화: 치지직 채널 공식 실시간 활성 캠페인 매칭 우선
+              // 드롭스(Drops) 상태 동기화: 카테고리의 캠페인 지원 여부와 서버의 실제 ON/OFF(content.dropsCampaignNo) 분리 보존
               const cat = content.category || {};
               const catId = cat.categoryId || content.liveCategory || '';
               const catValue = catId ? (cat.categoryValue || catId) : '';
+              const serverDropsActive = Boolean(content.dropsCampaignNo);
               const matchedDrop = findActiveDropsCampaign(catId, catValue);
               if (matchedDrop && matchedDrop.campaignNo) {
                 currentDropsCampaignNo = matchedDrop.campaignNo;
                 isDropsSupported = true;
-                isDropsActive = true;
+                isDropsActive = serverDropsActive;
                 await fetchDropsCampaignDetails(matchedDrop.campaignNo);
               } else {
                 // 공식 활성 목록에 일치하는 캠페인이 없는 경우 (미지원 카테고리이거나 종료됨)
@@ -2313,7 +2483,7 @@ async function initConnection() {
                   if (details && !details.isTerminated) {
                     currentDropsCampaignNo = targetDropsNo;
                     isDropsSupported = true;
-                    isDropsActive = true;
+                    isDropsActive = serverDropsActive;
                   } else {
                     currentDropsCampaignNo = null;
                     isDropsSupported = false;
@@ -2334,8 +2504,8 @@ async function initConnection() {
 
       // 2. 채팅 설정 (BFF)
       try {
-        const chatRes = await chzzkApi.getChatRule();
-        if (chatRes.ok) {
+        const chatRes = chatSettled;
+        if (chatRes && chatRes.ok) {
           const chatData = await chatRes.json();
           const chatContent = chatData.content || chatData;
           if (chatContent) {
@@ -2401,7 +2571,7 @@ async function initConnection() {
           if (savedBroadcastBaseline && savedBroadcastBaseline.title) {
             title = savedBroadcastBaseline.title;
             document.getElementById('live-title').value = title;
-            document.getElementById('title-count').textContent = `${title.length}/50`;
+            syncLiveTitleUI(title.length);
             showToast('제목 복구', 'info', '제목이 비어있어 이전 값으로 복구되었습니다.');
           } else {
             showToast('입력 확인', 'warn', '방송 제목을 입력해 주세요.');
@@ -2604,10 +2774,7 @@ async function initConnection() {
         const titleEl = document.getElementById('live-title');
         if (titleEl && (!respectFocus || document.activeElement !== titleEl)) {
           titleEl.value = content.defaultLiveTitle;
-          const cntEl = document.getElementById('title-count');
-          if (cntEl) cntEl.textContent = `${content.defaultLiveTitle.length}/50`;
-          const clearBtn = document.getElementById('title-clear');
-          if (clearBtn) clearBtn.style.display = content.defaultLiveTitle ? 'block' : 'none';
+          syncLiveTitleUI(content.defaultLiveTitle.length);
         }
       }
 
@@ -2739,9 +2906,10 @@ async function initConnection() {
 
     async function fetchLivePopularCategories() {
       const now = Date.now();
-      if (livePopularCategories.length > 0 && (now - livePopularCategoriesLastFetch < 60000)) {
+      if (livePopularCategories.length > 0 && (now - livePopularCategoriesLastFetch < 5000)) {
         return livePopularCategories;
       }
+      livePopularCategories = [];
       try {
         const res = await chzzkApi.getRecommendedCategories();
         if (res.ok) {
@@ -3078,14 +3246,35 @@ async function initConnection() {
     }
 
 
+    function syncLiveTitleUI(len) {
+      const n = Math.max(0, Number(len) || 0);
+      const elTitle = document.getElementById('live-title');
+      const countEl = document.getElementById('title-count');
+      const clearBtn = document.getElementById('title-clear');
+      const showCounter = n >= 40;
+      if (countEl) {
+        countEl.textContent = `${n}/50`;
+        countEl.classList.toggle('hidden', !showCounter);
+        countEl.classList.toggle('font-bold', n >= 48);
+        if (showCounter) {
+          const t = Math.min(1, Math.max(0, (n - 40) / 10));
+          const r = Math.round(245 + (220 - 245) * t);
+          const g = Math.round(158 + (38 - 158) * t);
+          const b = Math.round(11 + (38 - 11) * t);
+          countEl.style.setProperty('color', `rgb(${r}, ${g}, ${b})`, 'important');
+        } else {
+          countEl.style.removeProperty('color');
+        }
+      }
+      if (elTitle) elTitle.classList.toggle('has-title-counter', showCounter);
+      if (clearBtn) clearBtn.style.display = n > 0 ? 'block' : 'none';
+    }
+
     function clearTitle() {
       const elTitle = document.getElementById('live-title');
       if (elTitle) {
         elTitle.value = '';
-        const countEl = document.getElementById('title-count');
-        if (countEl) countEl.textContent = '0/50';
-        const clearBtn = document.getElementById('title-clear');
-        if (clearBtn) clearBtn.style.display = 'none';
+        syncLiveTitleUI(0);
         elTitle.focus();
         checkBroadcastStateDirty();
       }
@@ -3224,7 +3413,7 @@ async function initConnection() {
           html += `
             <span class="tag-chip ${badgeClass} font-semibold cursor-default flex items-center gap-1 select-none" title="치지직 같이보기 규정 태그 (자동 부여 및 고정)">
               <span class="text-[9.5px]">🔒</span>
-              <span>#${escapeHtml(activeWatchParty.watchPartyTag)}</span>
+              <span>${escapeHtml(activeWatchParty.watchPartyTag)}</span>
             </span>
           `;
         }
@@ -3232,7 +3421,7 @@ async function initConnection() {
         // 2. 사용자가 직접 등록한 일반 태그 목록 (최대 5개, 삭제 가능)
         html += currentTags.map((tag, i) => `
           <span class="tag-chip">
-            #${escapeHtml(tag)}
+            ${escapeHtml(tag)}
             <button type="button" onclick="removeTag(${i})" title="태그 삭제">✕</button>
           </span>
         `).join('');

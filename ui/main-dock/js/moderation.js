@@ -15,7 +15,7 @@ var currentChatModeState = {
 };
 
 var currentRevenueDate = new Date();
-var isRevenuePrivate = true;
+var revenuePrivacyState = { total: true, settlement: true };
 var revenueCache = {};
 var cachedNewsFeeds = [];
 var currentPartyInfo = null;
@@ -75,11 +75,11 @@ const POPOVER_REGISTRY = [
       if (typeof stopChannelPopoverPolling === 'function') stopChannelPopoverPolling();
     }
   },
-  { id: 'popover-chatmode', triggerId: 'btn-quick-chatmode' },
-  { id: 'popover-donations', triggerId: 'btn-quick-donations' },
+  { id: 'popover-chatmode', triggerIds: ['menu-item-chatmode', 'btn-quick-chatmode', 'menu-drawer'] },
+  { id: 'popover-donations', triggerIds: ['menu-item-donations', 'btn-quick-donations', 'menu-drawer'] },
   {
     id: 'popover-party',
-    triggerId: 'btn-party-popover',
+    triggerIds: ['btn-party-popover', 'channel-party-chip', 'menu-drawer'],
     onClose: () => closePartyPopover()
   },
   {
@@ -98,6 +98,10 @@ function closeAllPopovers(exceptId = '') {
     if (typeof entry.onClose === 'function') entry.onClose();
     else document.getElementById(entry.id)?.classList.add('hidden');
   });
+  if (!exceptId) {
+    const drawer = document.getElementById('menu-drawer');
+    if (drawer?.classList.contains('open')) closeMenuDrawer();
+  }
 }
 
 // 바깥 클릭 시 열려 있는 플로팅 팝오버 자동 닫기 (단일 리스너)
@@ -105,33 +109,134 @@ document.addEventListener('click', (e) => {
   POPOVER_REGISTRY.forEach(entry => {
     const popover = document.getElementById(entry.id);
     if (!popover || popover.classList.contains('hidden')) return;
-    const trigger = document.getElementById(entry.triggerId);
-    if (!popover.contains(e.target) && (!trigger || !trigger.contains(e.target))) {
+    const ids = Array.isArray(entry.triggerIds) ? entry.triggerIds : (entry.triggerId ? [entry.triggerId] : []);
+    const matchedTrigger = ids.some(id => {
+      const el = document.getElementById(id);
+      return el && el.contains(e.target);
+    });
+    if (!popover.contains(e.target) && !matchedTrigger) {
       if (typeof entry.onClose === 'function') entry.onClose();
       else popover.classList.add('hidden');
     }
   });
 });
 
+// ===== 우측 슬라이드 도구 메뉴 서랍 제어 =====
+function resetMenuDrawerView() {
+  const drawer = document.getElementById('menu-drawer');
+  const main = document.getElementById('menu-drawer-main');
+  const subview = document.getElementById('menu-drawer-subview');
+  drawer?.classList.remove('is-subview');
+  main?.classList.remove('hidden');
+  subview?.classList.add('hidden');
+  subview?.classList.remove('flex');
+}
+
+function openMenuDrawer() {
+  if (typeof closeAllPopovers === 'function') closeAllPopovers();
+  resetMenuDrawerView();
+  const drawer = document.getElementById('menu-drawer');
+  const backdrop = document.getElementById('menu-drawer-backdrop');
+  const btn = document.getElementById('btn-menu-drawer');
+  drawer?.classList.add('open');
+  backdrop?.classList.add('open');
+  drawer?.setAttribute('aria-hidden', 'false');
+  btn?.setAttribute('aria-expanded', 'true');
+  if (typeof updatePanelScrollLock === 'function') updatePanelScrollLock();
+}
+
+function openMenuSubview(popoverId) {
+  closeAllPopovers(popoverId);
+  const drawer = document.getElementById('menu-drawer');
+  const backdrop = document.getElementById('menu-drawer-backdrop');
+  const btn = document.getElementById('btn-menu-drawer');
+  const main = document.getElementById('menu-drawer-main');
+  const subview = document.getElementById('menu-drawer-subview');
+
+  drawer?.classList.add('open', 'is-subview');
+  backdrop?.classList.add('open');
+  drawer?.setAttribute('aria-hidden', 'false');
+  btn?.setAttribute('aria-expanded', 'true');
+  main?.classList.add('hidden');
+  subview?.classList.remove('hidden');
+  subview?.classList.add('flex');
+  if (typeof updatePanelScrollLock === 'function') updatePanelScrollLock();
+}
+
+function backToMenuDrawerMain() {
+  resetMenuDrawerView();
+  ['popover-party', 'popover-chatmode', 'popover-donations'].forEach(id => {
+    if (id === 'popover-party') closePartyPopover();
+    else document.getElementById(id)?.classList.add('hidden');
+  });
+}
+
+function closeMenuDrawer() {
+  const drawer = document.getElementById('menu-drawer');
+  const backdrop = document.getElementById('menu-drawer-backdrop');
+  const btn = document.getElementById('btn-menu-drawer');
+  drawer?.classList.remove('open');
+  backdrop?.classList.remove('open');
+  drawer?.setAttribute('aria-hidden', 'true');
+  btn?.setAttribute('aria-expanded', 'false');
+  resetMenuDrawerView();
+  ['popover-party', 'popover-chatmode', 'popover-donations'].forEach(id => {
+    if (id === 'popover-party') closePartyPopover();
+    else document.getElementById(id)?.classList.add('hidden');
+  });
+  if (typeof updatePanelScrollLock === 'function') updatePanelScrollLock();
+}
+
+function toggleMenuDrawer() {
+  const drawer = document.getElementById('menu-drawer');
+  if (drawer && drawer.classList.contains('open')) closeMenuDrawer();
+  else openMenuDrawer();
+}
+
+function openMenuFeature(feature) {
+  if (feature === 'party') {
+    togglePartyPopover();
+    return;
+  }
+  if (feature === 'donations') {
+    toggleDonationsPopover();
+    return;
+  }
+  if (feature === 'chatmode') {
+    toggleChatModePopover();
+    return;
+  }
+  closeMenuDrawer();
+  if (feature === 'chat') {
+    if (typeof openChatWebview === 'function') openChatWebview();
+  } else if (feature === 'remote') {
+    if (typeof toggleRemotePanel === 'function') toggleRemotePanel();
+  } else if (feature === 'urls') {
+    if (typeof toggleUrlsPanel === 'function') toggleUrlsPanel();
+  } else if (feature === 'settings') {
+    if (typeof toggleSettings === 'function') toggleSettings();
+  }
+}
+
 function toggleChatModePopover() {
   if (typeof checkLoginGuard === 'function' && !checkLoginGuard('실시간 채팅 모드')) return;
-  closeAllPopovers('popover-chatmode');
   const popover = document.getElementById('popover-chatmode');
   if (!popover) return;
   if (popover.classList.contains('hidden')) {
+    openMenuSubview('popover-chatmode');
     popover.classList.remove('hidden');
     fetchChatSettingsOnly();
   } else {
-    popover.classList.add('hidden');
+    closeMenuDrawer();
   }
 }
 
 function toggleDonationsPopover() {
   if (typeof checkLoginGuard === 'function' && !checkLoginGuard('후원 및 수익 요약')) return;
-  closeAllPopovers('popover-donations');
   const popover = document.getElementById('popover-donations');
   if (!popover) return;
   if (popover.classList.contains('hidden')) {
+    openMenuSubview('popover-donations');
     popover.classList.remove('hidden');
     requestAnimationFrame(() => {
       const activeBtn = document.querySelector('#donations-liquid-tabs .liquid-tab-btn.active');
@@ -139,7 +244,7 @@ function toggleDonationsPopover() {
     });
     refreshDonationsAndRevenue(true);
   } else {
-    popover.classList.add('hidden');
+    closeMenuDrawer();
   }
 }
 
@@ -287,12 +392,29 @@ async function openChatWebview() {
     if (res.ok) {
       const data = await res.json();
       if (data.status === 'started') {
-        showToast('💬 채팅창 실행됨', 'success', '독립 채팅창이 열렸습니다.');
+        showToast('💬 채팅창 실행됨', 'success', data.message || '독립 채팅창이 열렸습니다.');
       } else {
         showToast('채팅창 알림', 'info', data.message || '채팅창이 실행되었습니다.');
       }
     } else {
       showToast('채팅창 실행 실패', 'error', '서버에서 채팅창을 열지 못했습니다.');
+    }
+  } catch (e) {
+    showToast('실행 오류', 'error', e.message);
+  }
+}
+
+async function openCustomRemoteWebview() {
+  if (typeof checkLoginGuard === 'function' && !checkLoginGuard('커스텀 리모컨 새 창')) return;
+  try {
+    const res = await chzzkApi.openCustomRemoteWebview();
+    if (res.ok) {
+      const data = await res.json();
+      if (data.status === 'started') {
+        showToast('📱 커스텀 리모컨 창 실행됨', 'success', '독립 커스텀 리모컨 창이 열렸습니다.');
+      }
+    } else {
+      showToast('리모컨 실행 실패', 'error', '서버에서 커스텀 리모컨 창을 열지 못했습니다.');
     }
   } catch (e) {
     showToast('실행 오류', 'error', e.message);
@@ -336,6 +458,7 @@ function startRemotePolling() {
       stopRemotePolling();
       return;
     }
+    if (document.hidden || isFetchingNewsFeed) return;
     fetchNewsFeed(true);
   }, 10000);
 }
@@ -361,28 +484,49 @@ async function refreshRemoteAdTimeline() {
   }
 }
 
+const IS_STANDALONE_REMOTE_VIEW = typeof window !== 'undefined' &&
+  typeof window.location?.search === 'string' &&
+  new URLSearchParams(window.location.search).get('view') === 'remote';
+
+function openRemotePanelData() {
+  loadRemoteState();
+  refreshRemoteAdTimeline().then(() => {
+    if (activeRemoteTab !== 'mission' && Array.isArray(cachedNewsFeeds) && cachedNewsFeeds.length > 0) {
+      renderRemoteFeed(cachedNewsFeeds);
+    }
+  });
+  switchRemoteTab(activeRemoteTab || 'all');
+  startRemotePolling();
+  openRemoteNoticeModal();
+  requestAnimationFrame(() => {
+    const activeBtn = document.getElementById(`remote-tab-btn-${activeRemoteTab || 'all'}`);
+    moveLiquidPill('remote-liquid-tabs', activeBtn, false);
+  });
+}
+
 function toggleRemotePanel() {
+  if (IS_STANDALONE_REMOTE_VIEW) return;
   if (typeof checkLoginGuard === 'function' && !checkLoginGuard('치지직 리모컨')) return;
   toggleSidePanel('remote-panel', {
-    onOpen: () => {
-      loadRemoteState();
-      refreshRemoteAdTimeline().then(() => {
-        if (activeRemoteTab !== 'mission' && Array.isArray(cachedNewsFeeds) && cachedNewsFeeds.length > 0) {
-          renderRemoteFeed(cachedNewsFeeds);
-        }
-      });
-      switchRemoteTab(activeRemoteTab || 'all');
-      startRemotePolling();
-      openRemoteNoticeModal();
-      requestAnimationFrame(() => {
-        const activeBtn = document.getElementById(`remote-tab-btn-${activeRemoteTab || 'all'}`);
-        moveLiquidPill('remote-liquid-tabs', activeBtn, false);
-      });
-    },
+    onOpen: openRemotePanelData,
     onClose: () => {
       closeRemoteVolumeDrawer();
       stopRemotePolling();
     }
+  });
+}
+
+if (IS_STANDALONE_REMOTE_VIEW && typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+  document.addEventListener('DOMContentLoaded', () => {
+    const panel = document.getElementById('remote-panel');
+    if (panel) panel.classList.add('open');
+    document.body?.classList?.add('panel-open');
+    document.getElementById('btn-custom-remote-popout')?.classList?.add('hidden');
+    document.getElementById('btn-close-remote-panel')?.classList?.add('hidden');
+    requestAnimationFrame(() => {
+      const activeBtn = document.getElementById(`remote-tab-btn-${activeRemoteTab || 'all'}`);
+      moveLiquidPill('remote-liquid-tabs', activeBtn, false);
+    });
   });
 }
 
@@ -983,14 +1127,16 @@ function extractFeedText(item, ex) {
   );
 }
 
+let isFetchingNewsFeed = false;
 async function fetchNewsFeed(silent = false) {
-  if (!userChannelId) return;
+  if (!userChannelId || isFetchingNewsFeed) return;
   const typeFilters = getActiveTypeFiltersForTab();
   if (activeRemoteTab === 'all' && !typeFilters) {
     cachedNewsFeeds = [];
     renderRemoteFeed([]);
     return;
   }
+  isFetchingNewsFeed = true;
   try {
     const res = await chzzkApi.getRemoteFeeds(typeFilters, 20);
     if (res.ok) {
@@ -1015,6 +1161,8 @@ async function fetchNewsFeed(silent = false) {
   } catch (e) {
     console.error('fetchNewsFeed failed:', e);
     if (!silent) showToast('피드 통신 오류', 'error', e.message);
+  } finally {
+    isFetchingNewsFeed = false;
   }
 }
 
@@ -1388,10 +1536,10 @@ function closePartyPopover() {
 
 function togglePartyPopover() {
   if (typeof checkLoginGuard === 'function' && !checkLoginGuard('합방 파티')) return;
-  closeAllPopovers('popover-party');
   const popover = document.getElementById('popover-party');
   if (!popover) return;
   if (popover.classList.contains('hidden')) {
+    openMenuSubview('popover-party');
     resetPartyInviteMask();
     if (currentPartyInfo && currentPartyInfo.participating) {
       renderActivePartyView(currentPartyInfo);
@@ -1402,21 +1550,11 @@ function togglePartyPopover() {
     popover.classList.remove('hidden');
     refreshPartyStatus(false);
   } else {
-    closePartyPopover();
+    closeMenuDrawer();
   }
 }
 
 function showPartySubView(step) {
-  const pop = document.getElementById('popover-party');
-  if (pop) {
-    if (step === 'choose') {
-      pop.classList.remove('left-0', 'p-2.5');
-      pop.classList.add('w-[86px]', 'p-1.5');
-    } else {
-      pop.classList.remove('w-[86px]', 'p-1.5');
-      pop.classList.add('left-0', 'p-2.5');
-    }
-  }
   ['choose', 'create', 'join', 'active'].forEach(s => {
     document.getElementById(`party-step-${s}`)?.classList.toggle('hidden', s !== step);
   });
@@ -1440,11 +1578,33 @@ async function pastePartyInviteClipboard() {
   }
 }
 
+function createPartyAvatarNode(member, sizeClass = 'party-avatar-stack-item', fallbackClass = '') {
+  const name = member?.channelName || '멤버';
+  const imgUrl = typeof safeHttpUrl === 'function' ? safeHttpUrl(member?.channelImageUrl || '') : '';
+  const fallbackSpan = () => domEl('span', {
+    className: `${sizeClass} ${fallbackClass}`.trim(),
+    text: name.slice(0, 1)
+  });
+  if (!imgUrl) return fallbackSpan();
+  const img = domEl('img', {
+    src: imgUrl,
+    alt: name,
+    className: `${sizeClass} ${fallbackClass}`.trim()
+  });
+  img.addEventListener('error', () => {
+    img.replaceWith(fallbackSpan());
+  }, { once: true });
+  return img;
+}
+
 function updatePartyToolbarButtonUI(data) {
   const btn = document.getElementById('btn-party-popover');
   const labelText = document.getElementById('party-btn-text');
   const badge = document.getElementById('party-btn-count-badge');
+  const chip = document.getElementById('channel-party-chip');
   const active = !!(data && data.participating);
+  const members = Array.isArray(data?.members) ? data.members : [];
+  const count = data ? (data.memberCount || members.length || 1) : 0;
   if (btn) {
     btn.classList.toggle('party-btn-participating', active);
     btn.title = active ? '합방 파티 진행중 (클릭해 관리)' : '치지직 합방 파티 만들기 및 참가';
@@ -1452,7 +1612,26 @@ function updatePartyToolbarButtonUI(data) {
   if (labelText) labelText.textContent = '파티';
   if (badge) {
     badge.classList.toggle('hidden', !active);
-    if (active) badge.textContent = String(data.memberCount || (data.members ? data.members.length : 1));
+    badge.classList.toggle('inline-flex', active);
+    if (active) badge.textContent = `${count}명`;
+  }
+  if (chip) {
+    chip.classList.toggle('hidden', !active);
+    if (active && typeof chip.replaceChildren === 'function') {
+      const visibleMembers = members.slice(0, 4);
+      const nodes = visibleMembers.map(m => createPartyAvatarNode(m, 'party-avatar-stack-item'));
+      if (members.length > 4) {
+        nodes.push(domEl('span', { className: 'party-avatar-stack-item', text: `+${members.length - 4}` }));
+      }
+      if (nodes.length === 0) {
+        nodes.push(domEl('span', { className: 'px-1.5 text-[9.5px] font-extrabold text-[#00FFA3]', text: `${count}명` }));
+      }
+      chip.replaceChildren(...nodes);
+      chip.title = `합방 파티 ${count}명 참여 중 (클릭해 목록 보기)`;
+    } else if (!active && typeof chip.replaceChildren === 'function') {
+      chip.replaceChildren();
+      chip.title = '';
+    }
   }
 }
 
@@ -1472,7 +1651,6 @@ async function openPartyMemberLive(channelId, channelName) {
 }
 
 function renderActivePartyView(data) {
-  const titleEl = document.getElementById('party-active-name-title');
   const countEl = document.getElementById('party-member-count');
   const hostControls = document.getElementById('party-host-controls');
   const editInput = document.getElementById('input-party-edit-name');
@@ -1484,7 +1662,6 @@ function renderActivePartyView(data) {
   const members = Array.isArray(data.members) ? data.members : [];
   const count = data.memberCount || members.length || 1;
 
-  if (titleEl) titleEl.textContent = data.partyName || '파티';
   if (countEl) countEl.textContent = String(count);
   if (hostControls) hostControls.classList.toggle('hidden', !isHost);
   if (isHost) {
@@ -1507,21 +1684,26 @@ function renderActivePartyView(data) {
         const rowClass = m.isMe
           ? 'border-[#00FFA3]/75 bg-[#00FFA3]/10 hover:bg-[#00FFA3]/18'
           : 'border-transparent hover:bg-[#141C2B]';
-        const badgeText = m.isMe ? '나' : name.slice(0, 1);
-        const avatarClass = m.isMe
-          ? 'bg-[#00FFA3]/25 border-[#00FFA3]/60 text-[#00FFA3]'
+        const avatarBorder = m.isMe
+          ? 'border-[#00FFA3]/70 bg-[#00FFA3]/15 text-[#00FFA3]'
           : m.isHost
-            ? 'bg-[#5C3BFF]/40 border-[#9E8BFF]/60 text-white'
-            : 'bg-[#161F2E] border-[#2B3E5E] text-slate-300';
+            ? 'border-[#9E8BFF]/60 bg-[#5C3BFF]/30 text-white'
+            : 'border-[#2B3E5E] bg-[#161F2E] text-slate-300';
+        const avatarNode = createPartyAvatarNode(
+          m,
+          'w-6 h-6 rounded-full object-cover border flex items-center justify-center text-[10px] font-bold flex-shrink-0',
+          avatarBorder
+        );
         return domEl('button', {
           type: 'button',
-          className: `w-full px-2 py-1 rounded-md border ${rowClass} flex items-center justify-between cursor-pointer transition-colors`,
+          className: `w-full px-2 py-1.5 rounded-md border ${rowClass} flex items-center justify-between cursor-pointer transition-colors`,
           title: `클릭하여 기본 브라우저에서 ${name} 방송 열기`,
           on: { click: () => openPartyMemberLive(m.channelId || '', name) }
         },
           domEl('div', { className: 'flex items-center gap-2 min-w-0' },
-            domEl('span', { className: `w-5 h-5 rounded-full border ${avatarClass} flex items-center justify-center text-[9px] font-bold flex-shrink-0`, text: badgeText }),
-            domEl('span', { className: `text-[11.5px] ${m.isMe ? 'font-bold text-[#00FFA3]' : 'font-medium text-slate-200'} truncate`, text: name })
+            avatarNode,
+            domEl('span', { className: `text-[11.5px] ${m.isMe ? 'font-bold text-[#00FFA3]' : 'font-medium text-slate-200'} truncate`, text: name }),
+            m.isMe ? domEl('span', { className: 'text-[9px] px-1 py-0.2 rounded bg-[#00FFA3]/15 text-[#00FFA3] font-bold flex-shrink-0', text: '나' }) : null
           ),
           m.isHost ? domEl('span', { className: 'text-[10px] px-1.5 py-0.2 rounded bg-[#5C3BFF]/25 text-[#C4B5FD] font-bold flex-shrink-0', text: '👑 호스트' }) : null
         );
@@ -2420,6 +2602,32 @@ function toggleFieldMask(fieldId, btn) {
   }
 }
 
+const DONATION_TEST_LABELS = {
+  chat: '채팅 후원 테스트',
+  video: '영상 후원 테스트',
+  mission: '미션 후원 테스트',
+  party: '파티 후원 테스트'
+};
+
+async function sendDonationTestAlert(type, btn) {
+  if (typeof checkLoginGuard === 'function' && !checkLoginGuard('후원 테스트 알림 발송')) return;
+  const label = DONATION_TEST_LABELS[type] || '테스트 알림';
+  if (btn) btn.disabled = true;
+  try {
+    const res = await chzzkApi.sendDonationTest(type);
+    if (res.ok) {
+      showToast('🧪 테스트 알림 발송', 'success', `${label} 알림을 오버레이로 전송했습니다.`);
+    } else {
+      const errData = await res.json().catch(() => ({}));
+      showToast('테스트 알림 실패', 'error', errData?.error || '치지직 API에서 테스트 알림을 전송하지 못했습니다.');
+    }
+  } catch (e) {
+    showToast('통신 오류', 'error', e.message);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 function copyFieldValue(fieldId, label) {
   const input = document.getElementById(fieldId);
   if (!input || !input.value) {
@@ -2538,21 +2746,14 @@ function changeRevenueMonth(delta) {
   fetchRevenueSummary();
 }
 
-function toggleRevenuePrivacy() {
-  isRevenuePrivate = !isRevenuePrivate;
-  const elTotal = document.getElementById('revenue-total-amount');
-  const elSettlement = document.getElementById('revenue-settlement-amount');
-  const btn = document.getElementById('btn-toggle-privacy');
-
-  if (isRevenuePrivate) {
-    if (elTotal) elTotal.classList.add('blur-[5px]');
-    if (elSettlement) elSettlement.classList.add('blur-[5px]');
-    if (btn) btn.textContent = '👁️ 금액 표시';
-  } else {
-    if (elTotal) elTotal.classList.remove('blur-[5px]');
-    if (elSettlement) elSettlement.classList.remove('blur-[5px]');
-    if (btn) btn.textContent = '🙈 금액 숨김';
-  }
+function toggleRevenueFieldPrivacy(field) {
+  if (field !== 'total' && field !== 'settlement') return;
+  revenuePrivacyState[field] = !revenuePrivacyState[field];
+  const isPrivate = revenuePrivacyState[field];
+  const elAmount = document.getElementById(field === 'total' ? 'revenue-total-amount' : 'revenue-settlement-amount');
+  const btn = document.getElementById(field === 'total' ? 'btn-toggle-rev-total' : 'btn-toggle-rev-settlement');
+  if (elAmount) elAmount.classList.toggle('blur-[5px]', isPrivate);
+  if (btn) btn.textContent = isPrivate ? '👁️' : '🙈';
 }
 
 async function fetchRevenueSummary() {
@@ -2675,7 +2876,14 @@ document.addEventListener('DOMContentLoaded', () => {
   requestAnimationFrame(syncAllVisibleLiquidPills);
 });
 
-window.addEventListener('resize', syncAllVisibleLiquidPills);
+let resizePillRafId = 0;
+window.addEventListener('resize', () => {
+  if (resizePillRafId) return;
+  resizePillRafId = requestAnimationFrame(() => {
+    resizePillRafId = 0;
+    syncAllVisibleLiquidPills();
+  });
+});
 if (document.fonts && document.fonts.ready) {
   document.fonts.ready.then(syncAllVisibleLiquidPills).catch(() => {});
 }

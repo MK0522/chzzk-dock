@@ -665,6 +665,10 @@ html[data-theme="light"] [class*="text-amber-3"],
 html[data-theme="light"] [class*="text-amber-4"] {
   color: #B45309 !important;
 }
+html[data-theme="light"] #category-favorite-toggle.text-amber-400,
+html[data-theme="light"] #category-favorite-toggle:hover {
+  color: #FBBF24 !important;
+}
 html[data-theme="light"] [class*="text-purple-3"],
 html[data-theme="light"] [class*="text-purple-4"],
 html[data-theme="light"] [class*="text-[#C4B5FD]"],
@@ -699,9 +703,14 @@ html[data-theme="light"] button[class*="bg-[#00FFA3]"] {
   color: #052E1C !important;
 }
 html[data-theme="light"] #header-channel-name {
-  background-color: rgba(0, 158, 102, 0.10) !important;
-  border-color: rgba(0, 158, 102, 0.38) !important;
-  color: #065F46 !important;
+  background-color: transparent !important;
+  border-color: transparent !important;
+  color: #047857 !important;
+  text-shadow: 0 0 10px rgba(0, 158, 102, 0.22);
+}
+html[data-theme="light"] #header-channel-name:hover {
+  color: #009E66 !important;
+  text-shadow: 0 0 12px rgba(0, 158, 102, 0.36);
 }
 
 /* 라디오 · 체크박스 · 스위치 · 물방울 탭 */
@@ -869,6 +878,15 @@ html[data-theme="light"] #stats-title-badge {
   border-color: #CBD5E1 !important;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05) !important;
 }
+html[data-theme="light"] #stats-conn-help-popover {
+  background-color: #FFFFFF !important;
+  border-color: #CBD5E1 !important;
+  color: #0F172A !important;
+  box-shadow: 0 10px 25px rgba(15, 23, 42, 0.14) !important;
+}
+html[data-theme="light"] #stats-diag-title {
+  color: #E11D48 !important;
+}
 html[data-theme="light"] #label-disk-total {
   background-color: #FFFFFF !important;
   border-color: #CBD5E1 !important;
@@ -998,4 +1016,46 @@ html[data-theme="light"] .url-accordion-pill {
   background-color: #E6F9F1 !important;
   border-color: rgba(0, 158, 102, 0.45) !important;
   color: #007A4E !important;
+}
+html[data-theme="light"] .menu-drawer {
+  background: #F8FAFC !important;
+  border-left-color: #CBD5E1 !important;
+  box-shadow: -12px 0 32px rgba(15, 23, 42, 0.18) !important;
+}
+html[data-theme="light"] .menu-drawer-item {
+  background: #FFFFFF !important;
+  border-color: #CBD5E1 !important;
+  color: #1E293B !important;
+}
+html[data-theme="light"] .menu-drawer-item:hover {
+  background: rgba(0, 158, 102, 0.08) !important;
+  border-color: rgba(0, 158, 102, 0.55) !important;
+  color: #007A4E !important;
+}
+html[data-theme="light"] .menu-drawer-item.menu-drawer-new-window:hover {
+  background: rgba(2, 132, 199, 0.1) !important;
+  border-color: rgba(2, 132, 199, 0.55) !important;
+  color: #0284C7 !important;
+}
+html[data-theme="light"] #header-btn-theme:hover,
+html[data-theme="light"] #btn-menu-drawer:hover {
+  border-color: #009E66 !important;
+  background-color: #E6F9F1 !important;
+  color: #007A4E !important;
+}
+html[data-theme="light"] #btn-close-menu-drawer:hover {
+  border-color: #009E66 !important;
+  background-color: #E2E8F0 !important;
+  color: #007A4E !important;
+}
+html[data-theme="light"] #btn-close-menu-drawer:hover svg {
+  stroke: #007A4E !important;
+}
+html[data-theme="light"] #header-live-icon.is-live {
+  border: 2px solid #FF4D6A !important;
+}
+html[data-theme="light"] #header-live-badge {
+  background-color: #FF4D6A !important;
+  border-color: #FFFFFF !important;
+  color: #FFFFFF !important;
 }
