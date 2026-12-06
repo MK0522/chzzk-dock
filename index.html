@@ -68,10 +68,10 @@
                 <span>OBS Dock · localhost:8081</span>
                 <span class="x-hero__live"><i></i>LIVE</span>
               </div>
-              <img src="images/dock-main.webp" alt="CHZZK OBS 메인 독에서 방송 제목, 카테고리, 채팅 모드와 후원 설정을 보는 화면" width="920" height="872" />
+              <img src="images/dock-main.webp" alt="메인 독의 채널 선택, 방송 제목, 카테고리, 같이보기와 태그 설정" width="920" height="684" />
             </div>
             <!-- [편집] 히어로: 스크린샷 캡션 -->
-            <figcaption>메인 독 예시 · v0.7.2-rc3</figcaption>
+            <figcaption>메인 독 예시 · v0.7.4-beta</figcaption>
           </figure>
         </section>
 
@@ -108,7 +108,7 @@
                 <div class="x-scroll">
                   <!-- [편집] 01-a 메인 독: 데모 iframe 제목(data-title) · 미리보기 alt -->
                   <div class="x-dock x-dock--main" data-dock="main" data-title="메인 독 인터랙티브 데모">
-                    <img class="x-dock__ph" src="images/dock-main.webp" alt="메인 독 화면 미리보기" width="920" height="872" />
+                    <img class="x-dock__ph" src="images/dock-main.webp" alt="메인 독 화면 미리보기" width="920" height="684" />
                   </div>
                 </div>
                 <div class="x-dock__meta">
@@ -120,7 +120,7 @@
             <div class="x-panel" tabindex="0" role="tabpanel" id="panel-mini" aria-labelledby="tab-mini" hidden>
               <div>
                 <!-- [편집] 01-b 미니 독: 제목 · 설명 · 주요 기능 -->
-                <p>채팅 모드(이모티콘 전용, 저속 모드)와 후원 4종(채팅·영상·미션·구독) 토글, 채팅창 열기만 담은 한 줄짜리 컨트롤러.</p>
+                <p>채팅 모드(이모티콘 전용, 저속 모드)와 후원 4종(채팅·영상·미션·구독)을 조절하고 채팅창을 여는 작은 독입니다.</p>
                 <ul class="x-feat" aria-label="주요 기능">
                   <li>이모티콘 전용 토글</li>
                   <li>후원 on/off 스위치</li>
@@ -157,11 +157,11 @@
                 <div class="x-scroll">
                   <!-- [편집] 01-c 통계 독: 데모 iframe 제목(data-title) · 미리보기 alt -->
                   <div class="x-dock x-dock--stats" data-dock="stats" data-title="통계 독 인터랙티브 데모">
-                    <img class="x-dock__ph" src="images/dock-stats.webp" alt="통계 독 화면 미리보기" width="1800" height="686" loading="lazy" />
+                    <img class="x-dock__ph" src="images/dock-stats.webp" alt="통계 독 화면 미리보기" width="1800" height="650" loading="lazy" />
                   </div>
                 </div>
                 <div class="x-dock__meta">
-                  <p class="x-dock__url">http://localhost:8081/obs-stats-dock</p>
+                  <p class="x-dock__url">http://localhost:8081/stats</p>
                   </div>
               </div>
             </div>
@@ -174,6 +174,7 @@
             <!-- [편집] 02 기능: 번호 · 제목 -->
             <p class="x-sec__num">02</p>
             <h2 id="features-title">OBS에서 바로 쓰는 방송 기능</h2>
+            <small class="x-sub">이미지를 누르면 크게 볼 수 있습니다.</small>
           </div>
           <!-- [편집] 02 기능: 타일마다 질문(x-q) → 답(x-a), 보조 설명(x-sub) -->
           <div class="x-bento">
@@ -181,14 +182,14 @@
               <span class="x-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
               <p class="x-q">계정 여러 개를 사용하는 경우</p>
               <p class="x-a">→ 채널명 <b class="x-k">한 번 클릭</b>으로 전환</p>
-              <a class="x-shot-link" href="images/feature-account.webp" data-zoom aria-haspopup="dialog" title="클릭해서 확대"><img class="x-feature-shot" src="images/feature-account.webp" alt="띵판A와 띵판B 채널 선택 메뉴" loading="lazy"><span class="x-zoom-hint" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/></svg>확대</span></a>
+              <a class="x-shot-link" href="images/feature-account.webp" data-zoom aria-haspopup="dialog"><img class="x-feature-shot" src="images/feature-account.webp" alt="띵판A와 띵판B 채널 선택 메뉴" loading="lazy"></a>
             </div>
             <div class="x-tile x-tile--4 x-tile--hero" data-feature="broadcast">
               <span class="x-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></svg></span>
               <p class="x-q">제목·카테고리·태그·썸네일</p>
               <p class="x-a">→ 방송 중에 <b class="x-k">OBS 안에서</b> 바로 수정</p>
               <p class="x-sub">같이보기 · 드롭스 · 다시보기 · 19세 제한 · 클립 · 해외 시청 · 유료 프로모션까지</p>
-              <a class="x-shot-link" href="images/feature-broadcast.webp" data-zoom aria-haspopup="dialog" title="클릭해서 확대"><img class="x-feature-shot" src="images/feature-broadcast.webp" alt="방송 제목 입력란과 글자 수, 주변 썸네일 및 카테고리" loading="lazy"><span class="x-zoom-hint" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/></svg>확대</span></a>
+              <a class="x-shot-link" href="images/feature-broadcast.webp" data-zoom aria-haspopup="dialog"><img class="x-feature-shot" src="images/feature-broadcast.webp" alt="방송 제목, 카테고리, 같이보기, 태그와 썸네일 설정" loading="lazy"></a>
             </div>
             <div class="x-tile x-tile--3" data-feature="preset">
               <span class="x-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg></span>
@@ -198,8 +199,8 @@
                 <div class="x-shot-stage">
                   <button class="x-shot-arrow" type="button" data-slide="-1" aria-label="프리셋 화면 이전" hidden>‹</button>
                   <div class="x-shot-track" tabindex="0" aria-label="프리셋 화면 이미지">
-                    <figure><a class="x-shot-link" href="images/feature-preset.webp" data-zoom aria-haspopup="dialog" title="클릭해서 확대"><img class="x-feature-shot" src="images/feature-preset.webp" alt="민트색 화살표가 가리키는 방송 프리셋 버튼" loading="lazy"><span class="x-zoom-hint" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/></svg>확대</span></a></figure>
-                  <figure><a class="x-shot-link" href="images/feature-preset-picker.webp" data-zoom aria-haspopup="dialog" title="클릭해서 확대"><img class="x-feature-shot" src="images/feature-preset-picker.webp" alt="금요 합방과 일요일 소통이 담긴 방송 프리셋 창" loading="lazy"><span class="x-zoom-hint" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/></svg>확대</span></a></figure>
+                    <figure><a class="x-shot-link" href="images/feature-preset.webp" data-zoom aria-haspopup="dialog"><img class="x-feature-shot" src="images/feature-preset.webp" alt="방송 제목 옆의 프리셋 버튼" loading="lazy"></a></figure>
+                  <figure><a class="x-shot-link" href="images/feature-preset-picker.webp" data-zoom aria-haspopup="dialog"><img class="x-feature-shot" src="images/feature-preset-picker.webp" alt="금요 합방과 일요일 소통이 담긴 방송 프리셋 창" loading="lazy"></a></figure>
                   </div>
                   <button class="x-shot-arrow" type="button" data-slide="1" aria-label="프리셋 화면 다음" hidden>›</button>
                 </div>
@@ -214,21 +215,21 @@
                 <div class="x-shot-stage">
                   <button class="x-shot-arrow" type="button" data-slide="-1" aria-label="리모컨 알림 화면 이전" hidden>‹</button>
                   <div class="x-shot-track" tabindex="0" aria-label="리모컨 알림 화면 이미지">
-                    <figure><a class="x-shot-link" href="images/feature-remote.webp" data-zoom aria-haspopup="dialog" title="클릭해서 확대"><img class="x-feature-shot" src="images/feature-remote.webp" alt="팔로우, 구독, 후원, 미션, 파티, 광고, 상품 구매 알림이 담긴 리모컨" loading="lazy"><span class="x-zoom-hint" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/></svg>확대</span></a></figure>
-                  <figure><a class="x-shot-link" href="images/feature-remote-subs.webp" data-zoom aria-haspopup="dialog" title="클릭해서 확대"><img class="x-feature-shot" src="images/feature-remote-subs.webp" alt="구독 3개월과 구독 선물 5개 예시가 들어간 리모컨 알림" loading="lazy"><span class="x-zoom-hint" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/></svg>확대</span></a></figure>
-                  <figure><a class="x-shot-link" href="images/feature-remote-ad.webp" data-zoom aria-haspopup="dialog" title="클릭해서 확대"><img class="x-feature-shot" src="images/feature-remote-ad.webp" alt="리모컨의 중간 광고 알림과 10분 미루기 버튼" loading="lazy"><span class="x-zoom-hint" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/></svg>확대</span></a></figure>
+                    <figure><a class="x-shot-link" href="images/feature-remote.webp" data-zoom aria-haspopup="dialog"><img class="x-feature-shot" src="images/feature-remote.webp" alt="팔로우, 구독, 후원, 미션, 파티, 광고, 상품 구매 알림이 담긴 리모컨" loading="lazy"></a></figure>
+                  <figure><a class="x-shot-link" href="images/feature-remote-subs.webp" data-zoom aria-haspopup="dialog"><img class="x-feature-shot" src="images/feature-remote-subs.webp" alt="구독 3개월과 구독 선물 5개 예시가 들어간 리모컨 알림" loading="lazy"></a></figure>
+                  <figure><a class="x-shot-link" href="images/feature-remote-ad.webp" data-zoom aria-haspopup="dialog"><img class="x-feature-shot" src="images/feature-remote-ad.webp" alt="리모컨의 중간 광고 알림과 10분 미루기 버튼" loading="lazy"></a></figure>
                   </div>
                   <button class="x-shot-arrow" type="button" data-slide="1" aria-label="리모컨 알림 화면 다음" hidden>›</button>
                 </div>
                 <span class="x-shot-counter" role="status" hidden>1 / 3</span>
               </div>
-              <p class="x-sub">리모컨은 방송당 최대 미루기 횟수를 안내해요. 남은 횟수는 중간 광고 HUD에 표시됩니다.</p>
+              <p class="x-sub">광고 미루기 횟수를 불러오면 리모컨과 중간 광고 HUD에서 남은 횟수를 볼 수 있어요.</p>
             </div>
             <div class="x-tile x-tile--3" data-feature="chat">
               <span class="x-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
               <p class="x-q">채팅 도배를 줄일 때</p>
               <p class="x-a">→ <b class="x-k">이모티콘 전용 · 저속 모드</b> 토글 한 번</p>
-              <a class="x-shot-link" href="images/feature-chat.webp" data-zoom aria-haspopup="dialog" title="클릭해서 확대"><img class="x-feature-shot" src="images/feature-chat.webp" alt="팔로워 전용 채팅 권한과 팔로우 기간 설정" loading="lazy"><span class="x-zoom-hint" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/></svg>확대</span></a>
+              <a class="x-shot-link" href="images/feature-chat.webp" data-zoom aria-haspopup="dialog"><img class="x-feature-shot" src="images/feature-chat.webp" alt="채팅 참여 권한, 이모티콘 전용 모드와 저속 모드 설정" loading="lazy"></a>
             </div>
             <div class="x-tile x-tile--4" data-feature="support">
               <span class="x-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg></span>
@@ -238,8 +239,8 @@
                 <div class="x-shot-stage">
                   <button class="x-shot-arrow" type="button" data-slide="-1" aria-label="후원 설정 화면 이전" hidden>‹</button>
                   <div class="x-shot-track" tabindex="0" aria-label="후원 설정 화면 이미지">
-                    <figure><a class="x-shot-link" href="images/feature-support.webp" data-zoom aria-haspopup="dialog" title="클릭해서 확대"><img class="x-feature-shot" src="images/feature-support.webp" alt="후원 유형별 스위치" loading="lazy"><span class="x-zoom-hint" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/></svg>확대</span></a></figure>
-                  <figure><a class="x-shot-link" href="images/feature-support-settings.webp" data-zoom aria-haspopup="dialog" title="클릭해서 확대"><img class="x-feature-shot" src="images/feature-support-settings.webp" alt="채팅 후원 금액과 노출 상세 설정" loading="lazy"><span class="x-zoom-hint" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/></svg>확대</span></a></figure>
+                    <figure><a class="x-shot-link" href="images/feature-support.webp" data-zoom aria-haspopup="dialog"><img class="x-feature-shot" src="images/feature-support.webp" alt="후원 유형별 스위치" loading="lazy"></a></figure>
+                  <figure><a class="x-shot-link" href="images/feature-support-settings.webp" data-zoom aria-haspopup="dialog"><img class="x-feature-shot" src="images/feature-support-settings.webp" alt="채팅 후원 금액과 노출 상세 설정" loading="lazy"></a></figure>
                   </div>
                   <button class="x-shot-arrow" type="button" data-slide="1" aria-label="후원 설정 화면 다음" hidden>›</button>
                 </div>
@@ -257,11 +258,11 @@
                 <div class="x-shot-stage">
                   <button class="x-shot-arrow" type="button" data-slide="-1" aria-label="중간 광고 알림 상태 이전" hidden>‹</button>
                   <div class="x-shot-track" tabindex="0" aria-label="중간 광고 알림 상태 이미지">
-                    <figure><a class="x-shot-link" href="images/feature-hud-warn.webp" data-zoom aria-haspopup="dialog" title="클릭해서 확대"><img class="x-feature-shot" src="images/feature-hud-warn.webp" alt="광고 예고" loading="lazy"><span class="x-zoom-hint" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/></svg>확대</span></a><figcaption>광고 예고</figcaption></figure>
-                  <figure><a class="x-shot-link" href="images/feature-hud-urgent.webp" data-zoom aria-haspopup="dialog" title="클릭해서 확대"><img class="x-feature-shot" src="images/feature-hud-urgent.webp" alt="10초 전 임박" loading="lazy"><span class="x-zoom-hint" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/></svg>확대</span></a><figcaption>10초 전 임박</figcaption></figure>
-                  <figure><a class="x-shot-link" href="images/feature-hud-postponed.webp" data-zoom aria-haspopup="dialog" title="클릭해서 확대"><img class="x-feature-shot" src="images/feature-hud-postponed.webp" alt="10분 연기 완료" loading="lazy"><span class="x-zoom-hint" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/></svg>확대</span></a><figcaption>10분 연기 완료</figcaption></figure>
-                  <figure><a class="x-shot-link" href="images/feature-hud-playing.webp" data-zoom aria-haspopup="dialog" title="클릭해서 확대"><img class="x-feature-shot" src="images/feature-hud-playing.webp" alt="광고 재생 중" loading="lazy"><span class="x-zoom-hint" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/></svg>확대</span></a><figcaption>광고 재생 중</figcaption></figure>
-                  <figure><a class="x-shot-link" href="images/feature-hud-blocked.webp" data-zoom aria-haspopup="dialog" title="클릭해서 확대"><img class="x-feature-shot" src="images/feature-hud-blocked.webp" alt="연기 횟수 소진" loading="lazy"><span class="x-zoom-hint" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/></svg>확대</span></a><figcaption>연기 횟수 소진</figcaption></figure>
+                    <figure><a class="x-shot-link" href="images/feature-hud-warn.webp" data-zoom aria-haspopup="dialog"><img class="x-feature-shot" src="images/feature-hud-warn.webp" alt="광고 예고" loading="lazy"></a><figcaption>광고 예고</figcaption></figure>
+                  <figure><a class="x-shot-link" href="images/feature-hud-urgent.webp" data-zoom aria-haspopup="dialog"><img class="x-feature-shot" src="images/feature-hud-urgent.webp" alt="10초 전 임박" loading="lazy"></a><figcaption>10초 전 임박</figcaption></figure>
+                  <figure><a class="x-shot-link" href="images/feature-hud-postponed.webp" data-zoom aria-haspopup="dialog"><img class="x-feature-shot" src="images/feature-hud-postponed.webp" alt="10분 연기 완료" loading="lazy"></a><figcaption>10분 연기 완료</figcaption></figure>
+                  <figure><a class="x-shot-link" href="images/feature-hud-playing.webp" data-zoom aria-haspopup="dialog"><img class="x-feature-shot" src="images/feature-hud-playing.webp" alt="광고 재생 중" loading="lazy"></a><figcaption>광고 재생 중</figcaption></figure>
+                  <figure><a class="x-shot-link" href="images/feature-hud-blocked.webp" data-zoom aria-haspopup="dialog"><img class="x-feature-shot" src="images/feature-hud-blocked.webp" alt="연기 횟수 소진" loading="lazy"></a><figcaption>연기 횟수 소진</figcaption></figure>
                   </div>
                   <button class="x-shot-arrow" type="button" data-slide="1" aria-label="중간 광고 알림 상태 다음" hidden>›</button>
                 </div>
@@ -275,9 +276,9 @@
                 <div class="x-shot-stage">
                   <button class="x-shot-arrow" type="button" data-slide="-1" aria-label="파티 화면 이전" hidden>‹</button>
                   <div class="x-shot-track" tabindex="0" aria-label="파티 화면 이미지">
-                    <figure><a class="x-shot-link" href="images/feature-party-start.webp" data-zoom aria-haspopup="dialog" title="클릭해서 확대"><img class="x-feature-shot" src="images/feature-party-start.webp" alt="메인 독의 파티 버튼과 생성·참가 메뉴" loading="lazy"><span class="x-zoom-hint" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/></svg>확대</span></a></figure>
-                  <figure><a class="x-shot-link" href="images/feature-party-host.webp" data-zoom aria-haspopup="dialog" title="클릭해서 확대"><img class="x-feature-shot" src="images/feature-party-host.webp" alt="파티를 만든 뒤 초대 링크와 참여자를 관리하는 화면" loading="lazy"><span class="x-zoom-hint" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/></svg>확대</span></a></figure>
-                  <figure><a class="x-shot-link" href="images/feature-party-guest.webp" data-zoom aria-haspopup="dialog" title="클릭해서 확대"><img class="x-feature-shot" src="images/feature-party-guest.webp" alt="파티에 참가한 뒤 참여자를 확인하는 화면" loading="lazy"><span class="x-zoom-hint" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/></svg>확대</span></a></figure>
+                    <figure><a class="x-shot-link" href="images/feature-party-start.webp" data-zoom aria-haspopup="dialog"><img class="x-feature-shot" src="images/feature-party-start.webp" alt="합방 파티 메뉴의 생성 및 참가 버튼" loading="lazy"></a></figure>
+                  <figure><a class="x-shot-link" href="images/feature-party-host.webp" data-zoom aria-haspopup="dialog"><img class="x-feature-shot" src="images/feature-party-host.webp" alt="파티를 만든 뒤 초대 링크와 참여자를 관리하는 화면" loading="lazy"></a></figure>
+                  <figure><a class="x-shot-link" href="images/feature-party-guest.webp" data-zoom aria-haspopup="dialog"><img class="x-feature-shot" src="images/feature-party-guest.webp" alt="파티에 참가한 뒤 참여자를 확인하는 화면" loading="lazy"></a></figure>
                   </div>
                   <button class="x-shot-arrow" type="button" data-slide="1" aria-label="파티 화면 다음" hidden>›</button>
                 </div>
