@@ -231,7 +231,9 @@
             <input id="category-search" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" style="font-size: 13.5px; padding: 8px 52px 8px 11px; min-height: 37px;" class="chzzk-input transition-colors" placeholder="카테고리 검색..." />
             <input id="category-id" type="hidden" />
             <input id="category-type" type="hidden" />
-            <button id="category-favorite-toggle" type="button" onclick="toggleCurrentCategoryFavorite(event)" class="absolute right-7 top-1/2 -translate-y-1/2 text-slate-500 hover:text-amber-400 text-xs font-bold leading-none cursor-pointer p-0.5 transition-colors" style="display:none;" title="즐겨찾기 등록/해제">★</button>
+            <button id="category-favorite-toggle" type="button" onclick="toggleCurrentCategoryFavorite(event)" class="absolute right-7 top-1/2 -translate-y-1/2 cursor-pointer" style="display:none;" title="즐겨찾기 등록/해제" aria-label="즐겨찾기 등록/해제">
+              <svg class="fav-star-svg" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            </button>
             <button id="category-clear" onclick="clearCategory()" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-chzzk-danger text-xs font-bold leading-none cursor-pointer" style="display:none;" title="카테고리 지우기">✕</button>
           </div>
           <!-- 카테고리 미지정 / 불일치 에러 안내 메시지 -->

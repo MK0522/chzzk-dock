@@ -630,6 +630,9 @@ func RunOverlayLayerWithOptions(channelID, id string, previewOnly bool) error {
 func configureOverlayLogin(cfg *ToolWebviewConfig, layer OverlayLayer) {
 	if layer.LoginLinked() {
 		cfg.CookieInjector = injectUserSessionCookies
+		// Keep overlays on their own UserDataFolder because overlays pass GetOverlayBrowserArgs(),
+		// whereas webview_profile windows (--chat, --remote, --login) share GetSharedBrowserArgs().
+		cfg.ProfileDir = filepath.Join(overlayDataDir(), "overlay_profiles", layer.ID)
 		return
 	}
 	cfg.CookieInjector = nil

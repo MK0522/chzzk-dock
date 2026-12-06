@@ -404,11 +404,18 @@ func (w *webviewStderr) Write(p []byte) (int, error) {
 			core.LogError("[Subprocess] %s", line)
 		case strings.Contains(line, "[Webview"),
 			strings.Contains(line, "[Login Webview]"),
+			strings.Contains(line, "[Chat Webview]"),
+			strings.Contains(line, "[Remote Webview]"),
+			strings.Contains(line, "[Custom Remote Webview]"),
 			strings.Contains(line, "[WebView2]"):
 			if isSubprocessErrorLine(line) {
 				core.LogError("[Subprocess] %s", line)
 			} else {
 				core.LogInfo("[Subprocess] %s", line)
+			}
+		default:
+			if isSubprocessErrorLine(line) {
+				core.LogError("[Subprocess] %s", line)
 			}
 		}
 	}
@@ -419,7 +426,9 @@ var newLoginCommand = func(exePath string) *exec.Cmd {
 }
 
 func startWebview(cmd *exec.Cmd) error {
-	cmd.Stderr = &webviewStderr{}
+	logPipe := &webviewStderr{}
+	cmd.Stdout = logPipe
+	cmd.Stderr = logPipe
 	if err := cmd.Start(); err != nil {
 		return err
 	}
@@ -809,13 +818,20 @@ func startToolWebviewLocked(mode, channelID string, retries int, extra ...string
 	toolWebviews.inputs[stdin] = struct{}{}
 	go func() {
 		startedAt := time.Now()
-		_ = cmd.Wait()
+		waitErr := cmd.Wait()
 		toolWebviews.Lock()
 		defer toolWebviews.Unlock()
 		_, active := toolWebviews.inputs[stdin]
 		delete(toolWebviews.inputs, stdin)
+		exitCode := 0
+		if cmd.ProcessState != nil {
+			exitCode = cmd.ProcessState.ExitCode()
+		}
+		if waitErr != nil && active && !(mode == "--chat-overlay" && exitCode == core.OverlayRestartCode) {
+			core.LogWarn("[Subprocess] %s exited abnormally (code=%d): %v", mode, exitCode, waitErr)
+		}
 		// Allow unlimited restarts for live config/URL edits while still capping rapid crash loops.
-		if active && mode == "--chat-overlay" && cmd.ProcessState.ExitCode() == core.OverlayRestartCode && (retries < 2 || time.Since(startedAt) > 3*time.Second) {
+		if active && mode == "--chat-overlay" && exitCode == core.OverlayRestartCode && (retries < 2 || time.Since(startedAt) > 3*time.Second) {
 			nextRetries := retries + 1
 			if time.Since(startedAt) > 3*time.Second {
 				nextRetries = 0
