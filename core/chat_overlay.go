@@ -227,8 +227,14 @@ func (o *chatOverlayWindow) setMode(mode overlayMode) {
 	o.updatePage()
 	if o.isAdHud {
 		if (!o.hudPreviewOnly && o.mode == overlayArrange) || o.hudActive {
+			if o.chromium != nil {
+				_ = o.chromium.Show()
+			}
 			procShowWindow.Call(o.hwnd, 4 /* SW_SHOWNOACTIVATE */)
 		} else {
+			if o.chromium != nil {
+				_ = o.chromium.Hide()
+			}
 			procShowWindow.Call(o.hwnd, 0 /* SW_HIDE */)
 		}
 	}
@@ -369,9 +375,15 @@ func (o *chatOverlayWindow) handleMessage(hwnd uintptr, msg uint32, wParam, lPar
 			return true, 0
 		}
 		if o.hudActive || (!o.hudPreviewOnly && o.mode == overlayArrange) {
+			if o.chromium != nil {
+				_ = o.chromium.Show()
+			}
 			procShowWindow.Call(hwnd, 4 /* SW_SHOWNOACTIVATE */)
 			procSetWindowPos.Call(hwnd, HWND_TOPMOST_VAL, 0, 0, 0, 0, 0x0013 /* NOMOVE | NOSIZE | NOACTIVATE */)
 		} else {
+			if o.chromium != nil {
+				_ = o.chromium.Hide()
+			}
 			procShowWindow.Call(hwnd, 0 /* SW_HIDE */)
 		}
 		return true, 0
@@ -387,6 +399,9 @@ func (o *chatOverlayWindow) handleMessage(hwnd uintptr, msg uint32, wParam, lPar
 		redrawOverlayWindow.Call(hwnd, 0, 0, 0x0181 /* INVALIDATE | ALLCHILDREN | UPDATENOW */)
 		return true, 0
 	case overlayActivateMessage:
+		if o.chromium != nil {
+			_ = o.chromium.Show()
+		}
 		procShowWindow.Call(hwnd, 4 /* SW_SHOWNOACTIVATE */)
 		return true, 0
 	case overlayFailureMessage:

@@ -12,9 +12,10 @@ var (
 	OnShutdownCallback func()
 )
 
-// IsObsRunning: 시스템 프로세스 목록에서 obs64.exe 또는 obs32.exe가 실행 중인지 확인
+// IsObsRunning: 단일 프로세스 스냅샷으로 obs64.exe 또는 obs32.exe 실행 여부 확인
 func IsObsRunning() bool {
-	return IsProcessRunning("obs64.exe") || IsProcessRunning("obs32.exe")
+	pid, _ := FindFirstProcessPID("obs64.exe", "obs32.exe")
+	return pid != 0
 }
 
 var (
@@ -55,19 +56,24 @@ func StartObsWatchdog(silentMode bool, obsLaunchMode bool) {
 		startTime := time.Now()
 
 		for {
-			time.Sleep(1 * time.Second)
-
-			running := IsObsRunning()
+			pid, exeName := FindFirstProcessPID("obs64.exe", "obs32.exe")
+			running := pid != 0
 
 			if running {
 				if !obsEverDetected {
-					LogInfo("[Watchdog] OBS Studio 프로세스(obs64.exe) 감지 완료 -> 연동 모드 활성화")
+					LogInfo("[Watchdog] OBS Studio 프로세스(%s, PID %d) 감지 완료 -> 연동 모드 활성화", exeName, pid)
 					obsEverDetected = true
 				}
 				if !obsStoppedAt.IsZero() {
 					LogInfo("[Watchdog] OBS Studio 재실행 감지 -> 자동 종료 카운트다운 취소 및 정상 모드 복구")
 					obsStoppedAt = time.Time{}
 				}
+				if WaitForProcessExit(pid) {
+					// OBS 프로세스 종료 신호를 받은 즉시 아래 종료/카운트다운 분기로 진입하기 위해 재확인
+					continue
+				}
+				time.Sleep(2 * time.Second)
+				continue
 			} else {
 				if obsEverDetected {
 					// OBS가 실행 중이었다가 종료된 경우
@@ -121,6 +127,12 @@ func StartObsWatchdog(silentMode bool, obsLaunchMode bool) {
 						os.Exit(0)
 					}
 				}
+			}
+			// 미감지 대기 중에는 2초, 종료 카운트다운 진행 중에는 1초 간격으로 확인
+			if !obsStoppedAt.IsZero() {
+				time.Sleep(1 * time.Second)
+			} else {
+				time.Sleep(2 * time.Second)
 			}
 		}
 	}()

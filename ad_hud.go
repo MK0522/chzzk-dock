@@ -122,7 +122,11 @@ func fetchAdReminderSetting(ctx context.Context, channelID string) (string, int,
 
 func invalidateAdReminderCache(channelID string) {
 	adReminderMu.Lock()
-	delete(adReminderCache, channelID)
+	if channelID == "" {
+		clear(adReminderCache)
+	} else {
+		delete(adReminderCache, channelID)
+	}
 	adReminderMu.Unlock()
 }
 
@@ -468,26 +472,37 @@ func (m *AdMonitor) loop() {
 	ticker := time.NewTicker(1 * time.Second)
 	defer ticker.Stop()
 
+	active := m.tick(false)
+	if !active {
+		ticker.Stop()
+	}
+
 	for {
 		select {
 		case <-ticker.C:
-			m.tick(false)
+			if !m.tick(false) {
+				ticker.Stop()
+			}
 		case <-m.wakeCh:
-			m.tick(true)
+			if m.tick(true) {
+				ticker.Reset(1 * time.Second)
+			} else {
+				ticker.Stop()
+			}
 		}
 	}
 }
 
-func (m *AdMonitor) tick(forced bool) {
+func (m *AdMonitor) tick(forced bool) bool {
 	layer, exists := findAdHudLayer()
 	if !exists || !layer.Enabled {
 		m.resetLiveTracking()
-		return
+		return false
 	}
 	cid := resolveActiveChannelId()
 	if cid == "" {
 		m.resetLiveTracking()
-		return
+		return true
 	}
 
 	now := time.Now()
@@ -508,10 +523,10 @@ func (m *AdMonitor) tick(forced bool) {
 		cancel()
 		if err != nil {
 			core.LogWarn("[AdHUD] 폴링 실패 (cid=%s): %v %s", cid, err, rawSnippet)
-			return
+			return true
 		}
 		m.ingestTimeline(st, rawSnippet, layer, now)
-		return
+		return true
 	}
 
 	// Local 1-second progression between API polls
@@ -536,6 +551,7 @@ func (m *AdMonitor) tick(forced bool) {
 	if localCopy != nil {
 		m.evaluateTransitions(localCopy, layer, now)
 	}
+	return true
 }
 
 func (m *AdMonitor) resetSlotTrackingLocked() {

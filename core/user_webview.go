@@ -281,8 +281,16 @@ func SetDockShutdownCallback(cb func()) {
 	dockShutdownCallback = cb
 }
 
-// GetSharedBrowserArgs: webview_profile을 공유하는 모든 WebView2 인스턴스의 브라우저 인자를 100% 동일하게 통일하여 0x8007139F 충돌을 방지합니다.
+// GetSharedBrowserArgs: dock_profile / webview_profile을 사용하는 일반 창들의 브라우저 인자를 통일하여 0x8007139F 충돌을 방지합니다.
 func GetSharedBrowserArgs() []string {
+	if !GetEnableGPU() {
+		return []string{"--disable-gpu"}
+	}
+	return nil
+}
+
+// GetOverlayBrowserArgs: 투명 오버레이 창이 백그라운드에서도 부드럽게 렌더링되도록 쓰로틀링 해제 플래그를 적용합니다.
+func GetOverlayBrowserArgs() []string {
 	args := []string{
 		"--disable-features=CalculateNativeWinOcclusion",
 		"--disable-background-timer-throttling",
@@ -339,6 +347,9 @@ func dockWndProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintpt
 		// [사용자 창 닫기] X 버튼이나 Alt+F4는 WM_SYSCOMMAND의 SC_CLOSE로 유입 -> 프로세스 유지하고 창만 숨김
 		if (wParam & 0xFFF0) == 0xF060 /* SC_CLOSE */ {
 			saveDockWindowState(captureDockWindowState(uintptr(hwnd)))
+			if activeDockChromium != nil {
+				_ = activeDockChromium.Hide()
+			}
 			procShowWindow.Call(uintptr(hwnd), 0 /* SW_HIDE */)
 			return 0
 		}
@@ -1092,6 +1103,15 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 			procDestroyWindow.Call(uintptr(hwnd))
 			return 0
 		case WM_DESTROY_WV:
+			if overlay != nil {
+				killOverlayMonitorTimer.Call(uintptr(hwnd), overlayMonitorTimer)
+				if overlay.resizeDrag != nil {
+					overlay.finishResizeDrag(false)
+				}
+				if overlay.chromium != nil {
+					_ = overlay.chromium.Hide()
+				}
+			}
 			if overlay == nil || !overlay.hudPreviewOnly {
 				var rect struct{ Left, Top, Right, Bottom int32 }
 				procGetWindowRect.Call(uintptr(hwnd), uintptr(unsafe.Pointer(&rect)))
@@ -1186,7 +1206,11 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 
 	chromium := edge.NewChromium()
 	chromium.DataPath = cfg.ProfileDir
-	chromium.AdditionalBrowserArgs = GetSharedBrowserArgs()
+	if cfg.ChatOverlay {
+		chromium.AdditionalBrowserArgs = GetOverlayBrowserArgs()
+	} else {
+		chromium.AdditionalBrowserArgs = GetSharedBrowserArgs()
+	}
 	activeChromium = chromium
 
 	toggleTopmost = func() {
@@ -1410,6 +1434,7 @@ func hardenWebViewSettings(chromium *edge.Chromium, disableContextMenu bool) {
 		_ = settings.PutAreDevToolsEnabled(false)
 		_ = settings.PutAreHostObjectsAllowed(false)
 		_ = settings.PutIsStatusBarEnabled(false)
+		_ = settings.PutIsZoomControlEnabled(false)
 		_ = settings.PutAreDefaultScriptDialogsEnabled(false)
 		if disableContextMenu {
 			_ = settings.PutAreDefaultContextMenusEnabled(false)
@@ -1500,6 +1525,36 @@ func RunRemoteWebview(channelId string) {
 		TargetURL:      targetUrl,
 		ProfileDir:     profileDir,
 		CookieInjector: injectUserSessionCookies,
+	})
+}
+
+// BringCustomRemoteWindowToFront: 이미 켜져 있는 커스텀 리모컨 창을 최상단으로 복원
+func BringCustomRemoteWindowToFront() bool {
+	return bringWindowByClass("ChzzkCustomRemoteWindowClass")
+}
+
+// RunCustomRemoteWebview: 커스텀 리모컨 독립 웹뷰 창 실행
+func RunCustomRemoteWebview(port int) {
+	if port <= 0 {
+		port = 8081
+	}
+	targetUrl := fmt.Sprintf("http://127.0.0.1:%d/?view=remote", port)
+	LogInfo("[Custom Remote Webview] 커스텀 리모컨 창 구동 요청 (URL: %s)", targetUrl)
+
+	profileDir := filepath.Join(appDataDir(), "webview_profile")
+	_ = os.MkdirAll(profileDir, 0755)
+
+	RunToolWebview(ToolWebviewConfig{
+		Title:         "커스텀 리모컨 - CHZZK OBS Dock",
+		ClassName:     "ChzzkCustomRemoteWindowClass",
+		MutexName:     `Local\ChzzkCustomRemoteWindowMutex`,
+		StateFileName: "custom_remote_window.json",
+		StoragePinKey: "chzzk_custom_remote_pin_pos",
+		DefaultWidth:  420,
+		DefaultHeight: 760,
+		AlignRight:    true,
+		TargetURL:     targetUrl,
+		ProfileDir:    profileDir,
 	})
 }
 

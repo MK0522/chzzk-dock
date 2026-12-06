@@ -5,7 +5,7 @@
 #define MyAppName "CHZZK OBS Dock"
 #define MyAppVersion "0.7.3-rc4"
 #define MyAppPublisher "CHZZK OBS Dock"
-#define MyAppURL "https://github.com/Dingteus/chzzk-dock"
+#define MyAppURL "https://github.com/MK0522/chzzk-dock"
 #define MyAppExeName "chzzk-dock.exe"
 
 [Setup]

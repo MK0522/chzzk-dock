@@ -78,13 +78,14 @@ func GetLogDir() string {
 
 // Log: 메모리 버퍼 및 활성 세션 캐시 파일에 로그 기록
 func (m *MemoryLogger) Log(level LogLevel, format string, args ...interface{}) {
+	now := time.Now()
 	msg := fmt.Sprintf(format, args...)
 	entry := LogEntry{
-		Timestamp: time.Now(),
+		Timestamp: now,
 		Level:     level,
 		Message:   msg,
 	}
-	timeStr := entry.Timestamp.Format("2006-01-02 15:04:05")
+	timeStr := now.Format("2006-01-02 15:04:05")
 	line := fmt.Sprintf("[%s] [%-5s] %s\n", timeStr, level.String(), msg)
 
 	m.mu.Lock()
@@ -108,8 +109,7 @@ func (m *MemoryLogger) Log(level LogLevel, format string, args ...interface{}) {
 	}
 	m.mu.Unlock()
 
-	// 터미널 및 디버그 출력
-	fmt.Printf("[%s] [%s] %s\n", timeStr, level.String(), msg)
+	_, _ = os.Stdout.WriteString(line)
 }
 
 // InitSessionLog: 직전 비정상 종료 캐시(session-active.log)를 감지·보존하고 새 세션 캐시를 엽니다.
@@ -242,25 +242,29 @@ func SetAppVersion(ver string) {
 
 // GetLogsText: 하드웨어/OS 사양과 수집된 메모리 로그 전체를 텍스트로 반환
 func (m *MemoryLogger) GetLogsText() string {
+	// 락 경합을 줄이기 위해 OS/하드웨어 사양은 락 밖에서 수집합니다.
+	specLines := GetSystemSpecLines(currentAppVersion)
+
 	m.mu.RLock()
-	defer m.mu.RUnlock()
+	entries := append([]LogEntry(nil), m.entries...)
+	m.mu.RUnlock()
 
 	var sb strings.Builder
+	sb.Grow(len(entries)*96 + 1024)
 	sb.WriteString("==============================================================================\n")
 	sb.WriteString(fmt.Sprintf("  CHZZK OBS Dock - 시스템 진단 리포트 (%s)\n", time.Now().Format("2006-01-02 15:04:05")))
 	sb.WriteString("==============================================================================\n")
 
-	// 하드웨어 및 OS 시스템 사양 출력
-	specLines := GetSystemSpecLines(currentAppVersion)
 	for _, line := range specLines {
-		sb.WriteString(line + "\n")
+		sb.WriteString(line)
+		sb.WriteByte('\n')
 	}
 
 	sb.WriteString("------------------------------------------------------------------------------\n")
 	sb.WriteString("  [최근 실행 및 오류 로그]\n")
 	sb.WriteString("------------------------------------------------------------------------------\n")
 
-	for _, e := range m.entries {
+	for _, e := range entries {
 		sb.WriteString(fmt.Sprintf("[%s] [%-5s] %s\n",
 			e.Timestamp.Format("2006-01-02 15:04:05"),
 			e.Level.String(),
@@ -268,7 +272,7 @@ func (m *MemoryLogger) GetLogsText() string {
 		))
 	}
 
-	if len(m.entries) == 0 {
+	if len(entries) == 0 {
 		sb.WriteString("(기록된 로그가 없습니다.)\n")
 	}
 

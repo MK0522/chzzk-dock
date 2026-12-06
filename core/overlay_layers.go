@@ -106,7 +106,21 @@ func EffectiveCaptureExcluded(globalExclude bool, layer OverlayLayer) bool {
 }
 
 var overlayLayerID = regexp.MustCompile("^[a-zA-Z0-9-]{1,48}$")
-var overlaySettingsLock sync.Mutex
+var (
+	overlaySettingsLock   sync.Mutex
+	cachedOverlaySettings *overlaySettings
+	cachedOverlayDir      string
+)
+
+func cloneOverlaySettings(src overlaySettings) overlaySettings {
+	dst := src
+	if src.Layers != nil {
+		dst.Layers = append([]OverlayLayer(nil), src.Layers...)
+	} else {
+		dst.Layers = []OverlayLayer{}
+	}
+	return dst
+}
 
 func overlayDataDir() string {
 	return appDataDir()
@@ -148,7 +162,13 @@ func saveOverlaySettingsLocked(settings overlaySettings) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), filepath.Join(dir, "overlay_settings.json"))
+	if err := os.Rename(tmp.Name(), filepath.Join(dir, "overlay_settings.json")); err != nil {
+		return err
+	}
+	cloned := cloneOverlaySettings(settings)
+	cachedOverlaySettings = &cloned
+	cachedOverlayDir = dir
+	return nil
 }
 
 func removeLegacyOverlaySettings() {
@@ -159,8 +179,11 @@ func removeLegacyOverlaySettings() {
 
 // loadOverlaySettingsLocked migrates legacy files only after the combined file is written.
 func loadOverlaySettingsLocked() (overlaySettings, error) {
-	settings := defaultOverlaySettings()
 	dir := overlayDataDir()
+	if cachedOverlaySettings != nil && cachedOverlayDir == dir {
+		return cloneOverlaySettings(*cachedOverlaySettings), nil
+	}
+	settings := defaultOverlaySettings()
 	data, err := os.ReadFile(filepath.Join(dir, "overlay_settings.json"))
 	if err == nil {
 		if err := json.Unmarshal(data, &settings); err != nil {
@@ -172,7 +195,10 @@ func loadOverlaySettingsLocked() (overlaySettings, error) {
 		if settings.Mode > uint32(overlayInteract) {
 			settings.Mode = uint32(overlayPass)
 		}
-		return settings, nil
+		cloned := cloneOverlaySettings(settings)
+		cachedOverlaySettings = &cloned
+		cachedOverlayDir = dir
+		return cloneOverlaySettings(settings), nil
 	}
 	if !errors.Is(err, os.ErrNotExist) {
 		return overlaySettings{}, err
