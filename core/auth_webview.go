@@ -253,19 +253,15 @@ func forEachCookieInList(listPtr uintptr, fn func(name, val string, cookiePtr ui
 }
 
 // deleteSessionCookiesInList deletes NID_AUT and NID_SES cookie objects from listPtr while preserving 2FA tokens (e.g., NID_JST).
-func deleteSessionCookiesInList(cm *edge.ICoreWebView2CookieManager, listPtr uintptr) int {
+func deleteSessionCookiesInList(cm *edge.ICoreWebView2CookieManager, listPtr uintptr) {
 	if cm == nil || listPtr == 0 {
-		return 0
+		return
 	}
-	deleted := 0
 	forEachCookieInList(listPtr, func(cName, _ string, cookiePtr uintptr) {
 		if cName == "NID_AUT" || cName == "NID_SES" {
-			if err := cm.DeleteCookie((*edge.ICoreWebView2Cookie)(unsafe.Pointer(cookiePtr))); err == nil {
-				deleted++
-			}
+			_ = cm.DeleteCookie((*edge.ICoreWebView2Cookie)(unsafe.Pointer(cookiePtr)))
 		}
 	})
-	return deleted
 }
 
 // purgeSessionCookiesSync clears NID_AUT/NID_SES both by URI and by direct cookie object deletion,
@@ -428,11 +424,11 @@ func loginWndProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintp
 							})
 						}
 
-						saved := SaveConfig(map[string]interface{}{
+						saved, savedOk := SaveConfig(map[string]interface{}{
 							"nid_aut": aut,
 							"nid_ses": ses,
 						})
-						if saved.NidAut == "" || saved.NidSes == "" {
+						if !savedOk || saved.NidAut == "" || saved.NidSes == "" {
 							LogError("[Webview Login] 추출한 세션 쿠키 저장 실패 (Windows 자격 증명 관리자 오류)")
 							fmt.Fprintf(os.Stderr, "[Webview Login] 추출한 세션 쿠키 저장 실패 (Windows 자격 증명 관리자 오류)\n")
 							postClose()
@@ -456,7 +452,10 @@ func loginWndProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintp
 						deleteSessionCookiesInList(cm2, listPtr)
 						purgeSessionCookies(cm2)
 
-						fallbackTimer := time.AfterFunc(1500*time.Millisecond, postClose)
+						fallbackTimer := time.AfterFunc(1500*time.Millisecond, func() {
+							releaseCm2()
+							postClose()
+						})
 						cleanupPending := 2
 						onCleanupBarrier := func(bListPtr uintptr, bErr error) {
 							if bErr == nil && bListPtr != 0 {
@@ -522,7 +521,7 @@ func RunLoginWebview() {
 
 	// [단일 인스턴스 보장]
 	mutexNamePtr, _ := syscall.UTF16PtrFromString(`Local\ChzzkObsDock_Login_Mutex`)
-	mutexHandle, _, errCall := kernel32.NewProc("CreateMutexW").Call(0, 0, uintptr(unsafe.Pointer(mutexNamePtr)))
+	mutexHandle, _, errCall := procCreateMutexW.Call(0, 0, uintptr(unsafe.Pointer(mutexNamePtr)))
 	errno, isErrno := errCall.(syscall.Errno)
 
 	className, _ := syscall.UTF16PtrFromString("ChzzkLoginWindowClass")
@@ -536,13 +535,13 @@ func RunLoginWebview() {
 			ForceForegroundWindow(existingHwnd, true)
 		}
 		if mutexHandle != 0 {
-			kernel32.NewProc("CloseHandle").Call(mutexHandle)
+			procCloseHandle.Call(mutexHandle)
 		}
 		os.Exit(0)
 	}
 	defer func() {
 		if mutexHandle != 0 {
-			kernel32.NewProc("CloseHandle").Call(mutexHandle)
+			procCloseHandle.Call(mutexHandle)
 		}
 	}()
 
@@ -631,19 +630,18 @@ func RunLoginWebview() {
 
 	if !chromium.Embed(hwnd) || embedFailed {
 		LogError("[Webview Error] [%s] WebView2 임베딩 실패 (에러: %v)", ErrSysWebviewRuntime, embedErr)
-		user32 := syscall.NewLazyDLL("user32.dll")
 		titlePtr, _ := syscall.UTF16PtrFromString("네이버 로그인 - CHZZK OBS Dock")
 		errMsg := fmt.Sprintf("네이버 로그인 웹뷰 초기화에 실패했습니다.\n\n오류: %v\n\n잠시 후 다시 시도해 주세요.", embedErr)
 		if embedErr == nil {
 			errMsg = "네이버 로그인 웹뷰 초기화에 실패했습니다.\n\n잠시 후 다시 시도해 주세요."
 		}
 		msgPtr, _ := syscall.UTF16PtrFromString(errMsg)
-		user32.NewProc("MessageBoxW").Call(hwnd, uintptr(unsafe.Pointer(msgPtr)), uintptr(unsafe.Pointer(titlePtr)), 0x10)
+		procMessageBoxW.Call(hwnd, uintptr(unsafe.Pointer(msgPtr)), uintptr(unsafe.Pointer(titlePtr)), 0x10)
 		procDestroyWindow.Call(hwnd)
 		os.Exit(1)
 	}
 
-	hardenWebViewSettings(chromium, false)
+	hardenWebViewSettings(chromium)
 
 	// [시점 B] 웹뷰 임베딩 직후 이전 세션 쿠키 선별 삭제 및 반영 완료 대기 (기기 기억 토큰 NID_JST 등은 보존)
 	if cm, err := chromium.GetCookieManager(); err == nil && cm != nil {

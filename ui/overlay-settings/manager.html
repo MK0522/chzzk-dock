@@ -6,22 +6,18 @@
     <button type="button" data-mode="0" aria-pressed="false"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg> 고정</button>
   </div>
   <p class="mode-desc" id="overlay-mode-desc">위치·크기 조절 (투명)</p>
-  <div class="capture-exclude-bar" id="capture-exclude-bar">
-    <div class="capture-exclude-text">
-      <span class="capture-exclude-title">화면 캡처에서 전체 숨기기</span>
-      <span class="capture-exclude-sub">모든 오버레이를 디스플레이 캡처에서 제외</span>
-    </div>
-    <label class="toggle-switch toggle-switch--sm" title="디스플레이 캡처·화면 공유 시 오버레이 창 제외">
-      <input type="checkbox" id="global-capture-exclude" checked aria-label="화면 캡처에서 전체 숨기기">
-      <span class="toggle-slider"></span>
-    </label>
-  </div>
   <section class="source-panel" aria-labelledby="sources-title">
     <div class="source-header">
       <h2 id="sources-title">소스</h2>
-      <div class="layout-toggle" role="group" aria-label="소스 목록 배치">
-        <button type="button" data-layout="1" aria-pressed="true" title="1열 배치">1열</button>
-        <button type="button" data-layout="2" aria-pressed="false" title="2열 배치">2열</button>
+      <div class="source-header-controls">
+        <div class="layout-toggle" role="group" aria-label="소스 목록 배치">
+          <button type="button" data-layout="1" aria-pressed="true" title="1열 배치">1열</button>
+          <button type="button" data-layout="2" aria-pressed="false" title="2열 배치">2열</button>
+        </div>
+        <div class="capture-header-controls" role="group" aria-label="화면 캡처 숨김 제어">
+          <button type="button" id="batch-capture-exclude" aria-pressed="true" title="모든 소스 개별 캡처 숨김 일괄 켜기/끄기">일괄 숨김</button>
+          <button type="button" id="global-capture-exclude" aria-pressed="true" title="화면 캡처에서 전체 숨기기 (모든 오버레이 일괄 적용)">전체 숨기기</button>
+        </div>
       </div>
     </div>
     <div id="layers" data-columns="1"></div>

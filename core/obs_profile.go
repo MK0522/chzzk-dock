@@ -127,10 +127,11 @@ func ParseObsBitrateTargetFromDir(profileDir string) ObsBitrateTargets {
 
 // IsConfiguredObsRecordDir: targetPath가 OBS 프로필(basic.ini)에 설정된 녹화 저장 폴더(NAS UNC 포함)와 일치하거나 하위 경로인지 확인합니다.
 func IsConfiguredObsRecordDir(targetPath string) bool {
-	cleanTarget := strings.TrimRight(filepath.Clean(strings.TrimSpace(targetPath)), `\`)
-	if cleanTarget == "" {
+	trimmed := strings.TrimSpace(targetPath)
+	if trimmed == "" {
 		return false
 	}
+	cleanTarget := strings.TrimRight(filepath.Clean(trimmed), `\`)
 	appData := os.Getenv("APPDATA")
 	if appData == "" {
 		return false

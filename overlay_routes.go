@@ -1,10 +1,21 @@
 package main
 
 import (
+	"errors"
 	"net/http"
 
 	"chzzk-dock/core"
 )
+
+func respondOverlayWriteErr(w http.ResponseWriter, logContext string, err error, fallbackMsg string) {
+	var valErr core.OverlayValidationError
+	if errors.As(err, &valErr) {
+		respondErr(w, http.StatusBadRequest, valErr.Msg)
+		return
+	}
+	core.LogError("[Overlay] %s 실패: %v", logContext, err)
+	respondErr(w, http.StatusInternalServerError, fallbackMsg)
+}
 
 var launchAdHudPreview = func() error {
 	return startToolWebview("--chat-overlay", "", "ad-hud", "--preview")
@@ -31,7 +42,7 @@ func handleShortcutRoute(w http.ResponseWriter, r *http.Request, isAdPostpone bo
 			err = core.SaveOverlayShortcut(shortcut)
 		}
 		if err != nil {
-			respondErr(w, http.StatusBadRequest, err.Error())
+			respondOverlayWriteErr(w, "단축키 저장", err, "단축키 설정을 저장하지 못했습니다.")
 			return
 		}
 	}
@@ -70,7 +81,7 @@ func handleOverlayLayers(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := core.SaveOverlayLayers(next); err != nil {
-			respondErr(w, http.StatusBadRequest, err.Error())
+			respondOverlayWriteErr(w, "레이어 설정 저장", err, "오버레이 레이어 설정을 저장하지 못했습니다.")
 			return
 		}
 		byID := make(map[string]core.OverlayLayer, len(next))
@@ -176,7 +187,7 @@ func handleOverlayAction(w http.ResponseWriter, r *http.Request) {
 	}
 	if action.Action == "adHudSnap" {
 		if err := core.SnapOverlayHud(action.HudPosition); err != nil {
-			respondErr(w, http.StatusBadRequest, err.Error())
+			respondOverlayWriteErr(w, "알림 위치 저장", err, "알림 위치를 저장하지 못했습니다.")
 			return
 		}
 		respondOK(w, map[string]any{"ok": true, "hudPosition": action.HudPosition})
@@ -198,7 +209,7 @@ func handleOverlayAction(w http.ResponseWriter, r *http.Request) {
 	if action.Action == "adHudPreview" {
 		if action.HudPosition != "" && !core.OverlayLayerOpen("ad-hud") && !core.OverlayAdHudPreviewOpen() && !core.OverlayLayerStateExists("ad-hud") {
 			if err := core.SnapOverlayHud(action.HudPosition); err != nil {
-				respondErr(w, http.StatusBadRequest, err.Error())
+				respondOverlayWriteErr(w, "알림 위치 저장", err, "알림 위치를 저장하지 못했습니다.")
 				return
 			}
 		}

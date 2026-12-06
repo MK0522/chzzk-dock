@@ -1,7 +1,6 @@
 package core
 
 import (
-	"errors"
 	"math/bits"
 	"strings"
 	"syscall"
@@ -166,7 +165,7 @@ func SaveAdPostponeShortcut(shortcut OverlayShortcut) error {
 
 func saveTrayShortcut(shortcut OverlayShortcut, isAdPostpone bool) error {
 	if shortcut.Key > 255 || shortcut.Modifiers > 15 || bits.OnesCount32(shortcut.Modifiers) > 3 || len(shortcut.Label) > 80 {
-		return errors.New("단축키 값을 확인해 주세요.")
+		return OverlayValidationError{Msg: "단축키 값을 확인해 주세요."}
 	}
 	var previous OverlayShortcut
 	overlaySettingsLock.Lock()
@@ -175,14 +174,14 @@ func saveTrayShortcut(shortcut OverlayShortcut, isAdPostpone bool) error {
 		if isAdPostpone {
 			if shortcutsEqual(shortcut, settings.Shortcut) {
 				overlaySettingsLock.Unlock()
-				return errors.New("오버레이 모드 전환 단축키와 같은 키 조합은 사용할 수 없습니다.")
+				return OverlayValidationError{Msg: "오버레이 모드 전환 단축키와 같은 키 조합은 사용할 수 없습니다."}
 			}
 			previous = settings.AdPostponeShortcut
 			settings.AdPostponeShortcut = shortcut
 		} else {
 			if shortcutsEqual(shortcut, settings.AdPostponeShortcut) {
 				overlaySettingsLock.Unlock()
-				return errors.New("중간 광고 10분 미루기 단축키와 같은 키 조합은 사용할 수 없습니다.")
+				return OverlayValidationError{Msg: "중간 광고 10분 미루기 단축키와 같은 키 조합은 사용할 수 없습니다."}
 			}
 			previous = settings.Shortcut
 			settings.Shortcut = shortcut
@@ -223,7 +222,7 @@ func saveTrayShortcut(shortcut OverlayShortcut, isAdPostpone bool) error {
 			if err != nil {
 				return err
 			}
-			return errors.New("다른 프로그램에서 사용 중이거나 등록할 수 없는 단축키입니다. 다른 키를 지정해 주세요.")
+			return OverlayValidationError{Msg: "다른 프로그램에서 사용 중이거나 등록할 수 없는 단축키입니다. 다른 키를 지정해 주세요."}
 		}
 	}
 	return nil
@@ -340,7 +339,9 @@ func (o *chatOverlayWindow) resizeWebView() {
 	}
 	if bounds != o.lastViewport {
 		o.lastViewport = bounds
-		o.chromium.ResizeWithBounds(&bounds)
+		if o.chromium != nil {
+			o.chromium.ResizeWithBounds(&bounds)
+		}
 	}
 	if crop != o.lastCrop {
 		o.lastCrop = crop

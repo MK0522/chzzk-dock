@@ -138,15 +138,15 @@ func ForceForegroundWindow(hwnd uintptr, isTopmost bool) {
 	if hwnd == 0 {
 		return
 	}
-	user32.NewProc("ShowWindow").Call(hwnd, 9 /* SW_RESTORE */)
-	user32.NewProc("SetForegroundWindow").Call(hwnd)
+	procShowWindow.Call(hwnd, 9 /* SW_RESTORE */)
+	procSetForegroundWindow.Call(hwnd)
 	procBringWindowToTop.Call(hwnd)
 
 	var insertAfter uintptr = HWND_NOTOPMOST_VAL
 	if isTopmost {
 		insertAfter = HWND_TOPMOST_VAL
 	}
-	user32.NewProc("SetWindowPos").Call(
+	procSetWindowPos.Call(
 		hwnd, insertAfter, 0, 0, 0, 0,
 		uintptr(SWP_NOMOVE_VAL|SWP_NOSIZE_VAL|0x0040 /* SWP_SHOWWINDOW */),
 	)
@@ -161,7 +161,7 @@ func SetWindowTopmost(hwnd uintptr, topmost bool) {
 	if topmost {
 		insertAfter = HWND_TOPMOST_VAL
 	}
-	user32.NewProc("SetWindowPos").Call(
+	procSetWindowPos.Call(
 		hwnd, insertAfter, 0, 0, 0, 0,
 		uintptr(SWP_NOMOVE_VAL|SWP_NOSIZE_VAL|0x0040 /* SWP_SHOWWINDOW */),
 	)
@@ -234,25 +234,24 @@ func saveDockWindowState(state DockWindowState) {
 }
 
 func captureDockWindowState(hwnd uintptr) DockWindowState {
-	var rect struct {
-		Left, Top, Right, Bottom int32
-	}
-	procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&rect)))
+	st := loadDockWindowState()
+	var rect RECT
+	ok, _, _ := procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&rect)))
 
 	w := int(rect.Right - rect.Left)
 	h := int(rect.Bottom - rect.Top)
 	x := int(rect.Left)
 	y := int(rect.Top)
 
-	if w < 360 || h < 480 {
-		w = 480
-		h = 850
-	}
-
-	curTopmost := false
-	if hwnd != 0 {
-		st := loadDockWindowState()
-		curTopmost = st.Topmost
+	if ok == 0 || w < 360 || h < 480 {
+		x = st.X
+		y = st.Y
+		w = st.Width
+		h = st.Height
+		if w < 360 || h < 480 {
+			w = 480
+			h = 850
+		}
 	}
 
 	return DockWindowState{
@@ -260,7 +259,7 @@ func captureDockWindowState(hwnd uintptr) DockWindowState {
 		Y:       y,
 		Width:   w,
 		Height:  h,
-		Topmost: curTopmost,
+		Topmost: st.Topmost,
 	}
 }
 
@@ -600,7 +599,7 @@ func InitDockWindow(port int, version string, showInitially bool) uintptr {
 		return 0
 	}
 
-	hardenWebViewSettings(chromium, false)
+	hardenWebViewSettings(chromium)
 
 	// 컨트롤러 가시성 보장 및 크기 동기화
 	_ = chromium.Show()
@@ -981,33 +980,30 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
-	kernel32 := syscall.NewLazyDLL("kernel32.dll")
-	user32 := syscall.NewLazyDLL("user32.dll")
-
 	// 1. 단일 인스턴스 Mutex 검사
 	mutexNamePtr, _ := syscall.UTF16PtrFromString(cfg.MutexName)
-	mutexHandle, _, errCall := kernel32.NewProc("CreateMutexW").Call(0, 0, uintptr(unsafe.Pointer(mutexNamePtr)))
+	mutexHandle, _, errCall := procCreateMutexW.Call(0, 0, uintptr(unsafe.Pointer(mutexNamePtr)))
 	errno, isErrno := errCall.(syscall.Errno)
 	if isErrno && errno == 183 { // ERROR_ALREADY_EXISTS
 		LogWarn("[%s] 이미 실행 중인 창이 감지되어 기존 창을 화면 최상단으로 복원합니다.", cfg.Title)
 		classNamePtr, _ := syscall.UTF16PtrFromString(cfg.ClassName)
-		existingHwnd, _, _ := user32.NewProc("FindWindowW").Call(uintptr(unsafe.Pointer(classNamePtr)), 0)
+		existingHwnd, _, _ := procFindWindowW.Call(uintptr(unsafe.Pointer(classNamePtr)), 0)
 		if existingHwnd != 0 {
 			if cfg.ChatOverlay {
 				procPostMessageW.Call(existingHwnd, overlayActivateMessage, 0, 0)
 			} else {
-				user32.NewProc("ShowWindow").Call(existingHwnd, 9 /* SW_RESTORE */)
+				procShowWindow.Call(existingHwnd, 9 /* SW_RESTORE */)
 				ForceForegroundWindow(existingHwnd, false)
 			}
 		}
 		if mutexHandle != 0 {
-			kernel32.NewProc("CloseHandle").Call(mutexHandle)
+			procCloseHandle.Call(mutexHandle)
 		}
 		return
 	}
 	defer func() {
 		if mutexHandle != 0 {
-			kernel32.NewProc("CloseHandle").Call(mutexHandle)
+			procCloseHandle.Call(mutexHandle)
 		}
 	}()
 
@@ -1113,7 +1109,7 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 				}
 			}
 			if overlay == nil || !overlay.hudPreviewOnly {
-				var rect struct{ Left, Top, Right, Bottom int32 }
+				var rect RECT
 				procGetWindowRect.Call(uintptr(hwnd), uintptr(unsafe.Pointer(&rect)))
 				w := int(rect.Right - rect.Left)
 				h := int(rect.Bottom - rect.Top)
@@ -1262,7 +1258,7 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 		default:
 			if strings.HasPrefix(message, "open-external:") {
 				targetUrl := strings.TrimPrefix(message, "open-external:")
-				if targetUrl != "" {
+				if targetUrl != "" && GetExternalBrowserGuard() {
 					OpenBrowser(targetUrl)
 				}
 			}
@@ -1275,19 +1271,18 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 	}
 	if !chromium.Embed(hwnd) || embedFailed {
 		LogError("[%s] [%s] WebView2 임베딩 실패 (에러: %v)", cfg.Title, ErrSysWebviewRuntime, embedErr)
-		user32 := syscall.NewLazyDLL("user32.dll")
 		titlePtr, _ := syscall.UTF16PtrFromString(cfg.Title)
 		errMsg := fmt.Sprintf("%s 초기화에 실패했습니다.\n\n오류: %v\n\n잠시 후 다시 시도해 주세요.", cfg.Title, embedErr)
 		if embedErr == nil {
 			errMsg = fmt.Sprintf("%s 초기화에 실패했습니다.\n\n잠시 후 다시 시도해 주세요.", cfg.Title)
 		}
 		msgPtr, _ := syscall.UTF16PtrFromString(errMsg)
-		user32.NewProc("MessageBoxW").Call(hwnd, uintptr(unsafe.Pointer(msgPtr)), uintptr(unsafe.Pointer(titlePtr)), 0x10)
+		procMessageBoxW.Call(hwnd, uintptr(unsafe.Pointer(msgPtr)), uintptr(unsafe.Pointer(titlePtr)), 0x10)
 		procDestroyWindow.Call(hwnd)
 		os.Exit(1)
 	}
 
-	hardenWebViewSettings(chromium, false)
+	hardenWebViewSettings(chromium)
 
 	// 컨트롤러 가시성 및 크기 동기화
 	_ = chromium.Show()
@@ -1425,7 +1420,7 @@ func isTrustedWebMessageSource(source, expectedURL string) bool {
 }
 
 // hardenWebViewSettings: WebView2 인스턴스의 DevTools/HostObjects/비밀번호 자동저장을 비활성화하고 권한을 거부합니다.
-func hardenWebViewSettings(chromium *edge.Chromium, disableContextMenu bool) {
+func hardenWebViewSettings(chromium *edge.Chromium) {
 	if chromium == nil {
 		return
 	}
@@ -1436,10 +1431,8 @@ func hardenWebViewSettings(chromium *edge.Chromium, disableContextMenu bool) {
 		_ = settings.PutIsStatusBarEnabled(false)
 		_ = settings.PutIsZoomControlEnabled(false)
 		_ = settings.PutAreDefaultScriptDialogsEnabled(false)
-		if disableContextMenu {
-			_ = settings.PutAreDefaultContextMenusEnabled(false)
-		}
 		if s4 := settings.GetICoreWebView2Settings4(); s4 != nil {
+			defer s4.Vtbl.Release.Call(uintptr(unsafe.Pointer(s4)))
 			_ = s4.PutIsPasswordAutosaveEnabled(false)
 			_ = s4.PutIsGeneralAutofillEnabled(false)
 		}
@@ -1474,9 +1467,9 @@ func runChatWebview(channelId string, overlay bool, layer OverlayLayer) {
 	}
 	if overlay {
 		cfg.Title = layer.Name
-		cfg.ClassName = overlayClassName
-		cfg.MutexName = `Local\ChzzkChatOverlayMutex`
-		cfg.StateFileName = "chat_overlay_window.json"
+		cfg.ClassName = overlayLayerClass("chzzk")
+		cfg.MutexName = overlayLayerMutex("chzzk")
+		cfg.StateFileName = overlayLayerStateFile("chzzk")
 		configureOverlayLogin(&cfg, layer)
 	}
 	RunToolWebview(cfg)

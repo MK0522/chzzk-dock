@@ -395,7 +395,9 @@ func (o *chatOverlayWindow) handleMessage(hwnd uintptr, msg uint32, wParam, lPar
 		o.setMode(o.mode)
 		o.lastViewport = edge.Rect{}
 		o.resizeWebView()
-		_ = o.chromium.NotifyParentWindowPositionChanged()
+		if o.chromium != nil {
+			_ = o.chromium.NotifyParentWindowPositionChanged()
+		}
 		redrawOverlayWindow.Call(hwnd, 0, 0, 0x0181 /* INVALIDATE | ALLCHILDREN | UPDATENOW */)
 		return true, 0
 	case overlayActivateMessage:
@@ -405,7 +407,7 @@ func (o *chatOverlayWindow) handleMessage(hwnd uintptr, msg uint32, wParam, lPar
 		procShowWindow.Call(hwnd, 4 /* SW_SHOWNOACTIVATE */)
 		return true, 0
 	case overlayFailureMessage:
-		if wParam == 1 && !o.reloaded {
+		if wParam == 1 && !o.reloaded && o.chromium != nil {
 			o.reloaded = true
 			o.chromium.Navigate(o.target)
 		} else {

@@ -123,7 +123,7 @@
     let uiDirty = false;
     for (const record of records) {
       if (record.target?.id === 'chzzk-dock-bottom-tools' || record.target?.closest?.('#chzzk-dock-bottom-tools')) continue;
-      if (record.type === 'childList' && Array.from(record.addedNodes).every(n => n.id === 'chzzk-dock-bottom-tools')) continue;
+      if (record.type === 'childList' && record.addedNodes.length > 0 && record.removedNodes.length === 0 && Array.from(record.addedNodes).every(n => n.id === 'chzzk-dock-bottom-tools')) continue;
       uiDirty = true;
       if (record.type === 'characterData') markSystemNotices(record.target);
       else for (const node of record.addedNodes) markSystemNotices(node);
@@ -165,6 +165,7 @@
   });
 
   let proxyEls = null;
+  let menuOpenBeforeDown = false;
   function ensureBottomChatTools() {
     const sendBtn = document.getElementById('send_chat_or_donate');
     const toolsRow = sendBtn?.parentElement;
@@ -190,7 +191,6 @@
     if (proxyEls.bar.parentElement !== toolsRow || proxyEls.bar.nextElementSibling !== sendBtn) {
       toolsRow.insertBefore(proxyEls.bar, sendBtn);
     }
-    let menuOpenBeforeDown = false;
     proxyEls.more.onpointerdown = () => { menuOpenBeforeDown = moreBtn?.getAttribute('aria-expanded') === 'true'; };
     proxyEls.more.onmousedown = e => e.stopPropagation();
     proxyEls.more.onclick = e => {

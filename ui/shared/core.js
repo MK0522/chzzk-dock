@@ -412,10 +412,6 @@ window.__resolveConfirmModal = function(val) {
   }
 };
 
-window.__closeConfirmModal = function() {
-  window.__resolveConfirmModal(false);
-};
-
 function openGuideImageModal(src, title) {
   const modal = document.getElementById('modal-guide-image');
   const img = document.getElementById('guide-image-modal-img');

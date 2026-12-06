@@ -337,7 +337,11 @@ func handleSaveConfig(w http.ResponseWriter, r *http.Request) {
 		respondErr(w, http.StatusBadRequest, "더미 마스킹 값이 아닌 실제 쿠키 값을 입력하세요.")
 		return
 	}
-	core.SaveConfig(bodyMap)
+	if _, ok := core.SaveConfig(bodyMap); !ok {
+		core.LogError("[Auth] [%s] 자격 증명 관리자 저장 실패", core.ErrAuthVaultAccessFailed)
+		respondErr(w, http.StatusInternalServerError, "자격 증명 저장에 실패했습니다.")
+		return
+	}
 	if aut, ok := bodyMap["nid_aut"].(string); ok && aut != "" {
 		ses, _ := bodyMap["nid_ses"].(string)
 		go func(a, s string) {

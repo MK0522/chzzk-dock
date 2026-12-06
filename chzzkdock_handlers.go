@@ -88,11 +88,6 @@ func mergeChzzkSettingMap(ctx context.Context, method, path string, updates map[
 	return callChzzkCtx(ctx, method, path, payload, true)
 }
 
-// doChzzkRequest: 지정된 전체 URL에 대해 치지직 API 공통 인증/보안 헤더를 주입하여 요청을 실행합니다.
-func doChzzkRequest(method, targetURL string, bodyReader io.Reader, contentType string, withAuth bool) (int, []byte, error) {
-	return doChzzkRequestCtx(context.Background(), method, targetURL, bodyReader, contentType, withAuth)
-}
-
 func doChzzkRequestCtx(ctx context.Context, method, targetURL string, bodyReader io.Reader, contentType string, withAuth bool) (int, []byte, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -1150,10 +1145,16 @@ var (
 	catStatsCache = make(map[string]categoryStatEntry)
 )
 
+const categoryStatTTL = 10 * time.Second
+
 func rememberCategoryStatsFromList(list []CleanCategory) {
 	now := time.Now()
 	catStatsMu.Lock()
-	clear(catStatsCache)
+	for id, entry := range catStatsCache {
+		if now.Sub(entry.fetchedAt) > categoryStatTTL {
+			delete(catStatsCache, id)
+		}
+	}
 	for _, c := range list {
 		if c.CategoryID == "" {
 			continue
@@ -1177,9 +1178,9 @@ func getCachedCategoryStat(catID string) (categoryStatEntry, bool) {
 	if !ok {
 		return categoryStatEntry{}, false
 	}
-	if time.Since(entry.fetchedAt) > 60*time.Second {
+	if time.Since(entry.fetchedAt) > categoryStatTTL {
 		catStatsMu.Lock()
-		if cur, exists := catStatsCache[catID]; exists && time.Since(cur.fetchedAt) > 60*time.Second {
+		if cur, exists := catStatsCache[catID]; exists && time.Since(cur.fetchedAt) > categoryStatTTL {
 			delete(catStatsCache, catID)
 		}
 		catStatsMu.Unlock()
@@ -1236,7 +1237,6 @@ func loadRecommendedCategories(ctx context.Context) ([]CleanCategory, []byte, er
 			Categories []CleanCategory `json:"categories"`
 		}
 		if json.Unmarshal(cached.Body, &cachedRes) == nil && len(cachedRes.Categories) > 0 {
-			rememberCategoryStatsFromList(cachedRes.Categories)
 			return cachedRes.Categories, cached.Body, nil
 		}
 	}

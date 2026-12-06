@@ -246,46 +246,29 @@ func verifySessionUserStatusCtx(ctx context.Context, aut, ses string) (channelID
 	if aut == "" && ses == "" {
 		return "", "", "", core.ErrAuthSessionExpired, "세션 쿠키 없음", false
 	}
-	req, err := http.NewRequestWithContext(ctx, "GET", naverGameApiBaseURL+"/nng_main/v1/user/getUserStatus", nil)
+	st, err := core.FetchNaverUserStatus(ctx, naverGameApiBaseURL, aut, ses)
 	if err != nil {
-		return "", "", "", core.ErrApiOtherError, fmt.Sprintf("요청 생성 실패: %v", err), false
-	}
-	req.Header.Set("User-Agent", USER_AGENT)
-	req.Header.Set("Cookie", fmt.Sprintf("NID_AUT=%s; NID_SES=%s", aut, ses))
-	req.Header.Set("Origin", "https://chzzk.naver.com")
-	client := &http.Client{Timeout: 4 * time.Second}
-	resp, err := client.Do(req)
-	if err != nil {
+		if st.StatusCode == http.StatusOK {
+			return "", "", "", core.ErrApiOtherError, fmt.Sprintf("응답 파싱 실패: %v", err), false
+		}
 		return "", "", "", core.ErrApiOtherError, fmt.Sprintf("통신 실패: %v", err), false
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
+	if st.StatusCode != http.StatusOK {
 		code := core.ErrApiOtherError
 		switch {
-		case resp.StatusCode == http.StatusUnauthorized:
+		case st.StatusCode == http.StatusUnauthorized:
 			code = core.ErrApiUnauthorized
-		case resp.StatusCode == http.StatusForbidden:
+		case st.StatusCode == http.StatusForbidden:
 			code = core.ErrApiPermissionWait
-		case resp.StatusCode >= 500:
+		case st.StatusCode >= 500:
 			code = core.ErrApiServerDown
 		}
-		return "", "", "", code, fmt.Sprintf("HTTP %d", resp.StatusCode), false
+		return "", "", "", code, fmt.Sprintf("HTTP %d", st.StatusCode), false
 	}
-	var res struct {
-		Content struct {
-			LoggedIn        bool   `json:"loggedIn"`
-			UserIdHash      string `json:"userIdHash"`
-			Nickname        string `json:"nickname"`
-			ProfileImageUrl string `json:"profileImageUrl"`
-		} `json:"content"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&res); err != nil {
-		return "", "", "", core.ErrApiOtherError, fmt.Sprintf("응답 파싱 실패: %v", err), false
-	}
-	if !res.Content.LoggedIn {
+	if !st.LoggedIn {
 		return "", "", "", core.ErrAuthSessionExpired, "loggedIn=false (만료 또는 미인증 세션)", false
 	}
-	return res.Content.UserIdHash, res.Content.Nickname, res.Content.ProfileImageUrl, "", "", true
+	return st.UserIdHash, st.Nickname, st.ProfileImageUrl, "", "", true
 }
 
 // fetchSessionUserStatus: 특정 세션 토큰으로 치지직 사용자 상태 조회

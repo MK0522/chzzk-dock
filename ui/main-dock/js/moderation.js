@@ -14,8 +14,8 @@ var currentChatModeState = {
   chatSlowModeSec: 0
 };
 
-var currentRevenueDate = new Date();
-var revenuePrivacyState = { total: true, settlement: true };
+var currentRevenueDate = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+var revenuePrivacyState = { total: true, settlement: true, count: true };
 var revenueCache = {};
 var cachedNewsFeeds = [];
 var currentPartyInfo = null;
@@ -75,8 +75,8 @@ const POPOVER_REGISTRY = [
       if (typeof stopChannelPopoverPolling === 'function') stopChannelPopoverPolling();
     }
   },
-  { id: 'popover-chatmode', triggerIds: ['menu-item-chatmode', 'btn-quick-chatmode', 'menu-drawer'] },
-  { id: 'popover-donations', triggerIds: ['menu-item-donations', 'btn-quick-donations', 'menu-drawer'] },
+  { id: 'popover-chatmode', triggerIds: ['menu-item-chatmode', 'menu-drawer'] },
+  { id: 'popover-donations', triggerIds: ['menu-item-donations', 'menu-drawer'] },
   {
     id: 'popover-party',
     triggerIds: ['btn-party-popover', 'channel-party-chip', 'menu-drawer'],
@@ -1128,10 +1128,13 @@ function extractFeedText(item, ex) {
 }
 
 let isFetchingNewsFeed = false;
+let newsFeedReqSeq = 0;
 async function fetchNewsFeed(silent = false) {
-  if (!userChannelId || isFetchingNewsFeed) return;
+  if (!userChannelId || (silent && isFetchingNewsFeed)) return;
+  const seq = ++newsFeedReqSeq;
+  const tabAtRequest = activeRemoteTab;
   const typeFilters = getActiveTypeFiltersForTab();
-  if (activeRemoteTab === 'all' && !typeFilters) {
+  if (tabAtRequest === 'all' && !typeFilters) {
     cachedNewsFeeds = [];
     renderRemoteFeed([]);
     return;
@@ -1139,8 +1142,10 @@ async function fetchNewsFeed(silent = false) {
   isFetchingNewsFeed = true;
   try {
     const res = await chzzkApi.getRemoteFeeds(typeFilters, 20);
+    if (seq !== newsFeedReqSeq) return;
     if (res.ok) {
       const data = await res.json();
+      if (seq !== newsFeedReqSeq) return;
       const items = data.feeds || [];
       cachedNewsFeeds = Array.isArray(items) ? items : [];
       if (cachedNewsFeeds.some(it => {
@@ -1148,6 +1153,7 @@ async function fetchNewsFeed(silent = false) {
         return t === 'LIVE_AD' || t === 'MIDROLL_AD' || t.includes('AD');
       })) {
         await refreshRemoteAdTimeline();
+        if (seq !== newsFeedReqSeq) return;
       }
       if (activeRemoteTab === 'mission') {
         renderMissionList(cachedNewsFeeds);
@@ -1159,10 +1165,13 @@ async function fetchNewsFeed(silent = false) {
       showToast('피드 조회 실패', 'error', err.message || '피드 데이터를 불러오지 못했습니다.');
     }
   } catch (e) {
+    if (seq !== newsFeedReqSeq) return;
     console.error('fetchNewsFeed failed:', e);
     if (!silent) showToast('피드 통신 오류', 'error', e.message);
   } finally {
-    isFetchingNewsFeed = false;
+    if (seq === newsFeedReqSeq) {
+      isFetchingNewsFeed = false;
+    }
   }
 }
 
@@ -2270,10 +2279,16 @@ async function toggleSubAlertActive(checked) {
       updateDonationDetailButtonsState();
       showToast(don.subscription ? '⭐ 구독 알림 켜짐' : '⭐ 구독 알림 꺼짐', 'info', `구독 알림이 ${don.subscription ? '활성화' : '비활성화'}되었습니다.`, { replace: true });
     } else {
+      const mainEl = document.getElementById('toggle-sub-alert');
+      if (mainEl) mainEl.checked = !checked;
+      updateDonationDetailButtonsState();
       const data = await res.json().catch(() => ({}));
       showToast('구독 알림 설정 실패', 'error', data.message || '상태 변경 실패', { replace: true });
     }
   } catch (e) {
+    const mainEl = document.getElementById('toggle-sub-alert');
+    if (mainEl) mainEl.checked = !checked;
+    updateDonationDetailButtonsState();
     showToast('오류 발생', 'error', e.message);
   }
 }
@@ -2741,25 +2756,34 @@ function updateRevenueDisplayDate() {
 }
 
 function changeRevenueMonth(delta) {
+  currentRevenueDate.setDate(1);
   currentRevenueDate.setMonth(currentRevenueDate.getMonth() + delta);
   updateRevenueDisplayDate();
   fetchRevenueSummary();
 }
 
 function toggleRevenueFieldPrivacy(field) {
-  if (field !== 'total' && field !== 'settlement') return;
+  if (field !== 'total' && field !== 'settlement' && field !== 'count') return;
   revenuePrivacyState[field] = !revenuePrivacyState[field];
   const isPrivate = revenuePrivacyState[field];
-  const elAmount = document.getElementById(field === 'total' ? 'revenue-total-amount' : 'revenue-settlement-amount');
-  const btn = document.getElementById(field === 'total' ? 'btn-toggle-rev-total' : 'btn-toggle-rev-settlement');
+  const elMap = {
+    total: ['revenue-total-amount', 'btn-toggle-rev-total'],
+    settlement: ['revenue-settlement-amount', 'btn-toggle-rev-settlement'],
+    count: ['revenue-donation-count', 'btn-toggle-rev-count']
+  };
+  const [elId, btnId] = elMap[field];
+  const elAmount = document.getElementById(elId);
+  const btn = document.getElementById(btnId);
   if (elAmount) elAmount.classList.toggle('blur-[5px]', isPrivate);
   if (btn) btn.textContent = isPrivate ? '👁️' : '🙈';
 }
 
+let revenueFetchSeq = 0;
 async function fetchRevenueSummary() {
   if (!userChannelId) await resolveChannelId();
   if (!userChannelId) return;
 
+  const seq = ++revenueFetchSeq;
   const ym = getFormattedYM(currentRevenueDate);
   updateRevenueDisplayDate();
 
@@ -2774,8 +2798,10 @@ async function fetchRevenueSummary() {
 
   try {
     const res = await chzzkApi.getRevenueSummary(ym);
+    if (seq !== revenueFetchSeq) return;
     if (res.ok) {
       const data = await res.json();
+      if (seq !== revenueFetchSeq) return;
       const content = data.content || data;
       revenueCache[ym] = content;
       renderRevenueData(content);
@@ -2785,9 +2811,10 @@ async function fetchRevenueSummary() {
       renderRevenueError('해당 월 수익 데이터를 불러올 수 없습니다.');
     }
   } catch (e) {
+    if (seq !== revenueFetchSeq) return;
     renderRevenueError(e.message);
   } finally {
-    if (spinner) spinner.style.display = 'none';
+    if (seq === revenueFetchSeq && spinner) spinner.style.display = 'none';
   }
 }
 

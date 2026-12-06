@@ -54,8 +54,9 @@ function applyBootstrapState(content) {
     const headerAvatarImg = document.getElementById('header-avatar-img');
     const headerLiveSvg = document.getElementById('header-live-svg');
     if (headerAvatarImg && headerLiveSvg) {
-      if (currentChannelAvatarUrl) {
-        headerAvatarImg.src = currentChannelAvatarUrl;
+      const safeAvatarUrl = safeHttpUrl(currentChannelAvatarUrl);
+      if (safeAvatarUrl) {
+        headerAvatarImg.src = safeAvatarUrl;
         headerAvatarImg.classList.remove('hidden');
         headerLiveSvg.classList.add('hidden');
       } else {
@@ -203,7 +204,7 @@ async function initConnection() {
       const editOverlay = document.getElementById('thumbnail-hover-edit');
       if (!btn) return;
 
-      const thumbUrl = currentLiveSetting.defaultThumbnailImageUrl || '';
+      const thumbUrl = safeHttpUrl(currentLiveSetting.defaultThumbnailImageUrl || '');
       const hasThumb = !!thumbUrl;
       if (wrap) wrap.setAttribute('data-has-thumb', hasThumb ? 'true' : 'false');
       if (btnImg) {
@@ -273,7 +274,7 @@ async function initConnection() {
               linkUrl: matchData.linkUrl
             };
             dropsCampaignDetailsCache[campaignNo] = { details, ts: Date.now() };
-            applyDropsCampaignDetails(details);
+            updateDropsBadgeUI(details);
             return details;
           }
         }
@@ -285,13 +286,8 @@ async function initConnection() {
 
     let activeChannelDrops = []; // 채널별 실시간 활성 드롭스 캠페인 목록 캐시
 
-    function applyDropsCampaignDetails(details) {
-      if (!details) return;
-      updateDropsBadgeUI(details);
-    }
-
     // 치지직 스튜디오 공식 API: 현재 채널이 참여 가능한 실시간 활성 드롭스 캠페인 목록 조회 (BFF)
-    async function fetchChannelDropsCampaigns(channelId) {
+    async function fetchChannelDropsCampaigns() {
       try {
         const res = await chzzkApi.getDropsCampaigns();
         if (res.ok) {
@@ -401,7 +397,7 @@ async function initConnection() {
       }
 
       // 보상 툴팁 내용 업데이트
-      const details = cachedDetails || (currentDropsCampaignNo ? dropsCampaignDetailsCache[currentDropsCampaignNo] : null);
+      const details = cachedDetails || (currentDropsCampaignNo ? dropsCampaignDetailsCache[currentDropsCampaignNo]?.details || null : null);
       if (tooltipTitle && details) {
         const titleText = details.title || '드롭스 보상';
         const safeLink = safeHttpUrl(details.linkUrl || '');
@@ -815,10 +811,11 @@ async function initConnection() {
 
     (function initMainDockObsTelemetry() {
       if (typeof window === 'undefined') return;
+      let telemetryChannel = null;
       try {
         if (typeof BroadcastChannel === 'function') {
-          const ch = new BroadcastChannel('chzzk_obs_telemetry');
-          ch.onmessage = (e) => {
+          telemetryChannel = new BroadcastChannel('chzzk_obs_telemetry');
+          telemetryChannel.onmessage = (e) => {
             if (!e || !e.data) return;
             updateStreamElapsedBadge({
               streaming: !!e.data.streaming,
@@ -877,9 +874,17 @@ async function initConnection() {
             mainPollTimer = setTimeout(connectFallbackObs, 5000);
           };
           mainWs.onerror = () => { try { mainWs.close(); } catch (_) {} };
-        } catch (_) {}
+        } catch (_) {
+          mainPollTimer = setTimeout(connectFallbackObs, 5000);
+        }
       };
-      setTimeout(connectFallbackObs, 1200);
+      const initFallbackTimer = setTimeout(connectFallbackObs, 1200);
+      window.addEventListener('pagehide', () => {
+        clearTimeout(initFallbackTimer);
+        if (mainPollTimer) { clearTimeout(mainPollTimer); mainPollTimer = null; }
+        try { if (mainWs) mainWs.close(); } catch (_) {}
+        try { if (telemetryChannel) telemetryChannel.close(); } catch (_) {}
+      }, { once: true });
     })();
 
 
@@ -1262,7 +1267,7 @@ async function initConnection() {
       const grade = String(data.grade || 'ROOKIE').trim().toUpperCase();
       const gradeMeta = getMyPageGradeMeta(grade);
       const chName = (document.getElementById('header-channel-text')?.textContent || '').trim() || '내 채널';
-      const avatarUrl = document.getElementById('header-avatar-img')?.getAttribute('src') || '';
+      const safeAvatarUrl = safeHttpUrl(document.getElementById('header-avatar-img')?.getAttribute('src') || '');
       const subTxt = data.joinedDate ? `스튜디오 가입 ${data.joinedDate}` : '치지직 스튜디오 연동됨';
 
       const sum = data.summary || {};
@@ -1270,8 +1275,8 @@ async function initConnection() {
       const followers = Number(sum.followerCount || 0);
       const hours = Math.floor(Number(sum.totalLiveDurationSeconds || 0) / 3600);
 
-      const headerAvatar = (avatarUrl && !document.getElementById('header-avatar-img')?.classList.contains('hidden'))
-        ? domEl('img', { src: avatarUrl, alt: '프로필', className: 'w-10 h-10 rounded-full object-cover border-2 border-[#00FFA3] flex-shrink-0' })
+      const headerAvatar = (safeAvatarUrl && !document.getElementById('header-avatar-img')?.classList.contains('hidden'))
+        ? domEl('img', { src: safeAvatarUrl, alt: '프로필', className: 'w-10 h-10 rounded-full object-cover border-2 border-[#00FFA3] flex-shrink-0' })
         : domEl('div', { className: 'w-10 h-10 rounded-full bg-[#161F2E] border-2 border-[#00FFA3] flex items-center justify-center text-base flex-shrink-0', text: '📺' });
 
       const headerEl = domEl('div', { className: 'flex items-center justify-between gap-2 pb-2 border-b border-[#1E2738]' },
@@ -1673,7 +1678,7 @@ async function initConnection() {
           if (content && content.watchParty) {
             activeWatchParty = content.watchParty;
             if (content.watchParty.donationBoardInfo) {
-              currentDonationBoardMessage = content.watchParty.donationBoardInfo.message || '';
+              currentDonationBoardMessage = content.watchParty.donationBoardInfo.channelDonationBoardMessage || content.watchParty.donationBoardInfo.message || '';
             }
           }
         }
@@ -2141,11 +2146,6 @@ async function initConnection() {
 
     // ===== OBS 자동 종료 대기 시간 설정 제어 =====
 
-    function manualCheckForUpdate() {
-      checkForUpdate(true);
-    }
-
-
     function openUpdateModal(forceProgress = false) {
       if (!cachedUpdateInfo) return;
       const modal = document.getElementById('modal-updater');
@@ -2334,7 +2334,7 @@ async function initConnection() {
     // [자가 치유 & 자동 동기화] 미연동 상태에서 독 창 복귀/가시 전환 시 자동 세션 확인
     
 
-    async function trySelfHeal(source) {
+    async function trySelfHeal() {
       if (userChannelId || isLoggingIn || selfHealRunning) return;
       selfHealRunning = true;
       try {
@@ -2944,7 +2944,9 @@ async function initConnection() {
     }
 
 
+    let categorySearchSeq = 0;
     async function searchCategories(query) {
+      const seq = ++categorySearchSeq;
       if (!query || !query.trim()) {
         const dropdown = document.getElementById('category-dropdown');
         if (dropdown) dropdown.style.display = 'none';
@@ -2966,6 +2968,7 @@ async function initConnection() {
         }
 
         const responses = await Promise.all(reqs);
+        if (seq !== categorySearchSeq) return;
         let mergedList = [];
         const seenIds = new Set();
 
@@ -3036,7 +3039,8 @@ async function initConnection() {
         });
 
         const dropdown = document.getElementById('category-dropdown');
-        if (!dropdown) return;
+        const currentInput = document.getElementById('category-search')?.value?.trim() || '';
+        if (!dropdown || seq !== categorySearchSeq || !currentInput) return;
 
         if (!mergedList.length) {
           dropdown.replaceChildren(

@@ -774,7 +774,10 @@
               <div class="section-card !p-2 flex flex-col justify-between space-y-1 min-w-0">
                 <div class="flex items-center justify-between gap-1 text-[9.5px]">
                   <span class="text-slate-400 whitespace-nowrap">후원 건수</span>
-                  <span id="revenue-donation-count" class="font-bold text-slate-200 font-mono whitespace-nowrap">0건</span>
+                  <span class="flex items-center gap-1">
+                    <span id="revenue-donation-count" class="font-bold text-slate-200 font-mono whitespace-nowrap filter blur-[5px] select-none transition-all">0건</span>
+                    <button type="button" id="btn-toggle-rev-count" onclick="toggleRevenueFieldPrivacy('count')" class="px-1 py-0.5 rounded bg-[#161F2E] hover:bg-[#1E2738] text-slate-300 hover:text-white leading-none cursor-pointer" title="후원 건수 표시/숨김" aria-label="후원 건수 표시 전환">👁️</button>
+                  </span>
                 </div>
                 <div class="flex items-center justify-between gap-1 text-[9.5px] pt-1 border-t border-[#1E2738]">
                   <span class="text-slate-400 whitespace-nowrap">정산 상태</span>
@@ -1646,7 +1649,7 @@
             </div>
 
             <div id="update-action-row" class="flex items-center gap-1.5 pt-0.5">
-              <button type="button" id="btn-check-update" onclick="manualCheckForUpdate()" class="flex-1 py-1.5 px-2 rounded bg-[#161F2E] border border-[#243044] hover:border-chzzk-accent text-chzzk-accent text-[11px] font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none">
+              <button type="button" id="btn-check-update" onclick="checkForUpdate(true)" class="flex-1 py-1.5 px-2 rounded bg-[#161F2E] border border-[#243044] hover:border-chzzk-accent text-chzzk-accent text-[11px] font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none">
                 <span>🔍</span> <span>업데이트 확인</span>
               </button>
               <button type="button" id="btn-run-update" onclick="openUpdateModal()" class="hidden flex-1 py-1.5 px-2 rounded bg-[#00FFA3] hover:bg-[#00E591] text-black text-[11px] font-bold transition-all cursor-pointer flex items-center justify-center gap-1 shadow-sm">

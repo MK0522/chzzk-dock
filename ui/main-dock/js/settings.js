@@ -283,7 +283,7 @@
 
 
     function closePortApplyModal() {
-      window.__closeConfirmModal();
+      window.__resolveConfirmModal(false);
       pendingPortToSave = null;
     }
 
@@ -639,16 +639,17 @@
       if (!modal) return;
 
       const loadThumbToCrop = (url) => {
-        if (url) {
+        const safeUrl = safeHttpUrl(url);
+        if (safeUrl) {
           const img = new Image();
           img.crossOrigin = 'anonymous';
           img.onload = () => {
-            startThumbnailCrop(img, 'chzzk_thumbnail');
+            startThumbnailCrop(img);
           };
           img.onerror = () => {
             resetThumbnailModalToEmpty();
           };
-          img.src = url;
+          img.src = safeUrl;
         } else {
           resetThumbnailModalToEmpty();
         }
@@ -759,7 +760,7 @@
           URL.revokeObjectURL(objectUrl);
           return;
         }
-        startThumbnailCrop(img, file.name || 'clipboard.png');
+        startThumbnailCrop(img);
       };
       img.onerror = () => {
         showToast('이미지 오류', 'warn', '손상되었거나 읽을 수 없는 이미지 파일입니다.');
@@ -826,7 +827,7 @@
     });
 
 
-    function startThumbnailCrop(img, fileName) {
+    function startThumbnailCrop(img) {
       currentCropImage = img;
 
       const emptyEl = document.getElementById('thumb-empty-placeholder');
@@ -1491,10 +1492,13 @@
       const elCatClear = document.getElementById('category-clear');
       if (elCatSearch && !elCatSearch.disabled) {
         elCatSearch.value = target.category_name || '';
+        elCatSearch.dataset.confirmedValue = target.category_name || '';
+        elCatSearch.dataset.confirmedId = target.category_id || '';
         if (elCatId) elCatId.value = target.category_id || '';
         if (elCatType) elCatType.value = target.category_type || '';
         if (elCatClear) elCatClear.style.display = (target.category_id || target.category_name) ? 'block' : 'none';
         if (typeof updateCategoryFavoriteToggleUI === 'function') updateCategoryFavoriteToggleUI();
+        if (typeof checkCategoryDropsSupport === 'function') checkCategoryDropsSupport(target.category_id || '', target.category_type || '');
         flashElement(elCatSearch);
       }
 
@@ -2294,7 +2298,6 @@
       try {
         await apiFetch('/save-category-favorites', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ favorites: categoryFavoritesList })
         });
       } catch (err) {
@@ -2302,16 +2305,10 @@
       }
     }
 
-
-    function getFavoriteCategories() {
-      return categoryFavoritesList || [];
-    }
-
-
     function isCategoryFavorite(catId) {
       if (!catId) return false;
       const target = catId.toLowerCase() === 'talk' ? 'talk' : catId;
-      return getFavoriteCategories().some(f => {
+      return (categoryFavoritesList || []).some(f => {
         const norm = normalizeCategoryItem(f);
         if (target === 'talk') return norm.id === 'talk';
         return norm.id === target || norm.name === target;
@@ -2328,7 +2325,7 @@
       const { id: catId, name: catVal, type: catType, poster } = normalizeCategoryItem(catItem);
       if (!catId) return;
 
-      let favs = [...getFavoriteCategories()];
+      let favs = [...(categoryFavoritesList || [])];
       const existingIdx = favs.findIndex(f => normalizeCategoryItem(f).id === catId);
 
       const isRemoving = existingIdx > -1;
@@ -2601,9 +2598,6 @@
 
 
     var collapsedCategorySections = {};
-    function getCollapsedCategorySections() {
-      return collapsedCategorySections || {};
-    }
 
     function toggleCategorySection(sectionKey, event) {
       if (event) {
@@ -2628,7 +2622,7 @@
     }
 
     function createCategorySectionNodes(key, icon, title, colorClass, rowEls, countText = '') {
-      const collapsed = !!getCollapsedCategorySections()[key];
+      const collapsed = !!(collapsedCategorySections || {})[key];
       const toggleBtn = domEl('button', {
         type: 'button',
         className: `w-full px-2.5 py-1 text-[10px] font-bold ${colorClass} bg-[#161F2E] hover:bg-[#1E2738] flex items-center justify-between border-b border-[#1E2738] cursor-pointer select-none transition-colors`,
@@ -2658,7 +2652,7 @@
     async function renderFavoritesDropdown() {
       const dropdown = document.getElementById('category-dropdown');
       if (!dropdown) return;
-      const favs = getFavoriteCategories();
+      const favs = categoryFavoritesList || [];
       const seenIds = new Set();
       const nodes = [];
 
@@ -2806,7 +2800,7 @@ function bindGlobalShortcut({ buttonId, clearId, statusId, endpoint }) {
     if (!capturing) return;
     if (event.key === 'Tab' && !event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey) { capturing = false; render(); return; }
     event.preventDefault();
-    if (event.key === 'Escape') { capturing = false; status.textContent = '단축키 지정을 취소했습니다.'; render(); return; }
+    if (event.key === 'Escape') { event.stopPropagation(); capturing = false; status.textContent = '단축키 지정을 취소했습니다.'; render(); return; }
     if (event.repeat || ['Control', 'Alt', 'Shift', 'Meta'].includes(event.key)) return;
     const modifiers = (event.altKey ? 1 : 0) | (event.ctrlKey ? 2 : 0) | (event.shiftKey ? 4 : 0) | (event.metaKey ? 8 : 0);
     if ([event.altKey, event.ctrlKey, event.shiftKey, event.metaKey].filter(Boolean).length > 3) { status.textContent = '최대 4개 키까지 조합할 수 있습니다.'; return; }
