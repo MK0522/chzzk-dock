@@ -665,10 +665,6 @@ html[data-theme="light"] [class*="text-amber-3"],
 html[data-theme="light"] [class*="text-amber-4"] {
   color: #B45309 !important;
 }
-html[data-theme="light"] #category-favorite-toggle.text-amber-400,
-html[data-theme="light"] #category-favorite-toggle:hover {
-  color: #FBBF24 !important;
-}
 html[data-theme="light"] [class*="text-purple-3"],
 html[data-theme="light"] [class*="text-purple-4"],
 html[data-theme="light"] [class*="text-[#C4B5FD]"],

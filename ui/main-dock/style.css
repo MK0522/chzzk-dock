@@ -846,22 +846,34 @@ html[data-theme="light"] .cat-stat-num {
 }
 .stream-opt-btn .opt-lock-svg {
   display: none;
-  color: #FBBF24;
+  width: 9px;
+  height: 9px;
+  color: #94A3B8;
   pointer-events: none;
   position: absolute;
-  inset: 0;
-  margin: auto;
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9));
+  right: 2px;
+  bottom: 2px;
 }
 .stream-opt-btn:disabled {
   cursor: not-allowed;
-  background: rgba(15, 23, 42, 0.55);
+  background: rgba(148, 163, 184, 0.08);
+  color: #64748B;
 }
 .stream-opt-btn:disabled > svg:first-child {
-  opacity: 0.25;
+  opacity: 0.42;
 }
 .stream-opt-btn:disabled .opt-lock-svg {
   display: block;
+}
+html[data-theme="light"] .stream-opt-btn:disabled {
+  background: rgba(15, 23, 42, 0.045);
+  color: #94A3B8;
+}
+html[data-theme="light"] .stream-opt-btn:disabled > svg:first-child {
+  opacity: 0.48;
+}
+html[data-theme="light"] .stream-opt-btn:disabled .opt-lock-svg {
+  color: #64748B;
 }
 .stream-opt-btn:first-child,
 #replay-picker-wrap > .stream-opt-btn {
@@ -937,7 +949,7 @@ html[data-theme="light"] .stream-opt-btn.is-clip-on {
   color: #C084FC;
   background: rgba(168, 85, 247, 0.18);
 }
-.stream-opt-btn.is-dirty::before {
+.stream-opt-btn.is-dirty:not(:disabled)::before {
   content: '';
   position: absolute;
   top: 2px;
@@ -946,7 +958,11 @@ html[data-theme="light"] .stream-opt-btn.is-clip-on {
   height: 5px;
   border-radius: 9999px;
   background: #FBBF24;
-  box-shadow: 0 0 0 1px #0B0F15;
+  box-shadow: 0 0 0 1.5px #0B0F15;
+}
+html[data-theme="light"] .stream-opt-btn.is-dirty:not(:disabled)::before {
+  background: #F59E0B;
+  box-shadow: 0 0 0 1.5px #FFFFFF;
 }
 .stream-opt-btn[data-tooltip]:not([aria-expanded="true"]):hover::after,
 .stream-opt-btn[data-tooltip]:not([aria-expanded="true"]):focus-visible::after {
@@ -1192,6 +1208,34 @@ html[data-theme="light"] #card-broadcast .stream-opt-group {
   align-items: center;
   justify-content: center;
   border-radius: 6px;
+}
+#category-favorite-toggle {
+  color: #64748B;
+  transition: color var(--dur-fast) var(--ease-spring), transform var(--dur-fast) var(--ease-spring);
+}
+#category-favorite-toggle .fav-star-svg polygon {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+#category-favorite-toggle:hover {
+  color: #FBBF24;
+  transform: scale(1.08);
+}
+#category-favorite-toggle.is-favorited .fav-star-svg polygon {
+  fill: #FBBF24;
+  stroke: #F59E0B;
+}
+html[data-theme="light"] #category-favorite-toggle {
+  color: #94A3B8;
+}
+html[data-theme="light"] #category-favorite-toggle:hover {
+  color: #F59E0B;
+}
+html[data-theme="light"] #category-favorite-toggle.is-favorited .fav-star-svg polygon {
+  fill: #FBBF24;
+  stroke: #D97706;
 }
 @keyframes smoothNoticeIn {
   from {

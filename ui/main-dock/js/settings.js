@@ -2462,16 +2462,13 @@
       const catVal = elSearch ? elSearch.value : '';
       if (!catId && !catVal) {
         elToggle.style.display = 'none';
+        elToggle.classList.remove('is-favorited');
         return;
       }
-      elToggle.style.display = 'block';
-      if (isCategoryFavorite(catId || catVal)) {
-        elToggle.className = 'absolute right-7 top-1/2 -translate-y-1/2 text-amber-400 text-xs font-bold leading-none cursor-pointer p-0.5 transition-colors';
-        elToggle.title = '즐겨찾기 해제';
-      } else {
-        elToggle.className = 'absolute right-7 top-1/2 -translate-y-1/2 text-slate-500 hover:text-amber-400 text-xs font-bold leading-none cursor-pointer p-0.5 transition-colors';
-        elToggle.title = '즐겨찾기 등록';
-      }
+      elToggle.style.display = 'inline-flex';
+      const fav = isCategoryFavorite(catId || catVal);
+      elToggle.classList.toggle('is-favorited', fav);
+      elToggle.title = fav ? '즐겨찾기 해제' : '즐겨찾기 등록';
     }
 
 
