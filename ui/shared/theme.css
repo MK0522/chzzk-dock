@@ -383,7 +383,7 @@ input:-webkit-autofill:active {
 /* ============================================================
    라이트 모드 테마 오버라이드 (html[data-theme="light"])
    - 3단계 표면 계층: #F3F5F8(바닥) -> #FFFFFF(카드) -> #F8FAFC(입력/우물)
-   - 브랜드 듀얼 토큰: CTA 채움 #00FFA3+#052E1C, 텍스트/테두리 #009E66 / #007A4E
+   - 브랜드 듀얼 토큰: CTA 채움 #059669+#FFFFFF, 텍스트/테두리 #059669 / #047857
    - WCAG AA/AAA 슬레이트 위계: #0F172A -> #334155 -> #64748B
    ============================================================ */
 html[data-theme="light"] {
@@ -403,7 +403,7 @@ html[data-theme="light"] ::-webkit-scrollbar-thumb {
   background: #CBD5E1;
 }
 html[data-theme="light"] ::-webkit-scrollbar-thumb:hover {
-  background: #009E66;
+  background: #059669;
 }
 
 /* L1 카드 표면 (정확 클래스 매칭으로 hover: 오적용 방지) */
@@ -461,17 +461,17 @@ html[data-theme="light"] .chzzk-input:focus,
 html[data-theme="light"] .chzzk-select:focus,
 html[data-theme="light"] .mini-select:focus {
   background-color: #FFFFFF !important;
-  border-color: #009E66 !important;
-  box-shadow: 0 0 0 2px rgba(0, 158, 102, 0.16) !important;
+  border-color: #059669 !important;
+  box-shadow: 0 0 0 2px rgba(5, 150, 105, 0.16) !important;
 }
 html[data-theme="light"] .shortcut-capture[aria-pressed="true"] {
-  background-color: #E6F9F1 !important;
-  border-color: #009E66 !important;
-  box-shadow: 0 0 0 2px rgba(0, 158, 102, 0.16) !important;
-  color: #007A4E !important;
+  background-color: #ECFDF5 !important;
+  border-color: #059669 !important;
+  box-shadow: 0 0 0 2px rgba(5, 150, 105, 0.16) !important;
+  color: #047857 !important;
 }
 html[data-theme="light"] .shortcut-capture:focus-visible {
-  outline-color: #009E66 !important;
+  outline-color: #059669 !important;
 }
 html[data-theme="light"] .chzzk-input::placeholder {
   color: #94A3B8 !important;
@@ -479,7 +479,7 @@ html[data-theme="light"] .chzzk-input::placeholder {
 html[data-theme="light"] input[type="range"] {
   color-scheme: light;
   background-color: #E2E8F0 !important;
-  accent-color: #00A86B !important;
+  accent-color: #059669 !important;
 }
 
 /* 보조 버튼 표면 (정확 클래스 매칭 + 호버 분리) */
@@ -599,9 +599,9 @@ html[data-theme="light"] .category-item {
 }
 html[data-theme="light"] .category-item:hover,
 html[data-theme="light"] .category-item.highlighted {
-  background-color: #E6F9F1 !important;
-  color: #007A4E !important;
-  border-left-color: #009E66 !important;
+  background-color: #ECFDF5 !important;
+  color: #047857 !important;
+  border-left-color: #059669 !important;
 }
 
 /* 경계선 일괄 보정 */
@@ -688,24 +688,90 @@ html[data-theme="light"] .text-rose-500 {
   color: #BE123C !important;
 }
 
-/* 치지직 브랜드 그린 듀얼 토큰 (AA 4.52:1+ 보장) */
-html[data-theme="light"] [class*="text-[#00FFA3]"],
+/* 치지직 브랜드 그린 듀얼 토큰 (라이트 모드 형광 연두 전면 배제 · 차분한 에메랄드 통일) */
+html[data-theme="light"] [class~="text-[#00FFA3]"],
+html[data-theme="light"] [class~="!text-[#00FFA3]"],
 html[data-theme="light"] .text-chzzk-accent,
 html[data-theme="light"] [class*="text-obsAccent"] {
-  color: #007A4E !important;
+  color: #047857 !important;
 }
-html[data-theme="light"] button[class*="bg-[#00FFA3]"] {
-  color: #052E1C !important;
+html[data-theme="light"] button[class~="bg-[#00FFA3]"]:not([title*="기본 그린"]),
+html[data-theme="light"] a[class~="bg-[#00FFA3]"],
+html[data-theme="light"] button[class~="bg-emerald-500"],
+html[data-theme="light"] button[class*="from-emerald-6"] {
+  background: #059669 !important;
+  background-color: #059669 !important;
+  background-image: none !important;
+  border-color: #047857 !important;
+  color: #FFFFFF !important;
+}
+html[data-theme="light"] button[class~="bg-[#00FFA3]"]:not([title*="기본 그린"]):hover,
+html[data-theme="light"] a[class~="bg-[#00FFA3]"]:hover,
+html[data-theme="light"] button[class~="bg-emerald-500"]:hover,
+html[data-theme="light"] button[class*="from-emerald-6"]:hover,
+html[data-theme="light"] button[class*="hover:bg-[#00FFA3]"]:hover,
+html[data-theme="light"] button[class*="hover:bg-emerald-4"]:hover {
+  background: #047857 !important;
+  background-color: #047857 !important;
+  background-image: none !important;
+  border-color: #065F46 !important;
+  color: #FFFFFF !important;
+}
+html[data-theme="light"] span[class~="bg-[#00FFA3]"],
+html[data-theme="light"] div[class~="bg-[#00FFA3]"] {
+  background-color: #059669 !important;
+}
+html[data-theme="light"] [class~="bg-[#00FFA3]/10"],
+html[data-theme="light"] [class~="bg-[#00FFA3]/12"],
+html[data-theme="light"] [class~="bg-[#00FFA3]/15"],
+html[data-theme="light"] [class~="bg-[#00FFA3]/20"],
+html[data-theme="light"] [class~="!bg-[#00FFA3]/10"] {
+  background-color: rgba(5, 150, 105, 0.12) !important;
+}
+html[data-theme="light"] [class*="hover:bg-[#00FFA3]/"]:hover {
+  background-color: #ECFDF5 !important;
+}
+html[data-theme="light"] [class~="border-[#00FFA3]"],
+html[data-theme="light"] [class~="border-[#00FFA3]/20"],
+html[data-theme="light"] [class~="border-[#00FFA3]/30"],
+html[data-theme="light"] [class~="border-[#00FFA3]/35"],
+html[data-theme="light"] [class~="border-[#00FFA3]/40"],
+html[data-theme="light"] [class~="border-[#00FFA3]/50"],
+html[data-theme="light"] [class~="!border-[#00FFA3]/40"] {
+  border-color: rgba(5, 150, 105, 0.45) !important;
+}
+html[data-theme="light"] [class*="hover:text-[#00FFA3]"]:hover,
+html[data-theme="light"] [class*="group-hover:text-[#00FFA3]"]:hover {
+  color: #047857 !important;
+}
+html[data-theme="light"] .group:hover [class*="group-hover:text-[#00FFA3]"] {
+  color: #047857 !important;
+}
+html[data-theme="light"] [class*="hover:border-[#00FFA3]"]:hover,
+html[data-theme="light"] [class*="focus:border-[#00FFA3]"]:focus {
+  border-color: #059669 !important;
+}
+html[data-theme="light"] [class*="accent-[#00FFA3]"] {
+  accent-color: #059669 !important;
+}
+html[data-theme="light"] svg [fill="#00FFA3"] {
+  fill: #059669 !important;
+}
+html[data-theme="light"] svg [stroke="#00FFA3"] {
+  stroke: #059669 !important;
+}
+html[data-theme="light"] #header-live-svg {
+  stroke: #059669;
 }
 html[data-theme="light"] #header-channel-name {
   background-color: transparent !important;
   border-color: transparent !important;
   color: #047857 !important;
-  text-shadow: 0 0 10px rgba(0, 158, 102, 0.22);
+  text-shadow: none !important;
 }
 html[data-theme="light"] #header-channel-name:hover {
-  color: #009E66 !important;
-  text-shadow: 0 0 12px rgba(0, 158, 102, 0.36);
+  color: #059669 !important;
+  text-shadow: none !important;
 }
 
 /* 라디오 · 체크박스 · 스위치 · 물방울 탭 */
@@ -714,18 +780,37 @@ html[data-theme="light"] .chzzk-checkbox-input {
   background: #FFFFFF !important;
   border-color: #94A3B8 !important;
 }
+html[data-theme="light"] .chzzk-checkbox-input:hover,
+html[data-theme="light"] .chzzk-radio:hover {
+  border-color: #059669 !important;
+  background: #F8FAFC !important;
+}
 html[data-theme="light"] .chzzk-radio:checked {
-  border-color: #009E66 !important;
+  border-color: #059669 !important;
+  box-shadow: none !important;
 }
 html[data-theme="light"] .chzzk-radio:checked::before {
-  background: #009E66 !important;
+  background: #059669 !important;
+}
+html[data-theme="light"] .chzzk-radio:disabled:checked {
+  border-color: #059669 !important;
 }
 html[data-theme="light"] .chzzk-checkbox-input:checked {
-  background: #00FFA3 !important;
-  border-color: #009E66 !important;
+  background: #059669 !important;
+  border-color: #047857 !important;
+  box-shadow: none !important;
 }
 html[data-theme="light"] .chzzk-checkbox-input:checked::before {
-  border-color: #052E1C !important;
+  border-color: #FFFFFF !important;
+}
+html[data-theme="light"] .chzzk-input:focus,
+html[data-theme="light"] .chzzk-select:focus {
+  border-color: #059669 !important;
+  box-shadow: 0 0 0 2px rgba(5, 150, 105, 0.16) !important;
+}
+html[data-theme="light"] input,
+html[data-theme="light"] textarea {
+  caret-color: #059669 !important;
 }
 html[data-theme="light"] .toggle-slider {
   background-color: #CBD5E1 !important;
@@ -740,8 +825,8 @@ html[data-theme="light"] .toggle-slider::before {
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.22) !important;
 }
 html[data-theme="light"] .toggle-switch input:checked + .toggle-slider {
-  background-color: #00B874 !important;
-  border-color: #009E66 !important;
+  background-color: #059669 !important;
+  border-color: #047857 !important;
   box-shadow: none !important;
 }
 html[data-theme="light"] .toggle-switch input:checked + .toggle-slider::before {
@@ -755,7 +840,7 @@ html[data-theme="light"] .liquid-tab-group {
 }
 html[data-theme="light"] .liquid-pill {
   background: #FFFFFF !important;
-  border-color: rgba(0, 158, 102, 0.45) !important;
+  border-color: rgba(5, 150, 105, 0.45) !important;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.10) !important;
 }
 html[data-theme="light"] .liquid-tab-btn,
@@ -774,7 +859,7 @@ html[data-theme="light"] .settings-nav-btn:not(.active):hover {
 }
 html[data-theme="light"] .liquid-tab-btn.active,
 html[data-theme="light"] .settings-nav-btn.active {
-  color: #007A4E !important;
+  color: #047857 !important;
 }
 
 /* 리모컨 필터 칩 & 볼륨 & 파티 버튼 */
@@ -784,17 +869,17 @@ html[data-theme="light"] .remote-filter-chip:not(.on) {
   color: #64748B !important;
 }
 html[data-theme="light"] .remote-filter-chip.on {
-  background: var(--chip-bg, rgba(0, 184, 116, 0.13)) !important;
-  border-color: var(--chip-border, rgba(0, 158, 102, 0.48)) !important;
-  color: var(--chip-fg, #007A4E) !important;
+  background: var(--chip-bg, rgba(5, 150, 105, 0.12)) !important;
+  border-color: var(--chip-border, rgba(5, 150, 105, 0.45)) !important;
+  color: var(--chip-fg, #047857) !important;
 }
 html[data-theme="light"] .vol-range {
   background: #CBD5E1 !important;
 }
 html[data-theme="light"] .party-btn-participating {
-  background: rgba(0, 184, 116, 0.14) !important;
-  border-color: #009E66 !important;
-  color: #007A4E !important;
+  background: #ECFDF5 !important;
+  border-color: #059669 !important;
+  color: #047857 !important;
 }
 html[data-theme="light"] .remote-official-btn {
   background: #FFFFFF !important;
@@ -808,12 +893,12 @@ html[data-theme="light"] .icon-refresh-btn {
 }
 html[data-theme="light"] .icon-refresh-btn:hover {
   background-color: #F1F5F9 !important;
-  border-color: #009E66 !important;
-  color: #007A4E !important;
+  border-color: #059669 !important;
+  color: #047857 !important;
 }
 html[data-theme="light"] .tag-chip {
-  background-color: #E6F9F1 !important;
-  border-color: rgba(0, 158, 102, 0.42) !important;
+  background-color: #ECFDF5 !important;
+  border-color: rgba(5, 150, 105, 0.38) !important;
   color: #065F46 !important;
 }
 html[data-theme="light"] .tag-chip button {
@@ -856,9 +941,10 @@ html[data-theme="light"] #chzzk-floating-toolbar button:not(.is-active) {
   box-shadow: 0 4px 10px rgba(15, 23, 42, 0.14) !important;
 }
 html[data-theme="light"] #chzzk-floating-toolbar button.is-active {
-  background: #00FFA3 !important;
-  border-color: #009E66 !important;
-  color: #052E1C !important;
+  background: #059669 !important;
+  border-color: #047857 !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 4px 12px rgba(5, 150, 105, 0.28) !important;
 }
 
 /* 통계 독(Stats) 라이트 모드 시인성 & 대비 보정 (WCAG AA) */
@@ -912,7 +998,7 @@ html[data-theme="light"] #label-disk-free {
 }
 html[data-theme="light"] .stats-accordion > .stats-detail-header {
   background-color: #ECFDF5 !important;
-  border-left: 3px solid #009E66 !important;
+  border-left: 3px solid #059669 !important;
   color: #065F46 !important;
 }
 html[data-theme="light"] .stats-detail-toggle-btn {
@@ -926,10 +1012,10 @@ html[data-theme="light"] .stats-detail-toggle-btn:hover {
   color: #0F172A !important;
 }
 html[data-theme="light"] .stats-detail-toggle-btn.is-active-stream {
-  background-color: #00B874 !important;
-  border-color: #009E66 !important;
+  background-color: #059669 !important;
+  border-color: #047857 !important;
   color: #FFFFFF !important;
-  box-shadow: 0 1px 2px rgba(0, 158, 102, 0.22) !important;
+  box-shadow: 0 1px 2px rgba(5, 150, 105, 0.22) !important;
 }
 html[data-theme="light"] .stats-detail-toggle-btn.is-active-stream .toggle-dot {
   background-color: #FFFFFF !important;
@@ -952,8 +1038,8 @@ html[data-theme="light"] .stats-table thead th {
 }
 html[data-theme="light"] #badge-stream-status.is-live {
   background-color: #ECFDF5 !important;
-  border-color: #34D399 !important;
-  color: #007A4E !important;
+  border-color: #10B981 !important;
+  color: #047857 !important;
   box-shadow: none !important;
 }
 html[data-theme="light"] #badge-record-status.is-live {
@@ -975,8 +1061,8 @@ html[data-theme="light"] .mini-frame.state-error {
   box-shadow: 0 0 8px rgba(225, 29, 72, 0.16) !important;
 }
 html[data-theme="light"] .mini-frame.state-connected {
-  border-color: #009E66 !important;
-  box-shadow: 0 0 8px rgba(0, 158, 102, 0.18) !important;
+  border-color: #059669 !important;
+  box-shadow: 0 0 8px rgba(5, 150, 105, 0.18) !important;
 }
 html[data-theme="light"] .mini-frame-label {
   background-color: #F3F5F8 !important;
@@ -988,7 +1074,12 @@ html[data-theme="light"] .mini-frame.state-error .mini-frame-label {
   color: #BE123C !important;
 }
 html[data-theme="light"] .mini-frame.state-connected .mini-frame-label {
-  color: #007A4E !important;
+  color: #047857 !important;
+}
+html[data-theme="light"] #mini-toast.success {
+  background: #ECFDF5 !important;
+  color: #065F46 !important;
+  border-color: #10B981 !important;
 }
 html[data-theme="light"] .mini-donation-group {
   background-color: #E2E8F0 !important;
@@ -998,7 +1089,7 @@ html[data-theme="light"] .url-accordion {
   border-color: #CBD5E1 !important;
 }
 html[data-theme="light"] .url-accordion:hover {
-  border-color: #009E66 !important;
+  border-color: #059669 !important;
 }
 html[data-theme="light"] .url-accordion-summary {
   background-color: #F1F5F9 !important;
@@ -1008,9 +1099,9 @@ html[data-theme="light"] .url-accordion-summary:hover {
   background-color: #E2E8F0 !important;
 }
 html[data-theme="light"] .url-accordion-pill {
-  background-color: #E6F9F1 !important;
-  border-color: rgba(0, 158, 102, 0.45) !important;
-  color: #007A4E !important;
+  background-color: #ECFDF5 !important;
+  border-color: rgba(5, 150, 105, 0.42) !important;
+  color: #047857 !important;
 }
 html[data-theme="light"] .menu-drawer {
   background: #F8FAFC !important;
@@ -1023,28 +1114,36 @@ html[data-theme="light"] .menu-drawer-item {
   color: #1E293B !important;
 }
 html[data-theme="light"] .menu-drawer-item:hover {
-  background: rgba(0, 158, 102, 0.08) !important;
-  border-color: rgba(0, 158, 102, 0.55) !important;
-  color: #007A4E !important;
+  background: #ECFDF5 !important;
+  border-color: #059669 !important;
+  color: #047857 !important;
+}
+html[data-theme="light"] .menu-drawer-item.is-popover-active {
+  background: #ECFDF5 !important;
+  border-color: #059669 !important;
+  color: #047857 !important;
 }
 html[data-theme="light"] .menu-drawer-item.menu-drawer-new-window:hover {
   background: rgba(2, 132, 199, 0.1) !important;
   border-color: rgba(2, 132, 199, 0.55) !important;
   color: #0284C7 !important;
 }
-html[data-theme="light"] #header-btn-theme:hover,
-html[data-theme="light"] #btn-menu-drawer:hover {
-  border-color: #009E66 !important;
-  background-color: #E6F9F1 !important;
-  color: #007A4E !important;
+html[data-theme="light"] #drawer-btn-theme,
+html[data-theme="light"] #btn-close-menu-drawer {
+  background-color: #FFFFFF !important;
+  border-color: #CBD5E1 !important;
+  color: #334155 !important;
 }
+html[data-theme="light"] #header-btn-theme:hover,
+html[data-theme="light"] #drawer-btn-theme:hover,
+html[data-theme="light"] #btn-menu-drawer:hover,
 html[data-theme="light"] #btn-close-menu-drawer:hover {
-  border-color: #009E66 !important;
-  background-color: #E2E8F0 !important;
-  color: #007A4E !important;
+  border-color: #059669 !important;
+  background-color: #ECFDF5 !important;
+  color: #047857 !important;
 }
 html[data-theme="light"] #btn-close-menu-drawer:hover svg {
-  stroke: #007A4E !important;
+  stroke: #047857 !important;
 }
 html[data-theme="light"] #header-live-icon.is-live {
   border: 2px solid #FF4D6A !important;
@@ -1053,4 +1152,50 @@ html[data-theme="light"] #header-live-badge {
   background-color: #FF4D6A !important;
   border-color: #FFFFFF !important;
   color: #FFFFFF !important;
+}
+
+/* 공통 안내/확인 모달(Unified Notice Modal) 다크/라이트 일괄 테마 */
+.unified-notice-dialog {
+  background: #131B26;
+  border-color: #2A3B54;
+  color: #E2E8F0;
+}
+html[data-theme="light"] .unified-notice-dialog {
+  background: #FFFFFF !important;
+  border-color: #CBD5E1 !important;
+  color: #0F172A !important;
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.18) !important;
+}
+html[data-theme="light"] .unified-notice-header,
+html[data-theme="light"] .unified-notice-footer,
+html[data-theme="light"] .unified-notice-check {
+  border-color: #E2E8F0 !important;
+}
+html[data-theme="light"] #confirm-modal-title {
+  color: #0F172A !important;
+}
+html[data-theme="light"] #confirm-modal-message {
+  color: #1E293B !important;
+}
+html[data-theme="light"] #confirm-modal-submessage {
+  color: #475569 !important;
+}
+html[data-theme="light"] .unified-notice-close {
+  color: #64748B !important;
+}
+html[data-theme="light"] .unified-notice-close:hover {
+  background-color: #F1F5F9 !important;
+  color: #0F172A !important;
+}
+html[data-theme="light"] .unified-notice-check {
+  color: #334155 !important;
+}
+html[data-theme="light"] .unified-notice-cancel-btn {
+  background-color: #F1F5F9 !important;
+  color: #334155 !important;
+  border: 1px solid #CBD5E1 !important;
+}
+html[data-theme="light"] .unified-notice-cancel-btn:hover {
+  background-color: #E2E8F0 !important;
+  color: #0F172A !important;
 }

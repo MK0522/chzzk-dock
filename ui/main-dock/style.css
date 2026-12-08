@@ -114,8 +114,8 @@ html[data-theme="light"] .tag-add-chip {
 }
 html[data-theme="light"] .tag-add-chip:hover {
   background: #ECFDF5;
-  border-color: #009E66;
-  color: #007A4E;
+  border-color: #059669;
+  color: #047857;
 }
 
 /* 카드 및 섹션 컨테이너 */
@@ -187,15 +187,15 @@ html[data-theme="light"] .save-btn:hover {
   border-color: rgba(15, 23, 42, 0.14);
 }
 html[data-theme="light"] .save-btn.is-dirty {
-  background: linear-gradient(135deg, #00B876, #009E66);
+  background: linear-gradient(135deg, #059669, #047857);
   color: #FFFFFF !important;
   border-color: transparent !important;
-  box-shadow: 0 4px 12px rgba(0, 158, 102, 0.26);
+  box-shadow: 0 4px 12px rgba(5, 150, 105, 0.26);
 }
 html[data-theme="light"] .save-btn.is-dirty:hover {
-  background: linear-gradient(135deg, #00C982, #00A86D);
+  background: linear-gradient(135deg, #047857, #065F46);
   color: #FFFFFF !important;
-  box-shadow: 0 6px 16px rgba(0, 158, 102, 0.34);
+  box-shadow: 0 6px 16px rgba(5, 150, 105, 0.34);
 }
 .border-dirty {
   border-color: #F59E0B !important;
@@ -220,6 +220,10 @@ html[data-theme="light"] .save-btn.is-dirty:hover {
   border: 1px solid #080A0D;
   border-radius: 1px;
   z-index: 30;
+}
+html[data-theme="light"] .crop-handle {
+  background: #059669;
+  border-color: #FFFFFF;
 }
 .crop-handle-nw { top: -4px; left: -4px; cursor: nwse-resize; }
 .crop-handle-ne { top: -4px; right: -4px; cursor: nesw-resize; }
@@ -248,6 +252,10 @@ html[data-theme="light"] .save-btn.is-dirty:hover {
   background: #243044;
   color: #00FFA3;
   border-color: rgba(0, 255, 163, 0.3);
+}
+html[data-theme="light"] .sub-btn:hover {
+  border-color: #059669 !important;
+  color: #047857 !important;
 }
 
 /* 공통 아이콘 새로고침 버튼 (채팅모드/후원/파티/URL 공용) */
@@ -446,6 +454,9 @@ html[data-theme="light"] .save-btn.is-dirty:hover {
   color: #00FFA3 !important;
   animation: partyGlow 2.2s infinite ease-in-out;
 }
+html[data-theme="light"] .party-btn-participating {
+  animation: none !important;
+}
 
 /* ============================================================
    리모컨 공식 창 제목 버튼 & 인라인 필터 & 우측 엣지 볼륨 서랍
@@ -475,6 +486,14 @@ html[data-theme="light"] .save-btn.is-dirty:hover {
 .remote-official-btn:hover .ext-arrow {
   transform: translate(1.5px, -1.5px);
   color: #00FFA3;
+}
+html[data-theme="light"] .remote-official-btn:hover {
+  background: #ECFDF5 !important;
+  border-color: #059669 !important;
+  box-shadow: none !important;
+}
+html[data-theme="light"] .remote-official-btn:hover .ext-arrow {
+  color: #047857 !important;
 }
 
 .remote-filter-chip {
@@ -635,6 +654,9 @@ html[data-theme="light"] .save-btn.is-dirty:hover {
 .mypage-btn-accent {
   color: #00FFA3;
 }
+html[data-theme="light"] .mypage-btn-accent {
+  color: #047857 !important;
+}
 .mypage-grade-badge {
   display: inline-flex;
   align-items: center;
@@ -650,6 +672,11 @@ html[data-theme="light"] .save-btn.is-dirty:hover {
   background: linear-gradient(135deg, rgba(16, 185, 129, 0.2), rgba(0, 255, 163, 0.08));
   color: #34D399;
   border-color: rgba(52, 211, 153, 0.4);
+}
+html[data-theme="light"] .mypage-grade-badge.rookie {
+  background: #ECFDF5;
+  color: #047857;
+  border-color: #6EE7B7;
 }
 .mypage-grade-badge.pro {
   background: linear-gradient(135deg, rgba(14, 165, 233, 0.24), rgba(56, 189, 248, 0.1));
@@ -685,7 +712,7 @@ html[data-theme="light"] .save-btn.is-dirty:hover {
   transition: width 0.25s ease;
 }
 html[data-theme="light"] .mypage-prog-fill {
-  background: #009E66;
+  background: #059669;
 }
 .mypage-chip-ok {
   font-size: 10px;
@@ -752,6 +779,17 @@ html[data-theme="light"] .mypage-prog-track {
   opacity: 0.6;
   cursor: not-allowed;
 }
+html[data-theme="light"] .remote-ad-status-on {
+  color: #047857;
+}
+html[data-theme="light"] .remote-ad-btn-on {
+  background: #ECFDF5;
+  border-color: #059669;
+  color: #047857;
+}
+html[data-theme="light"] .remote-ad-btn-on:hover {
+  background: #D1FAE5;
+}
 .cat-stat-num {
   color: rgba(110, 231, 183, 0.82);
   font-weight: 600;
@@ -809,6 +847,14 @@ html[data-theme="light"] .cat-stat-num {
 }
 .replay-menu-item.active .replay-check {
   opacity: 1;
+}
+html[data-theme="light"] .replay-menu-item.active {
+  background: #ECFDF5;
+  border-color: rgba(5, 150, 105, 0.45);
+  color: #0F172A;
+}
+html[data-theme="light"] .replay-menu-item .replay-check {
+  color: #059669;
 }
 
 /* 4종 연결형 세그먼트 박스 */
@@ -916,6 +962,10 @@ html[data-theme="light"] #btn-opt-replay.is-on:hover:not(:disabled) {
 #btn-opt-clip:hover:not(:disabled):not(.is-clip-on) {
   color: #00FFA3;
   background: rgba(0, 255, 163, 0.08);
+}
+html[data-theme="light"] #btn-opt-clip:hover:not(:disabled):not(.is-clip-on) {
+  color: #059669;
+  background: rgba(5, 150, 105, 0.10);
 }
 #btn-opt-overseas:hover:not(:disabled):not(.is-overseas-on) {
   color: #38BDF8;
@@ -1071,7 +1121,9 @@ html[data-theme="light"] .stream-opt-btn[data-tooltip]:not([aria-expanded="true"
 .menu-drawer-item {
   position: relative;
   width: 100%;
-  padding: 8px 12px 8px 20px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 10px 0 16px;
   border-radius: 9px;
   background: #121824;
   border: 1px solid #1E2738;
@@ -1083,13 +1135,19 @@ html[data-theme="light"] .stream-opt-btn[data-tooltip]:not([aria-expanded="true"
   justify-content: flex-start;
   gap: 8px;
   text-align: center;
+  white-space: nowrap;
   cursor: pointer;
   transition: background-color 0.14s, border-color 0.14s, color 0.14s;
 }
-.menu-drawer-item:hover {
+.menu-drawer-item:hover,
+.menu-drawer-item.is-popover-active {
   border-color: rgba(0, 255, 163, 0.55);
   background: rgba(0, 255, 163, 0.08);
   color: #00FFA3;
+}
+.menu-drawer-item.is-popover-active {
+  border-color: rgba(0, 255, 163, 0.72);
+  background: rgba(0, 255, 163, 0.14);
 }
 .menu-drawer-item.menu-drawer-new-window:hover {
   border-color: rgba(56, 189, 248, 0.65);
@@ -1106,8 +1164,241 @@ html[data-theme="light"] .stream-opt-btn[data-tooltip]:not([aria-expanded="true"
 }
 .menu-drawer-label {
   flex: 1;
+  min-width: 0;
   text-align: center;
-  padding-right: 12px;
+  padding-right: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 메뉴 드로어 좌측 플로팅 팝오버 (파티 / 후원 / 채팅모드) */
+.menu-left-popover {
+  position: fixed;
+  right: 164px;
+  top: 56px;
+  width: min(304px, calc(100vw / var(--chzzk-zoom, 1.2) - 174px));
+  max-height: calc(100dvh / var(--chzzk-zoom, 1.2) - 24px);
+  overflow-y: auto;
+  background: #0D121B;
+  border: 1px solid #263650;
+  border-radius: 14px;
+  box-shadow: -12px 12px 36px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.04);
+  padding: 12px;
+  z-index: 92;
+  box-sizing: border-box;
+  animation: smoothNoticeIn 0.16s var(--ease-spring);
+}
+html[data-theme="light"] .menu-left-popover {
+  background: #FFFFFF;
+  border-color: #CBD5E1;
+  box-shadow: -10px 10px 28px rgba(15, 23, 42, 0.16);
+}
+
+/* 채팅모드 A안: 3분할 세그먼트 컨트롤 */
+.chat-seg-group {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
+  background: #080C12;
+  border: 1px solid #1A2436;
+}
+.chat-seg-opt {
+  position: relative;
+  cursor: pointer;
+  user-select: none;
+}
+.chat-seg-opt > span {
+  display: block;
+  text-align: center;
+  padding: 5px 4px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #94A3B8;
+  transition: background-color 0.14s, color 0.14s;
+}
+.chat-seg-opt:hover > span {
+  color: #F8FAFC;
+}
+.chat-seg-opt input:checked + span {
+  background: #1D283A;
+  color: #00FFA3;
+  font-weight: 700;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+html[data-theme="light"] .chat-seg-group {
+  background: #F1F5F9;
+  border-color: #CBD5E1;
+}
+html[data-theme="light"] .chat-seg-opt > span {
+  color: #475569;
+}
+html[data-theme="light"] .chat-seg-opt input:checked + span {
+  background: #FFFFFF;
+  color: #007A4E;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+}
+
+/* 후원 제어 1행 리스트 UI (다크/라이트 듀얼 테마) */
+.donation-list {
+  border-color: #1A2436;
+}
+.donation-list-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 2px;
+}
+.donation-row-badge {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.donation-row-badge[data-kind="chat"] { background: #22C55E; }
+.donation-row-badge[data-kind="video"] { background: #5B5CE6; }
+.donation-row-badge[data-kind="mission"] { background: #EF4444; }
+.donation-row-badge[data-kind="sub"] { background: #F59E0B; }
+
+.donation-row-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #F1F5F9;
+}
+.donation-row-setting-btn {
+  padding: 3px 6px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #38BDF8;
+  background: transparent;
+  cursor: pointer;
+  transition: color 0.14s, background-color 0.14s, opacity 0.14s;
+}
+.donation-row-setting-btn:hover:not(:disabled) {
+  background: rgba(56, 189, 248, 0.12);
+  color: #7DD3FC;
+}
+.donation-row-setting-btn:disabled {
+  color: #475569;
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+html[data-theme="light"] .donation-list,
+html[data-theme="light"] .donation-list > .donation-list-row {
+  border-color: #E2E8F0 !important;
+}
+html[data-theme="light"] .donation-row-title {
+  color: #0F172A;
+}
+html[data-theme="light"] .donation-row-setting-btn {
+  color: #2563EB;
+}
+html[data-theme="light"] .donation-row-setting-btn:hover:not(:disabled) {
+  background: rgba(37, 99, 235, 0.08);
+  color: #1D4ED8;
+}
+html[data-theme="light"] .donation-row-setting-btn:disabled {
+  color: #94A3B8;
+  opacity: 0.85;
+}
+.mypage-rev-row {
+  background: #101622;
+  border-color: #1E2738;
+}
+.mypage-rev-row:hover {
+  background: #151D2B;
+}
+html[data-theme="light"] .mypage-rev-row {
+  background: #FFFFFF;
+  border-color: #CBD5E1;
+}
+html[data-theme="light"] .mypage-rev-row:hover {
+  background: #F1F5F9;
+}
+
+/* 파티 참여자 목록 (다크/라이트 듀얼 테마) */
+.party-member-row {
+  border-color: transparent;
+}
+.party-member-row:hover {
+  background: #141C2B;
+}
+.party-member-row.is-me {
+  border-color: rgba(0, 255, 163, 0.5);
+  background: rgba(0, 255, 163, 0.08);
+}
+.party-member-row.is-me:hover {
+  background: rgba(0, 255, 163, 0.14);
+}
+.party-member-name {
+  color: #E2E8F0;
+  font-weight: 500;
+}
+.party-member-row.is-me .party-member-name {
+  color: #00FFA3;
+  font-weight: 700;
+}
+.party-me-badge {
+  background: rgba(0, 255, 163, 0.15);
+  color: #00FFA3;
+}
+.party-member-avatar {
+  border-color: #2B3E5E;
+  background: #161F2E;
+  color: #CBD5E1;
+}
+.party-member-avatar.is-host {
+  border-color: rgba(158, 139, 255, 0.6);
+  background: rgba(92, 59, 255, 0.3);
+  color: #FFFFFF;
+}
+.party-member-avatar.is-me {
+  border-color: rgba(0, 255, 163, 0.7);
+  background: rgba(0, 255, 163, 0.15);
+  color: #00FFA3;
+}
+html[data-theme="light"] .party-member-list {
+  background: #F8FAFC !important;
+  border-color: #CBD5E1 !important;
+}
+html[data-theme="light"] .party-member-row:hover {
+  background: #F1F5F9;
+}
+html[data-theme="light"] .party-member-row.is-me {
+  border-color: #059669 !important;
+  background: #ECFDF5 !important;
+}
+html[data-theme="light"] .party-member-row.is-me:hover {
+  background: #D1FAE5 !important;
+}
+html[data-theme="light"] .party-member-name {
+  color: #1E293B !important;
+}
+html[data-theme="light"] .party-member-row.is-me .party-member-name {
+  color: #065F46 !important;
+}
+html[data-theme="light"] .party-me-badge {
+  background: #D1FAE5 !important;
+  color: #047857 !important;
+  border: 1px solid #6EE7B7;
+}
+html[data-theme="light"] .party-member-avatar {
+  border-color: rgba(15, 23, 42, 0.24) !important;
+  background: #E2E8F0;
+  color: #334155;
+}
+html[data-theme="light"] .party-member-avatar.is-me {
+  border-color: #059669 !important;
+  background: #D1FAE5;
+  color: #047857;
 }
 
 /* 파티 멤버 겹침 아바타 스택 (시안 C · Apple 보더리스 플로팅 스택) */
@@ -1133,8 +1424,8 @@ html[data-theme="light"] .stream-opt-btn[data-tooltip]:not([aria-expanded="true"
   height: 22px;
   border-radius: 9999px;
   object-fit: cover;
-  border: none;
-  box-shadow: 0 0 0 2px #0E131A;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow: 0 0 0 2px #0E131A, 0 1px 3px rgba(0, 0, 0, 0.45);
   background: #1E293B;
   color: #E2E8F0;
   font-size: 9.5px;
@@ -1170,7 +1461,8 @@ html[data-theme="light"] .party-avatar-stack-chip {
   box-shadow: none;
 }
 html[data-theme="light"] .party-avatar-stack-item {
-  box-shadow: 0 0 0 2px #FFFFFF;
+  border: 1px solid rgba(15, 23, 42, 0.28);
+  box-shadow: 0 0 0 2px #FFFFFF, 0 1px 3px rgba(15, 23, 42, 0.22);
   background: #CBD5E1;
   color: #0F172A;
 }
@@ -1211,7 +1503,7 @@ html[data-theme="light"] #card-broadcast .stream-opt-group {
 }
 #category-favorite-toggle {
   color: #64748B;
-  transition: color var(--dur-fast) var(--ease-spring), transform var(--dur-fast) var(--ease-spring);
+  transition: color var(--dur-fast) var(--ease-spring);
 }
 #category-favorite-toggle .fav-star-svg polygon {
   fill: none;
@@ -1221,7 +1513,6 @@ html[data-theme="light"] #card-broadcast .stream-opt-group {
 }
 #category-favorite-toggle:hover {
   color: #FBBF24;
-  transform: scale(1.08);
 }
 #category-favorite-toggle.is-favorited .fav-star-svg polygon {
   fill: #FBBF24;
@@ -1249,6 +1540,42 @@ html[data-theme="light"] #category-favorite-toggle.is-favorited .fav-star-svg po
 }
 #watch-party-notice {
   animation: smoothNoticeIn var(--dur-mid) var(--ease-spring);
+}
+
+/* 아바타 대비 테두리 (오프라인 시에도 밝은/어두운 이미지 시인성 보장) */
+#header-live-icon:not(.is-live),
+.channel-session-avatar:not(.is-live) {
+  border: 1.5px solid rgba(255, 255, 255, 0.24);
+}
+html[data-theme="light"] #header-live-icon:not(.is-live),
+html[data-theme="light"] .channel-session-avatar:not(.is-live) {
+  border: 1.5px solid rgba(15, 23, 42, 0.24) !important;
+  background-color: #E2E8F0 !important;
+}
+.channel-session-avatar.is-live {
+  border: 2px solid #FF4D6A !important;
+}
+
+/* 헤더 채널명 & 미로그인 박스 */
+.header-login-box {
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.5);
+  color: #FCD34D;
+}
+.header-login-box:hover {
+  background: rgba(245, 158, 11, 0.22);
+  border-color: #FBBF24;
+  color: #FEF08A;
+}
+html[data-theme="light"] .header-login-box {
+  background: #FFFBEB;
+  border-color: #F59E0B;
+  color: #B45309;
+}
+html[data-theme="light"] .header-login-box:hover {
+  background: #FEF3C7;
+  border-color: #D97706;
+  color: #92400E;
 }
 
 /* 헤더 채널명 (테두리 없음 · 확대 · 은은한 글로우) */
@@ -1335,8 +1662,8 @@ html[data-theme="light"] .menu-drawer-back-btn {
 }
 html[data-theme="light"] .menu-drawer-back-btn:hover {
   background: #F1F5F9;
-  border-color: #009E66;
-  color: #007A4E;
+  border-color: #059669;
+  color: #047857;
 }
 
 /* 방송 카드 ↔ 썸네일 뷰 전환 버튼 & 액션 버튼 */
@@ -1367,8 +1694,8 @@ html[data-theme="light"] .card-flip-btn {
 }
 html[data-theme="light"] .card-flip-btn:hover {
   background: #ECFDF5;
-  border-color: #009E66;
-  color: #007A4E;
+  border-color: #059669;
+  color: #047857;
 }
 #btn-preset-manage {
   max-width: 96px;
@@ -1379,12 +1706,12 @@ html[data-theme="light"] #btn-preset-manage {
   color: #334155 !important;
 }
 html[data-theme="light"] #btn-preset-manage:hover {
-  border-color: #009E66 !important;
-  color: #007A4E !important;
+  border-color: #059669 !important;
+  color: #047857 !important;
 }
 html[data-theme="light"] #btn-preset-manage.border-\[\#00FFA3\] {
-  border-color: #009E66 !important;
-  color: #007A4E !important;
+  border-color: #059669 !important;
+  color: #047857 !important;
 }
 html[data-theme="light"] #btn-preset-manage.border-amber-400 {
   border-color: #D97706 !important;

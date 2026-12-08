@@ -8,8 +8,9 @@
   const status = document.querySelector('#status');
   const editorStatus = document.querySelector('#editor-status');
   const editorTitle = document.querySelector('#editor-title');
-  const batchCaptureToggle = manager.querySelector('#batch-capture-exclude');
   const globalCaptureToggle = manager.querySelector('#global-capture-exclude');
+  const globalCaptureIcon = manager.querySelector('#global-capture-icon');
+  const globalCaptureLabel = manager.querySelector('#global-capture-label');
   const addBtn = manager.querySelector('#add');
   const addMenu = manager.querySelector('#overlay-add-menu');
   const addChzzkBtn = addMenu?.querySelector('[data-add-type="chzzk"]');
@@ -115,58 +116,76 @@
         });
       });
       row.addEventListener('dragend', clearDrag);
+      const isVisible = Boolean(running[layer.id]);
+      const typeKey = layer.id === 'chzzk' ? 'chzzk' : (layer.id === 'ad-hud' ? 'ad-hud' : 'browser');
+      const typeBadge = document.createElement('span');
+      typeBadge.className = 'source-type-badge';
+      typeBadge.dataset.type = typeKey;
+      typeBadge.setAttribute('aria-hidden', 'true');
+      typeBadge.innerHTML = typeKey === 'chzzk'
+        ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2Z"/></svg>'
+        : typeKey === 'ad-hud'
+          ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2Zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2Z"/></svg>'
+          : '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2Zm-1 17.9A8 8 0 0 1 4.1 13H9v2c0 1.1.9 2 2 2v2.9Zm6.9-2.5A2 2 0 0 0 16 16h-1v-3a1 1 0 0 0-1-1H8v-2h2a1 1 0 0 0 1-1V7h2a2 2 0 0 0 2-2v-.4A8 8 0 0 1 17.9 17.4Z"/></svg>';
+
       const name = button(layer.name, () => select(layer.id));
       name.className = 'source-name';
       name.setAttribute('aria-pressed', String(layer.id === selected));
       name.addEventListener('dblclick', () => openEditor(document.querySelector('#properties'), layer));
       name.title = layer.id === 'chzzk' ? '기본 치지직 채팅' : layer.id === 'ad-hud' ? '중간 광고 알림 (HUD)' : '브라우저 소스';
+
+      const mainWrap = document.createElement('div');
+      mainWrap.className = 'source-main';
+      mainWrap.append(typeBadge, name);
+
       const toggle = button('', () => perform(async () => {
         const visible = Boolean(running[layer.id]);
         await request('/action', 'POST', { id: layer.id, action: visible ? 'hide' : 'show' });
         await refreshUntilChanged(layer.id, !visible);
       }));
       toggle.className = 'visibility';
-      toggle.setAttribute('aria-pressed', String(Boolean(running[layer.id])));
-      toggle.setAttribute('aria-label', layer.name + (running[layer.id] ? ' 숨기기' : ' 표시'));
-      toggle.title = running[layer.id] ? '숨기기' : '표시';
-      const icon = document.createElement('span');
-      icon.className = 'eye';
-      icon.setAttribute('aria-hidden', 'true');
-      toggle.append(icon);
-      row.append(toggle, name);
+      toggle.setAttribute('aria-pressed', String(isVisible));
+      toggle.setAttribute('aria-label', layer.name + (isVisible ? ' 숨기기' : ' 표시'));
+      toggle.title = isVisible ? '화면 표시 중 (클릭해 숨기기)' : '숨김 상태 (클릭해 표시)';
+      toggle.innerHTML = isVisible
+        ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 5c-7 0-10 7-10 7s3 7 10 7 10-7 10-7-3-7-10-7Zm0 11.5A4.5 4.5 0 1 1 12 7.5a4.5 4.5 0 0 1 0 9Zm0-7a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z"/></svg>'
+        : '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="2" y1="2" x2="22" y2="22"/></svg>';
+
+      row.append(mainWrap);
+      const meta = document.createElement('span');
+      meta.className = 'row-meta';
       const hasPresetBadge = layer.id === 'chzzk' || layer.id === 'ad-hud';
-      if (hasPresetBadge || captureExcludeSupported) {
-        const meta = document.createElement('span');
-        meta.className = 'row-meta';
-        if (hasPresetBadge) {
-          const badge = document.createElement('span');
-          badge.className = 'preset-badge';
-          badge.dataset.preset = layer.id;
-          badge.textContent = layer.id === 'chzzk' ? '내 채널' : '광고 HUD';
-          meta.append(badge);
-        }
-        if (captureExcludeSupported) {
-          const isLayerExcluded = layer.excludeFromCapture ?? true;
-          const effectiveExcluded = globalCaptureExclude || isLayerExcluded;
-          const capBtn = button('', () => {
-            if (globalCaptureExclude) return;
-            perform(async () => {
-              const next = layers.map(item => item.id === layer.id ? { ...item, excludeFromCapture: !(item.excludeFromCapture ?? true) } : item);
-              await save(next);
-            });
-          });
-          capBtn.className = 'capture-toggle';
-          capBtn.setAttribute('aria-pressed', String(effectiveExcluded));
-          capBtn.disabled = globalCaptureExclude;
-          capBtn.title = globalCaptureExclude
-            ? '전체 숨기기 적용 중'
-            : (effectiveExcluded ? '화면 캡처에서 숨김 (클릭해 해제)' : '화면 캡처에 표시됨 (클릭해 숨기기)');
-          capBtn.setAttribute('aria-label', capBtn.title);
-          capBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 17H4a2 2 0 0 1-2-2V5c0-1.1.9-2 2-2h1m5 0h10a2 2 0 0 1 2 2v10a2 2 0 0 1-.5 1.3"/><path d="M12 17v4"/><path d="M8 21h8"/><line x1="2" y1="2" x2="22" y2="22"/></svg>';
-          meta.append(capBtn);
-        }
-        row.append(meta);
+      if (hasPresetBadge) {
+        const badge = document.createElement('span');
+        badge.className = 'preset-badge';
+        badge.dataset.preset = layer.id;
+        badge.textContent = layer.id === 'chzzk' ? '내 채널' : '광고 HUD';
+        meta.append(badge);
       }
+      if (captureExcludeSupported) {
+        const isLayerExcluded = layer.excludeFromCapture ?? true;
+        const effectiveExcluded = globalCaptureExclude || isLayerExcluded;
+        const capBtn = button('', () => {
+          if (globalCaptureExclude) return;
+          perform(async () => {
+            const next = layers.map(item => item.id === layer.id ? { ...item, excludeFromCapture: !(item.excludeFromCapture ?? true) } : item);
+            await save(next);
+          });
+        });
+        capBtn.className = 'capture-toggle';
+        capBtn.setAttribute('aria-pressed', String(effectiveExcluded));
+        capBtn.disabled = globalCaptureExclude;
+        capBtn.title = globalCaptureExclude
+          ? '전체 숨기기 적용 중'
+          : (effectiveExcluded ? '화면 캡처에서 숨김 (클릭해 해제)' : '화면 캡처에 표시됨 (클릭해 숨기기)');
+        capBtn.setAttribute('aria-label', capBtn.title);
+        capBtn.innerHTML = effectiveExcluded
+          ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.66 6H14a2 2 0 0 1 2 2v2.5l5.248-3.062A.5.5 0 0 1 22 7.87v8.196"/><path d="M16 16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2"/><line x1="2" y1="2" x2="22" y2="22"/></svg>'
+          : '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg>';
+        meta.append(capBtn);
+      }
+      meta.append(toggle);
+      row.append(meta);
       return row;
     }));
     syncSelection();
@@ -273,11 +292,18 @@
     document.querySelector(selector).addEventListener('click', () => move(layers.findIndex(layer => layer.id === selected), offset));
   }
 
+  const MODE_TITLES = {
+    1: '수정 모드',
+    2: '상호작용 모드',
+    0: '고정 모드',
+  };
   const MODE_DESCRIPTIONS = {
     1: '위치·크기 조절 (투명)',
     2: '채팅 입력·클릭 (불투명)',
     0: '클릭 통과·송출 (투명)',
   };
+  const modeBanner = document.querySelector('#overlay-mode-banner');
+  const modeTitle = document.querySelector('#overlay-mode-title');
   const modeDesc = document.querySelector('#overlay-mode-desc');
   const layoutButtons = Array.from(document.querySelectorAll('.layout-toggle [data-layout]'));
 
@@ -305,28 +331,31 @@
 
   function highlightMode(mode) {
     for (const tab of modeTabs) tab.setAttribute('aria-pressed', String(Number(tab.dataset.mode) === mode));
+    if (modeBanner) modeBanner.dataset.activeMode = String(mode);
+    if (modeTitle) modeTitle.textContent = MODE_TITLES[mode] || MODE_TITLES[1];
     if (modeDesc) {
       modeDesc.textContent = MODE_DESCRIPTIONS[mode] || MODE_DESCRIPTIONS[1];
       modeDesc.dataset.activeMode = String(mode);
     }
   }
 
-  function allLayersCaptureExcluded() {
-    return layers.length === 0 || layers.every(layer => (layer.excludeFromCapture ?? true) !== false);
-  }
-
   function syncGlobalCaptureUI() {
-    if (batchCaptureToggle) {
-      const allExcluded = allLayersCaptureExcluded();
-      batchCaptureToggle.setAttribute('aria-pressed', String(allExcluded));
-      batchCaptureToggle.disabled = !captureExcludeSupported || layers.length === 0;
-      batchCaptureToggle.title = !captureExcludeSupported
-        ? 'Windows 10 2004 이상에서만 지원됩니다.'
-        : (allExcluded ? '모든 소스 개별 캡처 숨김 끄기' : '모든 소스 개별 캡처 숨김 켜기');
-    }
     if (!globalCaptureToggle) return;
     globalCaptureToggle.setAttribute('aria-pressed', String(globalCaptureExclude));
     globalCaptureToggle.disabled = !captureExcludeSupported;
+    if (globalCaptureLabel) {
+      globalCaptureLabel.textContent = globalCaptureExclude ? '일괄 적용' : '개별 적용';
+    }
+    if (globalCaptureIcon) {
+      globalCaptureIcon.innerHTML = globalCaptureExclude
+        ? '<path d="M10.66 6H14a2 2 0 0 1 2 2v2.5l5.248-3.062A.5.5 0 0 1 22 7.87v8.196"/><path d="M16 16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2"/><line x1="2" y1="2" x2="22" y2="22"/>'
+        : '<path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/>';
+    }
+    globalCaptureToggle.title = !captureExcludeSupported
+      ? 'Windows 10 2004 이상에서만 지원됩니다.'
+      : (globalCaptureExclude
+        ? '화면 캡처 숨김: 일괄 적용 중 (클릭해 개별 적용으로 전환)'
+        : '화면 캡처 숨김: 개별 적용 중 (클릭해 일괄 적용으로 전환)');
   }
 
   function update(data) {
@@ -635,14 +664,6 @@
   });
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && addMenu && !addMenu.hidden) closeAddMenu();
-  });
-  batchCaptureToggle?.addEventListener('click', () => {
-    if (!captureExcludeSupported || layers.length === 0) return;
-    const nextExclude = !allLayersCaptureExcluded();
-    perform(async () => {
-      const next = layers.map(item => ({ ...item, excludeFromCapture: nextExclude }));
-      await save(next);
-    });
   });
   globalCaptureToggle?.addEventListener('click', () => {
     if (!captureExcludeSupported) return;
