@@ -976,8 +976,11 @@ html[data-theme="light"] #btn-opt-clip:hover:not(:disabled):not(.is-clip-on) {
   background: rgba(168, 85, 247, 0.1);
 }
 .stream-opt-btn:is(.is-adult-on, .is-clip-on, .is-overseas-on, .is-paid-on):hover:not(:disabled) {
-  opacity: 0.72;
   box-shadow: inset 0 0 0 1px currentColor;
+}
+.stream-opt-btn:hover,
+.stream-opt-btn:focus-visible {
+  z-index: 70;
 }
 .stream-opt-btn.is-adult-on {
   color: #FF4D6A;
