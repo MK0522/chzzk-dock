@@ -231,8 +231,8 @@ function showToast(title, type = 'info', detail = '', { replace = false } = {}) 
     }, 150);
   };
 
-  const maxBeforeAppend = replace ? 0 : 1;
-  while (container.children && container.children.length > maxBeforeAppend) {
+  // 동시에 1개의 토스트만 표시되도록 기존 토스트 즉시 정리
+  while (container.children && container.children.length > 0) {
     const beforeLen = container.children.length;
     const oldest = container.firstElementChild || container.children[0];
     if (!oldest) break;

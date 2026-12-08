@@ -1745,3 +1745,14 @@ html[data-theme="light"] .thumb-header-del-btn:hover {
   border-color: #F43F5E;
   color: #9F1239;
 }
+
+#header-btn-chat.is-active {
+  border-color: rgba(0, 255, 163, 0.72) !important;
+  background-color: rgba(0, 255, 163, 0.14) !important;
+  box-shadow: 0 0 0 1px rgba(0, 255, 163, 0.2);
+}
+html[data-theme="light"] #header-btn-chat.is-active {
+  border-color: #059669 !important;
+  background-color: #ECFDF5 !important;
+  box-shadow: 0 0 0 1px rgba(5, 150, 105, 0.18);
+}

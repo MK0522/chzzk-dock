@@ -847,11 +847,26 @@ func handleCustomRemoteWebview(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleChatWebview(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Get("status") == "1" {
+		respondOK(w, map[string]any{"open": core.IsChatWindowOpen()})
+		return
+	}
+	toggle := r.URL.Query().Get("toggle") == "1"
+	if toggle && core.CloseChatWindow() {
+		core.LogInfo("[Chat] /chat-webview 토글 닫기 실행")
+		respondOK(w, map[string]any{
+			"status":  "closed",
+			"open":    false,
+			"message": "실시간 채팅창을 닫았습니다.",
+		})
+		return
+	}
 	channelId := resolveChannelIdFromRequest(r)
-	core.LogInfo("[Chat] /chat-webview 요청 수신 (channelId: %s)", channelId)
-	if core.BringChatWindowToFront() {
+	core.LogInfo("[Chat] /chat-webview 요청 수신 (channelId: %s, toggle: %v)", channelId, toggle)
+	if !toggle && core.BringChatWindowToFront() {
 		respondOK(w, map[string]any{
 			"status":  "started",
+			"open":    true,
 			"message": "이미 실행 중인 치지직 채팅창을 앞으로 가져왔습니다.",
 		})
 		return
@@ -861,7 +876,7 @@ func handleChatWebview(w http.ResponseWriter, r *http.Request) {
 		respondErr(w, http.StatusInternalServerError, "채팅 창을 시작할 수 없습니다.")
 		return
 	}
-	respondOK(w, map[string]any{"status": "started", "message": "치지직 채팅 창이 열렸습니다."})
+	respondOK(w, map[string]any{"status": "started", "open": true, "message": "치지직 채팅 창이 열렸습니다."})
 }
 
 func handleCheckPort(w http.ResponseWriter, r *http.Request) {

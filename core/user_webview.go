@@ -1031,6 +1031,7 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 	var activeHwnd uintptr
 	var activeChromium *edge.Chromium
 	var toggleTopmost func()
+	var closing int32
 	var overlay *chatOverlayWindow
 	if cfg.ChatOverlay {
 		globalExclude, _ := LoadOverlayCaptureExclude()
@@ -1096,9 +1097,11 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 			}
 			return 0
 		case WM_CLOSE_VAL:
+			atomic.StoreInt32(&closing, 1)
 			procDestroyWindow.Call(uintptr(hwnd))
 			return 0
 		case WM_DESTROY_WV:
+			atomic.StoreInt32(&closing, 1)
 			if overlay != nil {
 				killOverlayMonitorTimer.Call(uintptr(hwnd), overlayMonitorTimer)
 				if overlay.resizeDrag != nil {
@@ -1224,6 +1227,9 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 	var embedFailed bool
 	var embedErr error
 	chromium.SetErrorCallback(func(err error) {
+		if atomic.LoadInt32(&closing) != 0 {
+			return
+		}
 		LogError("[%s] WebView2 초기화 에러 콜백: %v", cfg.Title, err)
 		embedFailed = true
 		embedErr = err
@@ -1270,6 +1276,10 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 		chromium.ProcessFailedCallback = overlay.processFailed
 	}
 	if !chromium.Embed(hwnd) || embedFailed {
+		if atomic.LoadInt32(&closing) != 0 {
+			LogInfo("[%s] WebView2 초기화 중 창 닫기 요청으로 정상 종료", cfg.Title)
+			return
+		}
 		LogError("[%s] [%s] WebView2 임베딩 실패 (에러: %v)", cfg.Title, ErrSysWebviewRuntime, embedErr)
 		titlePtr, _ := syscall.UTF16PtrFromString(cfg.Title)
 		errMsg := fmt.Sprintf("%s 초기화에 실패했습니다.\n\n오류: %v\n\n잠시 후 다시 시도해 주세요.", cfg.Title, embedErr)
@@ -1475,12 +1485,32 @@ func runChatWebview(channelId string, overlay bool, layer OverlayLayer) {
 	RunToolWebview(cfg)
 }
 
-func bringWindowByClass(className string) bool {
+func findWindowByClass(className string) uintptr {
 	classNamePtr, _ := syscall.UTF16PtrFromString(className)
 	hwnd, _, _ := procFindWindowW.Call(uintptr(unsafe.Pointer(classNamePtr)), 0)
+	return hwnd
+}
+
+func bringWindowByClass(className string) bool {
+	hwnd := findWindowByClass(className)
 	if hwnd != 0 {
 		procShowWindow.Call(hwnd, 9 /* SW_RESTORE */)
 		ForceForegroundWindow(hwnd, false)
+		return true
+	}
+	return false
+}
+
+// IsChatWindowOpen: 치지직 채팅창이 현재 열려 있는지 확인
+func IsChatWindowOpen() bool {
+	return findWindowByClass("ChzzkChatWindowClass") != 0
+}
+
+// CloseChatWindow: 이미 켜져 있는 채팅창이 있으면 닫기
+func CloseChatWindow() bool {
+	hwnd := findWindowByClass("ChzzkChatWindowClass")
+	if hwnd != 0 {
+		procPostMessageW.Call(hwnd, uintptr(WM_CLOSE_VAL), 0, 0)
 		return true
 	}
 	return false

@@ -73,6 +73,10 @@
         </span>
       </div>
       <div class="flex items-center gap-1.5 flex-shrink-0">
+        <!-- 실시간 채팅창 독립 창 열기 버튼 (SVG) -->
+        <button type="button" id="header-btn-chat" onclick="openChatWebview()" aria-pressed="false" class="h-9 w-9 flex items-center justify-center rounded-lg bg-[#121721] border border-[#1E2738] hover:border-[#00FFA3]/50 text-slate-300 hover:text-[#00FFA3] transition-all flex-shrink-0 cursor-pointer shadow-sm" title="치지직 실시간 채팅창 열기/닫기" aria-label="실시간 채팅창 열기 또는 닫기">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5Z" fill="#10B981"/><line x1="8" y1="10.5" x2="16" y2="10.5" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/><line x1="8" y1="14" x2="13.5" y2="14" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
         <!-- 원클릭 다크 / 라이트 테마 전환 버튼 (SVG) -->
         <button id="header-btn-theme" onclick="toggleThemeMode()" class="h-9 w-9 flex items-center justify-center rounded-lg bg-[#121721] border border-[#1E2738] hover:border-[#00FFA3]/50 text-slate-300 hover:text-[#00FFA3] transition-all flex-shrink-0 cursor-pointer shadow-sm" title="다크 / 라이트 모드 전환" aria-label="화면 테마 전환">
           <span id="header-theme-icon" class="inline-flex items-center justify-center">

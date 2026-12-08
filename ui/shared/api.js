@@ -98,8 +98,12 @@ const chzzkApi = {
   },
 
   // --- [3. 윈도우 웹뷰 제어 & 시스템 기능] ---
-  openChatWebview: (channelId = '') =>
-    apiFetch(`/chat-webview?channelId=${encodeURIComponent(channelId || '')}`),
+  openChatWebview: (channelId = '', opts = {}) => {
+    const params = new URLSearchParams({ channelId: channelId || '' });
+    if (opts.toggle) params.set('toggle', '1');
+    if (opts.status) params.set('status', '1');
+    return apiFetch(`/chat-webview?${params.toString()}`);
+  },
   openRemoteWebview: (channelId = '') => apiFetch(`/remote-webview?channelId=${encodeURIComponent(channelId || '')}`),
   openCustomRemoteWebview: () => apiFetch('/custom-remote-webview'),
   openFolder: (path) => apiFetch(`/api/open-folder?path=${encodeURIComponent(path)}`),
