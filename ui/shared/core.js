@@ -29,34 +29,26 @@ async function handleSessionExpired() {
   currentChannelName = "";
   currentChannelAvatarUrl = "";
   const elChannelName = document.getElementById('header-channel-name');
+  const elLoginBox = document.getElementById('header-login-required-btn');
   const headerAvatarImg = document.getElementById('header-avatar-img');
   const headerLiveSvg = document.getElementById('header-live-svg');
   const headerLiveIcon = document.getElementById('header-live-icon');
   const popoverMenu = document.getElementById('channel-popover-menu');
 
   if (elChannelName) elChannelName.style.display = 'none';
+  if (elLoginBox) elLoginBox.style.display = 'inline-flex';
   if (headerAvatarImg) { headerAvatarImg.src = ''; headerAvatarImg.classList.add('hidden'); }
   if (headerLiveSvg) headerLiveSvg.classList.remove('hidden');
-  if (headerLiveIcon) headerLiveIcon.style.border = 'none';
+  if (headerLiveIcon) {
+    headerLiveIcon.classList.remove('is-live');
+    headerLiveIcon.style?.removeProperty?.('border');
+  }
   if (popoverMenu) {
     popoverMenu.classList.add('hidden');
     if (typeof stopChannelPopoverPolling === 'function') stopChannelPopoverPolling();
   }
   if (typeof liveCheckTimeout !== 'undefined') clearTimeout(liveCheckTimeout);
 
-  const badgeA = document.getElementById('badge-method-a');
-  const btnWebview = document.getElementById('btn-webview-login');
-  const inputAut = document.getElementById('cookie-nid-aut');
-  const inputSes = document.getElementById('cookie-nid-ses');
-
-  if (badgeA) { badgeA.textContent = "⚠️ 로그인 필요"; badgeA.className = "text-[9px] px-1.5 py-0.5 rounded font-bold bg-amber-950 text-amber-400 border border-amber-800/60"; }
-  if (btnWebview) {
-    btnWebview.innerHTML = "🔑 네이버 로그인 시작";
-    btnWebview.className = "save-btn text-xs py-2 !border-0 transition-colors cursor-pointer";
-    btnWebview.onclick = (typeof startWebviewLogin === 'function') ? startWebviewLogin : null;
-  }
-  if (inputAut) inputAut.className = "chzzk-input border-amber-500/60 bg-amber-950/20 text-amber-300";
-  if (inputSes) inputSes.className = "chzzk-input border-amber-500/60 bg-amber-950/20 text-amber-300";
   if (typeof setBroadcastFormLocked === 'function') setBroadcastFormLocked(true);
 }
 
@@ -292,7 +284,7 @@ function showNoticeModal({
     let customHtml = html || '';
     if (checkboxLabel) {
       customHtml += `
-        <label class="mt-2.5 pt-2 border-t border-[#1E2738]/70 flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer select-none">
+        <label class="unified-notice-check mt-2 pt-2 border-t border-[#1E2738]/70 flex items-center gap-2 text-[10.5px] text-slate-300 cursor-pointer select-none">
           <input id="confirm-modal-checkbox" type="checkbox" class="chzzk-checkbox-input" ${checkboxChecked ? 'checked' : ''} />
           <span>${escapeHtml(checkboxLabel)}</span>
         </label>`;
@@ -380,7 +372,7 @@ function showConfirmModal({ title = '확인', message = '', submessage = '', con
       buttons: [
         {
           text: cancelText,
-          className: 'px-3 py-1.5 rounded-lg bg-[#1C1C26] hover:bg-[#282837] text-zinc-300 text-xs font-medium transition-colors cursor-pointer',
+          className: 'unified-notice-cancel-btn px-3 py-1.5 rounded-lg bg-[#1C1C26] hover:bg-[#282837] text-zinc-300 text-xs font-medium transition-colors cursor-pointer',
           onClick: () => window.__resolveConfirmModal(false)
         },
         {
@@ -412,33 +404,12 @@ window.__resolveConfirmModal = function(val) {
   }
 };
 
-function openGuideImageModal(src, title) {
-  const modal = document.getElementById('modal-guide-image');
-  const img = document.getElementById('guide-image-modal-img');
-  const titleEl = document.getElementById('guide-image-modal-title');
-  if (!modal || !img) return;
-  img.src = src || '';
-  if (titleEl) titleEl.textContent = title || '참고 이미지';
-  modal.classList.remove('hidden');
-}
-
-function closeGuideImageModal() {
-  const modal = document.getElementById('modal-guide-image');
-  const img = document.getElementById('guide-image-modal-img');
-  if (modal) modal.classList.add('hidden');
-  if (img) img.src = '';
-}
-
 function closeTopmostOverlayOnEsc() {
   const isShown = (id) => {
     const el = document.getElementById(id);
     return el && !el.classList.contains('hidden');
   };
 
-  if (isShown('modal-guide-image')) {
-    closeGuideImageModal();
-    return true;
-  }
   if (isShown('modal-custom-confirm')) {
     if (typeof window.__resolveConfirmModal === 'function') window.__resolveConfirmModal(false);
     return true;

@@ -20,31 +20,13 @@ async function fetchSessionBootstrap() {
 }
 
 function setAuthConnectedUI() {
-  const badgeA = document.getElementById('badge-method-a');
-  const btnWebview = document.getElementById('btn-webview-login');
-  const inputAut = document.getElementById('cookie-nid-aut');
-  const inputSes = document.getElementById('cookie-nid-ses');
-  if (badgeA) {
-    badgeA.textContent = "● 쿠키 연동됨";
-    badgeA.className = "text-[9px] px-1.5 py-0.5 rounded font-bold bg-emerald-950 text-[#00FFA3] border border-emerald-800/60";
-  }
-  if (btnWebview) {
-    btnWebview.innerHTML = "🚪 로그아웃";
-    btnWebview.className = "w-full py-2 px-3 rounded-lg text-xs font-bold bg-rose-950/60 hover:bg-rose-900/70 text-rose-300 border border-rose-500/35 transition-colors cursor-pointer";
-    btnWebview.onclick = handleLogout;
-  }
-  if (inputAut) inputAut.className = "chzzk-input border-emerald-500/40 bg-emerald-950/10 text-emerald-300";
-  if (inputSes) inputSes.className = "chzzk-input border-emerald-500/40 bg-emerald-950/10 text-emerald-300";
+  const elLoginBox = document.getElementById('header-login-required-btn');
+  if (elLoginBox) elLoginBox.style.display = 'none';
 }
 
 function applyBootstrapState(content) {
-  const inputAut = document.getElementById('cookie-nid-aut');
-  const inputSes = document.getElementById('cookie-nid-ses');
   const elChannelName = document.getElementById('header-channel-name');
-
-  const DUMMY_MASK = "••••••••••••••••••••••••••••••••";
-  if (serverConfig.nid_aut && inputAut && document.activeElement !== inputAut) inputAut.value = DUMMY_MASK;
-  if (serverConfig.nid_ses && inputSes && document.activeElement !== inputSes) inputSes.value = DUMMY_MASK;
+  const elLoginBox = document.getElementById('header-login-required-btn');
 
   if (content && (content.loggedIn === true || content.channelId)) {
     userChannelId = content.channelId || "";
@@ -65,6 +47,7 @@ function applyBootstrapState(content) {
       }
     }
 
+    if (elLoginBox) elLoginBox.style.display = 'none';
     if (elChannelName) {
       if (currentChannelName) {
         elChannelName.style.display = 'inline-flex';
@@ -85,6 +68,7 @@ function applyBootstrapState(content) {
     userChannelId = "";
     currentChannelName = "";
     if (elChannelName) elChannelName.style.display = 'none';
+    if (elLoginBox) elLoginBox.style.display = 'inline-flex';
     handleSessionExpired();
     return "";
   }
@@ -96,7 +80,9 @@ async function updateConnectionStatus() {
   } catch (e) {
     if (!userChannelId) {
       const elChannelName = document.getElementById('header-channel-name');
+      const elLoginBox = document.getElementById('header-login-required-btn');
       if (elChannelName) elChannelName.style.display = 'none';
+      if (elLoginBox) elLoginBox.style.display = 'inline-flex';
       setBroadcastFormLocked(true);
     }
     return userChannelId;
@@ -125,7 +111,7 @@ async function initConnection() {
   }
 
   if (!serverConfig.nid_aut && !serverConfig.nid_ses) {
-    showToast('⚙ 로그인 필요', 'warn', '치지직 로그인이 필요합니다. [설정] ➔ 로그인 버튼을 눌러 연동해 주세요.');
+    showToast('⚙ 로그인 필요', 'warn', '치지직 로그인이 필요합니다. 상단 "로그인 필요" 박스를 눌러 연동해 주세요.');
   } else {
     showToast('⚠️ 치지직 연결 지연', 'warn', '치지직 서버 응답이 지연되고 있습니다. 잠시 후 다시 시도해 주세요.');
   }
@@ -760,9 +746,9 @@ async function initConnection() {
           }
         }
       } else {
-        // 방송 꺼짐 (OFF): 테두리 없음 + LIVE 배지 숨김
+        // 방송 꺼짐 (OFF): 기본 대비 테두리 유지 + LIVE 배지 숨김
         iconBtn.classList.remove('is-live');
-        iconBtn.style.border = 'none';
+        iconBtn.style.removeProperty('border');
         iconBtn.style.boxShadow = 'none';
         iconBtn.style.filter = 'none';
         iconBtn.title = '치지직 방송 꺼짐 (OFF) - 클릭 시 마이페이지 보기';
@@ -940,19 +926,17 @@ async function initConnection() {
       listContainer.replaceChildren(...sessions.map(s => {
         const isActive = s.active;
         const isExp = s.expired;
-        // 아바타 테두리: 활성 계정이고 라이브 중이면 2px 빨간색 테두리(글로우 없음), 그 외는 테두리 없음 (50% 확대: 40px)
-        const avatarBorder = (isActive && isCurrentlyLive) ? 'border: 2px solid #FF4D6A;' : 'border: none;';
+        const isAvatarLive = Boolean(isActive && isCurrentlyLive);
+        const avatarStateCls = isAvatarLive ? 'is-live' : '';
         const safeAvatar = safeHttpUrl(s.profile_image_url || '');
         const fallbackAvatar = () => domEl('div', {
-          className: 'w-10 h-10 rounded-full bg-[#161F2E] flex items-center justify-center text-sm flex-shrink-0',
-          style: avatarBorder,
+          className: `channel-session-avatar ${avatarStateCls} w-10 h-10 rounded-full bg-[#161F2E] flex items-center justify-center text-sm flex-shrink-0`,
           text: '📺'
         });
         const avatarEl = safeAvatar
           ? domEl('img', {
               src: safeAvatar,
-              className: 'w-10 h-10 rounded-full object-cover flex-shrink-0',
-              style: avatarBorder,
+              className: `channel-session-avatar ${avatarStateCls} w-10 h-10 rounded-full object-cover flex-shrink-0`,
               alt: '',
               on: { error: (e) => { if (e.currentTarget.replaceWith) e.currentTarget.replaceWith(fallbackAvatar()); } }
             })
@@ -1151,21 +1135,6 @@ async function initConnection() {
         }
       } catch (e) {
         showToast('오류', 'error', e.message);
-      }
-    }
-
-
-    function toggleCookieAccordion() {
-      const panel = document.getElementById('cookie-accordion-panel');
-      const btn = document.getElementById('btn-cookie-accordion-toggle');
-      if (!panel || !btn) return;
-      const isOpen = !panel.classList.contains('hidden');
-      if (isOpen) {
-        panel.classList.add('hidden');
-        btn.classList.remove('hidden');
-      } else {
-        panel.classList.remove('hidden');
-        btn.classList.add('hidden');
       }
     }
 
@@ -1369,6 +1338,76 @@ async function initConnection() {
         )
       );
 
+      const revenueSection = domEl('div', { id: 'mypage-revenue-section', className: 'hidden mypage-box p-2.5 space-y-2' },
+        domEl('div', { className: 'flex items-center justify-between gap-1.5' },
+          domEl('div', { className: 'flex items-center gap-1 flex-1 justify-between mypage-rev-row px-1.5 py-1 rounded-lg border' },
+            domEl('button', {
+              type: 'button',
+              className: 'mypage-btn px-1.5 py-0.5 rounded text-[10.5px] font-bold cursor-pointer',
+              'aria-label': '이전 달',
+              text: '◀',
+              on: { click: () => typeof changeRevenueMonth === 'function' && changeRevenueMonth(-1) }
+            }),
+            domEl('div', { className: 'text-[10.5px] font-bold flex items-center gap-1' },
+              domEl('span', { id: 'revenue-month-display', text: '' }),
+              domEl('span', { id: 'revenue-loading-spinner', className: 'animate-spin inline-block text-[#00FFA3]', style: { display: 'none' }, text: '⏳' })
+            ),
+            domEl('button', {
+              type: 'button',
+              className: 'mypage-btn px-1.5 py-0.5 rounded text-[10.5px] font-bold cursor-pointer',
+              'aria-label': '다음 달',
+              text: '▶',
+              on: { click: () => typeof changeRevenueMonth === 'function' && changeRevenueMonth(1) }
+            })
+          ),
+          domEl('button', {
+            type: 'button',
+            id: 'btn-toggle-rev-all',
+            className: 'mypage-btn px-2 py-1 rounded-lg text-[10.5px] font-bold flex items-center gap-1 flex-shrink-0 cursor-pointer',
+            title: '전체 금액 표시/숨김',
+            on: { click: () => typeof toggleAllRevenuePrivacy === 'function' && toggleAllRevenuePrivacy() }
+          },
+            domEl('span', { id: 'label-toggle-rev-all', text: '전체 표시' })
+          )
+        ),
+        domEl('div', { className: 'space-y-1.5' },
+          domEl('button', {
+            type: 'button',
+            className: 'w-full px-2.5 py-2 rounded-lg border mypage-rev-row flex items-center justify-between text-left cursor-pointer transition-colors',
+            title: '클릭해 총 후원액 표시/숨김',
+            on: { click: () => typeof toggleRevenueFieldPrivacy === 'function' && toggleRevenueFieldPrivacy('total') }
+          },
+            domEl('span', { className: 'text-[11px] text-slate-400 font-medium', text: '총 후원액' }),
+            domEl('span', { id: 'revenue-total-amount', className: 'text-xs font-bold text-amber-300 font-mono filter blur-[5px] select-none transition-all', text: '₩ ••••••' })
+          ),
+          domEl('button', {
+            type: 'button',
+            className: 'w-full px-2.5 py-2 rounded-lg border mypage-rev-row flex items-center justify-between text-left cursor-pointer transition-colors',
+            title: '클릭해 정산 예정액 표시/숨김',
+            on: { click: () => typeof toggleRevenueFieldPrivacy === 'function' && toggleRevenueFieldPrivacy('settlement') }
+          },
+            domEl('span', { className: 'text-[11px] text-slate-400 font-medium', text: '정산 예정액' }),
+            domEl('span', { id: 'revenue-settlement-amount', className: 'text-xs font-bold text-[#00FFA3] font-mono filter blur-[5px] select-none transition-all', text: '₩ ••••••' })
+          ),
+          domEl('button', {
+            type: 'button',
+            className: 'w-full px-2.5 py-2 rounded-lg border mypage-rev-row flex items-center justify-between text-left cursor-pointer transition-colors',
+            title: '클릭해 후원 건수 표시/숨김',
+            on: { click: () => typeof toggleRevenueFieldPrivacy === 'function' && toggleRevenueFieldPrivacy('count') }
+          },
+            domEl('span', { className: 'text-[11px] text-slate-400 font-medium', text: '후원 건수' }),
+            domEl('span', { id: 'revenue-donation-count', className: 'text-xs font-bold font-mono filter blur-[5px] select-none transition-all', text: '0건' })
+          ),
+          domEl('div', { className: 'px-2.5 py-2 rounded-lg border mypage-rev-row flex items-center justify-between text-[10.5px]' },
+            domEl('div', { className: 'flex items-center gap-1.5' },
+              domEl('span', { className: 'text-slate-400', text: '정산 상태' }),
+              domEl('span', { id: 'revenue-settlement-status', className: 'px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-[#161F2E] text-slate-300', text: '미정산' })
+            ),
+            domEl('span', { id: 'revenue-paid-date', className: 'font-mono text-slate-400 text-[10px]', text: '-' })
+          )
+        )
+      );
+
       const studioUrl = data.studioMyPageUrl || (data.channelId ? `https://studio.chzzk.naver.com/${data.channelId}/my` : 'https://studio.chzzk.naver.com');
       const footerEl = domEl('div', { className: 'flex items-center justify-between gap-2 pt-0.5' },
         domEl('button', {
@@ -1377,15 +1416,38 @@ async function initConnection() {
           text: '↻ 새로고침',
           on: { click: () => refreshMyPageModal(true) }
         }),
-        domEl('button', {
-          type: 'button',
-          className: 'mypage-btn mypage-btn-accent px-2.5 py-1.5 rounded-md text-[11px] font-semibold cursor-pointer',
-          text: '스튜디오 마이페이지 ↗',
-          on: { click: () => openExternalUrl(studioUrl, '스튜디오 마이페이지') }
-        })
+        domEl('div', { className: 'flex items-center gap-1.5' },
+          domEl('button', {
+            type: 'button',
+            id: 'btn-mypage-revenue-toggle',
+            className: 'mypage-btn px-2.5 py-1.5 rounded-md text-[11px] font-semibold cursor-pointer',
+            text: '수익 요약',
+            on: { click: () => toggleMyPageRevenueSection() }
+          }),
+          domEl('button', {
+            type: 'button',
+            className: 'mypage-btn mypage-btn-accent px-2.5 py-1.5 rounded-md text-[11px] font-semibold cursor-pointer',
+            text: '스튜디오 마이페이지 ↗',
+            on: { click: () => openExternalUrl(studioUrl, '스튜디오 마이페이지') }
+          })
+        )
       );
 
-      body.replaceChildren(headerEl, kpiGrid, gradeSection, historyDetails, footerEl);
+      body.replaceChildren(headerEl, kpiGrid, gradeSection, historyDetails, revenueSection, footerEl);
+    }
+
+    function toggleMyPageRevenueSection() {
+      const section = document.getElementById('mypage-revenue-section');
+      const btn = document.getElementById('btn-mypage-revenue-toggle');
+      if (!section) return;
+      const opening = section.classList.contains('hidden');
+      section.classList.toggle('hidden', !opening);
+      if (btn) btn.classList.toggle('mypage-btn-accent', opening);
+      if (opening) {
+        if (typeof openRevenueNoticeModal === 'function') openRevenueNoticeModal();
+        if (typeof updateRevenueDisplayDate === 'function') updateRevenueDisplayDate();
+        if (typeof fetchRevenueSummary === 'function') fetchRevenueSummary();
+      }
     }
 
 
@@ -1420,11 +1482,11 @@ async function initConnection() {
     function checkLoginGuard(actionName) {
       const hasCookies = (serverConfig.nid_aut && serverConfig.nid_ses);
       if (!userChannelId && !hasCookies) {
-        showToast('🔒 네이버 로그인 필요', 'warn', (actionName ? actionName + '을(를) 사용하려면 ' : '') + '네이버 로그인이 필요합니다. [설정]에서 먼저 로그인해 주세요.');
-        const btnSettings = document.getElementById('btn-settings');
-        if (btnSettings) {
-          btnSettings.classList.add('live-soft-glow');
-          setTimeout(() => btnSettings.classList.remove('live-soft-glow'), 2500);
+        showToast('🔒 네이버 로그인 필요', 'warn', (actionName ? actionName + '을(를) 사용하려면 ' : '') + '네이버 로그인이 필요합니다. 상단 "로그인 필요" 박스를 눌러 로그인해 주세요.');
+        const elLoginBox = document.getElementById('header-login-required-btn');
+        if (elLoginBox) {
+          elLoginBox.classList.add('live-soft-glow');
+          setTimeout(() => elLoginBox.classList.remove('live-soft-glow'), 2500);
         }
         return false;
       }
@@ -1445,14 +1507,15 @@ async function initConnection() {
       });
     }
 
-    // ===== 설정창 내비게이션 탭 전환 (로그인 / 일반 / UI / 고급 / 앱 정보) =====
+    // ===== 설정창 내비게이션 탭 전환 (일반 / UI / 단축키 / 앱 정보) =====
 
     function switchSettingsTab(tabName) {
-      const tabs = ['login', 'general', 'ui', 'shortcuts', 'info'];
+      const tabs = ['general', 'ui', 'shortcuts', 'info'];
+      const normalized = tabs.includes(tabName) ? tabName : 'general';
       tabs.forEach(t => {
         const btn = document.getElementById(`tab-btn-${t}`);
         const content = document.getElementById(`tab-content-${t}`);
-        if (t === tabName) {
+        if (t === normalized) {
           if (btn) btn.classList.add('active');
           if (content) content.classList.remove('hidden');
         } else {
@@ -1461,7 +1524,7 @@ async function initConnection() {
         }
       });
       if (typeof moveLiquidPill === 'function') {
-        moveLiquidPill('settings-liquid-nav', document.getElementById(`tab-btn-${tabName}`), true);
+        moveLiquidPill('settings-liquid-nav', document.getElementById(`tab-btn-${normalized}`), true);
       }
     }
 
@@ -2226,10 +2289,6 @@ async function initConnection() {
         if (res.ok) {
           clearAccountCaches();
           document.getElementById('channel-popover-menu')?.classList.add('hidden');
-          const inputAut = document.getElementById('cookie-nid-aut');
-          const inputSes = document.getElementById('cookie-nid-ses');
-          if (inputAut) inputAut.value = '';
-          if (inputSes) inputSes.value = '';
           const channelId = await refreshActiveSession();
           if (channelId) {
             showToast('계정 전환 완료', 'success', '로그아웃 후 다음 저장 계정으로 전환되었습니다.');
@@ -2253,10 +2312,10 @@ async function initConnection() {
       if (isLoggingIn) return;
       isLoggingIn = true;
 
-      const btnWebview = document.getElementById('btn-webview-login');
-      if (btnWebview) {
-        btnWebview.disabled = true;
-        btnWebview.classList.add('opacity-50', 'pointer-events-none');
+      const btnLoginHeader = document.getElementById('header-login-required-btn');
+      if (btnLoginHeader) {
+        btnLoginHeader.disabled = true;
+        btnLoginHeader.classList.add('opacity-50', 'pointer-events-none');
       }
 
       try {
@@ -2323,9 +2382,9 @@ async function initConnection() {
       } finally {
         setTimeout(() => {
           isLoggingIn = false;
-          if (btnWebview) {
-            btnWebview.disabled = false;
-            btnWebview.classList.remove('opacity-50', 'pointer-events-none');
+          if (btnLoginHeader) {
+            btnLoginHeader.disabled = false;
+            btnLoginHeader.classList.remove('opacity-50', 'pointer-events-none');
           }
         }, 500);
       }
@@ -2359,51 +2418,6 @@ async function initConnection() {
     });
 
 
-    function toggleCookieHelp() {
-      const box = document.getElementById('cookie-help-box');
-      if (box) {
-        box.classList.toggle('hidden');
-      }
-    }
-
-
-    async function saveManualCookies() {
-      const nidAut = document.getElementById('cookie-nid-aut').value.trim();
-      const nidSes = document.getElementById('cookie-nid-ses').value.trim();
-
-      if (!nidAut || !nidSes) {
-        showToast('입력 오류', 'error', 'NID_AUT와 NID_SES를 모두 입력해 주세요.');
-        return;
-      }
-
-      // 더미 마스킹 값이 그대로 제출된 경우 기존 쿠키 설정 유지
-      if (nidAut.includes('•') || nidAut.includes('*') || nidSes.includes('•') || nidSes.includes('*')) {
-        showToast('쿠키 안내', 'info', '기존에 안전하게 저장된 쿠키 설정이 유지됩니다.');
-        toggleSettings();
-        return;
-      }
-
-      try {
-        const res = await apiFetch('/save-config', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ nid_aut: nidAut, nid_ses: nidSes })
-        });
-        if (res.ok) {
-          serverConfig.nid_aut = nidAut;
-          serverConfig.nid_ses = nidSes;
-          const cid = await updateConnectionStatus();
-          showToast('네이버 로그인 쿠키 저장 완료!', 'success');
-          toggleSettings();
-          if (cid) await loadCurrentSettings();
-        } else {
-          showToast('쿠키 저장 실패', 'error');
-        }
-      } catch (e) {
-        showToast('서버 통신 오류', 'error', e.message);
-      }
-    }
-
     // ===== Main Settings Operations =====
 
     async function loadCurrentSettings(silent = false) {
@@ -2415,7 +2429,7 @@ async function initConnection() {
           await resolveChannelId();
         }
         if (!userChannelId) {
-          showToast('로그인 설정 필요', 'warn', '⚙ 상단 로그인 설정 버튼을 눌러 연동을 진행하세요.');
+          showToast('로그인 필요', 'warn', '상단 "로그인 필요" 박스를 눌러 로그인해 주세요.');
           return;
         }
 
@@ -3085,6 +3099,10 @@ async function initConnection() {
       const type = el.getAttribute('data-type') || 'ETC';
       const drops = el.getAttribute('data-drops') || '';
       selectCategory(type, id, value, drops ? (Number(drops) || drops) : null);
+      const elSearch = document.getElementById('category-search');
+      if (elSearch && document.activeElement === elSearch && typeof elSearch.blur === 'function') {
+        elSearch.blur();
+      }
     }
 
 
@@ -3229,6 +3247,9 @@ async function initConnection() {
         elSearch.value = '';
         elSearch.dataset.confirmedValue = '';
         elSearch.dataset.confirmedId = '';
+        if (typeof document !== 'undefined' && document.activeElement === elSearch && typeof elSearch.blur === 'function') {
+          elSearch.blur();
+        }
       }
       document.getElementById('category-type').value = '';
       document.getElementById('category-id').value = '';

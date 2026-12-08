@@ -124,6 +124,9 @@ type NOTIFYICONDATAW struct {
 
 type MenuItem struct {
 	Label       string
+	RightText   string
+	IconKind    string
+	Danger      bool
 	Callback    func()
 	IsSeparator bool
 	SubItems    []MenuItem
@@ -131,6 +134,9 @@ type MenuItem struct {
 
 type PureWinTrayIcon struct {
 	Tooltip                string
+	HeaderTitle            string
+	HeaderVersion          string
+	ThemeProvider          func() string
 	Hwnd                   syscall.Handle
 	Hicon                  syscall.Handle
 	Nid                    *NOTIFYICONDATAW
@@ -220,6 +226,9 @@ func LoadAppIcon() syscall.Handle {
 }
 
 func (t *PureWinTrayIcon) showMenu() {
+	if t.showCustomMenu() {
+		return
+	}
 	hmenu, _, _ := procCreatePopupMenu.Call()
 	if hmenu == 0 {
 		return

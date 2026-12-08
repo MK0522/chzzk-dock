@@ -77,7 +77,6 @@ func buildRouter() http.Handler {
 	wrap("GET /sessions", handleSessions, true)
 	wrap("GET /login-webview", handleLoginWebview, true)
 	wrap("GET /login-wait", handleLoginWait, true)
-	wrap("POST /save-config", handleSaveConfig, true)
 	wrap("POST /logout", handleLogout, true)
 	wrap("POST /switch-session", handleSwitchSession, true)
 	wrap("POST /remove-session", handleRemoveSession, true)
@@ -178,8 +177,6 @@ func buildRouter() http.Handler {
 
 	// 6. 정적 자산 & 공개 문서 (API Auth 불필요)
 	wrap("GET /app-icon.png", handleAppIconPNG, false)
-	wrap("GET /guide-image/1", handleGuideImage1, false)
-	wrap("GET /guide-image/2", handleGuideImage2, false)
 	wrap("GET /stats", handleStatsHtml, false)
 	wrap("GET /stat", handleStatsHtml, false)
 	wrap("GET /mini", handleMiniHtml, false)
@@ -324,40 +321,6 @@ func handleRemoveSession(w http.ResponseWriter, r *http.Request) {
 		broadcastDockEvent("session-changed", "")
 	}
 	respondOK(w, map[string]any{"code": 200, "message": "계정 삭제 완료"})
-}
-
-func handleSaveConfig(w http.ResponseWriter, r *http.Request) {
-	var bodyMap map[string]any
-	if !bindJSON(w, r, &bodyMap) {
-		return
-	}
-	aut, _ := bodyMap["nid_aut"].(string)
-	ses, _ := bodyMap["nid_ses"].(string)
-	if strings.Contains(aut, "•") || strings.Contains(aut, "*") || strings.Contains(ses, "•") || strings.Contains(ses, "*") {
-		respondErr(w, http.StatusBadRequest, "더미 마스킹 값이 아닌 실제 쿠키 값을 입력하세요.")
-		return
-	}
-	if _, ok := core.SaveConfig(bodyMap); !ok {
-		core.LogError("[Auth] [%s] 자격 증명 관리자 저장 실패", core.ErrAuthVaultAccessFailed)
-		respondErr(w, http.StatusInternalServerError, "자격 증명 저장에 실패했습니다.")
-		return
-	}
-	if aut, ok := bodyMap["nid_aut"].(string); ok && aut != "" {
-		ses, _ := bodyMap["nid_ses"].(string)
-		go func(a, s string) {
-			if cid, _, _, ok := fetchSessionUserStatus(a, s); ok && cid != "" {
-				SetCachedActiveChannelId(cid)
-			}
-		}(aut, ses)
-	}
-	respondOK(w, map[string]any{
-		"code":    200,
-		"message": "성공적으로 저장되었습니다.",
-		"config": map[string]string{
-			"nid_aut": "••••••••••••••••••••••••••••••••",
-			"nid_ses": "••••••••••••••••••••••••••••••••",
-		},
-	})
 }
 
 // handleLogout: 세션 로그아웃 처리
@@ -1436,14 +1399,6 @@ func handleMiniHtml(w http.ResponseWriter, r *http.Request) {
 
 func handleAppIconPNG(w http.ResponseWriter, r *http.Request) {
 	sendBytes(w, embeddedAppIconPNG, http.StatusOK, "image/png")
-}
-
-func handleGuideImage1(w http.ResponseWriter, r *http.Request) {
-	sendBytes(w, embeddedGuide1, http.StatusOK, "image/png")
-}
-
-func handleGuideImage2(w http.ResponseWriter, r *http.Request) {
-	sendBytes(w, embeddedGuide2, http.StatusOK, "image/png")
 }
 
 // handleStaticUI: GET /ui/* 정적 자산(CSS, JS, 이미지 등) 내장 embed.FS 서빙

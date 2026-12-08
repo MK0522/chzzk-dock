@@ -38,12 +38,6 @@ var embeddedStatsHTML []byte
 //go:embed ui/mini-dock/index.html
 var embeddedMiniHTML []byte
 
-//go:embed docs/cookie_guide_1.png
-var embeddedGuide1 []byte
-
-//go:embed docs/cookie_guide_2.png
-var embeddedGuide2 []byte
-
 //go:embed icon.ico
 var embeddedAppIcon []byte
 
@@ -330,6 +324,11 @@ func runTray(silentMode bool) {
 
 	// 1. 트레이 아이콘 인스턴스 생성 (트레이를 가장 먼저 띄워 UI 반응성을 즉시 확보)
 	tray := core.NewPureWinTrayIcon(getTrayTooltip())
+	tray.HeaderTitle = "CHZZK OBS Dock"
+	tray.HeaderVersion = APP_VERSION
+	tray.ThemeProvider = func() string {
+		return core.LoadSettings().GetThemeMode()
+	}
 	trayInstance = tray
 
 	// 2. 독 독립 윈도우(WebView2) 인스턴스 준비 (Lazy Init)
@@ -347,41 +346,46 @@ func runTray(silentMode bool) {
 
 	tray.MenuItems = []core.MenuItem{
 		{
-			Label: "🖥️ CHZZK 독 팝업창 열기",
+			Label:    "독 팝업창 열기",
+			IconKind: "dock",
 			Callback: func() {
 				core.ShowDockWindow()
 			},
 		},
 		{
-			Label: "오버레이 레이어 관리",
+			Label:    "오버레이 설정",
+			IconKind: "overlay",
 			Callback: func() {
 				core.ShowDockOverlaySettings()
 			},
 		},
 		{
-			Label: fmt.Sprintf("CHZZK Dock %s (주소 복사)", APP_VERSION),
+			Label:     "독 주소 복사",
+			RightText: fmt.Sprintf("포트: %d", activeHttpPort),
+			IconKind:  "copy",
 			Callback: func() {
 				core.CopyDockUrl(activeHttpPort)
 			},
 		},
 		{IsSeparator: true},
 		{
-			Label: "진단 및 로그",
+			Label:    "진단 및 로그",
+			IconKind: "diag",
 			SubItems: []core.MenuItem{
 				{
-					Label: "📋 진단 리포트 클립보드 복사",
+					Label: "진단 리포트 복사",
 					Callback: func() {
 						_ = core.CopyLogsToClipboard()
 					},
 				},
 				{
-					Label: "로그 확인하기 (메모장)",
+					Label: "로그 확인 (메모장)",
 					Callback: func() {
 						_ = core.ViewLogsInNotepad()
 					},
 				},
 				{
-					Label: "저장된 오류·크래시 폴더 열기",
+					Label: "오류·크래시 폴더",
 					Callback: func() {
 						_ = core.OpenLogDir()
 					},
@@ -391,6 +395,8 @@ func runTray(silentMode bool) {
 		{IsSeparator: true},
 		{
 			Label:    "서버 종료",
+			IconKind: "exit",
+			Danger:   true,
 			Callback: exitApp,
 		},
 	}

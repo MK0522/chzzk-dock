@@ -78,13 +78,18 @@
       const iconEl = document.getElementById('theme-toggle-icon');
       const textEl = document.getElementById('theme-toggle-text');
       const hdrIcon = document.getElementById('header-theme-icon');
+      const drawerIcon = document.getElementById('drawer-theme-icon');
       if (iconEl) iconEl.textContent = normalized === 'light' ? '☀️' : '🌙';
       if (textEl) textEl.textContent = normalized === 'light' ? '라이트 모드' : '다크 모드';
-      if (hdrIcon) {
-        hdrIcon.innerHTML = normalized === 'light'
-          ? '<svg width="17" height="17" viewBox="0 0 24 24" fill="#EF4444" stroke="#EF4444" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>'
-          : '<svg width="17" height="17" viewBox="0 0 24 24" fill="#FACC15" stroke="#FACC15" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>';
-      }
+      [hdrIcon, drawerIcon].forEach((wrap) => {
+        if (!wrap) return;
+        const moon = wrap.querySelector?.('.theme-icon-moon');
+        const sun = wrap.querySelector?.('.theme-icon-sun');
+        if (moon && sun) {
+          moon.classList.toggle('hidden', normalized === 'light');
+          sun.classList.toggle('hidden', normalized !== 'light');
+        }
+      });
       if (typeof refreshRemoteFilterChipContrast === 'function') {
         refreshRemoteFilterChipContrast();
       }
@@ -1699,6 +1704,14 @@
       }
       closeUpdateModal();
       showToast('업데이트 건너뛰기', 'info', `${cachedUpdateInfo?.latest_version || ''} 버전 알림을 건너뜁니다.`);
+    }
+
+    function disableAutoCheckUpdateFromModal() {
+      saveAppSettingField('auto_check_update', false).catch(() => {});
+      const toggleAuto = document.getElementById('toggle-auto-check-update');
+      if (toggleAuto) toggleAuto.checked = false;
+      closeUpdateModal();
+      showToast('자동 업데이트 확인 정지', 'info', '앞으로 자동 확인을 건너뜁니다. 설정에서 언제든 다시 켤 수 있습니다.');
     }
 
 
