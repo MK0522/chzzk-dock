@@ -1128,12 +1128,14 @@ html[data-theme="light"] .menu-drawer-item.menu-drawer-new-window:hover {
   border-color: rgba(2, 132, 199, 0.55) !important;
   color: #0284C7 !important;
 }
+html[data-theme="light"] #header-btn-chat,
 html[data-theme="light"] #drawer-btn-theme,
 html[data-theme="light"] #btn-close-menu-drawer {
   background-color: #FFFFFF !important;
   border-color: #CBD5E1 !important;
   color: #334155 !important;
 }
+html[data-theme="light"] #header-btn-chat:hover,
 html[data-theme="light"] #header-btn-theme:hover,
 html[data-theme="light"] #drawer-btn-theme:hover,
 html[data-theme="light"] #btn-menu-drawer:hover,

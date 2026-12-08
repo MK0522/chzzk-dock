@@ -381,6 +381,55 @@ async function openExternalUrl(url, label = '페이지') {
   }
 }
 
+function setChatButtonActive(isOpen) {
+  const btn = document.getElementById('header-btn-chat');
+  if (!btn) return;
+  btn.classList.toggle('is-active', !!isOpen);
+  btn.setAttribute('aria-pressed', isOpen ? 'true' : 'false');
+}
+
+async function syncChatWindowBtnState() {
+  if (!document.getElementById('header-btn-chat')) return;
+  try {
+    const res = await chzzkApi.openChatWebview('', { status: true });
+    if (!res.ok) return;
+    const data = await res.json();
+    setChatButtonActive(!!data.open);
+  } catch {}
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('focus', syncChatWindowBtnState);
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', syncChatWindowBtnState, { once: true });
+  } else {
+    syncChatWindowBtnState();
+  }
+}
+
+async function openChatWebview() {
+  if (typeof checkLoginGuard === 'function' && !checkLoginGuard('채팅창 열기')) return;
+  try {
+    if (!userChannelId) await resolveChannelId();
+    const res = await chzzkApi.openChatWebview(userChannelId, { toggle: true });
+    if (res.ok) {
+      const data = await res.json();
+      setChatButtonActive(data.status !== 'closed' && (data.open ?? data.status === 'started'));
+      if (data.status === 'closed') {
+        showToast('💬 채팅창 닫힘', 'info', data.message || '실시간 채팅창을 닫았습니다.', { replace: true });
+      } else if (data.status === 'started') {
+        showToast('💬 채팅창 실행됨', 'success', data.message || '독립 채팅창이 열렸습니다.', { replace: true });
+      } else {
+        showToast('채팅창 알림', 'info', data.message || '채팅창이 실행되었습니다.', { replace: true });
+      }
+    } else {
+      showToast('채팅창 실행 실패', 'error', '서버에서 채팅창을 열지 못했습니다.');
+    }
+  } catch (e) {
+    showToast('실행 오류', 'error', e.message);
+  }
+}
+
 async function openCustomRemoteWebview() {
   if (typeof checkLoginGuard === 'function' && !checkLoginGuard('커스텀 리모컨 새 창')) return;
   try {
