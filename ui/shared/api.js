@@ -117,8 +117,13 @@ const chzzkApi = {
   getProfile: () => apiFetch('/chzzkdock/profile'),
   getLiveStatus: (channelId = '') => apiFetch(`/chzzkdock/live-status${channelId ? '?channelId=' + encodeURIComponent(channelId) : ''}`),
   getBroadcast: () => apiFetch('/chzzkdock/broadcast'),
-  saveBroadcast: (payload) => apiFetch('/chzzkdock/broadcast', {
+  saveBroadcast: (payload, requestId, revision, channelId) => apiFetch('/chzzkdock/broadcast', {
     method: 'PUT',
+    headers: {
+      ...(requestId ? { 'X-ChzzkDock-Request-ID': requestId } : {}),
+      ...(revision ? { 'X-ChzzkDock-Revision': revision } : {}),
+      ...(channelId ? { 'X-ChzzkDock-Channel': channelId } : {})
+    },
     body: JSON.stringify(payload)
   }),
   getChatRule: () => apiFetch('/chzzkdock/chat-rule'),

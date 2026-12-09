@@ -70,17 +70,17 @@ func requireChannelID(w http.ResponseWriter, _ *http.Request) (string, bool) {
 
 // mergeChzzkSettingMap: 치지직 실시간 설정을 GET한 뒤 기존 Content 위에 변경 필드만 병합해 PUT/PATCH 전송합니다.
 func mergeChzzkSettingMap(ctx context.Context, method, path string, updates map[string]any) (int, []byte, error) {
-	merged := make(map[string]any, len(updates))
-	if getStatus, getData, getErr := callChzzkCtx(ctx, http.MethodGet, path, nil, true); getErr == nil && getStatus == http.StatusOK {
-		var raw struct {
-			Content map[string]any `json:"content"`
-		}
-		if json.Unmarshal(getData, &raw) == nil && raw.Content != nil {
-			for k, v := range raw.Content {
-				merged[k] = v
-			}
-		}
+	getStatus, getData, getErr := callChzzkCtx(ctx, http.MethodGet, path, nil, true)
+	if getErr != nil || getStatus != http.StatusOK {
+		return getStatus, getData, getErr
 	}
+	var raw struct {
+		Content map[string]any `json:"content"`
+	}
+	if err := json.Unmarshal(getData, &raw); err != nil || raw.Content == nil {
+		return http.StatusBadGateway, nil, fmt.Errorf("기존 설정을 읽을 수 없습니다")
+	}
+	merged := raw.Content
 	for k, v := range updates {
 		merged[k] = v
 	}
@@ -967,11 +967,18 @@ func handleChzzkChatRulePut(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleChzzkBroadcastGet: GET /chzzkdock/broadcast (방송 기본 설정 원본 조회)
+var broadcastSettingsMu sync.Mutex
+var broadcastSettingsEpoch = fmt.Sprintf("%d", time.Now().UnixNano())
+var broadcastSettingsSequence uint64
+var broadcastSettingsRevision = broadcastSettingsEpoch + ":0"
+
 func handleChzzkBroadcastGet(w http.ResponseWriter, r *http.Request) {
 	cid, ok := requireChannelID(w, r)
 	if !ok {
 		return
 	}
+	broadcastSettingsMu.Lock()
+	defer broadcastSettingsMu.Unlock()
 	path := fmt.Sprintf("/manage/v1/channels/%s/live-setting/normal", cid)
 	status, data, err := callChzzkCtx(r.Context(), "GET", path, nil, true)
 	if err != nil || status != http.StatusOK {
@@ -983,11 +990,12 @@ func handleChzzkBroadcastGet(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = json.Unmarshal(data, &raw)
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("X-ChzzkDock-Revision", broadcastSettingsRevision)
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(raw.Content)
 }
 
-func broadcastLiveSettingsEvent(sentBody, respData []byte) {
+func broadcastLiveSettingsEvent(sentBody, respData []byte, requestID, revision, channelID string) {
 	merged := make(map[string]any)
 	_ = json.Unmarshal(sentBody, &merged)
 	var res struct {
@@ -998,6 +1006,11 @@ func broadcastLiveSettingsEvent(sentBody, respData []byte) {
 			merged[k] = v
 		}
 	}
+	if len(requestID) > 0 && len(requestID) <= 128 {
+		merged["_dockRequestId"] = requestID
+	}
+	merged["_dockRevision"] = revision
+	merged["_dockChannelId"] = channelID
 	if b, err := json.Marshal(merged); err == nil {
 		broadcastDockEvent("broadcast-updated", string(b))
 	}
@@ -1007,6 +1020,16 @@ func broadcastLiveSettingsEvent(sentBody, respData []byte) {
 func handleChzzkBroadcastPut(w http.ResponseWriter, r *http.Request) {
 	cid, ok := requireChannelID(w, r)
 	if !ok {
+		return
+	}
+	broadcastSettingsMu.Lock()
+	defer broadcastSettingsMu.Unlock()
+	if requestedChannel := r.Header.Get("X-ChzzkDock-Channel"); requestedChannel != "" && requestedChannel != cid {
+		respondErr(w, http.StatusConflict, "활성 계정이 변경되었습니다. 설정을 다시 확인해 주세요.")
+		return
+	}
+	if revision := r.Header.Get("X-ChzzkDock-Revision"); revision != "" && revision != broadcastSettingsRevision {
+		respondErr(w, http.StatusConflict, "다른 독에서 방송 설정을 변경했습니다. 확인 후 다시 적용해 주세요.")
 		return
 	}
 	body, err := io.ReadAll(r.Body)
@@ -1027,9 +1050,12 @@ func handleChzzkBroadcastPut(w http.ResponseWriter, r *http.Request) {
 				retryStatus, retryData, retryErr := callChzzkCtx(r.Context(), "PUT", path, retryBody, true)
 				if retryErr == nil && retryStatus == http.StatusOK {
 					core.LogInfo("[BFF] Broadcast PUT 드롭스 에러 감지 -> dropsCampaignNo: null 자동 복구 성공")
-					broadcastLiveSettingsEvent(retryBody, retryData)
+					broadcastSettingsSequence++
+					broadcastSettingsRevision = fmt.Sprintf("%s:%d", broadcastSettingsEpoch, broadcastSettingsSequence)
+					broadcastLiveSettingsEvent(retryBody, retryData, r.Header.Get("X-ChzzkDock-Request-ID"), broadcastSettingsRevision, cid)
 					w.Header().Set("Content-Type", "application/json")
 					w.Header().Set("X-ChzzkDock-Fallback", "drops_disabled")
+					w.Header().Set("X-ChzzkDock-Revision", broadcastSettingsRevision)
 					w.WriteHeader(http.StatusOK)
 					_, _ = w.Write(retryData)
 					return
@@ -1054,8 +1080,11 @@ func handleChzzkBroadcastPut(w http.ResponseWriter, r *http.Request) {
 		respondErr(w, http.StatusBadGateway, msg)
 		return
 	}
-	broadcastLiveSettingsEvent(body, data)
+	broadcastSettingsSequence++
+	broadcastSettingsRevision = fmt.Sprintf("%s:%d", broadcastSettingsEpoch, broadcastSettingsSequence)
+	broadcastLiveSettingsEvent(body, data, r.Header.Get("X-ChzzkDock-Request-ID"), broadcastSettingsRevision, cid)
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("X-ChzzkDock-Revision", broadcastSettingsRevision)
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(data)
 }
