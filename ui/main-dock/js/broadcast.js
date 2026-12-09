@@ -149,6 +149,12 @@ async function initConnection() {
     var isTagInputOpen = false;
     var currentObsStatus = { detected: false, path: '', installed: false, needs_update: false };
     var selfHealRunning = false;
+    var pendingBroadcastSave = null;
+    var broadcastClientId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    var broadcastSaveSequence = 0;
+    var broadcastRevision = null;
+    var broadcastLoadSequence = 0;
+    var broadcastSettingsLoaded = false;
 
     // ===== Font Scale & Screen Zoom (화면 및 글꼴 배율: 1.0, 1.2, 1.35) =====
 
@@ -274,10 +280,12 @@ async function initConnection() {
 
     // 치지직 스튜디오 공식 API: 현재 채널이 참여 가능한 실시간 활성 드롭스 캠페인 목록 조회 (BFF)
     async function fetchChannelDropsCampaigns() {
+      const requestedChannel = userChannelId;
       try {
         const res = await chzzkApi.getDropsCampaigns();
         if (res.ok) {
           const data = await res.json();
+          if (requestedChannel !== userChannelId) return activeChannelDrops;
           activeChannelDrops = Array.isArray(data) ? data : (data?.content?.campaignList || []);
           return activeChannelDrops;
         }
@@ -304,20 +312,24 @@ async function initConnection() {
     }
 
 
-    async function checkCategoryDropsSupport(keyword, targetId) {
+    async function checkCategoryDropsSupport(keyword, targetId, activate = true) {
       if (!keyword && !targetId) return;
+      const requestedChannel = userChannelId;
+      const stillSelected = () => requestedChannel === userChannelId && (document.getElementById('category-id')?.value || '') === (targetId || '') &&
+        (document.getElementById('category-search')?.value || '').trim() === (keyword || '').trim();
       try {
         // 1. 채널 활성 드롭스 목록이 아직 비어있다면 공식 API 우선 로드
         if (activeChannelDrops.length === 0 && userChannelId) {
           await fetchChannelDropsCampaigns(userChannelId);
         }
+        if (!stillSelected()) return;
 
         // 2. 공식 채널 활성 캠페인과 매칭
         const matched = findActiveDropsCampaign(targetId, keyword);
         if (matched && matched.campaignNo) {
           currentDropsCampaignNo = matched.campaignNo;
           isDropsSupported = true;
-          isDropsActive = true;
+          if (activate) isDropsActive = true;
           updateDropsBadgeUI();
           await fetchDropsCampaignDetails(matched.campaignNo);
           checkBroadcastStateDirty();
@@ -326,16 +338,18 @@ async function initConnection() {
 
         // 3. 만약 채널 활성 목록에서 못 찾았더라도 카테고리 검색 결과 보조 확인
         const results = await fetchCategoriesApi(keyword || targetId);
+        if (!stillSelected()) return;
         const match = results.find(item => (targetId && item.categoryId === targetId) || (item.categoryValue && keyword && item.categoryValue.toLowerCase() === keyword.toLowerCase())) || results[0];
         if (match) {
           const dropsNo = extractDropsCampaignNo(match);
           if (dropsNo) {
             const details = await fetchDropsCampaignDetails(dropsNo);
+            if (!stillSelected()) return;
             // 종료되지 않은 캠페인인 경우에만 채택
             if (details && !details.isTerminated) {
               currentDropsCampaignNo = dropsNo;
               isDropsSupported = true;
-              isDropsActive = true;
+              if (activate) isDropsActive = true;
               updateDropsBadgeUI();
               checkBroadcastStateDirty();
               return;
@@ -1031,6 +1045,10 @@ async function initConnection() {
 
 
     function clearAccountCaches() {
+      broadcastRevision = null;
+      broadcastLoadSequence++;
+      broadcastSettingsLoaded = false;
+      savedBroadcastBaseline = null;
       if (typeof myPageRequestSeq !== 'undefined') myPageRequestSeq++;
       if (typeof cachedMyPageData !== 'undefined') cachedMyPageData = null;
       if (typeof myPageLoading !== 'undefined') myPageLoading = false;
@@ -1565,11 +1583,12 @@ async function initConnection() {
     }
 
     async function fetchAndRenderWatchParties() {
+      const requestedChannel = userChannelId;
       const wpRes = await chzzkApi.getWatchParties();
       if (!wpRes.ok) return { ok: false, list: null };
       const wpData = await wpRes.json();
       const list = wpData.watchParties || wpData.content?.watchParties || [];
-      if (!Array.isArray(list)) return { ok: false, list: null };
+      if (!Array.isArray(list) || requestedChannel !== userChannelId) return { ok: false, list: null };
       availableWatchParties = list;
       renderWatchPartyOptions(availableWatchParties);
       return { ok: true, list };
@@ -1592,7 +1611,12 @@ async function initConnection() {
           const curVal = document.getElementById('select-watch-party')?.value;
           if (!didFallback && curVal) {
             const wp = availableWatchParties.find(p => String(p.watchPartyNo) === String(curVal));
-            if (wp) applyWatchPartyLock(wp, false);
+            if (wp) {
+              const editedBoard = currentDonationBoardMessage;
+              const preserveBoard = !savedBroadcastBaseline || editedBoard !== savedBroadcastBaseline.boardMessage;
+              applyWatchPartyLock(wp, false);
+              if (preserveBoard) currentDonationBoardMessage = editedBoard;
+            }
           }
           if (!isSilent && !didFallback) {
             showToast('같이보기 목록 갱신', 'success', `${availableWatchParties.length}개의 방송이 조회되었습니다.`);
@@ -2433,9 +2457,12 @@ async function initConnection() {
           return;
         }
 
+        const channelAtLoad = userChannelId;
+        const loadSequence = ++broadcastLoadSequence;
         let loaded = false;
 
         // 독립 API 4종 병렬 조회 (초기 로딩 지연 최소화)
+        const revisionBeforeLoad = broadcastRevision;
         const [wpSettled, , broadcastSettled, chatSettled] = await Promise.all([
           fetchAndRenderWatchParties().catch(() => ({ ok: false })),
           fetchChannelDropsCampaigns(userChannelId).catch(() => null),
@@ -2450,7 +2477,8 @@ async function initConnection() {
           if (res && res.ok) {
             const data = await res.json();
             const content = data.content || data;
-            if (content) {
+            if (content && userChannelId === channelAtLoad && loadSequence === broadcastLoadSequence && broadcastRevision === revisionBeforeLoad) {
+              broadcastRevision = res.headers?.get('X-ChzzkDock-Revision') || broadcastRevision;
               currentLiveSetting.rawContent = content;
               applyBroadcastFieldsToForm(content, { respectFocus: false });
               setCategoryErrorState(false);
@@ -2476,6 +2504,8 @@ async function initConnection() {
 
               currentLiveSetting.defaultThumbnailImageUrl = content.defaultThumbnailImageUrl || null;
               updateThumbnailToolbarButton();
+              updateSavedBroadcastBaseline();
+              broadcastSettingsLoaded = true;
 
               // 드롭스(Drops) 상태 동기화: 카테고리의 캠페인 지원 여부와 서버의 실제 ON/OFF(content.dropsCampaignNo) 분리 보존
               const cat = content.category || {};
@@ -2487,29 +2517,39 @@ async function initConnection() {
                 currentDropsCampaignNo = matchedDrop.campaignNo;
                 isDropsSupported = true;
                 isDropsActive = serverDropsActive;
+                savedBroadcastBaseline.dropsCampaignNo = serverDropsActive ? currentDropsCampaignNo : null;
+                checkBroadcastStateDirty();
                 await fetchDropsCampaignDetails(matchedDrop.campaignNo);
               } else {
                 // 공식 활성 목록에 일치하는 캠페인이 없는 경우 (미지원 카테고리이거나 종료됨)
                 const catDropsNo = extractDropsCampaignNo(cat);
                 const targetDropsNo = catDropsNo || content.dropsCampaignNo || null;
                 if (targetDropsNo) {
+                  const revisionBeforeDrops = broadcastRevision;
                   const details = await fetchDropsCampaignDetails(targetDropsNo);
-                  if (details && !details.isTerminated) {
-                    currentDropsCampaignNo = targetDropsNo;
-                    isDropsSupported = true;
-                    isDropsActive = serverDropsActive;
-                  } else {
-                    currentDropsCampaignNo = null;
-                    isDropsSupported = false;
-                    isDropsActive = false;
+                  const currentCategory = document.getElementById('category-id')?.value || '';
+                  if (userChannelId === channelAtLoad && loadSequence === broadcastLoadSequence && broadcastRevision === revisionBeforeDrops && currentCategory === catId) {
+                    if (details && !details.isTerminated) {
+                      currentDropsCampaignNo = targetDropsNo;
+                      isDropsSupported = true;
+                      isDropsActive = serverDropsActive;
+                      savedBroadcastBaseline.dropsCampaignNo = serverDropsActive ? targetDropsNo : null;
+                    } else {
+                      currentDropsCampaignNo = null;
+                      isDropsSupported = false;
+                      isDropsActive = false;
+                      savedBroadcastBaseline.dropsCampaignNo = null;
+                    }
                   }
                 } else {
                   currentDropsCampaignNo = null;
                   isDropsSupported = false;
                   isDropsActive = false;
+                  savedBroadcastBaseline.dropsCampaignNo = null;
                 }
               }
               updateDropsBadgeUI();
+              checkBroadcastStateDirty();
 
               loaded = true;
             }
@@ -2519,7 +2559,7 @@ async function initConnection() {
       // 2. 채팅 설정 (BFF)
       try {
         const chatRes = chatSettled;
-        if (chatRes && chatRes.ok) {
+        if (chatRes && chatRes.ok && userChannelId === channelAtLoad && loadSequence === broadcastLoadSequence) {
           const chatData = await chatRes.json();
           const chatContent = chatData.content || chatData;
           if (chatContent) {
@@ -2541,7 +2581,6 @@ async function initConnection() {
         if (!silent) showToast('현재 방송 설정을 불러왔습니다', 'success');
         // 설정 로드 성공 시 헤더 상태도 '연동됨(초록불)'으로 확정
         setAuthConnectedUI();
-        updateSavedBroadcastBaseline();
         if (typeof refreshPartyStatus === 'function') {
           refreshPartyStatus(false);
         }
@@ -2566,20 +2605,30 @@ async function initConnection() {
         showToast('채널 정보 없음', 'error', '⚙ 로그인 설정을 먼저 완료해 주세요.');
         return;
       }
+      if (!broadcastRevision || !broadcastSettingsLoaded) {
+        showToast('방송 설정 확인 필요', 'warn', '현재 방송 설정을 불러온 뒤 다시 적용해 주세요.');
+        return;
+      }
 
       const btn = document.getElementById('btn-save');
       const saveText = document.getElementById('save-text');
       const spinner = document.getElementById('save-spinner');
 
+      if (btn.disabled) return;
       btn.disabled = true;
       saveText.textContent = '적용 중...';
       spinner.style.display = 'inline-block';
 
       let liveSuccess = false;
+      const submissionStart = captureCurrentBroadcastState();
+      const submittedTags = [...(currentTags || [])];
+      const channelAtSave = userChannelId;
+      pendingBroadcastSave = { id: '', state: submissionStart };
 
       try {
         // 1. 방송 정보 & 세부 설정 저장 (PUT /live-setting/normal)
       try {
+        const sentRevision = broadcastRevision;
         let title = document.getElementById('live-title').value.trim();
         if (!title) {
           if (savedBroadcastBaseline && savedBroadcastBaseline.title) {
@@ -2599,13 +2648,25 @@ async function initConnection() {
         let catSearchVal = (document.getElementById('category-search')?.value || '').trim();
         let catId = (document.getElementById('category-id')?.value || '').trim();
         let catType = (document.getElementById('category-type')?.value || '').trim();
+        const categoryInput = document.getElementById('category-search');
+        let categoryWasAutoConfirmed = false;
+        let targetDropsCampaignNo = submissionStart.dropsCampaignNo;
+
+        if (!catSearchVal && !categoryInput?.disabled) {
+          catId = '';
+          catType = '';
+          targetDropsCampaignNo = null;
+        }
 
         // 검색어가 입력되어 있는데 카테고리가 미확정인 경우 자동 확정 1회 시도 (빈 값은 "없음"으로 허용)
-        if (catSearchVal && !catId) {
-          await autoConfirmOrValidateCategory();
+        if (catSearchVal && !categoryInput?.disabled && (!catId || (categoryInput.dataset.confirmedValue !== catSearchVal && catId !== catSearchVal))) {
+          if (await autoConfirmOrValidateCategory() === false) return;
           catSearchVal = (document.getElementById('category-search')?.value || '').trim();
           catId = (document.getElementById('category-id')?.value || '').trim();
           catType = (document.getElementById('category-type')?.value || '').trim();
+          submissionStart.dropsCampaignNo = (isDropsSupported && isDropsActive) ? currentDropsCampaignNo : null;
+          targetDropsCampaignNo = submissionStart.dropsCampaignNo;
+          categoryWasAutoConfirmed = true;
         }
         if (catId.toLowerCase() === 'talk' || catSearchVal.toLowerCase() === 'talk') {
           catId = 'talk';
@@ -2622,13 +2683,13 @@ async function initConnection() {
           return;
         }
         setCategoryErrorState(false);
-        const targetAdult = document.getElementById('toggle-adult').checked;
-        const targetClip = document.getElementById('toggle-clip').checked;
-        const targetPaid = document.getElementById('toggle-paid-promotion')?.checked ?? false;
-        const targetOverseas = document.getElementById('toggle-overseas')?.checked ?? true;
+        const targetAdult = submissionStart.adult;
+        const targetClip = submissionStart.clipActive;
+        const targetPaid = submissionStart.paidPromotion;
+        const targetOverseas = submissionStart.overseas;
         const targetKrOnly = !targetOverseas;
-        const targetReplay = document.querySelector('input[name="replayPublishType"]:checked')?.value || 'MANUAL';
-        let targetWpNo = document.getElementById('select-watch-party')?.value || '';
+        const targetReplay = submissionStart.replayPublishType;
+        let targetWpNo = submissionStart.watchPartyNo;
         let isWp = !!targetWpNo;
 
         // 저장 직전 같이보기 최신 상태 검증 및 변경/종료 시 자동 해제("사용 안 함")
@@ -2637,7 +2698,7 @@ async function initConnection() {
           if (freshList) {
             targetWpNo = document.getElementById('select-watch-party')?.value || '';
             isWp = !!targetWpNo;
-            if (!isWp) {
+            if (!isWp || targetWpNo !== submissionStart.watchPartyNo) {
               saveText.textContent = '적용';
               return;
             }
@@ -2688,7 +2749,7 @@ async function initConnection() {
           defaultLiveTitle: title,
           categoryType: catId ? catType : null,
           liveCategory: catId ? catId : null,
-          tags: currentTags || [],
+          tags: submittedTags,
           adult: isWpAdult ? true : targetAdult,
           clipActive: isWpClipFalse ? false : targetClip,
           replayPublishType: isWpReplayFalse ? 'NONE' : targetReplay,
@@ -2698,44 +2759,51 @@ async function initConnection() {
           timeMachineActive: isWpClipFalse ? false : (base.timeMachineActive !== undefined ? base.timeMachineActive : true),
           aiCaptionActive: !!base.aiCaptionActive,
           streamerShopCatalogTagActive: !!base.streamerShopCatalogTagActive,
-          defaultThumbnailImageUrl: (currentLiveSetting.defaultThumbnailImageUrl !== undefined ? currentLiveSetting.defaultThumbnailImageUrl : (base.defaultThumbnailImageUrl || null)),
-          dropsCampaignNo: (isDropsSupported && isDropsActive) ? currentDropsCampaignNo : null,
+          defaultThumbnailImageUrl: submissionStart.thumbnail || null,
+          dropsCampaignNo: targetDropsCampaignNo,
           paidProductId: base.paidProductId || null,
           broadcastLanguage: base.broadcastLanguage || null,
           watchPartyNo: isWp ? Number(targetWpNo) : null,
-          channelDonationBoardMessage: (isWp && activeWatchParty && activeWatchParty.donationBoardInfo) ? (currentDonationBoardMessage || '') : void 0
+          channelDonationBoardMessage: (isWp && activeWatchParty && activeWatchParty.donationBoardInfo) ? submissionStart.boardMessage : void 0
         };
 
-        const resLive = await chzzkApi.saveBroadcast(payloadLive);
+        const submittedState = { ...submissionStart };
+        submittedState.title = title;
+        if (categoryWasAutoConfirmed) {
+          submittedState.categoryId = catId;
+          submittedState.categoryType = catType;
+          submittedState.categoryValue = catSearchVal;
+        }
+        submittedState.adult = targetAdult;
+        submittedState.clipActive = targetClip;
+        submittedState.paidPromotion = targetPaid;
+        submittedState.overseas = targetOverseas;
+        submittedState.replayPublishType = targetReplay;
+        submittedState.watchPartyNo = targetWpNo;
+        const requestId = `${broadcastClientId}-${++broadcastSaveSequence}`;
+        if (userChannelId !== channelAtSave) return;
+        pendingBroadcastSave = { id: requestId, state: submittedState };
+        const resLive = await chzzkApi.saveBroadcast(payloadLive, requestId, sentRevision, channelAtSave);
+        if (userChannelId !== channelAtSave) return;
 
         if (resLive.ok) {
-          const savedCatEl = document.getElementById('category-search');
-          if (savedCatEl) {
-            savedCatEl.dataset.confirmedValue = catId ? catSearchVal : '';
-            savedCatEl.dataset.confirmedId = catId || '';
+          if (broadcastRevision === sentRevision) {
+            broadcastRevision = resLive.headers?.get('X-ChzzkDock-Revision') || broadcastRevision;
           }
-          currentLiveSetting.adult = payloadLive.adult;
-          currentLiveSetting.clipActive = payloadLive.clipActive;
-          currentLiveSetting.paidPromotion = payloadLive.paidPromotion;
-          currentLiveSetting.krOnlyViewing = payloadLive.krOnlyViewing;
-          currentLiveSetting.replayPublishType = payloadLive.replayPublishType;
-          currentLiveSetting.defaultThumbnailImageUrl = payloadLive.defaultThumbnailImageUrl;
-          currentLiveSetting.rawContent = {
-            ...(currentLiveSetting.rawContent || {}),
-            defaultLiveTitle: payloadLive.defaultLiveTitle,
-            categoryType: payloadLive.categoryType,
-            liveCategory: payloadLive.liveCategory,
+          let responseContent = {};
+          try {
+            const response = await resLive.json();
+            responseContent = response.content || {};
+          } catch (e) {}
+          const savedContent = {
+            ...payloadLive,
             category: catId ? { categoryType: catType, categoryId: catId, categoryValue: catSearchVal || catId } : null,
-            tags: [...(payloadLive.tags || [])],
-            adult: payloadLive.adult,
-            clipActive: payloadLive.clipActive,
-            paidPromotion: payloadLive.paidPromotion,
-            replayPublishType: payloadLive.replayPublishType,
-            krOnlyViewing: payloadLive.krOnlyViewing,
-            dropsCampaignNo: payloadLive.dropsCampaignNo,
-            defaultThumbnailImageUrl: payloadLive.defaultThumbnailImageUrl
+            ...responseContent
           };
-          updateSavedBroadcastBaseline();
+          if (resLive.headers?.get('X-ChzzkDock-Fallback') === 'drops_disabled') {
+            savedContent.dropsCampaignNo = null;
+          }
+          if (!pendingBroadcastSave?.seenEvent) syncBroadcastFromDock(savedContent, submittedState);
           liveSuccess = true;
         } else {
           let errorMsg = '치지직 서버 권한을 확인하세요.';
@@ -2745,6 +2813,19 @@ async function initConnection() {
               errorMsg = errData.message;
             }
           } catch (e) {}
+          if (resLive.status === 409) {
+            const revisionBeforeRefresh = broadcastRevision;
+            try {
+              const latest = await chzzkApi.getBroadcast();
+              if (latest.ok) {
+                const data = await latest.json();
+                if (broadcastRevision === revisionBeforeRefresh) {
+                  broadcastRevision = latest.headers?.get('X-ChzzkDock-Revision') || broadcastRevision;
+                  syncBroadcastFromDock(data.content || data);
+                }
+              }
+            } catch (e) {}
+          }
           showToast('방송 정보 저장 실패', 'error', errorMsg);
           if (isWp) {
             const freshAfterErr = await reloadWatchPartiesOnly(true);
@@ -2761,13 +2842,15 @@ async function initConnection() {
         if (liveSuccess) {
           saveText.textContent = '✅ 적용 완료!';
           showToast('🎉 방송 설정 적용 완료!', 'success');
-          setTimeout(() => { saveText.textContent = '적용'; }, 1500);
+          setTimeout(() => { checkBroadcastStateDirty(); }, 1500);
         } else {
           saveText.textContent = '적용';
         }
       } finally {
+        pendingBroadcastSave = null;
         btn.disabled = false;
         spinner.style.display = 'none';
+        if (!liveSuccess) checkBroadcastStateDirty();
       }
     }
 
@@ -2783,7 +2866,7 @@ async function initConnection() {
       }
     }
 
-    function applyBroadcastFieldsToForm(content, { respectFocus = false } = {}) {
+    function applyBroadcastFieldsToForm(content, { respectFocus = false, clearMissingTags = true } = {}) {
       if (typeof content.defaultLiveTitle === 'string') {
         const titleEl = document.getElementById('live-title');
         if (titleEl && (!respectFocus || document.activeElement !== titleEl)) {
@@ -2812,7 +2895,7 @@ async function initConnection() {
       if (Array.isArray(content.tags)) {
         currentTags = [...content.tags];
         renderTags();
-      } else if (!respectFocus) {
+      } else if (!respectFocus && clearMissingTags) {
         currentTags = [];
         renderTags();
       }
@@ -2824,24 +2907,129 @@ async function initConnection() {
       if (content.replayPublishType) currentLiveSetting.replayPublishType = content.replayPublishType;
 
       const setChecked = (id, val) => { const el = document.getElementById(id); if (el) el.checked = val; };
-      setChecked('toggle-adult', currentLiveSetting.adult);
-      setChecked('toggle-clip', currentLiveSetting.clipActive);
-      setChecked('toggle-paid-promotion', currentLiveSetting.paidPromotion);
-      setChecked('toggle-overseas', !currentLiveSetting.krOnlyViewing);
-      const radio = document.querySelector(`input[name="replayPublishType"][value="${currentLiveSetting.replayPublishType}"]`);
+      if (content.adult !== undefined) setChecked('toggle-adult', currentLiveSetting.adult);
+      if (content.clipActive !== undefined) setChecked('toggle-clip', currentLiveSetting.clipActive);
+      if (content.paidPromotion !== undefined) setChecked('toggle-paid-promotion', currentLiveSetting.paidPromotion);
+      if (content.krOnlyViewing !== undefined) setChecked('toggle-overseas', !currentLiveSetting.krOnlyViewing);
+      const radio = content.replayPublishType && document.querySelector(`input[name="replayPublishType"][value="${currentLiveSetting.replayPublishType}"]`);
       if (radio) radio.checked = true;
       syncStreamOptionIconButtons();
     }
 
-    function syncBroadcastFromDock(content) {
+    function syncBroadcastFromDock(content, reference = savedBroadcastBaseline) {
       if (!content || typeof content !== 'object') return;
+      if (content._dockChannelId && content._dockChannelId !== userChannelId) return;
+      if (typeof content._dockRevision === 'string' && broadcastRevision) {
+        const incoming = content._dockRevision.split(':');
+        const current = broadcastRevision.split(':');
+        if (incoming.length === 2 && current.length === 2 && incoming[0] === current[0] && Number(incoming[1]) < Number(current[1])) return;
+      }
+      if (typeof content._dockRequestId === 'string' && content._dockRequestId.startsWith(`${broadcastClientId}-`)) {
+        if (pendingBroadcastSave && content._dockRequestId === pendingBroadcastSave.id && !pendingBroadcastSave.seenEvent) {
+          pendingBroadcastSave.seenEvent = true;
+          if (content._dockRevision) broadcastRevision = content._dockRevision;
+          const { _dockRequestId, ...savedContent } = content;
+          const sent = pendingBroadcastSave.state;
+          if (savedContent.category === undefined && (savedContent.liveCategory || '') === sent.categoryId) {
+            savedContent.category = sent.categoryId ? { categoryId: sent.categoryId, categoryType: sent.categoryType, categoryValue: sent.categoryValue } : null;
+          }
+          syncBroadcastFromDock(savedContent, pendingBroadcastSave.state);
+        }
+        return;
+      }
+      if (typeof content._dockRevision === 'string') broadcastRevision = content._dockRevision;
+      const current = captureCurrentBroadcastState();
+      const previous = reference || current;
+      const baseline = { ...(savedBroadcastBaseline || current) };
+      const applicable = {};
+      const fields = [
+        ['defaultLiveTitle', 'title', value => value.trim()],
+        ['tags', 'tags', value => [...value].sort().join(',')],
+        ['adult', 'adult', Boolean],
+        ['clipActive', 'clipActive', Boolean],
+        ['paidPromotion', 'paidPromotion', Boolean],
+        ['krOnlyViewing', 'overseas', value => !value],
+        ['replayPublishType', 'replayPublishType', value => value],
+        ['defaultThumbnailImageUrl', 'thumbnail', value => value || ''],
+        ['dropsCampaignNo', 'dropsCampaignNo', value => value || null],
+        ['watchPartyNo', 'watchPartyNo', value => value == null ? '' : String(value)],
+        ['channelDonationBoardMessage', 'boardMessage', value => value || '']
+      ];
+      for (const [key, field, normalize] of fields) {
+        if (content[key] === undefined || (key === 'tags' && !Array.isArray(content[key])) ||
+            (key === 'defaultLiveTitle' && typeof content[key] !== 'string')) continue;
+        baseline[field] = normalize(content[key]);
+        if (current[field] === previous[field] && (!pendingBroadcastSave || current[field] === pendingBroadcastSave.state[field])) applicable[key] = content[key];
+      }
+      if (content.category !== undefined || content.liveCategory !== undefined) {
+        const cat = content.category || {};
+        const id = cat.categoryId || content.liveCategory || '';
+        const oldCategoryId = baseline.categoryId;
+        const oldCategoryValue = baseline.categoryValue;
+        baseline.categoryId = id;
+        baseline.categoryType = id ? (cat.categoryType || content.categoryType || 'ETC') : '';
+        baseline.categoryValue = id ? (cat.categoryValue || (id === current.categoryId ? current.categoryValue : id === oldCategoryId ? oldCategoryValue : id)) : '';
+        if (current.categoryId === previous.categoryId && current.categoryValue === previous.categoryValue && current.categoryType === previous.categoryType &&
+            current.dropsCampaignNo === previous.dropsCampaignNo &&
+            (!pendingBroadcastSave || (current.categoryId === pendingBroadcastSave.state.categoryId && current.categoryValue === pendingBroadcastSave.state.categoryValue && current.categoryType === pendingBroadcastSave.state.categoryType))) {
+          applicable.category = { categoryId: id, categoryType: baseline.categoryType, categoryValue: baseline.categoryValue };
+        }
+        if (!applicable.category && id !== current.categoryId) delete applicable.dropsCampaignNo;
+      }
       currentLiveSetting.rawContent = { ...(currentLiveSetting.rawContent || {}), ...content };
-      applyBroadcastFieldsToForm(content, { respectFocus: true });
-      if (content.defaultThumbnailImageUrl !== undefined) {
-        currentLiveSetting.defaultThumbnailImageUrl = content.defaultThumbnailImageUrl || null;
+      if (applicable.watchPartyNo !== undefined && baseline.watchPartyNo !== current.watchPartyNo) {
+        const party = availableWatchParties.find(item => String(item.watchPartyNo) === baseline.watchPartyNo) || content.watchParty;
+        if (!baseline.watchPartyNo || party) {
+          const select = document.getElementById('select-watch-party');
+          if (select) select.value = baseline.watchPartyNo;
+          if (party && baseline.watchPartyNo) {
+            if (!preWatchPartySnapshot) preWatchPartySnapshot = capturePreWatchPartySnapshot();
+            applyWatchPartyLock(party, false);
+          } else {
+            releaseWatchPartyLock(false);
+          }
+          const edited = {};
+          if (current.categoryId !== previous.categoryId || current.categoryValue !== previous.categoryValue || current.categoryType !== previous.categoryType) {
+            edited.category = { categoryId: current.categoryId, categoryType: current.categoryType, categoryValue: current.categoryValue };
+          }
+          if (current.adult !== previous.adult) edited.adult = current.adult;
+          if (current.clipActive !== previous.clipActive) edited.clipActive = current.clipActive;
+          if (current.paidPromotion !== previous.paidPromotion) edited.paidPromotion = current.paidPromotion;
+          if (current.overseas !== previous.overseas) edited.krOnlyViewing = !current.overseas;
+          if (current.replayPublishType !== previous.replayPublishType) edited.replayPublishType = current.replayPublishType;
+          applyBroadcastFieldsToForm(edited, { clearMissingTags: false });
+          if (current.boardMessage !== previous.boardMessage) currentDonationBoardMessage = current.boardMessage;
+        }
+      }
+      applyBroadcastFieldsToForm(applicable, { clearMissingTags: false });
+      if (applicable.category && applicable.category.categoryId !== current.categoryId) {
+        const category = applicable.category;
+        const match = findActiveDropsCampaign(category.categoryId, category.categoryValue);
+        currentDropsCampaignNo = match?.campaignNo || applicable.dropsCampaignNo || null;
+        isDropsSupported = !!currentDropsCampaignNo;
+        isDropsActive = !!applicable.dropsCampaignNo;
+        if (!isDropsSupported && category.categoryId) {
+          checkCategoryDropsSupport(category.categoryValue, category.categoryId, false);
+        }
+        updateDropsBadgeUI();
+      }
+      if (applicable.channelDonationBoardMessage !== undefined) {
+        currentDonationBoardMessage = applicable.channelDonationBoardMessage || '';
+      }
+      if (applicable.defaultThumbnailImageUrl !== undefined) {
+        currentLiveSetting.defaultThumbnailImageUrl = applicable.defaultThumbnailImageUrl || null;
         updateThumbnailToolbarButton();
       }
-      updateSavedBroadcastBaseline();
+      if (applicable.dropsCampaignNo !== undefined) {
+        isDropsActive = !!applicable.dropsCampaignNo;
+        if (isDropsActive) {
+          currentDropsCampaignNo = applicable.dropsCampaignNo;
+          isDropsSupported = true;
+        }
+        updateDropsBadgeUI();
+      }
+      savedBroadcastBaseline = baseline;
+      checkBroadcastStateDirty();
     }
 
 
@@ -3178,6 +3366,7 @@ async function initConnection() {
       if (!elSearch) return;
 
       const val = elSearch.value.trim();
+      const initialId = elId?.value || '';
       if (!val || val === '없음') {
         clearCategory();
         setCategoryErrorState(false);
@@ -3196,10 +3385,14 @@ async function initConnection() {
         return;
       }
 
-      // 2. 현재 드롭다운에 항목들이 떠 있다면 1위 일치 항목 자동 선택
+      // 2. 이전 검색 결과가 남아 있을 수 있으므로 정확히 일치하는 항목만 선택
       const items = dropdown ? dropdown.querySelectorAll('.category-item') : [];
-      if (items.length > 0) {
-        selectCategoryItem(items[0]);
+      const matchingItem = Array.from(items).find(item =>
+        (item.getAttribute('data-value') || '').trim().toLowerCase() === valLower ||
+        (item.getAttribute('data-id') || '').trim().toLowerCase() === valLower
+      );
+      if (matchingItem) {
+        selectCategoryItem(matchingItem);
         setCategoryErrorState(false);
         return;
       }
@@ -3207,6 +3400,7 @@ async function initConnection() {
       // 3. 드롭다운이 안 떴거나 비어있었다면 직접 API로 1위 항목 검색 후 자동 매핑
       try {
         const results = await fetchCategoriesApi(val);
+        if (elSearch.value.trim() !== val || (elId?.value || '') !== initialId) return false;
         if (results && results.length > 0) {
           const match = results.find(item => (item.categoryValue && item.categoryValue.toLowerCase() === val.toLowerCase()) || item.categoryId === val) || results[0];
           const dropsCampaignNo = extractDropsCampaignNo(match);
@@ -3215,13 +3409,12 @@ async function initConnection() {
         } else {
           // 일치하는 카테고리가 전혀 없으면 에러 표시
           setCategoryErrorState(true);
+          return false;
         }
       } catch (e) {
-        if (elId && elId.value) {
-          setCategoryErrorState(false);
-        } else {
-          setCategoryErrorState(true);
-        }
+        if (elSearch.value.trim() !== val || (elId?.value || '') !== initialId) return false;
+        setCategoryErrorState(true);
+        return false;
       }
     }
 

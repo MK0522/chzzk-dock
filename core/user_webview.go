@@ -17,6 +17,33 @@ import (
 	"github.com/wailsapp/go-webview2/pkg/edge"
 )
 
+// setWebViewMemoryTarget keeps hidden pages connected while reducing their memory target.
+func setWebViewMemoryTarget(chromium *edge.Chromium, low bool) {
+	if chromium == nil || chromium.GetController() == nil {
+		return
+	}
+	base, err := chromium.GetController().GetCoreWebView2()
+	if err != nil || base == nil {
+		return
+	}
+	defer base.Release()
+	baseVtbl := *(**[3]uintptr)(unsafe.Pointer(base))
+	iid := edge.NewGUID("{6921f954-79b0-437f-a997-c85811897c68}")
+	var view unsafe.Pointer
+	_, _, _ = syscall.SyscallN(baseVtbl[0], uintptr(unsafe.Pointer(base)), uintptr(unsafe.Pointer(iid)), uintptr(unsafe.Pointer(&view)))
+	if view == nil {
+		return
+	}
+	// The library's ICoreWebView2_19 vtable omits inherited methods; the SDK places this method at slot 120.
+	vtbl := *(**[121]uintptr)(view)
+	defer syscall.SyscallN(vtbl[2], uintptr(view))
+	level := uintptr(0)
+	if low {
+		level = 1
+	}
+	_, _, _ = syscall.SyscallN(vtbl[120], uintptr(view), level)
+}
+
 // ==============================================================================
 // [CHZZK OBS DOCK - User Webview Windows Engine]
 // - 통합 모듈: 메인 방송 독 창, 실시간 채팅창, 공식 스튜디오 리모컨 창
@@ -308,6 +335,7 @@ func dockWndProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintpt
 		procShowWindow.Call(uintptr(hwnd), 9 /* SW_RESTORE */)
 		procUpdateWindow.Call(uintptr(hwnd))
 		if activeDockChromium != nil {
+			setWebViewMemoryTarget(activeDockChromium, false)
 			_ = activeDockChromium.Show()
 			activeDockChromium.Resize()
 			activeDockChromium.Focus()
@@ -348,6 +376,7 @@ func dockWndProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintpt
 			saveDockWindowState(captureDockWindowState(uintptr(hwnd)))
 			if activeDockChromium != nil {
 				_ = activeDockChromium.Hide()
+				setWebViewMemoryTarget(activeDockChromium, true)
 			}
 			procShowWindow.Call(uintptr(hwnd), 0 /* SW_HIDE */)
 			return 0
