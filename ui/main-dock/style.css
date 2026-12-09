@@ -9,6 +9,69 @@
   --dur-mid: 220ms;
 }
 
+.category-error-inline {
+  font-size: 10px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.watch-party-native { position:absolute; width:1px!important; height:1px!important; opacity:0; pointer-events:none; }
+.watch-party-trigger { text-align:left; min-height:37px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.watch-party-list { position:absolute; z-index:80; top:calc(100% + 5px); right:0; width:300px; max-height:250px; overflow-y:auto; padding:5px; border:1px solid #2e3f58; border-radius:9px; background:#101722; box-shadow:0 12px 30px #0008; }
+.watch-party-option { display:block; width:100%; text-align:left; padding:8px; border-radius:6px; color:#e2e8f0; background:transparent; cursor:pointer; }
+.watch-party-option.is-hover,.watch-party-option:hover,.watch-party-option:focus-visible { background:#1d2c3c; }
+.watch-party-option[aria-selected="true"] { outline:1px solid #00b87a; }
+.watch-party-option:disabled { opacity:.5; cursor:not-allowed; }
+.watch-party-title { display:block; font-size:12px; line-height:1.4; }
+.watch-party-badges { display:flex; flex-wrap:wrap; gap:4px; margin-top:4px; }
+.watch-party-badge { font-size:10px; padding:1px 4px; border-radius:3px; color:#b7f3db; background:#064b39; cursor:help; }
+.watch-party-badge.live { background:#78233b; color:#fff; }
+html[data-theme="light"] .watch-party-list { background:#fff; border-color:#b9c8d9; }
+html[data-theme="light"] .watch-party-option { color:#172b43; }
+html[data-theme="light"] .watch-party-option.is-hover,html[data-theme="light"] .watch-party-option:hover,html[data-theme="light"] .watch-party-option:focus-visible { background:#e4edf5; }
+#preset-load-list { scrollbar-width:thin; scrollbar-color:#71839c #182334; }
+#preset-load-list::-webkit-scrollbar { width:8px; }
+#preset-load-list::-webkit-scrollbar-thumb { background:#71839c; border-radius:5px; }
+#preset-load-list::-webkit-scrollbar-track { background:#182334; border-radius:5px; }
+html[data-theme="light"] #preset-load-list { scrollbar-color:#64748b #e2e8f0; }
+html[data-theme="light"] #preset-load-list::-webkit-scrollbar-track { background:#e2e8f0; }
+
+.broadcast-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+}
+
+.broadcast-tags-heading {
+  height: auto;
+  min-height: 20px;
+  align-items: flex-start;
+}
+
+#category-error-msg:not(.hidden) ~ #drops-reward-tooltip {
+  display: none !important;
+}
+
+#drops-reward-tooltip {
+  transition-property: opacity;
+}
+
+[id^="modal-"] > div {
+  width: min(100%, calc(100dvw / var(--chzzk-zoom, 1) - 20px));
+  max-height: calc(100dvh / var(--chzzk-zoom, 1) - 20px) !important;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+#overlay-editor {
+  max-width: calc(100dvw / var(--chzzk-zoom, 1) - 20px);
+  max-height: calc(100dvh / var(--chzzk-zoom, 1) - 20px);
+  overflow-y: auto;
+}
+
 /* 카테고리 검색 드롭다운 & 즐겨찾기 */
 .category-dropdown {
   position: absolute;

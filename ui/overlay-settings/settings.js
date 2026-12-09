@@ -734,6 +734,21 @@
   });
   if (urlsPanel) manager.addEventListener('overlay-activated', () => perform(refresh));
 
+  window.captureOverlayEditorView = () => ({open:dialog.open, editing, addType:pendingNewId, selected, hudPosition:selectedHudPos, addMenu:!!addMenu && !addMenu.hidden, cssTab:cssTabs.find(tab => tab.getAttribute('aria-selected') === 'true')?.dataset.cssTab || 'arrange'});
+  window.applyOverlayEditorView = async view => {
+    if (view.selected !== selected) select(view.selected);
+    if (view.open && (!dialog.open || editing !== view.editing || pendingNewId !== view.addType)) {
+      await refresh();
+      const layer = layers.find(item => item.id === view.editing);
+      openEditor(addBtn, layer || null, view.addType || (view.editing ? null : 'browser'));
+    } else if (!view.open && dialog.open) closeEditor();
+    selectCssTab(view.cssTab);
+    setHudPositionUI(view.hudPosition);
+    if (addMenu) addMenu.hidden = !view.addMenu;
+    addBtn?.setAttribute('aria-expanded', String(!!view.addMenu));
+    if (hudDurationValue) hudDurationValue.textContent = hudDurationInput.value + '초';
+  };
+
   setInterval(() => {
     if (!document.hidden && !busy && !draggedId && (!urlsPanel || urlsPanel.classList.contains('open')) && manager.getClientRects().length) {
       refresh().catch(() => {});

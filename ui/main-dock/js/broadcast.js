@@ -371,6 +371,10 @@ async function initConnection() {
 
     function updateDropsBadgeUI(cachedDetails = null) {
       const btn = document.getElementById('badge-drops-toggle');
+      if (!document.getElementById('category-error-msg')?.classList.contains('hidden')) {
+        btn?.classList.add('hidden');
+        return;
+      }
       const text = document.getElementById('drops-toggle-text');
       const tooltip = document.getElementById('drops-reward-tooltip');
       const tooltipTitle = document.getElementById('drops-tooltip-title');
@@ -629,18 +633,18 @@ async function initConnection() {
         let replayTip = '다시보기: 확인 후 공개';
         if (replayVal === 'AUTO') {
           btnReplay.classList.add('is-on');
-          replayTip = replayLocked ? '다시보기: 자동 공개 (고정)' : '다시보기: 자동 공개';
+          replayTip = '다시보기: 자동 공개';
           if (svgReplay) {
             svgReplay.innerHTML = '<path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>';
           }
         } else if (replayVal === 'NONE') {
-          replayTip = replayLocked ? '다시보기: 생성 안함 (고정)' : '다시보기: 생성 안함';
+          replayTip = '다시보기: 생성 안함';
           if (svgReplay) {
             svgReplay.innerHTML = '<circle cx="12" cy="12" r="9"/><line x1="5.6" y1="5.6" x2="18.4" y2="18.4"/>';
           }
         } else {
           btnReplay.classList.add('is-manual');
-          replayTip = replayLocked ? '다시보기: 확인 후 공개 (고정)' : '다시보기: 확인 후 공개';
+          replayTip = '다시보기: 확인 후 공개';
           if (svgReplay) {
             svgReplay.innerHTML = '<circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/>';
           }
@@ -653,7 +657,7 @@ async function initConnection() {
         item.classList.toggle('active', item.dataset.replay === replayVal);
       });
 
-      const syncToggle = (inputId, btnId, activeCls, onTip, offTip, lockedTip) => {
+      const syncToggle = (inputId, btnId, activeCls, onTip, offTip) => {
         const input = document.getElementById(inputId);
         const btn = document.getElementById(btnId);
         if (!input || !btn) return;
@@ -662,15 +666,15 @@ async function initConnection() {
         btn.disabled = locked;
         btn.classList.toggle(activeCls, checked);
         btn.setAttribute('aria-pressed', String(checked));
-        const tip = locked ? lockedTip : (checked ? onTip : offTip);
+        const tip = checked ? onTip : offTip;
         btn.dataset.tooltip = tip;
         btn.setAttribute('aria-label', tip);
       };
 
-      syncToggle('toggle-adult', 'btn-opt-adult', 'is-adult-on', '연령제한 ON', '연령제한 OFF', '연령제한 (고정)');
-      syncToggle('toggle-clip', 'btn-opt-clip', 'is-clip-on', '클립 ON', '클립 OFF', '클립 (고정)');
-      syncToggle('toggle-overseas', 'btn-opt-overseas', 'is-overseas-on', '해외 시청 ON', '해외 시청 OFF', '해외 시청 (고정)');
-      syncToggle('toggle-paid-promotion', 'btn-opt-paid', 'is-paid-on', '유료 광고 ON', '유료 광고 OFF', '유료 광고 (고정)');
+      syncToggle('toggle-adult', 'btn-opt-adult', 'is-adult-on', '연령제한 ON', '연령제한 OFF');
+      syncToggle('toggle-clip', 'btn-opt-clip', 'is-clip-on', '클립 ON', '클립 OFF');
+      syncToggle('toggle-overseas', 'btn-opt-overseas', 'is-overseas-on', '해외 시청 ON', '해외 시청 OFF');
+      syncToggle('toggle-paid-promotion', 'btn-opt-paid', 'is-paid-on', '유료 광고 ON', '유료 광고 OFF');
     }
 
 
@@ -1756,21 +1760,27 @@ async function initConnection() {
       const modal = document.getElementById('modal-donation-board');
       const input = document.getElementById('input-board-message');
       const presetsBox = document.getElementById('board-preset-chips');
+      const selectedPartyNo = String(activeWatchParty?.watchPartyNo || '');
+      const channelAtOpen = userChannelId;
+      const draftMessage = currentDonationBoardMessage;
+      const keepDraft = savedBroadcastBaseline && draftMessage !== savedBroadcastBaseline.boardMessage;
 
       try {
         const res = await chzzkApi.getBroadcast();
         if (res.ok) {
           const liveData = await res.json();
           const content = liveData.content || liveData;
-          if (content && content.watchParty) {
+          if (channelAtOpen !== userChannelId || String(activeWatchParty?.watchPartyNo || '') !== selectedPartyNo) return;
+          if (content && content.watchParty && String(content.watchParty.watchPartyNo) === selectedPartyNo) {
             activeWatchParty = content.watchParty;
             if (content.watchParty.donationBoardInfo) {
-              currentDonationBoardMessage = content.watchParty.donationBoardInfo.channelDonationBoardMessage || content.watchParty.donationBoardInfo.message || '';
+              currentDonationBoardMessage = keepDraft || currentDonationBoardMessage !== draftMessage ? currentDonationBoardMessage : (content.watchParty.donationBoardInfo.channelDonationBoardMessage || content.watchParty.donationBoardInfo.message || '');
             }
           }
         }
       } catch (_) {}
 
+      if (channelAtOpen !== userChannelId || String(activeWatchParty?.watchPartyNo || '') !== selectedPartyNo) return;
       if (!activeWatchParty || !activeWatchParty.donationBoardInfo) return;
 
       if (input) {
@@ -1801,9 +1811,31 @@ async function initConnection() {
     }
 
 
-    function saveDonationBoardNow() {
-      closeDonationBoardModal();
-      saveAll();
+    let donationBoardSaving = false;
+    async function saveDonationBoardNow() {
+      if (donationBoardSaving || !activeWatchParty?.donationBoardInfo) return;
+      const channel = userChannelId;
+      const partyNo = Number(activeWatchParty.watchPartyNo);
+      const message = currentDonationBoardMessage;
+      const button = document.getElementById('btn-save-donation-board');
+      donationBoardSaving = true;
+      if (button) button.disabled = true;
+      try {
+        const response = await chzzkApi.saveDonationBoard({message,watchPartyNo:partyNo},channel);
+        if (channel !== userChannelId) return;
+        if (!response.ok) {
+          const error = await response.json().catch(() => ({}));
+          throw new Error(error.message || '전광판을 저장하지 못했습니다.');
+        }
+        syncBroadcastFromDock({channelDonationBoardMessage:message,_dockRevision:response.headers?.get('X-ChzzkDock-Revision') || broadcastRevision});
+        if (Number(activeWatchParty?.watchPartyNo) === partyNo && currentDonationBoardMessage === message) closeDonationBoardModal();
+        showToast('전광판 저장 완료','success','다른 방송 설정은 변경하지 않았습니다.');
+      } catch(error) {
+        if (channel === userChannelId) showToast('전광판 저장 실패','error',error.message);
+      } finally {
+        donationBoardSaving = false;
+        if (button) button.disabled = false;
+      }
     }
 
 
@@ -1813,7 +1845,7 @@ async function initConnection() {
       const isRs = !!(wp && wp.watchPartyType === 'RS');
       const badge = document.getElementById('watch-party-badge');
       if (badge) {
-        badge.textContent = isRs ? '🎬 같이보기+ 방송' : '🎬 같이보기 방송';
+        badge.textContent = isRs ? '🎬 같이보기+' : '🎬 같이보기';
         badge.className = 'text-[9.5px] px-1.5 py-0.5 rounded font-bold text-[#00FFA3] bg-[#00FFA3]/10 border border-[#00FFA3]/30 leading-none';
       }
       const notice = document.getElementById('watch-party-notice');
@@ -2353,12 +2385,11 @@ async function initConnection() {
           const waitData = await waitRes.json();
 
           // 세션 완료 여부 다중 체크 (status === 'completed' 또는 쿠키 직접 보유)
-          const hasCookies = Boolean(waitData.config && waitData.config.nid_aut && waitData.config.nid_ses);
 
           if (waitData.status === 'invalid_session') {
             const code = waitData.error_code ? `[${waitData.error_code}] ` : '';
             showToast('⚠️ 로그인 상태 확인 실패', 'warn', waitData.message || `${code}로그인 상태를 확인할 수 없습니다. 잠시 후 다시 시도하거나 문제가 계속되면 로그를 전달해 주세요.`);
-          } else if (waitData.status === 'completed' || hasCookies) {
+          } else if (waitData.status === 'completed') {
             serverConfig = waitData.config || (await (await apiFetch('/config')).json());
             const cid = await updateConnectionStatus();
             if (cid) {
@@ -2372,36 +2403,12 @@ async function initConnection() {
               showToast('⚠️ 연동 확인 실패', 'warn', '쿠키는 저장되었으나 치지직 채널 정보 확인에 실패했습니다. 다시 [로그인] 버튼을 눌러주세요.');
             }
           } else {
-            // [자가 치유]: 창이 닫혔더라도 금고에 저장되었는지 최종 재확인
-            await loadServerConfig();
-            if (serverConfig.nid_aut && serverConfig.nid_ses) {
-              const cid = await updateConnectionStatus();
-              if (cid) {
-                showToast('🎉 치지직 로그인 자동 복구 완료!', 'success');
-                const panel = document.getElementById('settings-panel');
-                if (panel && panel.classList.contains('open')) {
-                  toggleSettings();
-                }
-                await loadCurrentSettings(true);
-                return;
-              }
-            }
-            showToast('⚠️ 로그인 미완료', 'warn', '로그인이 완료되지 않고 창이 닫혔습니다. 연동을 위해 [네이버 로그인] 버튼을 다시 눌러주세요.');
+            showToast('로그인 취소', 'info', '로그인 창을 닫았습니다.');
           }
         } else {
           showToast('웹뷰 로그인 알림', 'info', data.message || '로그인 창을 열 수 없습니다. 다시 시도해 주세요.');
         }
       } catch (e) {
-        // 네트워크/통신 에러 시 자가 치유 시도 후 명확한 안내 토스트
-        await loadServerConfig();
-        if (serverConfig.nid_aut && serverConfig.nid_ses) {
-          const cid = await updateConnectionStatus();
-          if (cid) {
-            showToast('🎉 치지직 로그인 자동 복구 완료!', 'success');
-            await loadCurrentSettings(true);
-            return;
-          }
-        }
         showToast('⚠️ 로그인 연결 오류', 'error', '통신 중 오류가 발생했습니다. [로그인] 버튼을 다시 눌러주세요.');
       } finally {
         setTimeout(() => {
@@ -2581,6 +2588,7 @@ async function initConnection() {
         if (!silent) showToast('현재 방송 설정을 불러왔습니다', 'success');
         // 설정 로드 성공 시 헤더 상태도 '연동됨(초록불)'으로 확정
         setAuthConnectedUI();
+        if (typeof window.restoreDockUI === 'function') window.restoreDockUI();
         if (typeof refreshPartyStatus === 'function') {
           refreshPartyStatus(false);
         }
@@ -2660,7 +2668,7 @@ async function initConnection() {
 
         // 검색어가 입력되어 있는데 카테고리가 미확정인 경우 자동 확정 1회 시도 (빈 값은 "없음"으로 허용)
         if (catSearchVal && !categoryInput?.disabled && (!catId || (categoryInput.dataset.confirmedValue !== catSearchVal && catId !== catSearchVal))) {
-          if (await autoConfirmOrValidateCategory() === false) return;
+          if (await autoConfirmOrValidateCategory() === false) { emphasizeCategoryError(); return; }
           catSearchVal = (document.getElementById('category-search')?.value || '').trim();
           catId = (document.getElementById('category-id')?.value || '').trim();
           catType = (document.getElementById('category-type')?.value || '').trim();
@@ -2676,7 +2684,7 @@ async function initConnection() {
 
         if (catSearchVal && !catId) {
           setCategoryErrorState(true);
-          showToast('카테고리 지정 필요', 'warn', '정확한 카테고리를 목록에서 선택해 주세요.');
+          emphasizeCategoryError();
           btn.disabled = false;
           saveText.textContent = '적용';
           spinner.style.display = 'none';
@@ -2877,7 +2885,7 @@ async function initConnection() {
 
       const elCatSearch = document.getElementById('category-search');
       if (elCatSearch && (!respectFocus || document.activeElement !== elCatSearch) &&
-          (!respectFocus || content.category !== undefined || content.liveCategory !== undefined)) {
+          (content.category !== undefined || content.liveCategory !== undefined)) {
         const cat = content.category || {};
         const catId = cat.categoryId || content.liveCategory || '';
         const catType = catId ? (cat.categoryType || content.categoryType || 'ETC') : '';
@@ -3356,6 +3364,8 @@ async function initConnection() {
           elMsg.classList.remove('flex');
         }
       }
+      if (hasError) document.getElementById('badge-drops-toggle')?.classList.add('hidden');
+      else updateDropsBadgeUI();
     }
 
 
@@ -3671,4 +3681,44 @@ if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', startApp);
 } else {
   startApp();
+}
+
+function emphasizeCategoryError() {
+  setCategoryErrorState(true);
+  const message = document.getElementById('category-error-msg');
+  if (message && typeof message.animate === 'function' && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    message.animate([{transform:'translateX(0)'},{transform:'translateX(-5px)'},{transform:'translateX(5px)'},{transform:'translateX(-3px)'},{transform:'translateX(0)'}], {duration:320});
+  }
+}
+
+function fitCategoryPopover(panel, anchor) {
+  const zoom = parseFloat(getComputedStyle(document.body).zoom) || 1;
+  const rect = anchor.getBoundingClientRect();
+  const below = window.innerHeight - rect.bottom - 12;
+  const above = rect.top - 12;
+  const upward = below < 160 && above > below;
+  panel.style.top = upward ? 'auto' : '100%';
+  panel.style.bottom = upward ? '100%' : 'auto';
+  panel.style.maxHeight = Math.max(48, Math.min(280, (upward ? above : below) / zoom)) + 'px';
+  panel.style.overflowY = 'auto';
+  panel.style.minWidth = '0';
+  panel.style.maxWidth = Math.max(80, (window.innerWidth - rect.left - 12) / zoom) + 'px';
+  const bounds = panel.getBoundingClientRect();
+  const overflow = Math.max(0, 8 - bounds.top) + Math.max(0, bounds.bottom - window.innerHeight + 8);
+  if (overflow > 0) panel.style.maxHeight = Math.max(24, (bounds.height - overflow - 2) / zoom) + 'px';
+}
+const categoryPopover = document.getElementById('category-dropdown');
+const categoryAnchor = document.getElementById('category-search');
+if (categoryPopover && categoryAnchor && typeof MutationObserver !== 'undefined') {
+  let previousDisplay = categoryPopover.style.display;
+  const update = () => fitCategoryPopover(categoryPopover, categoryAnchor);
+  new MutationObserver(() => {
+    const display = categoryPopover.style.display;
+    if (display !== previousDisplay) { previousDisplay = display; if (display === 'block') update(); }
+  }).observe(categoryPopover, {attributes:true, attributeFilter:['style']});
+  window.addEventListener('resize', update);
+}
+const dropsPopover = document.getElementById('drops-reward-tooltip');
+if (dropsPopover?.parentElement) {
+  dropsPopover.parentElement.addEventListener('pointerenter', () => fitCategoryPopover(dropsPopover, dropsPopover.parentElement));
 }

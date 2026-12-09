@@ -1,35 +1,35 @@
 {
-    "FixedFileInfo":  {
-                          "FileVersion":  {
-                                              "Major":  0,
-                                              "Minor":  7,
-                                              "Patch":  6,
-                                              "Build":  3
-                                          },
-                          "ProductVersion":  {
-                                                 "Major":  0,
-                                                 "Minor":  7,
-                                                 "Patch":  6,
-                                                 "Build":  3
-                                             }
-                      },
-    "StringFileInfo":  {
-                           "CompanyName":  "Dingteus (띵판)",
-                           "FileDescription":  "CHZZK OBS Dock Server",
-                           "FileVersion":  "0.7.6.3",
-                           "InternalName":  "chzzk-dock",
-                           "LegalCopyright":  "Copyright (C) 2026 Dingteus (띵판). Licensed under the MPL-2.0.",
-                           "OriginalFilename":  "chzzk-dock.exe",
-                           "ProductName":  "CHZZK OBS Dock",
-                           "ProductVersion":  "0.7.6",
-                           "Comments":  "OBS Studio Dock Server for Chzzk"
-                       },
-    "VarFileInfo":  {
-                        "Translation":  {
-                                            "LangID":  "0412",
-                                            "CharsetID":  "04B0"
-                                        }
-                    },
-    "IconPath":  "icon.ico",
-    "ManifestPath":  "app.manifest"
+  "FixedFileInfo": {
+    "FileVersion": {
+      "Major": 0,
+      "Minor": 7,
+      "Patch": 7,
+      "Build": 3
+    },
+    "ProductVersion": {
+      "Major": 0,
+      "Minor": 7,
+      "Patch": 7,
+      "Build": 3
+    }
+  },
+  "StringFileInfo": {
+    "CompanyName": "Dingteus (띵판)",
+    "FileDescription": "CHZZK OBS Dock Server",
+    "FileVersion": "0.7.7.3",
+    "InternalName": "chzzk-dock",
+    "LegalCopyright": "Copyright (C) 2026 Dingteus (띵판). Licensed under the MPL-2.0.",
+    "OriginalFilename": "chzzk-dock.exe",
+    "ProductName": "CHZZK OBS Dock",
+    "ProductVersion": "0.7.7-rc3",
+    "Comments": "OBS Studio Dock Server for Chzzk"
+  },
+  "VarFileInfo": {
+    "Translation": {
+      "LangID": "0412",
+      "CharsetID": "04B0"
+    }
+  },
+  "IconPath": "icon.ico",
+  "ManifestPath": "app.manifest"
 }

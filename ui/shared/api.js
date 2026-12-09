@@ -117,6 +117,7 @@ const chzzkApi = {
   getProfile: () => apiFetch('/chzzkdock/profile'),
   getLiveStatus: (channelId = '') => apiFetch(`/chzzkdock/live-status${channelId ? '?channelId=' + encodeURIComponent(channelId) : ''}`),
   getBroadcast: () => apiFetch('/chzzkdock/broadcast'),
+  saveDonationBoard: (payload,channelId) => apiFetch('/chzzkdock/donation-board', {method:'PUT',headers:{...(channelId?{'X-ChzzkDock-Channel':channelId}:{})},body:JSON.stringify(payload)}),
   saveBroadcast: (payload, requestId, revision, channelId) => apiFetch('/chzzkdock/broadcast', {
     method: 'PUT',
     headers: {
@@ -242,6 +243,16 @@ function connectDockEvents(onTheme, onChatMode, extraHandlers = {}) {
         extraHandlers.onBroadcastUpdated(data);
       });
     }
+    es.addEventListener('category-favorites', (e) => {
+      let favorites;
+      try { favorites = JSON.parse(e.data); } catch (_) { return; }
+      if (Array.isArray(favorites)) extraHandlers.onCategoryFavorites?.(favorites);
+    });
+    es.addEventListener('dock-ui', (e) => {
+      let message;
+      try { message = JSON.parse(e.data); } catch (_) { return; }
+      if (typeof window.applyDockUI === 'function') window.applyDockUI(message);
+    });
     es.addEventListener('session-changed', (e) => {
       const cid = (e && typeof e.data === 'string') ? e.data : '';
       if (typeof extraHandlers?.onSessionChanged === 'function') {
