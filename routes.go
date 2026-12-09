@@ -105,6 +105,8 @@ func buildRouter() http.Handler {
 	wrap("GET /app-settings", handleAppSettingsGet, true)
 	wrap("PUT /app-settings", handleAppSettingsPut, true)
 	wrap("GET /events/theme", handleDockEvents, false)
+	wrap("GET /dock-ui", handleDockUI, true)
+	wrap("POST /dock-ui", handleDockUI, true)
 
 	// 5. OBS 연동 & 업데이트 라우트
 	wrap("GET /obs-script-status", handleObsScriptStatus, true)
@@ -148,6 +150,7 @@ func buildRouter() http.Handler {
 	wrap("PUT /chzzkdock/chat-rule", handleChzzkChatRulePut, true)
 	wrap("GET /chzzkdock/broadcast", handleChzzkBroadcastGet, true)
 	wrap("PUT /chzzkdock/broadcast", handleChzzkBroadcastPut, true)
+	wrap("PUT /chzzkdock/donation-board", handleDonationBoardPut, true)
 	wrap("GET /chzzkdock/categories/search", handleChzzkCategoriesSearchGet, true)           // 치지직 쿠키 불필요 (공개 검색)
 	wrap("GET /chzzkdock/categories/recommended", handleChzzkCategoriesRecommendedGet, true) // 치지직 쿠키 불필요 (공개 추천)
 	wrap("GET /chzzkdock/categories/stats", handleChzzkCategoriesStatsGet, true)             // 치지직 쿠키 불필요 (공개 통계)
@@ -342,7 +345,10 @@ func handleLogout(w http.ResponseWriter, r *http.Request) {
 
 type webviewStderr struct {
 	pending string
+	loginCompleted bool
 }
+
+var lastLoginCompleted bool
 
 func isSubprocessErrorLine(line string) bool {
 	lower := strings.ToLower(line)
@@ -363,6 +369,10 @@ func (w *webviewStderr) Write(p []byte) (int, error) {
 		}
 		w.pending = rest
 		line = strings.TrimRight(line, "\r")
+		if line == "CHZZK_LOGIN_COMPLETED" {
+			w.loginCompleted = true
+			continue
+		}
 		switch {
 		case strings.HasPrefix(line, "[Watchdog] "):
 			core.LogWarn("%s", line)
@@ -394,8 +404,8 @@ var newLoginCommand = func(exePath string) *exec.Cmd {
 
 func startWebview(cmd *exec.Cmd) error {
 	logPipe := &webviewStderr{}
-	cmd.Stdout = logPipe
-	cmd.Stderr = logPipe
+	if cmd.Stdout == nil { cmd.Stdout = logPipe }
+	if cmd.Stderr == nil { cmd.Stderr = logPipe }
 	if err := cmd.Start(); err != nil {
 		return err
 	}
@@ -425,6 +435,9 @@ func handleLoginWebview(w http.ResponseWriter, r *http.Request) {
 	}
 
 	cmd := newLoginCommand(exePath)
+	loginOutput := &webviewStderr{}
+	cmd.Stdout, cmd.Stderr = loginOutput, loginOutput
+	lastLoginCompleted = false
 	if err := startWebview(cmd); err != nil {
 		webviewLock.Unlock()
 		core.LogError("[Auth] /login-webview: 로그인 서브프로세스 시작 실패: %v", err)
@@ -440,6 +453,7 @@ func handleLoginWebview(w http.ResponseWriter, r *http.Request) {
 			core.LogError("[Auth] /login-webview: 로그인 서브프로세스 비정상 종료: %v", waitErr)
 		}
 		webviewLock.Lock()
+		lastLoginCompleted = loginOutput.loginCompleted
 		if webviewProcess == cmd {
 			webviewProcess = nil
 		}
@@ -502,6 +516,13 @@ func handleLoginWait(w http.ResponseWriter, r *http.Request) {
 	}
 
 	cfg := core.LoadConfig()
+	webviewLock.Lock()
+	completed := lastLoginCompleted
+	webviewLock.Unlock()
+	if !completed {
+		respondOK(w, map[string]any{"status": "closed", "message": "로그인 창이 닫혔습니다."})
+		return
+	}
 	if cfg.NidAut != "" && cfg.NidSes != "" {
 		cid, cname, _, errCode, detail, ok := verifySessionUserStatusCtx(r.Context(), cfg.NidAut, cfg.NidSes)
 		if !ok {
@@ -600,6 +621,9 @@ func handleSaveCategoryFavorites(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	respondOK(w, map[string]any{"code": 200, "favorites": req.Favorites, "message": "카테고리 즐겨찾기가 저장되었습니다."})
+	if payload, err := json.Marshal(req.Favorites); err == nil {
+		broadcastDockEvent("category-favorites", string(payload))
+	}
 }
 
 func handleUploadThumbnail(w http.ResponseWriter, r *http.Request) {

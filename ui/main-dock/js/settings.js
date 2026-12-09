@@ -122,6 +122,16 @@
           if (typeof syncChatModeFromDock === 'function') syncChatModeFromDock(chat);
         },
         {
+          onCategoryFavorites: (favorites) => {
+            categoryFavoritesList = favorites;
+            updateCategoryFavoriteToggleUI();
+            const dropdown = document.getElementById('category-dropdown');
+            if (dropdown && dropdown.style.display === 'block') {
+              const query = document.getElementById('category-search')?.value.trim();
+              if (query) searchCategories(query);
+              else renderFavoritesDropdown();
+            }
+          },
           onAppSettings: (s) => {
             if (typeof syncAppSettingsFromDock === 'function') syncAppSettingsFromDock(s);
           },

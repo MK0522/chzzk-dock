@@ -435,6 +435,7 @@ func loginWndProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintp
 							return
 						}
 						LogInfo("[Webview Login] 세션 쿠키 추출 완료 (NID_AUT, NID_SES) -> 자격 증명 관리자에 저장됨.")
+						fmt.Fprintln(os.Stdout, "CHZZK_LOGIN_COMPLETED")
 
 						// [시점 A] 백엔드 저장 완료 후 웹뷰 프로필에서 세션 쿠키만 선별 파기하고(2차 인증 NID_JST 보존),
 						// 삭제 IPC가 반영된 것을 GetCookies 배리어로 확인한 뒤 창을 닫아 다음 로그인 시 잔류 쿠키 재추출을 방지.

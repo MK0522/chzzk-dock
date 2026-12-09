@@ -9,81 +9,82 @@ import (
 // Windows Win32 GDI + DWM 커스텀 트레이 팝업 메뉴 (시안 A: Win11 아크릴 네이티브 · 다크/라이트 테마 연동)
 
 var (
-	procBeginPaint              = user32.NewProc("BeginPaint")
-	procEndPaint                = user32.NewProc("EndPaint")
-	procFillRect                = user32.NewProc("FillRect")
-	procInvalidateRect          = user32.NewProc("InvalidateRect")
-	procMoveWindow              = user32.NewProc("MoveWindow")
-	procTrackMouseEvent         = user32.NewProc("TrackMouseEvent")
-	procGetDpiForWindow         = user32.NewProc("GetDpiForWindow")
-	procMonitorFromPoint        = user32.NewProc("MonitorFromPoint")
-	procDrawTextW               = user32.NewProc("DrawTextW")
-	procLoadCursorW             = user32.NewProc("LoadCursorW")
-	procCreateCompatibleDC      = gdi32DLL.NewProc("CreateCompatibleDC")
-	procDeleteDC                = gdi32DLL.NewProc("DeleteDC")
-	procCreateCompatibleBitmap  = gdi32DLL.NewProc("CreateCompatibleBitmap")
-	procSelectObject            = gdi32DLL.NewProc("SelectObject")
-	procBitBlt                  = gdi32DLL.NewProc("BitBlt")
-	procCreatePen               = gdi32DLL.NewProc("CreatePen")
-	procCreateFontW             = gdi32DLL.NewProc("CreateFontW")
-	procSetBkMode               = gdi32DLL.NewProc("SetBkMode")
-	procSetTextColor            = gdi32DLL.NewProc("SetTextColor")
-	procRoundRect               = gdi32DLL.NewProc("RoundRect")
-	procEllipse                 = gdi32DLL.NewProc("Ellipse")
-	procMoveToEx                = gdi32DLL.NewProc("MoveToEx")
-	procLineTo                  = gdi32DLL.NewProc("LineTo")
-	procGetStockObject          = gdi32DLL.NewProc("GetStockObject")
+	procBeginPaint             = user32.NewProc("BeginPaint")
+	procEndPaint               = user32.NewProc("EndPaint")
+	procFillRect               = user32.NewProc("FillRect")
+	procInvalidateRect         = user32.NewProc("InvalidateRect")
+	procMoveWindow             = user32.NewProc("MoveWindow")
+	procTrackMouseEvent        = user32.NewProc("TrackMouseEvent")
+	procGetDpiForWindow        = user32.NewProc("GetDpiForWindow")
+	procMonitorFromPoint       = user32.NewProc("MonitorFromPoint")
+	procDrawTextW              = user32.NewProc("DrawTextW")
+	procDrawIconEx             = user32.NewProc("DrawIconEx")
+	procLoadCursorW            = user32.NewProc("LoadCursorW")
+	procCreateCompatibleDC     = gdi32DLL.NewProc("CreateCompatibleDC")
+	procDeleteDC               = gdi32DLL.NewProc("DeleteDC")
+	procCreateCompatibleBitmap = gdi32DLL.NewProc("CreateCompatibleBitmap")
+	procSelectObject           = gdi32DLL.NewProc("SelectObject")
+	procBitBlt                 = gdi32DLL.NewProc("BitBlt")
+	procCreatePen              = gdi32DLL.NewProc("CreatePen")
+	procCreateFontW            = gdi32DLL.NewProc("CreateFontW")
+	procSetBkMode              = gdi32DLL.NewProc("SetBkMode")
+	procSetTextColor           = gdi32DLL.NewProc("SetTextColor")
+	procRoundRect              = gdi32DLL.NewProc("RoundRect")
+	procEllipse                = gdi32DLL.NewProc("Ellipse")
+	procMoveToEx               = gdi32DLL.NewProc("MoveToEx")
+	procLineTo                 = gdi32DLL.NewProc("LineTo")
+	procGetStockObject         = gdi32DLL.NewProc("GetStockObject")
 )
 
 const (
-	csDropShadow          = 0x00020000
-	wsPopup               = 0x80000000
-	wsExTopmost           = 0x00000008
-	wsExToolWindow        = 0x00000080
-	wsExNoActivate        = 0x08000000
-	swShowNoActivate      = 4
-	swShow                = 5
-	wmCreate              = 0x0001
-	wmDestroy             = 0x0002
-	wmActivate            = 0x0006
-	wmPaint               = 0x000F
-	wmEraseBkgnd          = 0x0014
-	wmMouseActivate       = 0x0021
-	maNoActivate          = 3
-	wmKeyDown             = 0x0100
-	wmMouseMove           = 0x0200
-	wmLButtonUp           = 0x0202
-	wmMouseLeave          = 0x02A3
-	vkEscape              = 0x1B
-	waInactive            = 0
-	tmeLeave              = 0x00000002
-	monitorDefaultToNear  = 2
-	dtLeft                = 0x00000000
-	dtRight               = 0x00000002
-	dtSingleLine          = 0x00000020
-	dtVCenter             = 0x00000004
-	dtEndEllipsis         = 0x00008000
-	transparentBk         = 1
-	nullBrush             = 5
-	psSolid               = 0
-	srcCopy               = 0x00CC0020
-	cleartypeQuality      = 5
-	fwNormal              = 400
-	fwSemiBold            = 600
-	fwBold                = 700
-	defaultCharset        = 1
-	idcArrow              = 32512
-	dwmCornerPreference   = 33
-	dwmCornerRound        = 2
-	dwmBorderColor        = 34
+	csDropShadow         = 0x00020000
+	wsPopup              = 0x80000000
+	wsExTopmost          = 0x00000008
+	wsExToolWindow       = 0x00000080
+	wsExNoActivate       = 0x08000000
+	swShowNoActivate     = 4
+	swShow               = 5
+	wmCreate             = 0x0001
+	wmDestroy            = 0x0002
+	wmActivate           = 0x0006
+	wmPaint              = 0x000F
+	wmEraseBkgnd         = 0x0014
+	wmMouseActivate      = 0x0021
+	maNoActivate         = 3
+	wmKeyDown            = 0x0100
+	wmMouseMove          = 0x0200
+	wmLButtonUp          = 0x0202
+	wmMouseLeave         = 0x02A3
+	vkEscape             = 0x1B
+	waInactive           = 0
+	tmeLeave             = 0x00000002
+	monitorDefaultToNear = 2
+	dtLeft               = 0x00000000
+	dtRight              = 0x00000002
+	dtSingleLine         = 0x00000020
+	dtVCenter            = 0x00000004
+	dtEndEllipsis        = 0x00008000
+	transparentBk        = 1
+	nullBrush            = 5
+	psSolid              = 0
+	srcCopy              = 0x00CC0020
+	cleartypeQuality     = 5
+	fwNormal             = 400
+	fwSemiBold           = 600
+	fwBold               = 700
+	defaultCharset       = 1
+	idcArrow             = 32512
+	dwmCornerPreference  = 33
+	dwmCornerRound       = 2
+	dwmBorderColor       = 34
 )
 
 type paintStruct struct {
-	Hdc        uintptr
-	FErase     int32
-	RcPaint    RECT
-	FRestore   int32
-	FIncUpdate int32
+	Hdc         uintptr
+	FErase      int32
+	RcPaint     RECT
+	FRestore    int32
+	FIncUpdate  int32
 	RgbReserved [32]byte
 }
 
@@ -604,24 +605,13 @@ func (s *trayPopupState) paintWindow(hwnd uintptr, width, height int32, rows []t
 	for i, r := range rows {
 		switch r.kind {
 		case rowHeader:
-			dotBrush, _, _ := procCreateSolidBrush.Call(uintptr(pal.dotGreen))
-			dotPen, _, _ := procCreatePen.Call(uintptr(psSolid), 1, uintptr(pal.dotGreen))
-			if dotBrush != 0 {
-				defer procDeleteObject.Call(dotBrush)
-			}
-			if dotPen != 0 {
-				defer procDeleteObject.Call(dotPen)
-			}
-			dotR := s.dp(4)
-			dotCx := r.rect.Left + s.dp(12)
-			dotCy := (r.rect.Top + r.rect.Bottom) / 2
-			procSelectObject.Call(memDC, dotBrush)
-			procSelectObject.Call(memDC, dotPen)
-			procEllipse.Call(memDC, uintptr(dotCx-dotR), uintptr(dotCy-dotR), uintptr(dotCx+dotR), uintptr(dotCy+dotR))
+			iconCx := r.rect.Left + s.dp(14)
+			iconCy := (r.rect.Top + r.rect.Bottom) / 2
+			procDrawIconEx.Call(memDC, uintptr(iconCx-s.dp(8)), uintptr(iconCy-s.dp(8)), uintptr(s.tray.Hicon), uintptr(s.dp(16)), uintptr(s.dp(16)), 0, 0, 3)
 
 			procSelectObject.Call(memDC, fontTitle)
 			procSetTextColor.Call(memDC, uintptr(pal.text))
-			titleRect := RECT{Left: dotCx + s.dp(10), Top: r.rect.Top, Right: r.rect.Right - s.dp(84), Bottom: r.rect.Bottom}
+			titleRect := RECT{Left: iconCx + s.dp(11), Top: r.rect.Top, Right: r.rect.Right - s.dp(84), Bottom: r.rect.Bottom}
 			s.drawText(memDC, s.tray.HeaderTitle, titleRect, dtLeft|dtSingleLine|dtVCenter|dtEndEllipsis)
 
 			procSelectObject.Call(memDC, fontSmall)
@@ -780,7 +770,7 @@ func (s *trayPopupState) handleSubWndProc(hwnd, msg, wParam, lParam uintptr) uin
 			return 0
 		}
 	case wmActivate:
-		if (wParam & 0xFFFF) == waInactive && lParam != s.hwnd {
+		if (wParam&0xFFFF) == waInactive && lParam != s.hwnd {
 			s.destroyPopups()
 			return 0
 		}

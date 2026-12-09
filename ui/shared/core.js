@@ -443,6 +443,10 @@ function closeTopmostOverlayOnEsc() {
     if (typeof closePresetLoadModal === 'function') closePresetLoadModal();
     return true;
   }
+  if (typeof window.setWatchPartyListOpen === 'function' && isShown('watch-party-list')) {
+    window.setWatchPartyListOpen?.(false);
+    return true;
+  }
 
   if (isShown('filter-color-popover')) {
     if (typeof closeFilterColorPopover === 'function') closeFilterColorPopover();
@@ -552,3 +556,42 @@ document.addEventListener('wheel', (e) => {
 }, { passive: false });
 
 
+
+// Keep floating surfaces within the current dock viewport, including body zoom.
+if (typeof MutationObserver !== 'undefined' && typeof requestAnimationFrame === 'function') {
+  const floatingOffsets = new WeakMap();
+  const floatingWidths = new WeakMap();
+  let floatingFrame = null;
+  function fitFloatingSurfaces() {
+    floatingFrame = null;
+    const zoom = parseFloat(getComputedStyle(document.body).zoom) || 1;
+    const selector = '#category-dropdown,#drops-reward-tooltip,#channel-popover-menu,#menu-left-popover,#popover-replay-menu,#filter-color-popover,#watch-party-list';
+    for (const surface of document.querySelectorAll(selector)) {
+      if (!surface.getClientRects().length) continue;
+      const maxHeight = Math.max(24, window.innerHeight / zoom - 16) + 'px';
+      if (!floatingWidths.has(surface)) floatingWidths.set(surface, parseFloat(getComputedStyle(surface).maxWidth) || Infinity);
+      const maxWidth = Math.min(floatingWidths.get(surface), Math.max(24, window.innerWidth / zoom - 16)) + 'px';
+      if (surface.style.maxWidth !== maxWidth) surface.style.maxWidth = maxWidth;
+      if (!surface.style.maxHeight || parseFloat(surface.style.maxHeight) > parseFloat(maxHeight)) surface.style.maxHeight = maxHeight;
+      if (surface.style.overflowY !== 'auto') surface.style.overflowY = 'auto';
+      if (surface.style.minWidth !== '0px') surface.style.minWidth = '0px';
+      const previous = floatingOffsets.get(surface) || {x:0,y:0};
+      const rect = surface.getBoundingClientRect();
+      const left = rect.left - previous.x * zoom;
+      const top = rect.top - previous.y * zoom;
+      const x = (Math.max(8, Math.min(left, window.innerWidth - rect.width - 8)) - left) / zoom;
+      const y = (Math.max(8, Math.min(top, window.innerHeight - rect.height - 8)) - top) / zoom;
+      if (Math.abs(x-previous.x) > 0.5 || Math.abs(y-previous.y) > 0.5) {
+        surface.style.translate = x + 'px ' + y + 'px';
+        floatingOffsets.set(surface, {x,y});
+      }
+    }
+  }
+  function queueFloatingFit() {
+    if (floatingFrame === null) floatingFrame = requestAnimationFrame(fitFloatingSurfaces);
+  }
+  new MutationObserver(queueFloatingFit).observe(document.body, {subtree:true, childList:true, attributes:true, attributeFilter:['class','style','hidden','open']});
+  window.addEventListener('resize', queueFloatingFit);
+  document.addEventListener('pointerover', queueFloatingFit);
+  document.addEventListener('scroll', queueFloatingFit, true);
+}
