@@ -134,6 +134,7 @@ var (
 func getRenderedHTML() []byte {
 	renderedHTMLOnce.Do(func() {
 		renderedHTMLCache = bytes.ReplaceAll(embeddedHTML, []byte("{{APP_VERSION}}"), []byte(runtimeAppVersion))
+		renderedHTMLCache = bytes.ReplaceAll(renderedHTMLCache, []byte("{{DOCK_INSTANCE}}"), []byte(serverInstanceID))
 		renderedHTMLCache = renderOverlayManager(renderedHTMLCache)
 	})
 	return renderedHTMLCache
