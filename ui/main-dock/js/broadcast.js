@@ -684,7 +684,7 @@ async function initConnection() {
     let isCheckingLiveStatus = false;
     let isCurrentlyLive = false;
     let currentViewerCount = 0;
-    let showViewerCountState = true;
+    let showViewerCountState = false;
 
 
     async function checkLiveStatus() {
