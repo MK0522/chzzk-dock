@@ -50,7 +50,7 @@ type AppSettings struct {
 	DismissedBetaNotices       map[string]bool    `json:"dismissed_beta_notices,omitempty"`        // 다시 보지 않음 선택한 베타 기능 안내 키 ("revenue", "remote", ...)
 	CollapsedCategorySections  map[string]bool    `json:"collapsed_category_sections,omitempty"`   // 카테고리 드롭다운 접힘 상태 ("favorites", "recommended", "drops")
 	OverlaySourceColumns       int                `json:"overlay_source_columns,omitempty"`        // 오버레이 소스 목록 열 배치 (1 또는 2)
-	ShowViewerCount      *bool              `json:"show_viewer_count,omitempty"`      // 상단 실시간 시청자 수 표시 여부 (기본값: true)
+	ShowViewerCount      *bool              `json:"show_viewer_count,omitempty"`      // 상단 실시간 시청자 수 표시 여부 (기본값: false)
 	SkipUpdateVersion    string             `json:"skip_update_version,omitempty"`    // 건너뛴 업데이트 버전 태그
 	SkipScriptVersion    int                `json:"skip_script_version,omitempty"`    // 건너뛴 OBS Lua 스크립트 버전 번호
 	ObsScriptsDir        string             `json:"obs_scripts_dir,omitempty"`        // 사용자가 지정하거나 마지막으로 설치한 OBS scripts 폴더 경로
@@ -171,10 +171,7 @@ func (s *AppSettings) SetThemeMode(val string) {
 }
 
 func (s AppSettings) IsShowViewerCount() bool {
-	if s.ShowViewerCount == nil {
-		return true
-	}
-	return *s.ShowViewerCount
+	return s.ShowViewerCount != nil && *s.ShowViewerCount
 }
 
 func (s *AppSettings) SetShowViewerCount(val bool) {
@@ -371,10 +368,6 @@ func LoadSettings() AppSettings {
 		}
 		if s.FontScale <= 0 {
 			s.FontScale = 1.2
-		}
-		if s.ShowViewerCount == nil {
-			defViewer := true
-			s.ShowViewerCount = &defViewer
 		}
 		cachedSettings = s
 	}
