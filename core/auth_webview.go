@@ -122,8 +122,6 @@ var (
 	onLoginWebviewStartedForTest func(*edge.Chromium)
 )
 
-
-
 // COM vtable definitions for ICoreWebView2GetCookiesCompletedHandler
 type ICoreWebView2GetCookiesCompletedHandler interface {
 	Invoke(errorCode int32, result uintptr) int32
@@ -386,8 +384,24 @@ const autoCheckKeepScript = `(function() {
 	} catch(e) {}
 })();`
 
+func focusLoginWebview(chromium *edge.Chromium) {
+	if chromium == nil {
+		return
+	}
+	if controller := chromium.GetController(); controller != nil {
+		// Focus can be denied without invalidating the embedded view.
+		_ = controller.MoveFocus(edge.COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC)
+	}
+}
+
 func loginWndProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintptr {
 	switch msg {
+	case 0x0007: // WM_SETFOCUS: 부모 창 재활성화 시 자식 뷰에 키보드 포커스 전달
+		if activeChromium != nil {
+			focusLoginWebview(activeChromium)
+		}
+		return 0
+
 	case WM_MOVE_WV:
 		if activeChromium != nil {
 			_ = activeChromium.NotifyParentWindowPositionChanged()
@@ -489,10 +503,10 @@ func loginWndProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintp
 		}
 		return 0
 
-	case 0x0011 /* WM_QUERYENDSESSION */:
+	case 0x0011 /* WM_QUERYENDSESSION */ :
 		return 1
 
-	case 0x0016 /* WM_ENDSESSION */:
+	case 0x0016 /* WM_ENDSESSION */ :
 		if wParam != 0 {
 			procKillTimer.Call(uintptr(hwnd), TIMER_ID_WV)
 			procPostQuitMessage.Call(0)
@@ -585,7 +599,7 @@ func RunLoginWebview() {
 		0x00000008, // WS_EX_TOPMOST
 		uintptr(unsafe.Pointer(className)),
 		uintptr(unsafe.Pointer(windowTitle)),
-		0x00CF0000, // WS_OVERLAPPEDWINDOW
+		0x00CF0000|0x02000000|0x04000000, // WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN | WS_CLIPSIBLINGS
 		uintptr(winX), uintptr(winY), uintptr(winW), uintptr(winH),
 		0, 0, hInst, 0,
 	)
@@ -606,7 +620,6 @@ func RunLoginWebview() {
 	chromium := edge.NewChromium()
 	chromium.DataPath = profileDir
 	chromium.AdditionalBrowserArgs = GetSharedBrowserArgs()
-	activeChromium = chromium
 
 	var embedFailed bool
 	var embedErr error
@@ -679,14 +692,17 @@ func RunLoginWebview() {
 	chromium.Init(keepLoginScript)
 	chromium.Init(ExternalLinkGuardScript)
 
+	// 부모 창을 먼저 표시해야 WebView2가 클릭을 기다리지 않고 첫 프레임을 그릴 수 있다.
+	ForceForegroundWindow(hwnd, true)
+	_ = chromium.Show()
+	chromium.Resize()
+	activeChromium = chromium
+	defer func() { activeChromium = nil }()
+	focusLoginWebview(chromium)
+	procUpdateWindow.Call(hwnd)
+
 	LogInfo("[Webview Login] 로그인 페이지로 이동: %s", redactURLForLog(loginURL))
 	chromium.Navigate(loginURL)
-
-	// 컨트롤러 가시성 보장 및 포커스 부여 후 부드럽게 윈도우 활성화
-	_ = chromium.Show()
-	chromium.Focus()
-	chromium.Resize()
-	ForceForegroundWindow(hwnd, true)
 
 	// 1초마다 로그인 완료 쿠키 감지 타이머 가동
 	procSetTimer.Call(hwnd, TIMER_ID_WV, 1000, 0)

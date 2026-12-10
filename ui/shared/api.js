@@ -208,14 +208,30 @@ const chzzkApi = {
  */
 function connectDockEvents(onTheme, onChatMode, extraHandlers = {}) {
   if (typeof EventSource === 'undefined') return null;
-  let initialInstanceId = null;
-  try {
+  const pageInstance = document.documentElement?.dataset?.dockInstance;
+  let initialInstanceId = /^\d+$/.test(pageInstance) ? pageInstance : null;
+  let current, retry, stopped = false;
+  function stop() {
+    stopped = true;
+    clearTimeout(retry);
+    current?.close();
+  }
+  function connect() {
+    if (stopped) return null;
     const es = new EventSource('/events/theme');
+    current = es;
+    es.addEventListener('error', () => {
+      // CONNECTING은 브라우저가 재접속한다. CLOSED이면 설치 중 연결이 영구 종료된 경우다.
+      if (stopped || es !== current || es.readyState !== EventSource.CLOSED || retry != null) return;
+      retry = setTimeout(() => { retry = null; connect(); }, 5000);
+    });
     es.addEventListener('theme', (e) => {
+      if (stopped || es !== current) return;
       if (e && e.lastEventId) {
         if (initialInstanceId === null) {
           initialInstanceId = e.lastEventId;
         } else if (e.lastEventId !== initialInstanceId) {
+          stop();
           window.location.reload();
           return;
         }
@@ -261,10 +277,11 @@ function connectDockEvents(onTheme, onChatMode, extraHandlers = {}) {
         window.location.reload();
       }
     });
-    window.addEventListener('pagehide', () => {
-      try { es.close(); } catch (_) {}
-    }, { once: true });
     return es;
+  }
+  window.addEventListener('pagehide', stop, { once: true });
+  try {
+    return connect();
   } catch (_) {
     return null;
   }
