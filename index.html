@@ -1,5 +1,4 @@
 <!doctype html>
-<!-- CHZZK OBS Dock 소개 페이지. 독 데모는 dock-demos.js의 예시 데이터를 사용합니다. -->
 <html lang="ko">
   <head>
     <meta charset="utf-8" />
@@ -15,9 +14,7 @@
   </head>
   <body>
     <div class="page" id="top">
-      <!-- ===== 헤더 ===== -->
       <header class="x-bar">
-        <!-- [편집] 헤더: 서비스 이름 · GitHub · 다운로드 -->
         <a class="x-brand" href="#top"><img src="images/icon.png" alt="" width="26" height="26" />CHZZK OBS Dock</a>
         <nav class="x-bar__nav" aria-label="상단 메뉴">
           <a class="x-bar__link" href="https://chzzk.naver.com/a6ff0349f33a34bcdc6ca082e2fae3a0" target="_blank" rel="noopener" aria-label="치지직 띵판 (새 탭)">치지직 띵판 ↗</a>
@@ -27,12 +24,9 @@
       </header>
 
       <main class="main">
-        <!-- ===== 00 히어로 ===== -->
         <section class="x-hero" id="hero" aria-labelledby="hero-title">
           <div class="x-hero__copy">
-            <!-- [편집] 히어로: 머리말 · 제목 -->
             <h1 id="hero-title"><span>치지직 방송용</span> <em>OBS 독</em></h1>
-            <!-- [편집] 히어로: 소개 문단 -->
             <p class="x-lede">
               치지직 스튜디오로 전환하지 않고도 <strong>방송 제목과 카테고리</strong>를 수정할 수 있습니다. <strong>채팅 모드와 후원 설정</strong>도 OBS에서 바꿉니다.
             </p>
@@ -71,6 +65,9 @@
               </button>
             </figcaption>
           </figure>
+          <a class="x-hero__next" href="#features" aria-label="기능 설명으로 이동">
+            <svg width="22" height="12" viewBox="0 0 22 12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l8 6 8-6"/></svg>
+          </a>
         </section>
 
         <div class="x-content-deck" id="content-deck">
@@ -82,10 +79,8 @@
           <span class="x-content-deck__count" aria-hidden="true"></span>
           <div class="x-content-deck__window">
             <div class="x-content-deck__track">
-            <!-- ===== 01 기능 ===== -->
             <section class="x-sec" id="features" aria-labelledby="features-title" tabindex="-1">
               <div class="x-sec__head">
-                <!-- [편집] 02 기능: 번호 · 제목 -->
                 <h2 id="features-title">기능 설명</h2>
                 <small class="x-sub">이미지를 누르면 크게 볼 수 있습니다.</small>
               </div>
@@ -161,17 +156,13 @@
                 </div>
               </div>
             </section>
-            <!-- ===== 02 독 세 가지 ===== -->
             <section class="x-sec" id="docks" aria-labelledby="docks-title" tabindex="-1">
               <div class="x-sec__head">
-                <!-- [편집] 01 독 세 가지: 번호 · 제목 · 소개 -->
                 <h2 id="docks-title">OBS 독 체험</h2>
                 <p>v0.7.8 화면을 예시 데이터로 체험할 수 있습니다.</p>
               </div>
               <div>
-                <!-- [편집] 01 독 세 가지: 데모 안내 문구 -->
                <p class="x-demo-note">OBS에 등록할 기본 주소는 각 체험 화면 아래에 있습니다.</p>
-                <!-- [편집] 01 독 세 가지: 탭 이름 (각 패널의 제목과 맞추세요) -->
                 <div class="x-demo-toolbar">
                   <div class="x-tabs" role="tablist" aria-label="독 종류">
                     <button class="x-tab" role="tab" id="tab-main" aria-controls="panel-main" aria-selected="true">메인 독</button>
@@ -185,12 +176,10 @@
                   </button>
                 </div>
                 <div class="x-dock-panels">
-                  <!-- ----- 01-a 메인 독 ----- -->
                   <div class="x-panel" tabindex="0" role="tabpanel" id="panel-main" aria-labelledby="tab-main">
                     <div class="x-demo">
                       <div class="x-demo-display">
                         <div class="x-scroll">
-                          <!-- [편집] 01-a 메인 독: 데모 iframe 제목(data-title) · 미리보기 alt -->
                           <div class="x-dock x-dock--main" data-dock="main" data-title="메인 독 체험">
                             <img class="x-dock__ph" src="images/dock-main.png" alt="메인 독 화면 미리보기" width="446" height="457" />
                           </div>
@@ -201,16 +190,13 @@
                       <p class="x-dock__url"><code class="x-code">http://127.0.0.1:8081</code></p>
                     </div>
                     <div>
-                      <!-- [편집] 01-a 메인 독: 제목 · 설명 · 주요 기능 -->
                       <p>방송 제목, 같이보기 또는 썸네일을 바꾼 뒤 메인 독의 ‘변경사항 적용’을 눌러 보세요.</p>
                       <p>중간 광고 알림을 보려면 오른쪽 위 메뉴에서 <strong>오버레이</strong>를 열고, <strong>＋ → 중간 광고 알림 (HUD)</strong>을 선택하세요.</p>
                     </div>
                   </div>
-                  <!-- ----- 01-b 미니 독 ----- -->
                   <div class="x-panel" tabindex="0" role="tabpanel" id="panel-mini" aria-labelledby="tab-mini" hidden inert>
                     <div class="x-demo">
                       <div class="x-demo-display">
-                        <!-- [편집] 01-b 미니 독: 데모 iframe 제목(data-title) · 미리보기 alt -->
                         <div class="x-dock x-dock--mini" data-dock="mini" data-title="미니 독 체험">
                           <img class="x-dock__ph" src="images/dock-mini.webp" alt="미니 독 화면 미리보기" width="1360" height="172" loading="lazy" />
                         </div>
@@ -220,16 +206,13 @@
                       <p class="x-dock__url"><code class="x-code">http://127.0.0.1:8081/mini</code></p>
                     </div>
                     <div>
-                      <!-- [편집] 01-b 미니 독: 제목 · 설명 · 주요 기능 -->
                       <p>이모티콘 전용 모드를 켜거나 후원 알림 스위치를 눌러 보세요.</p>
                     </div>
                   </div>
-                  <!-- ----- 01-c 통계 독 ----- -->
                   <div class="x-panel" tabindex="0" role="tabpanel" id="panel-stats" aria-labelledby="tab-stats" hidden inert>
                     <div class="x-demo">
                       <div class="x-demo-display">
                         <div class="x-stats-view">
-                          <!-- [편집] 01-c 통계 독: 데모 iframe 제목(data-title) · 미리보기 alt -->
                           <div class="x-dock x-dock--stats" data-dock="stats" data-title="통계 독 체험">
                             <img class="x-dock__ph" src="images/dock-stats.webp" alt="통계 독 화면 미리보기" width="1800" height="650" loading="lazy" />
                           </div>
@@ -240,7 +223,6 @@
                       <p class="x-dock__url"><code class="x-code">http://127.0.0.1:8081/stats</code></p>
                     </div>
                     <div>
-                      <!-- [편집] 01-c 통계 독: 제목 · 설명 · 주요 기능 -->
                       <p>MB와 GB를 눌러 표시 단위를 바꿔 보세요. CPU·메모리, 프레임 손실, 저장 공간과 방송·녹화 상태를 볼 수 있습니다.</p>
                     </div>
                   </div>
@@ -295,14 +277,11 @@
 
       </main>
 
-      <!-- ===== 푸터 ===== -->
       <footer class="x-foot">
         <div class="x-foot__row">
-          <!-- [편집] 푸터: 이름 · 라이선스 링크 -->
           <span class="x-foot__id"><img src="images/icon.png" alt="" width="22" height="22" loading="lazy" />CHZZK OBS Dock</span>
           <span>라이선스: <a class="link" href="https://github.com/MK0522/chzzk-dock" target="_blank" rel="noopener"><span class="x-mono">MPL-2.0</span></a></span>
         </div>
-        <!-- [편집] 푸터: 면책 문구 -->
         <p>네이버·치지직의 공식 도구가 아닌 오픈소스 프로젝트입니다.</p>
       </footer>
     </div>

@@ -1,6 +1,6 @@
 /* chzzk-dock interactive demo shim: in-memory fake backend. Nothing leaves the page. */
 (function () {
-  // --- storage shim (sandboxed iframe has no localStorage) ---
+  // Opaque sandbox origins block Web Storage; the released UI still expects it.
   function mem() { var s = {}; return {
     getItem: function (k) { return Object.prototype.hasOwnProperty.call(s, k) ? s[k] : null; },
     setItem: function (k, v) { s[k] = String(v); }, removeItem: function (k) { delete s[k]; },
@@ -12,7 +12,7 @@
     }
   });
 
-  // --- navigation / new windows are not supported in the demo ---
+  // Keep native-window actions and outbound links inside the demo.
   window.open = function () { demoNotice(); return null; };
   document.addEventListener('click', function (event) {
     var link = event.target.closest?.('a[href]');
@@ -346,7 +346,6 @@
     });
   };
 
-  // --- notice for features that open new windows ---
   var noticeTimer = null;
   function demoNotice() {
     var el = document.getElementById('__demo_notice');
@@ -362,7 +361,6 @@
     clearTimeout(noticeTimer); noticeTimer = setTimeout(function () { el.style.opacity = '0'; }, 1600);
   }
 
-  // --- fake OBS WebSocket v5 for the stats dock ---
   function FakeWS(url) {
     var self = this; this.url = url; this.readyState = 0; this.t0 = performance.now();
     setTimeout(function () { self.readyState = 1; self.onopen && self.onopen({}); self._emit({ op: 0, d: { rpcVersion: 1 } }); }, 60);

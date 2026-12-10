@@ -88,11 +88,6 @@ function updatePagerNav(prev, next, count, index, length) {
     .catch(() => {});
 })();
 
-/* =====================================================================
-   DEMO TABS: switches the 01 panels, mounts each live demo (decoded from
-   dock-demos.js into a sandboxed srcdoc iframe) once the section is near, fades the
-   screenshot placeholder out after the demo loads, and fits the dock to the panel.
-   ===================================================================== */
 (function () {
   var tabs = Array.prototype.slice.call(document.querySelectorAll(".x-tab"));
   const liveSwitch = document.getElementById("demo-live-switch");
@@ -230,6 +225,120 @@ function updatePagerNav(prev, next, count, index, length) {
   });
 })();
 
+
+(function () {
+  const hero = document.getElementById("hero");
+  const deck = document.getElementById("content-deck");
+  const bar = document.querySelector(".x-bar");
+  const main = hero?.parentElement;
+  if (!main || !deck || !bar) return;
+
+  const motion = window.matchMedia("(prefers-reduced-motion: no-preference)");
+  function sizeCover() {
+    main.style.setProperty("--hero-bar", bar.offsetHeight + "px");
+    main.style.setProperty("--hero-size", hero.offsetHeight + "px");
+  }
+  const touch = window.matchMedia("(hover: none) and (pointer: coarse)");
+  let lastY = Math.max(0, window.scrollY);
+  let movingDown = true, settleTimer, frame = 0;
+  let wheelDirection = 0, wheelInput = 0, suppressUntil = 0;
+  function coverPosition() {
+    const distance = deck.getBoundingClientRect().top - bar.offsetHeight;
+    const view = Math.max(1, window.innerHeight - bar.offsetHeight);
+    return { distance, view, progress: Math.min(1, Math.max(0, 1 - distance / view)) };
+  }
+  function paintCover() {
+    frame = 0;
+    hero.classList.toggle("is-scrolled", window.scrollY > 4);
+    if (motion.matches) main.style.setProperty("--cover-progress", coverPosition().progress.toFixed(3));
+  }
+  function goToScene(top) {
+    wheelInput = 0;
+    suppressUntil = performance.now() + 420;
+    window.scrollTo({ top, behavior: motion.matches ? "smooth" : "instant" });
+  }
+  function onWheel(event) {
+    if (!motion.matches || !event.cancelable || event.ctrlKey || event.shiftKey ||
+        Math.abs(event.deltaY) <= Math.abs(event.deltaX) ||
+        event.target.closest?.(".x-scroll, .x-zoom-media, input, select, textarea")) return;
+    const direction = Math.sign(event.deltaY);
+    if (performance.now() < suppressUntil && direction === wheelDirection) {
+      event.preventDefault(); return;
+    }
+    const y = Math.max(0, window.scrollY);
+    const { distance, view } = coverPosition();
+    const heroReadPoint = Math.max(0, hero.offsetHeight - view);
+    const nearCover = direction > 0
+      ? y + 4 >= heroReadPoint && distance > 4
+      : y > 4 && distance >= -24 && distance < view;
+    if (!nearCover) { wheelInput = 0; return; }
+    if (direction !== wheelDirection) wheelInput = 0;
+    wheelDirection = direction;
+    // One large wheel event counts at most once; trackpad deltas accumulate to the same amount.
+    const pixels = Math.abs(event.deltaY) * (event.deltaMode === 1 ? 40 : event.deltaMode === 2 ? 90 : 1);
+    const input = Math.min(90, pixels);
+    wheelInput += input;
+    event.preventDefault();
+    if (wheelInput >= 150) goToScene(direction > 0 ? y + distance : 0);
+    else {
+      const next = direction > 0 ? Math.min(y + input, y + distance - 5) : Math.max(5, y - input);
+      window.scrollTo({ top: next, behavior: "instant" });
+    }
+  }
+  function finishTouchCover() {
+    const y = Math.max(0, window.scrollY);
+    const { distance, view } = coverPosition();
+    if (!motion.matches || distance <= 4 || distance >= view || y <= 4) return;
+    if (movingDown && view - distance >= 150) goToScene(y + distance);
+    else if (!movingDown && distance >= 120) goToScene(0);
+  }
+  function onScroll() {
+    const y = Math.max(0, window.scrollY);
+    if (y !== lastY) movingDown = y > lastY;
+    lastY = y;
+    if (!frame) frame = window.requestAnimationFrame(paintCover);
+    clearTimeout(settleTimer);
+    if (motion.matches && touch.matches) settleTimer = setTimeout(finishTouchCover, 110);
+  }
+  function refreshCover() {
+    clearTimeout(settleTimer);
+    lastY = Math.max(0, window.scrollY);
+    wheelInput = 0;
+    sizeCover();
+    paintCover();
+  }
+  sizeCover();
+  main.classList.add("has-hero-cover");
+  paintCover();
+  window.addEventListener("scroll", onScroll, { passive: true });
+  window.addEventListener("wheel", onWheel, { passive: false });
+  hero.querySelector(".x-hero__next")?.addEventListener("click", event => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    wheelDirection = 1;
+    goToScene(window.scrollY + coverPosition().distance);
+    window.requestAnimationFrame(() => document.getElementById("features")?.focus({ preventScroll: true }));
+  });
+  window.addEventListener("load", () => {
+    if (location.hash === "#features") {
+      window.scrollTo({ top: window.scrollY + coverPosition().distance, behavior: "instant" });
+    }
+  }, { once: true });
+  window.addEventListener("pageshow", refreshCover);
+  window.addEventListener("resize", refreshCover);
+  motion.addEventListener("change", refreshCover);
+  if ("ResizeObserver" in window) {
+    const observer = new ResizeObserver(refreshCover);
+    observer.observe(hero);
+    observer.observe(bar);
+  }
+  hero.addEventListener("focusin", event => {
+    if (motion.matches && event.target.matches(":focus-visible") &&
+        event.target.getBoundingClientRect().bottom > deck.getBoundingClientRect().top) {
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
+  });
+})();
 
 (function () {
   const stack = document.querySelector(".hero-stack");
