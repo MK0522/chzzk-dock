@@ -19,9 +19,16 @@
     if (link && !link.getAttribute('href').startsWith('#')) { event.preventDefault(); demoNotice(); }
   }, true);
 
-  var live = false, liveSince = 0;
+  var live = false, liveSince = 0, recording = false, recordSince = 0;
   window.addEventListener?.('message', function (e) {
-    if (e.source !== window.parent || e.data?.type !== 'chzzk-demo-live' || typeof e.data.live !== 'boolean' || e.data.live === live) return;
+    if (e.source !== window.parent) return;
+    if (e.data?.type === 'chzzk-demo-record' && typeof e.data.recording === 'boolean') {
+      if (e.data.recording !== recording) {
+        recording = e.data.recording; recordSince = performance.now();
+      }
+      return;
+    }
+    if (e.data?.type !== 'chzzk-demo-live' || typeof e.data.live !== 'boolean' || e.data.live === live) return;
     live = e.data.live; liveSince = performance.now(); nextAd = Date.now() + 300000; postponeCount = 2;
     if (typeof updateLiveStatusUI === 'function' && typeof isCurrentlyLive !== 'undefined') {
       isCurrentlyLive = live; currentViewerCount = live ? 24 : 0;
@@ -395,7 +402,11 @@
       r = { outputActive: live, outputBytes: Math.round(streamSec * 750000),
         outputTimecode: tc(streamSec), outputSkippedFrames: 0, outputTotalFrames: Math.round(streamSec * 60) };
     }
-    if (t === 'GetRecordStatus') r = { outputActive: false, outputBytes: 0, outputTimecode: '00:00:00.000' };
+    if (t === 'GetRecordStatus') {
+      var recordSec = recording ? (performance.now() - recordSince) / 1000 : 0;
+      r = { outputActive: recording, outputPaused: false, outputBytes: Math.round(recordSec * 2500000),
+        outputTimecode: tc(recordSec) };
+    }
     if (t === 'GetRecordDirectory') r = { recordDirectory: 'C:\\Videos\\Sample' };
     if (t === 'GetVideoSettings') r = { fpsNumerator: 60, fpsDenominator: 1 };
     return r;

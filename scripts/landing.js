@@ -92,8 +92,12 @@ function updatePagerNav(prev, next, count, index, length) {
   var tabs = Array.prototype.slice.call(document.querySelectorAll(".x-tab"));
   const liveSwitch = document.getElementById("demo-live-switch");
   const liveState = liveSwitch?.querySelector(".x-demo-live__state");
-  function updateLiveControl(panel) {
-    if (liveSwitch) liveSwitch.hidden = !panel || typeof window.decodeDockDemo !== "function";
+  const recordSwitch = document.getElementById("demo-record-switch");
+  const recordState = recordSwitch?.querySelector(".x-demo-live__state");
+  function updateDemoControls(panel) {
+    const ready = typeof window.decodeDockDemo === "function";
+    if (liveSwitch) liveSwitch.hidden = !panel || !ready;
+    if (recordSwitch) recordSwitch.hidden = panel?.id !== "panel-stats" || !ready;
   }
   const demoFrames = new Map();
   // Only the six editable demo controls cross these sandboxed frames. No real API or storage.
@@ -122,15 +126,15 @@ function updatePagerNav(prev, next, count, index, length) {
     ["main", "mini"].forEach(k => sendSettings(demoFrames.get(k)));
   });
   const fittedDocks = [
-    { kind: "mini", box: document.querySelector(".x-dock--mini"), minWidth: 640, height: 120 },
-    { kind: "stats", box: document.querySelector(".x-dock--stats"), minWidth: 760, height: 460 }
+    { kind: "mini", box: document.querySelector(".x-dock--mini"), minWidth: 440, height: 120, maxScale: 1.5 },
+    { kind: "stats", box: document.querySelector(".x-dock--stats"), minWidth: 320, height: 460 }
   ];
   function fitDocks() {
-    for (const { kind, box, minWidth, height } of fittedDocks) {
+    for (const { kind, box, minWidth, height, maxScale = 1 } of fittedDocks) {
       const frame = demoFrames.get(kind);
       if (!frame || !box?.clientWidth || !box.clientHeight) continue;
-      const width = Math.max(minWidth, box.clientWidth);
-      const scale = Math.min(1, box.clientWidth / width, box.clientHeight / height);
+      const scale = Math.min(maxScale, box.clientWidth / minWidth, box.clientHeight / height);
+      const width = kind === "mini" ? box.clientWidth / scale : Math.max(minWidth, box.clientWidth);
       frame.style.setProperty("--fit-width", width + "px");
       frame.style.setProperty("--fit-height", height + "px");
       frame.style.setProperty("--fit-scale", scale);
@@ -162,6 +166,18 @@ function updatePagerNav(prev, next, count, index, length) {
       demoFrames.forEach(syncLive);
     });
   }
+  let demoRecording = false;
+  function syncRecording(frame) {
+    frame?.contentWindow?.postMessage({ type: "chzzk-demo-record", recording: demoRecording }, "*");
+  }
+  if (recordSwitch && typeof window.decodeDockDemo === "function") {
+    recordSwitch.addEventListener("click", () => {
+      demoRecording = !demoRecording;
+      recordSwitch.setAttribute("aria-checked", String(demoRecording));
+      if (recordState) recordState.textContent = demoRecording ? "ON" : "OFF";
+      syncRecording(demoFrames.get("stats"));
+    });
+  }
   var near = false;
   function mount(panel) {
     var box = panel && panel.querySelector(".x-dock");
@@ -175,6 +191,7 @@ function updatePagerNav(prev, next, count, index, length) {
     demoFrames.set(box.dataset.dock, f);
     f.addEventListener("load", function () {
       syncLive(f);
+      if (box.dataset.dock === "stats") syncRecording(f);
       if (["main", "mini"].includes(box.dataset.dock)) sendSettings(f, true);
       box.classList.add("is-live");
     });
@@ -186,7 +203,7 @@ function updatePagerNav(prev, next, count, index, length) {
     var t = tabs.filter(function (x) { return x.getAttribute("aria-selected") === "true"; })[0];
     return t && document.getElementById(t.getAttribute("aria-controls"));
   }
-  updateLiveControl(current());
+  updateDemoControls(current());
   var sec = document.getElementById("docks");
   if ("IntersectionObserver" in window) {
     var io = new IntersectionObserver(function (es) {
@@ -205,7 +222,7 @@ function updatePagerNav(prev, next, count, index, length) {
       pane.inert = !on;
     });
     const panel = document.getElementById(tab.getAttribute("aria-controls"));
-    updateLiveControl(panel);
+    updateDemoControls(panel);
     if (near) mount(panel);
   }
   function select(tab) {
@@ -250,7 +267,10 @@ function updatePagerNav(prev, next, count, index, length) {
   function paintCover() {
     frame = 0;
     hero.classList.toggle("is-scrolled", window.scrollY > 4);
-    if (motion.matches) main.style.setProperty("--cover-progress", coverPosition().progress.toFixed(3));
+    const { distance, progress } = coverPosition();
+    const settled = distance <= 4;
+    deck.classList.toggle("is-cover-settled", settled);
+    if (motion.matches) main.style.setProperty("--cover-progress", settled ? "1" : progress.toFixed(3));
   }
   function goToScene(top) {
     wheelInput = 0;
@@ -260,7 +280,7 @@ function updatePagerNav(prev, next, count, index, length) {
   function onWheel(event) {
     if (!motion.matches || !event.cancelable || event.ctrlKey || event.shiftKey ||
         Math.abs(event.deltaY) <= Math.abs(event.deltaX) ||
-        event.target.closest?.(".x-scroll, .x-zoom-media, input, select, textarea")) return;
+        event.target.closest?.(".x-zoom-media, input, select, textarea")) return;
     const direction = Math.sign(event.deltaY);
     if (performance.now() < suppressUntil && direction === wheelDirection) {
       event.preventDefault(); return;
@@ -268,14 +288,23 @@ function updatePagerNav(prev, next, count, index, length) {
     const y = Math.max(0, window.scrollY);
     const { distance, view } = coverPosition();
     const heroReadPoint = Math.max(0, hero.offsetHeight - view);
-    const nearCover = direction > 0
-      ? y + 4 >= heroReadPoint && distance > 4
-      : y > 4 && distance >= -24 && distance < view;
+    const start = direction > 0 ? heroReadPoint : y + distance;
+    const approach = (start - y) * direction;
+    const pixels = Math.abs(event.deltaY) * (event.deltaMode === 1 ? 40 : event.deltaMode === 2 ? 90 : 1);
+    if (approach > 4) {
+      wheelInput = 0;
+      // Ordinary scrolling up to either scene edge does not count toward the transition.
+      if (pixels >= approach) {
+        event.preventDefault();
+        window.scrollTo({ top: start, behavior: "instant" });
+      }
+      return;
+    }
+    const nearCover = direction > 0 ? distance > 4 : y > 4 && distance < view;
     if (!nearCover) { wheelInput = 0; return; }
     if (direction !== wheelDirection) wheelInput = 0;
     wheelDirection = direction;
     // One large wheel event counts at most once; trackpad deltas accumulate to the same amount.
-    const pixels = Math.abs(event.deltaY) * (event.deltaMode === 1 ? 40 : event.deltaMode === 2 ? 90 : 1);
     const input = Math.min(90, pixels);
     wheelInput += input;
     event.preventDefault();

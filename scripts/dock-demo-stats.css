@@ -1,3 +1,34 @@
 /* Let the parent measure content height instead of feeding back the iframe height. */
 body { height: auto; }
 #badge-stream-status, #badge-record-status { white-space: nowrap; }
+
+#stats-main > section:first-child {
+  grid-template-columns: minmax(0, 1fr) minmax(max-content, 1.42fr) minmax(0, 1.2fr);
+}
+#stats-main > section:first-child > div:nth-child(2) > div { flex-wrap: wrap; gap: 2px 8px; }
+#stats-main > section:first-child > div:nth-child(2) > div > :is(span, .mono-num) { white-space: nowrap; }
+#stats-main > section:first-child > div:nth-child(2) > div > .mono-num { margin-inline-start: auto; }
+@media (max-width: 639px) {
+  #stats-main > section:first-child { grid-template-columns: minmax(0, 1fr); }
+  #stats-main > section:first-child > div { padding-inline: 0; border-inline-width: 0; }
+  #stats-main > section:first-child > div + div { border-top-width: 1px; padding-top: 10px; }
+}
+
+#stats-main > section:first-child > div:has(#box-disk-bar) { container: disk-space / inline-size; }
+#box-disk-bar { min-inline-size: 0; }
+#label-disk-pct, #label-disk-free { white-space: nowrap; }
+
+@container disk-space (width < 236px) {
+  #stats-main div:has(> #box-disk-bar) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  #label-disk-total { justify-self: end; }
+  html #box-disk-bar {
+    display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 5px; gap: 4px;
+    height: auto; overflow: visible; border: 0; background: transparent !important; box-shadow: none !important;
+  }
+  #box-disk-bar::before { content: ""; grid-area: 2 / 1; background: #334155; border-radius: 999px; }
+  html[data-theme="light"] #box-disk-bar::before { background: #CBD5E1; }
+  #bar-disk-used { grid-area: 2 / 1; min-width: 0; max-width: 100%; border-radius: 999px; z-index: 1; }
+  #box-disk-bar > div:has(> #label-disk-pct) {
+    position: static; grid-area: 1 / 1; padding-inline: 0; flex-wrap: wrap; gap: 2px 8px;
+  }
+}
