@@ -1153,290 +1153,281 @@
     <!-- Header -->
     <div class="flex items-center justify-between mb-2.5 border-b border-chzzk-border pb-2 flex-shrink-0">
       <div class="flex items-center gap-1.5">
-        <span class="text-base">⚙️</span>
-        <span class="text-xs font-bold text-white">독 환경 설정</span>
+        <span class="text-xs font-bold text-white">설정</span>
       </div>
-      <button onclick="toggleSettings()" class="w-6 h-6 rounded-md bg-chzzk-card border border-chzzk-border flex items-center justify-center hover:border-chzzk-muted transition-colors cursor-pointer" title="설정 닫기">
+      <button class="w-6 h-6 rounded-md bg-chzzk-card border border-chzzk-border flex items-center justify-center hover:border-chzzk-muted transition-colors cursor-pointer" title="설정 닫기" onclick="toggleSettings()">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5A6577" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       </button>
     </div>
 
+
     <!-- Navigation Bar & Tab Content Layout -->
     <div class="settings-layout-box flex gap-2.5 flex-1 min-h-0">
       <!-- Left Sidebar Navigation -->
-      <nav id="settings-liquid-nav" class="settings-nav-container liquid-tab-group--rect w-28 flex-shrink-0 flex flex-col gap-1 border-r border-[#1E2738]/80 pr-2 select-none">
-        <div class="liquid-pill"></div>
-        <button type="button" onclick="switchSettingsTab('general')" id="tab-btn-general" class="settings-nav-btn active">
-          <span class="text-sm">⚙️</span>
+      <nav id="settings-nav" class="settings-nav-container w-28 flex-shrink-0 flex flex-col gap-1 border-r border-[#1E2738]/80 pr-2 select-none">
+
+        <button type="button" id="tab-btn-general" aria-pressed="true" class="settings-nav-btn active" onclick="switchSettingsTab('general')">
+          <svg class="settings-tab-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="8" cy="7" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="10" cy="17" r="2" fill="currentColor"/></svg>
           <span>일반</span>
         </button>
-        <div class="settings-nav-divider" aria-hidden="true"></div>
-        <button type="button" onclick="switchSettingsTab('ui')" id="tab-btn-ui" class="settings-nav-btn">
-          <span class="text-sm">🎨</span>
-          <span>UI</span>
+        <button type="button" id="tab-btn-ui" aria-pressed="false" class="settings-nav-btn" onclick="switchSettingsTab('ui')">
+          <svg class="settings-tab-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></svg>
+          <span>화면</span>
         </button>
-        <div class="settings-nav-divider" aria-hidden="true"></div>
-        <button type="button" onclick="switchSettingsTab('shortcuts')" id="tab-btn-shortcuts" class="settings-nav-btn">
-          <span class="text-sm" aria-hidden="true">⌨️</span>
+        <button type="button" id="tab-btn-shortcuts" aria-pressed="false" class="settings-nav-btn" onclick="switchSettingsTab('shortcuts')">
+          <svg class="settings-tab-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01m3.3 0h.01m3.3 0h.01M17 10h.01M8 14h8"/></svg>
           <span>단축키</span>
         </button>
-        <div class="settings-nav-divider" aria-hidden="true"></div>
-        <button type="button" onclick="switchSettingsTab('info')" id="tab-btn-info" class="settings-nav-btn">
-          <span class="text-sm">ℹ️</span>
+        <button type="button" id="tab-btn-info" aria-pressed="false" class="settings-nav-btn" onclick="switchSettingsTab('info')">
+          <svg class="settings-tab-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg>
           <span>앱 정보</span>
         </button>
       </nav>
 
       <!-- Right Tab Content Area -->
-      <div class="flex-1 min-w-0 overflow-y-auto pr-0.5 space-y-2.5">
+      <div id="settings-scroll" class="flex-1 min-w-0 overflow-y-auto pr-0.5">
 
         <!-- ===== TAB: 단축키 (Shortcuts) ===== -->
-        <div id="tab-content-shortcuts" class="space-y-2.5 hidden">
-          <section class="section-card p-2.5 bg-chzzk-card/70 border border-chzzk-border space-y-2" aria-labelledby="shortcut-title">
-            <div class="flex items-center justify-between pb-1.5 border-b border-[#1E2738]/80">
-              <div id="shortcut-title" class="flex items-center gap-1.5 min-w-0">
-                <span class="text-xs" aria-hidden="true">⌨️</span>
-                <span class="text-xs font-bold text-slate-100">단축키 설정</span>
+
+        <div id="tab-content-shortcuts" class="hidden">
+          <section class="shortcut-section" aria-labelledby="shortcut-title">
+            <div class="shortcut-heading">
+              <h2 id="shortcut-title" class="settings-group-title">전역 단축키</h2>
+              <div class="shortcut-help">
+                <button type="button" id="shortcut-help-toggle" class="shortcut-help-toggle" aria-label="단축키 도움말" aria-expanded="false" aria-controls="shortcut-help-popover">?</button>
+                <div id="shortcut-help-popover" class="shortcut-help-popover" role="region" aria-label="단축키 도움말" hidden>
+                  <ul>
+                    <li>키 하나만 누르거나 Ctrl, Alt, Shift, Win 중 최대 3개를 함께 누르세요. 예: F8, Ctrl + Shift + Tab.</li>
+                    <li>Esc도 지정할 수 있습니다. 입력을 그만두려면 ‘취소’를 누르세요.</li>
+                    <li>Ctrl 같은 보조 키만 누르거나 F8 + F9처럼 일반 키를 여러 개 누르는 조합은 지정할 수 없습니다. Tab과 Shift + Tab은 포커스 이동에 사용합니다.</li>
+                    <li>F12는 Windows 디버거용입니다. Windows 예약 조합이나 이미 등록된 조합은 등록이 거부될 수 있습니다.</li>
+                  </ul>
+                </div>
               </div>
-              <span class="text-[9px] px-1.5 py-0.5 rounded font-bold bg-[#161F2E] text-slate-400 border border-[#243044]">전역 핫키</span>
             </div>
-            <div class="p-2.5 rounded-lg bg-[#0B0F15] border border-[#1E2738] space-y-1.5">
-              <div class="flex items-center justify-between gap-2">
-                <span id="overlay-shortcut-label" class="text-[11px] font-semibold text-slate-200">오버레이 모드 전환</span>
-                <span class="text-[9.5px] text-chzzk-muted">수정 → 상호작용 → 고정</span>
+            <div class="shortcut-list">
+              <div class="shortcut-row" data-shortcut="overlay">
+                <div class="shortcut-name"><strong>오버레이 모드 전환</strong><small>수정 → 상호작용 → 고정</small></div>
+                <div class="shortcut-value">
+                  <span class="shortcut-keys" data-keys></span>
+                  <span class="capture-target" tabindex="-1" data-capture hidden>키 조합을 누르세요</span>
+                </div>
+                <div class="shortcut-actions">
+                  <button type="button" class="quiet-button" data-edit aria-label="오버레이 모드 전환 단축키 변경">변경</button>
+                  <button type="button" class="quiet-button shortcut-remove" data-clear aria-label="오버레이 모드 전환 단축키 제거" hidden>제거</button>
+                </div>
               </div>
-              <div class="flex items-center gap-1.5">
-                <button type="button" id="overlay-shortcut" class="chzzk-input shortcut-capture min-w-0 flex-1 text-left font-semibold cursor-pointer" aria-labelledby="overlay-shortcut-label" aria-describedby="overlay-shortcut-help overlay-shortcut-status" aria-pressed="false">단축키 지정</button>
-                <button type="button" id="clear-overlay-shortcut" class="px-3 h-[28px] text-[11px] font-bold rounded-md bg-[#161F2E] hover:bg-[#1E2A3D] border border-[#243044] text-slate-200 transition-colors cursor-pointer flex-shrink-0">해제</button>
+              <div class="shortcut-row" data-shortcut="ad">
+                <div class="shortcut-name"><strong>중간 광고 10분 미루기</strong><small>미루기 불가 시 HUD 표시</small></div>
+                <div class="shortcut-value">
+                  <span class="shortcut-keys" data-keys></span>
+                  <span class="capture-target" tabindex="-1" data-capture hidden>키 조합을 누르세요</span>
+                </div>
+                <div class="shortcut-actions">
+                  <button type="button" class="quiet-button" data-edit aria-label="중간 광고 미루기 단축키 지정">지정</button>
+                  <button type="button" class="quiet-button shortcut-remove" data-clear aria-label="중간 광고 미루기 단축키 제거" hidden>제거</button>
+                </div>
               </div>
-              <p id="overlay-shortcut-help" class="text-[9.5px] text-chzzk-muted leading-relaxed">입력 칸을 클릭한 뒤 원하는 키 조합을 누르면 즉시 저장됩니다.</p>
-              <p id="overlay-shortcut-status" class="text-[10px] font-medium text-emerald-400 leading-relaxed min-h-[14px]" role="status"></p>
             </div>
-            <div class="p-2.5 rounded-lg bg-[#0B0F15] border border-[#1E2738] space-y-1.5">
-              <div class="flex items-center justify-between gap-2">
-                <span id="ad-postpone-shortcut-label" class="text-[11px] font-semibold text-slate-200">중간 광고 10분 미루기</span>
-                <span class="text-[9.5px] text-chzzk-muted">불가 시 HUD 흔들림 안내</span>
+            <p class="shortcut-status" role="status" aria-live="polite"></p>
+          </section>
+        </div>
+        <!-- ===== TAB 1: 일반 (OBS 연동 · 앱 실행 · 시스템) ===== -->
+        <div id="tab-content-general" class="space-y-2.5">
+          <section class="semantic-group" aria-labelledby="settings-obs-title">
+            <h2 id="settings-obs-title" class="settings-group-title">OBS 연동</h2>
+            <div class="group-rows">
+              <!-- 앱 자동 시작 (스크립트 설치 관리 카드) -->
+              <div class="section-card py-2.5 px-3 border border-[#1E2738] bg-[#0B1017]">
+                <div class="obs-script-controls">
+                  <h3 class="settings-item-title">OBS와 함께 독 시작</h3>
+                  <span id="obs-script-status" class="obs-script-status" role="status">파일 확인 중…</span>
+                  <button type="button" id="btn-obs-script-action" onclick="onObsScriptActionClick()" disabled class="quiet-button">설치</button>
+                </div>
+                <p id="obs-script-next-step" class="obs-script-next-step" hidden></p>
+                <div class="obs-folder-line">
+                  <code id="obs-script-path-info">OBS 설치 폴더 미확인</code>
+                  <div class="obs-folder-controls">
+                    <button type="button" class="shortcut-help-toggle obs-folder-help" aria-label="OBS 폴더 선택 도움말" aria-describedby="obs-folder-help-tip">?</button>
+                    <span id="obs-folder-help-tip" class="obs-folder-help-tip" role="tooltip">OBS가 설치된 <b>obs-studio</b> 폴더를 선택하세요.</span>
+                    <button type="button" id="obs-folder-change" onclick="browseAndInstallObsFolder()" class="obs-folder-action">폴더 변경</button>
+                  </div>
+                </div>
+                <div id="obs-script-warning-box" class="hidden mt-1.5 px-2 py-1.5 rounded bg-amber-500/10 border border-amber-500/40 text-[10px] text-amber-300 leading-snug"></div>
+
+                <details class="settings-disclosure obs-registration">
+                  <summary><span>OBS 등록 방법</span><span class="settings-disclosure-action" aria-hidden="true"></span></summary>
+                  <div class="settings-disclosure-body">
+                    <p>설치한 뒤 OBS에서 <strong>도구 → 스크립트 → ＋</strong>를 열고 <code>chzzk_dock_launcher.lua</code>를 선택하세요.</p>
+                    <div class="obs-version-paths" aria-label="OBS 버전별 스크립트 경로">
+                      <span class="obs-version-hint" tabindex="0" aria-describedby="obs-path-33">OBS 33 이상<code id="obs-path-33" role="tooltip">obs-studio/core/frontend-tools/data/scripts</code></span>
+                      <span class="obs-version-hint" tabindex="0" aria-describedby="obs-path-32">OBS 32 이하<code id="obs-path-32" role="tooltip">obs-studio/data/obs-plugins/frontend-tools/scripts</code></span>
+                    </div>
+                  </div>
+                </details>
               </div>
-              <div class="flex items-center gap-1.5">
-                <button type="button" id="ad-postpone-shortcut" class="chzzk-input shortcut-capture min-w-0 flex-1 text-left font-semibold cursor-pointer" aria-labelledby="ad-postpone-shortcut-label" aria-describedby="overlay-shortcut-help ad-postpone-shortcut-status" aria-pressed="false">단축키 지정</button>
-                <button type="button" id="clear-ad-postpone-shortcut" class="px-3 h-[28px] text-[11px] font-bold rounded-md bg-[#161F2E] hover:bg-[#1E2A3D] border border-[#243044] text-slate-200 transition-colors cursor-pointer flex-shrink-0">해제</button>
+
+              <!-- OBS 자동 종료 대기 시간 설정 & 알림 토글 -->
+              <div class="section-card p-2.5 bg-chzzk-card/70 border border-chzzk-border space-y-2">
+                <div>
+                  <h3 class="settings-item-title">OBS 종료 시 독 닫기</h3>
+                </div>
+                <div class="flex items-center gap-2">
+                  <select id="select-watchdog-timeout" aria-label="OBS 종료 후 독 종료 시간" class="chzzk-input text-[11px] py-1 flex-1" onchange="onWatchdogTimeoutChange(this.value)">
+                    <option value="0">즉시 종료</option>
+                    <option value="10">10초 뒤 종료</option>
+                    <option value="30">30초 뒤 종료</option>
+                    <option value="60" selected>1분 뒤 종료</option>
+                    <option value="300">5분 뒤 종료</option>
+                    <option value="600">10분 뒤 종료</option>
+                    <option value="-1">사용 안 함</option>
+                    <option value="custom">직접 입력</option>
+                  </select>
+                  <div id="custom-watchdog-container" class="hidden flex items-center gap-1.5 flex-1">
+                    <input id="input-custom-watchdog" type="number" min="1" max="86400" class="chzzk-input text-[11px] py-1 w-20 text-center" placeholder="초(sec)" />
+                    <span class="text-[11px] text-chzzk-muted">초</span>
+                    <button onclick="saveCustomWatchdogTimeout()" class="sub-btn !bg-chzzk-card hover:!border-chzzk-accent text-chzzk-accent text-[10px] py-1 px-2 font-medium cursor-pointer">저장</button>
+                  </div>
+                </div>
+
+                <!-- 자동 종료 시 Windows 알림 토글 -->
+                <div class="pt-2 border-t border-[#1E2738]/80 flex items-center justify-between">
+                  <div class="pr-2">
+                    <h3 class="settings-item-title">자동 종료 알림</h3>
+                  </div>
+                  <label class="toggle-switch">
+                    <input type="checkbox" id="toggle-shutdown-notify" aria-label="자동 종료 시 Windows 알림 받기" checked onchange="saveAppSettingField('notify_on_shutdown', this.checked, this.checked ? 'OBS 종료 또는 미감지로 자동 종료 시 알림을 받습니다.' : '자동 종료 시 알림 없이 조용히 종료됩니다.')">
+                    <span class="toggle-slider"></span>
+                  </label>
+                </div>
               </div>
-              <p id="ad-postpone-shortcut-status" class="text-[10px] font-medium text-emerald-400 leading-relaxed min-h-[14px]" role="status"></p>
+
             </div>
-            <div class="p-2.5 rounded-lg bg-[#0B0F15] border border-[#1E2738] space-y-1 text-[10px] text-slate-400 leading-relaxed">
-              <div class="font-bold text-slate-200 flex items-center gap-1">
-                <span>💡</span> <span>단축키 지정 안내 및 주의사항</span>
+          </section>
+          <section aria-labelledby="settings-server-title">
+            <h2 id="settings-server-title" class="settings-group-title">포트</h2>
+            <!-- 서버 포트 설정 & 충돌 방지 검사 -->
+            <div class="section-card p-2.5 bg-chzzk-card/70 border border-chzzk-border space-y-2">
+              <div class="flex items-center justify-between">
+                <div>
+                  <h3 class="settings-item-title">연결 포트</h3>
+                  <div class="text-[9px] text-chzzk-muted">충돌 시 임시 포트 사용</div>
+                </div>
+                <span id="badge-port-status" class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-950/80 text-emerald-400 border border-emerald-500/30 font-mono">
+                  현재 포트: 8081
+                </span>
               </div>
-              <ul class="list-disc list-inside space-y-0.5 text-[9.5px]">
-                <li><strong class="text-slate-300">키 조합</strong>: <code class="font-mono text-emerald-400">Ctrl</code> · <code class="font-mono text-emerald-400">Alt</code> · <code class="font-mono text-emerald-400">Shift</code> · <code class="font-mono text-emerald-400">Win</code> 중 1~3개와 일반 키 1개(최대 4키) 조합을 권장합니다. (예: <code class="font-mono">Ctrl + Shift + O</code>)</li>
-                <li><strong class="text-slate-300">입력 취소</strong>: 지정 대기 중 <code class="font-mono">Esc</code>를 누르면 취소되며, <code class="font-mono">Tab</code>은 다음 버튼으로 이동합니다.</li>
-                <li><strong class="text-slate-300">충돌 주의</strong>: 게임·채팅 입력과 겹치는 단독 키는 피하고, Windows/OBS 등에서 이미 사용 중인 전역 단축키는 등록이 거부될 수 있습니다.</li>
-              </ul>
+
+              <div id="port-fallback-banner" class="hidden p-2 rounded bg-amber-950/40 border border-amber-500/30 text-[10px] text-amber-300 leading-relaxed">
+                <div class="font-bold flex items-center gap-1 text-amber-300">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" class="flex-shrink-0" aria-hidden="true"><path d="M10.4 3.6a1.9 1.9 0 0 1 3.2 0l8 13.8A1.9 1.9 0 0 1 20 20.3H4a1.9 1.9 0 0 1-1.6-2.9l8-13.8Z" fill="#FBBF24"/><path d="M12 2.7c.7 0 1.3.3 1.6.9l8 13.8c.7 1.2-.2 2.9-1.6 2.9h-8V2.7Z" fill="#F59E0B" fill-opacity="0.45"/><rect x="10.8" y="8.6" width="2.4" height="5.8" rx="1.2" fill="#78350F"/><circle cx="12" cy="17.1" r="1.35" fill="#78350F"/></svg>
+                  <span>임시 대체 포트 사용 중</span>
+                </div>
+                <p id="port-fallback-reason" class="text-[9.5px] text-amber-200/80 mt-1"></p>
+              </div>
+
+              <div class="space-y-1.5 pt-0.5">
+                <div class="flex items-center gap-1.5">
+                  <div class="relative flex-1 min-w-[90px]">
+                    <input id="input-custom-port" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="5" class="chzzk-input text-[11px] py-1.5 pr-6 w-full text-center font-mono placeholder:text-slate-500" placeholder="포트 (1024~65535)" />
+                    <button id="port-clear" type="button" class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-chzzk-danger text-xs font-bold leading-none cursor-pointer" style="display:none;" title="포트 지우기" onclick="clearCustomPort()">✕</button>
+                  </div>
+                  <button type="button" onclick="checkCustomPort()" class="!w-auto px-3 py-1.5 rounded bg-[#161F2E] border border-[#243044] hover:border-chzzk-accent text-chzzk-accent text-[11px] font-semibold whitespace-nowrap cursor-pointer transition-colors">
+                    점검
+                  </button>
+                  <button type="button" onclick="saveCustomPort()" class="!w-auto px-3 py-1.5 rounded bg-[#161F2E] border border-[#243044] hover:border-emerald-400 text-emerald-400 text-[11px] font-semibold whitespace-nowrap cursor-pointer transition-colors">
+                    저장
+                  </button>
+                </div>
+                <div id="port-check-result" class="text-[10px] leading-tight min-h-[14px] text-chzzk-muted px-0.5 font-medium"></div>
+              </div>
+            </div>
+
+          </section>
+
+          <section class="semantic-group" aria-labelledby="settings-behavior-title">
+            <h2 id="settings-behavior-title" class="settings-group-title">고급 설정</h2>
+            <div class="group-rows">
+              <!-- 프로그램 시작 시 독 팝업창 자동 열기 설정 -->
+              <div class="section-card p-2.5 bg-chzzk-card/70 border border-chzzk-border space-y-2">
+                <div class="flex items-center justify-between">
+                  <div class="pr-2">
+                    <h3 class="settings-item-title">앱 시작 시 독 창 열기</h3>
+                  </div>
+                  <label class="toggle-switch">
+                    <input type="checkbox" id="toggle-popup-on-start" aria-label="프로그램 시작 시 독 팝업창 열기" onchange="saveAppSettingField('popup_on_start', this.checked, this.checked ? '프로그램 시작 시 독 팝업창이 자동으로 열립니다.' : '프로그램 시작 시 팝업창을 띄우지 않고 트레이로만 실행됩니다.')">
+                    <span class="toggle-slider"></span>
+                  </label>
+                </div>
+              </div>
+
+              <!-- 웹뷰 GPU 하드웨어 가속 설정 -->
+              <div class="section-card p-2.5 bg-chzzk-card/70 border border-chzzk-border space-y-2">
+                <div class="flex items-center justify-between">
+                  <div class="pr-2">
+                    <h3 class="settings-item-title">GPU 가속</h3>
+                    <div class="text-[9px] text-chzzk-muted leading-tight mt-0.5">창을 다시 열면 적용됩니다.</div>
+                  </div>
+                  <label class="toggle-switch">
+                    <input type="checkbox" id="toggle-enable-gpu" aria-label="GPU 하드웨어 가속" onchange="saveAppSettingField('enable_gpu', this.checked, this.checked ? '웹뷰 GPU 하드웨어 가속이 활성화되었습니다. (창을 다시 열 때 적용)' : '웹뷰 GPU 하드웨어 가속이 비활성화되었습니다. (CPU 렌더링, 창을 다시 열 때 적용)')">
+                    <span class="toggle-slider"></span>
+                  </label>
+                </div>
+              </div>
+
+              <!-- 외부 링크를 기본 브라우저로 열기 설정 -->
+              <div class="section-card p-2.5 bg-chzzk-card/70 border border-chzzk-border space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="pr-2 space-y-1">
+                    <h3 class="settings-item-title">기본 브라우저에서 링크 열기</h3>
+
+                    <div id="wrap-default-browser" class="hidden default-browser-label"><span>감지된 기본 브라우저</span> <strong id="label-default-browser"></strong></div>
+                  </div>
+                  <label class="toggle-switch">
+                    <input type="checkbox" id="toggle-external-browser" aria-label="외부 브라우저 사용" onchange="saveAppSettingField('external_browser_guard', this.checked, this.checked ? '외부 링크 클릭 시 기본 브라우저로 열립니다.' : '외부 링크 클릭 시 웹뷰 내에서 열립니다.')">
+                    <span class="toggle-slider"></span>
+                  </label>
+                </div>
+              </div>
+
             </div>
           </section>
         </div>
 
-        <!-- ===== TAB 1: 일반 (OBS 연동 · 앱 실행 · 시스템) ===== -->
-        <div id="tab-content-general" class="space-y-2.5">
-          <div class="text-[10px] font-bold text-[#00FFA3] tracking-wider px-0.5">OBS 연동</div>
-          <!-- 앱 자동 시작 (스크립트 설치 관리 카드) -->
-          <div class="section-card py-2.5 px-3 border border-[#1E2738] bg-[#0B1017]">
-            <div class="flex items-center justify-between">
-              <div class="min-w-0 pr-2">
-                <span class="text-xs font-bold text-slate-100">🚀 앱 자동 시작</span>
-              </div>
-              <div class="flex items-center gap-2 flex-shrink-0">
-                <button type="button" onclick="browseAndInstallObsFolder()" class="text-slate-500 hover:text-[#00FFA3] text-[9px] transition-colors cursor-pointer" title="OBS 설치 폴더(obs-studio 등)를 선택해 위치를 변경합니다">
-                  위치 변경
-                </button>
-                <button type="button" id="btn-obs-script-reinstall" onclick="reinstallObsScript()" class="hidden text-slate-500 hover:text-amber-400 text-[9px] transition-colors cursor-pointer" title="현재 경로 또는 새 경로에 스크립트를 다시 설치합니다">
-                  재설치
-                </button>
-                <button type="button" id="btn-obs-script-action" onclick="handleObsScriptAction()" class="px-3 py-1.5 text-[11px] font-bold rounded transition-all cursor-pointer bg-[#161F2E] border border-[#243044] text-slate-300 hover:text-white">
-                  확인 중...
-                </button>
-              </div>
-            </div>
-            <div id="obs-script-path-info" class="hidden mt-1 text-[9px] text-slate-500 truncate"></div>
-            <div id="obs-script-warning-box" class="hidden mt-1.5 px-2 py-1.5 rounded bg-amber-500/10 border border-amber-500/40 text-[10px] text-amber-300 leading-snug"></div>
-
-            <!-- OBS 스크립트 1회 등록 가이드 (적용 방법 아코디언) -->
-            <div class="mt-2 pt-1.5 border-t border-[#1E2738]/80">
-              <button type="button" id="btn-obs-script-guide-toggle" onclick="toggleObsScriptGuide()" aria-expanded="false" class="w-full flex items-center justify-between text-[11px] font-semibold text-slate-300 hover:text-[#00FFA3] transition-colors cursor-pointer py-0.5">
-                <span class="flex items-center gap-1"><span>💡</span><span>적용 방법</span></span>
-                <span id="obs-script-guide-arrow" class="text-[10px] text-slate-400 transition-transform duration-150">▸</span>
-              </button>
-              <div id="obs-script-guide-box" class="hidden mt-1.5 pt-1.5 border-t border-[#1E2738]/60 text-[10px] text-slate-400 leading-relaxed">
-                <div class="font-semibold text-slate-200 mb-1">OBS 스크립트 등록 순서 (최초 1회)</div>
-                <ol class="list-decimal list-inside space-y-1 text-slate-300">
-                  <li>OBS 상단 메뉴 <span class="text-[#00FFA3] font-semibold">[도구]</span> ➔ <span class="text-[#00FFA3] font-semibold">[스크립트]</span> 클릭</li>
-                  <li><span class="text-white font-bold">[+]</span> 버튼 클릭 후 <code class="text-slate-300 bg-slate-800 px-1 py-0.5 rounded">chzzk_dock_launcher.lua</code> 추가</li>
-                  <li>스크립트 선택 후 옵션 설정 완료</li>
-                </ol>
-                <div class="mt-1.5 text-[9.5px] text-slate-400">
-                  ※ OBS 33 이상은 <code class="text-slate-300 bg-slate-800 px-1 py-0.5 rounded">core\frontend-tools\data\scripts</code>, 32 이하는 <code class="text-slate-300 bg-slate-800 px-1 py-0.5 rounded">data\obs-plugins\frontend-tools\scripts</code>에 설치됩니다. OBS 33으로 업데이트한 경우 새 경로의 스크립트를 <span class="text-white font-semibold">[+]</span>로 다시 등록해 주세요.
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- OBS 자동 종료 대기 시간 설정 & 알림 토글 -->
-          <div class="section-card p-2.5 bg-chzzk-card/70 border border-chzzk-border space-y-2">
-            <div>
-              <div class="text-xs font-bold text-slate-100">⏱️ OBS와 함께 종료</div>
-            </div>
-            <div class="flex items-center gap-2">
-              <select id="select-watchdog-timeout" onchange="onWatchdogTimeoutChange(this.value)" class="chzzk-input text-[11px] py-1 flex-1">
-                <option value="0">즉시 종료 (OBS 종료 시 즉시)</option>
-                <option value="10">10초 뒤 종료</option>
-                <option value="30">30초 뒤 종료</option>
-                <option value="60" selected>1분 뒤 종료 (기본값)</option>
-                <option value="300">5분 뒤 종료</option>
-                <option value="600">10분 뒤 종료</option>
-                <option value="-1">사용 안 함 (자동 종료 비활성화)</option>
-                <option value="custom">직접 입력</option>
-              </select>
-              <div id="custom-watchdog-container" class="hidden flex items-center gap-1.5 flex-1">
-                <input id="input-custom-watchdog" type="number" min="1" max="86400" class="chzzk-input text-[11px] py-1 w-20 text-center" placeholder="초(sec)" />
-                <span class="text-[11px] text-chzzk-muted">초</span>
-                <button onclick="saveCustomWatchdogTimeout()" class="sub-btn !bg-chzzk-card hover:!border-chzzk-accent text-chzzk-accent text-[10px] py-1 px-2 font-medium cursor-pointer">저장</button>
-              </div>
-            </div>
-
-            <!-- 자동 종료 시 Windows 알림 토글 -->
-            <div class="pt-2 border-t border-[#1E2738]/80 flex items-center justify-between">
-              <div class="pr-2">
-                <div class="text-xs font-bold text-slate-100">🔔 자동 종료 시 Windows 알림 받기</div>
-              </div>
-              <label class="toggle-switch">
-                <input type="checkbox" id="toggle-shutdown-notify" aria-label="자동 종료 시 Windows 알림 받기" onchange="saveAppSettingField('notify_on_shutdown', this.checked, this.checked ? 'OBS 종료 또는 미감지로 자동 종료 시 알림을 받습니다.' : '자동 종료 시 알림 없이 조용히 종료됩니다.')" checked>
-                <span class="toggle-slider"></span>
-              </label>
-            </div>
-          </div>
-
-          <div class="text-[10px] font-bold text-[#00FFA3] tracking-wider px-0.5 pt-1">앱 실행 · 웹뷰</div>
-          <!-- 프로그램 시작 시 독 팝업창 자동 열기 설정 -->
-          <div class="section-card p-2.5 bg-chzzk-card/70 border border-chzzk-border space-y-2">
-            <div class="flex items-center justify-between">
-              <div class="pr-2">
-                <div class="text-xs font-bold text-slate-100">🖥️ 프로그램 시작 시 독 팝업창 열기</div>
-              </div>
-              <label class="toggle-switch">
-                <input type="checkbox" id="toggle-popup-on-start" aria-label="프로그램 시작 시 독 팝업창 열기" onchange="saveAppSettingField('popup_on_start', this.checked, this.checked ? '프로그램 시작 시 독 팝업창이 자동으로 열립니다.' : '프로그램 시작 시 팝업창을 띄우지 않고 트레이로만 실행됩니다.')">
-                <span class="toggle-slider"></span>
-              </label>
-            </div>
-          </div>
-
-          <!-- 웹뷰 GPU 하드웨어 가속 설정 -->
-          <div class="section-card p-2.5 bg-chzzk-card/70 border border-chzzk-border space-y-2">
-            <div class="flex items-center justify-between">
-              <div class="pr-2">
-                <div class="text-xs font-bold text-slate-100">⚡ 웹뷰 GPU 하드웨어 가속</div>
-                <div class="text-[9px] text-chzzk-muted leading-tight mt-0.5">화면 깨짐 및 WebView 동작 이상시 해제(재실행 권장)</div>
-              </div>
-              <label class="toggle-switch">
-                <input type="checkbox" id="toggle-enable-gpu" aria-label="GPU 하드웨어 가속" onchange="saveAppSettingField('enable_gpu', this.checked, this.checked ? '웹뷰 GPU 하드웨어 가속이 활성화되었습니다. (창을 다시 열 때 적용)' : '웹뷰 GPU 하드웨어 가속이 비활성화되었습니다. (CPU 렌더링, 창을 다시 열 때 적용)')">
-                <span class="toggle-slider"></span>
-              </label>
-            </div>
-          </div>
-
-          <!-- 외부 링크 기본 브라우저 열기 설정 -->
-          <div class="section-card p-2.5 bg-chzzk-card/70 border border-chzzk-border space-y-2">
-            <div class="flex items-center justify-between gap-2">
-              <div class="pr-2 space-y-1">
-                <div class="text-xs font-bold text-slate-100">🔗 외부 링크 기본 브라우저 열기</div>
-                <div class="text-[9px] text-chzzk-muted leading-tight">Safe Browsing 보호를 위해 기본 브라우저 연결을 권장합니다.</div>
-                <div id="wrap-default-browser" class="hidden inline-flex items-stretch rounded-md overflow-hidden border border-[#26354D] text-[9.5px] leading-none w-fit">
-                  <span class="px-1.5 py-1 bg-[#161F2E] text-slate-300 font-semibold border-r border-[#26354D]">감지된 기본 브라우저</span>
-                  <span id="label-default-browser" class="px-1.5 py-1 font-mono font-bold bg-sky-950/90 text-sky-400"></span>
-                </div>
-              </div>
-              <label class="toggle-switch">
-                <input type="checkbox" id="toggle-external-browser" aria-label="외부 브라우저 사용" onchange="saveAppSettingField('external_browser_guard', this.checked, this.checked ? '외부 링크 클릭 시 기본 브라우저로 열립니다.' : '외부 링크 클릭 시 웹뷰 내에서 열립니다.')">
-                <span class="toggle-slider"></span>
-              </label>
-            </div>
-          </div>
-
-          <div class="text-[10px] font-bold text-[#00FFA3] tracking-wider px-0.5 pt-1">네트워크 · 서버</div>
-          <!-- 서버 포트 설정 & 충돌 방지 검사 -->
-          <div class="section-card p-2.5 bg-chzzk-card/70 border border-chzzk-border space-y-2">
-            <div class="flex items-center justify-between">
-              <div>
-                <div class="text-xs font-bold text-slate-100">🌐 서버 포트 설정</div>
-                <div class="text-[9px] text-chzzk-muted">기본 포트: 8081 (충돌 시 안전한 랜덤 포트 자동 전환)</div>
-              </div>
-              <span id="badge-port-status" class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-950/80 text-emerald-400 border border-emerald-500/30 font-mono">
-                현재 포트: 8081
-              </span>
-            </div>
-
-            <div id="port-fallback-banner" class="hidden p-2 rounded bg-amber-950/40 border border-amber-500/30 text-[10px] text-amber-300 leading-relaxed">
-              <div class="font-bold flex items-center gap-1 text-amber-300">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" class="flex-shrink-0" aria-hidden="true"><path d="M10.4 3.6a1.9 1.9 0 0 1 3.2 0l8 13.8A1.9 1.9 0 0 1 20 20.3H4a1.9 1.9 0 0 1-1.6-2.9l8-13.8Z" fill="#FBBF24"/><path d="M12 2.7c.7 0 1.3.3 1.6.9l8 13.8c.7 1.2-.2 2.9-1.6 2.9h-8V2.7Z" fill="#F59E0B" fill-opacity="0.45"/><rect x="10.8" y="8.6" width="2.4" height="5.8" rx="1.2" fill="#78350F"/><circle cx="12" cy="17.1" r="1.35" fill="#78350F"/></svg>
-                <span>임시 대체 포트 사용 중</span>
-              </div>
-              <p id="port-fallback-reason" class="text-[9.5px] text-amber-200/80 mt-1"></p>
-            </div>
-
-            <div class="space-y-1.5 pt-0.5">
-              <div class="flex items-center gap-1.5">
-                <div class="relative flex-1 min-w-[90px]">
-                  <input id="input-custom-port" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="5" class="chzzk-input text-[11px] py-1.5 pr-6 w-full text-center font-mono placeholder:text-slate-500" placeholder="포트 (1024~65535)" />
-                  <button id="port-clear" type="button" onclick="clearCustomPort()" class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-chzzk-danger text-xs font-bold leading-none cursor-pointer" style="display:none;" title="포트 지우기">✕</button>
-                </div>
-                <button type="button" onclick="checkCustomPort()" class="!w-auto px-3 py-1.5 rounded bg-[#161F2E] border border-[#243044] hover:border-chzzk-accent text-chzzk-accent text-[11px] font-semibold whitespace-nowrap cursor-pointer transition-colors">
-                  🔍 점검
-                </button>
-                <button type="button" onclick="saveCustomPort()" class="!w-auto px-3 py-1.5 rounded bg-[#161F2E] border border-[#243044] hover:border-emerald-400 text-emerald-400 text-[11px] font-semibold whitespace-nowrap cursor-pointer transition-colors">
-                  💾 저장
-                </button>
-              </div>
-              <div id="port-check-result" class="text-[10px] leading-tight min-h-[14px] text-chzzk-muted px-0.5 font-medium"></div>
-            </div>
-          </div>
-        </div>
-
         <!-- ===== TAB 3: UI (인터페이스 설정) ===== -->
         <div id="tab-content-ui" class="space-y-2.5 hidden">
-          <div class="text-[10px] font-bold text-[#00FFA3] tracking-wider px-0.5">화면 표시</div>
+          <h2 class="settings-group-title">화면 표시</h2>
           <!-- 화면 배율 및 UI 표시 설정 카드 -->
           <div class="section-card p-2.5 bg-chzzk-card/70 border border-chzzk-border space-y-2.5">
             <div class="pb-2.5 border-b border-[#1E2738]/80 flex items-center justify-between gap-2">
               <div class="pr-2">
-                <div class="text-xs font-bold text-slate-100">🎨 화면 테마</div>
-                <div class="text-[9px] text-chzzk-muted leading-tight mt-0.5">기본 다크 모드와 라이트 모드를 전환합니다.</div>
+                <div class="text-xs font-bold text-slate-100">화면 테마</div>
+
               </div>
-              <button type="button" id="btn-theme-toggle" onclick="toggleThemeMode()" class="px-2.5 py-1.5 rounded-lg bg-[#161F2E] hover:bg-[#1E293B] border border-[#00FFA3]/40 text-[#00FFA3] text-[11px] font-bold flex items-center gap-1.5 cursor-pointer transition-all flex-shrink-0">
-                <span id="theme-toggle-icon">🌙</span>
-                <span id="theme-toggle-text">다크 모드</span>
-              </button>
+
+              <div class="theme-choice" role="group" aria-label="화면 테마">
+                <button type="button" data-theme-choice="dark" onclick="setThemeMode('dark')" aria-pressed="true">다크</button>
+                <button type="button" data-theme-choice="light" onclick="setThemeMode('light')" aria-pressed="false">라이트</button>
+              </div>
             </div>
 
             <div class="space-y-2">
               <div class="flex items-center justify-between gap-2">
                 <div>
-                  <span class="text-xs font-bold text-slate-100">🔤 독 화면 크기</span>
-                  <span id="font-scale-current-label" class="ml-1.5 text-[10px] text-chzzk-muted font-medium">120%</span>
+                  <span class="text-xs font-bold text-slate-100">화면 크기</span>
+                  <span hidden id="font-scale-current-label" class="ml-1.5 text-[10px] text-chzzk-muted font-medium">120%</span>
                 </div>
                 <div class="flex items-center gap-1">
                   <input id="input-font-scale-pct" type="number" min="50" max="400" step="1" value="120"
                     aria-label="독 화면 크기 백분율"
-                    onchange="commitFontScalePct(this.value)"
-                    onkeydown="if(event.key==='Enter'){this.blur();}"
-                    class="chzzk-input w-16 py-0.5 px-1.5 text-[11px] font-bold text-center text-[#00FFA3] font-mono" />
+                    class="chzzk-input w-16 py-0.5 px-1.5 text-[11px] font-bold text-center text-[#00FFA3] font-mono" onchange="commitFontScalePct(this.value)" onkeydown="if(event.key==='Enter'){this.blur();}" />
                   <span class="text-[11px] text-slate-400 font-bold">%</span>
                 </div>
               </div>
               <div class="space-y-1">
                 <input id="slider-font-scale" type="range" min="50" max="400" step="10" value="120" list="font-scale-ticks"
                   aria-label="독 화면 크기 슬라이더"
-                  oninput="onFontScaleSliderInput(this.value)"
-                  onchange="commitFontScalePct(this.value)"
-                  class="w-full h-1.5 bg-[#0B0F15] rounded-lg cursor-pointer accent-[#00FFA3]" />
+                  class="w-full h-1.5 bg-[#0B0F15] rounded-lg cursor-pointer accent-[#00FFA3]" oninput="onFontScaleSliderInput(this.value)" onchange="commitFontScalePct(this.value)" />
                 <datalist id="font-scale-ticks">
                   <option value="50"></option>
                   <option value="100"></option>
@@ -1447,11 +1438,8 @@
                   <option value="350"></option>
                   <option value="400"></option>
                 </datalist>
-                <div class="flex items-center justify-between text-[9px] text-slate-500 font-mono px-0.5">
+                <div class="font-scale-limits">
                   <span>50%</span>
-                  <span>100%</span>
-                  <span>200%</span>
-                  <span>300%</span>
                   <span>400%</span>
                 </div>
               </div>
@@ -1460,8 +1448,8 @@
             <!-- 시청자 수 표시 토글 -->
             <div class="pt-2 border-t border-[#1E2738]/80 flex items-center justify-between">
               <div class="pr-2">
-                <div class="text-xs font-bold text-slate-100">👀 시청자 수 표시</div>
-                <div class="text-[9px] text-chzzk-muted leading-tight mt-0.5">상단 헤더에 실시간 시청자 수 뱃지를 표시합니다.</div>
+                <div class="text-xs font-bold text-slate-100">시청자 수 표시</div>
+
               </div>
               <label class="toggle-switch">
                 <input type="checkbox" id="toggle-show-viewer-count" aria-label="시청자 수 표시" onchange="saveShowViewerCountSetting(this.checked)">
@@ -1473,41 +1461,27 @@
 
         <!-- ===== TAB 4: 앱 정보 (App Info) ===== -->
         <div id="tab-content-info" class="space-y-2.5 hidden">
-          <div class="text-[10px] font-bold text-[#00FFA3] tracking-wider px-0.5">업데이트</div>
+          <h2 class="settings-group-title">업데이트</h2>
           <!-- 소프트웨어 업데이트 -->
           <div class="section-card p-2.5 bg-chzzk-card/70 border border-chzzk-border space-y-2">
-            <div class="flex items-center justify-between">
-              <div>
-                <div class="text-[11px] font-semibold text-white/90 flex items-center gap-1.5">
-                  <span>🚀</span> <span>소프트웨어 업데이트</span>
-                </div>
-                <div class="text-[9.5px] text-chzzk-muted mt-0.5" id="label-update-status">
-                  현재 버전: <b class="text-slate-300 font-mono">{{APP_VERSION}}</b>
-                </div>
-              </div>
-              <span id="badge-update-status" class="px-2 py-0.5 rounded text-[9.5px] font-bold bg-emerald-950/80 text-emerald-400 border border-emerald-500/30">
-                최신 상태
-              </span>
-            </div>
 
-            <div id="update-action-row" class="flex items-center gap-1.5 pt-0.5">
-              <button type="button" id="btn-check-update" onclick="checkForUpdate(true)" class="flex-1 py-1.5 px-2 rounded bg-[#161F2E] border border-[#243044] hover:border-chzzk-accent text-chzzk-accent text-[11px] font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none">
-                <span>🔍</span> <span>업데이트 확인</span>
-              </button>
-              <button type="button" id="btn-run-update" onclick="openUpdateModal()" class="hidden flex-1 py-1.5 px-2 rounded bg-[#00FFA3] hover:bg-[#00E591] text-black text-[11px] font-bold transition-all cursor-pointer flex items-center justify-center gap-1 shadow-sm">
-                <span>⚡</span> <span id="label-run-update">지금 업데이트</span>
-              </button>
+            <div class="update-heading">
+              <div class="update-version"><span class="settings-item-title">현재 버전</span><strong id="label-update-status">{{APP_VERSION}}</strong><span id="update-channel" class="version-channel" hidden></span></div>
+              <div class="update-action-row">
+                <button type="button" id="btn-check-update" class="quiet-button disabled:opacity-50 disabled:cursor-not-allowed" onclick="checkForUpdate(true)">업데이트 확인</button>
+                <button type="button" id="btn-run-update" class="hidden py-1.5 px-2 rounded bg-[#00FFA3] hover:bg-[#00E591] text-black text-[11px] font-bold transition-all cursor-pointer" onclick="startUpdateDownload()">
+                  <span id="label-run-update">지금 업데이트</span>
+                </button>
+              </div>
             </div>
 
             <!-- 업데이트 자동 확인 토글 -->
-            <div class="pt-2 border-t border-chzzk-border/40 flex items-center justify-between">
+            <div class="update-options-first flex items-center justify-between">
               <div>
                 <div class="text-[11px] font-semibold text-white/90 flex items-center gap-1.5">
-                  <span>🔄</span> <span>시작 시 업데이트 자동 확인</span>
+                  <span>시작 시 확인</span>
                 </div>
-                <div class="text-[9.5px] text-chzzk-muted mt-0.5">
-                  앱 실행 시 새 버전을 자동으로 확인합니다. 끄면 수동으로만 확인합니다.
-                </div>
+
               </div>
               <label class="toggle-switch">
                 <input type="checkbox" id="toggle-auto-check-update" aria-label="자동 업데이트 확인" onchange="saveAppSettingField('auto_check_update', this.checked, this.checked ? '앱 시작 시 최신 버전을 자동으로 확인합니다.' : '업데이트 자동 확인이 해제되었습니다. 수동으로만 확인합니다.')">
@@ -1519,11 +1493,9 @@
             <div class="pt-2 border-t border-chzzk-border/40 flex items-center justify-between">
               <div>
                 <div class="text-[11px] font-semibold text-white/90 flex items-center gap-1.5">
-                  <span>🧪</span> <span>테스트 버전 업데이트 허용</span>
+                  <span>베타 업데이트 받기</span>
                 </div>
-                <div class="text-[9.5px] text-chzzk-muted mt-0.5">
-                  Beta, RC 등 개발/사전 릴리즈 버전 업데이트 알림을 받습니다.
-                </div>
+
               </div>
               <label class="toggle-switch">
                 <input type="checkbox" id="toggle-beta-updates" aria-label="베타 업데이트" onchange="saveBetaUpdatesSetting(this.checked)">
@@ -1532,24 +1504,17 @@
             </div>
           </div>
 
-          <div class="text-[10px] font-bold text-[#00FFA3] tracking-wider px-0.5 pt-1">라이선스 · 안내</div>
-          <!-- 오픈소스 라이선스 고지 (Open Source Licenses) -->
-          <div class="section-card p-2.5 bg-chzzk-card/70 border border-chzzk-border space-y-2">
-            <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-slate-100 flex items-center gap-1.5">
-                <span>📜</span> <span>오픈소스 라이선스</span>
-              </span>
-              <span class="text-[9px] text-slate-500">클릭하여 전문 확인</span>
-            </div>
 
-            <div class="space-y-1.5">
+          <section class="license-section" aria-labelledby="license-heading">
+            <header class="license-header">
+              <h2 id="license-heading" class="settings-group-title">오픈소스 라이선스</h2>
+            </header>
+            <div class="section-card license-list">
               <!-- wailsapp/go-webview2 -->
               <details class="group bg-[#0B0F15] rounded border border-[#1E2738] overflow-hidden">
                 <summary class="p-2 cursor-pointer flex items-center justify-between select-none hover:bg-[#161F2E] transition-colors text-[10.5px]">
                   <span class="font-mono font-medium text-slate-200">wailsapp/go-webview2</span>
-                  <span class="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-sky-950/80 text-sky-400 border border-sky-800/50">MIT</span>
-                </summary>
-                <div class="p-2.5 pt-1.5 border-t border-[#1E2738] bg-[#070A0F] text-[9.5px] font-mono text-slate-400 whitespace-pre-wrap leading-relaxed select-text max-h-36 overflow-y-auto">MIT License
+                  <span class="license-badge" data-kind="MIT" tabindex="0" aria-describedby="license-help-1">MIT</span><span role="tooltip" class="license-tip" id="license-help-1" lang="ko">사용·수정·배포할 수 있으며 저작권과 허가 고지를 유지해야 합니다.</span></summary><div lang="en" class="license-en p-2.5 pt-1.5 border-t border-[#1E2738] bg-[#070A0F] text-[9.5px] font-mono text-slate-400 whitespace-pre-wrap leading-relaxed select-text max-h-36 overflow-y-auto">MIT License
 
 Copyright (c) 2021 Lea Anthony
 
@@ -1576,9 +1541,7 @@ SOFTWARE.</div>
               <details class="group bg-[#0B0F15] rounded border border-[#1E2738] overflow-hidden">
                 <summary class="p-2 cursor-pointer flex items-center justify-between select-none hover:bg-[#161F2E] transition-colors text-[10.5px]">
                   <span class="font-mono font-medium text-slate-200">golang.org/x/sys</span>
-                  <span class="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-emerald-950/80 text-emerald-400 border border-emerald-800/50">BSD-3-Clause</span>
-                </summary>
-                <div class="p-2.5 pt-1.5 border-t border-[#1E2738] bg-[#070A0F] text-[9.5px] font-mono text-slate-400 whitespace-pre-wrap leading-relaxed select-text max-h-36 overflow-y-auto">Copyright (c) 2009 The Go Authors. All rights reserved.
+                  <span class="license-badge" data-kind="BSD-3-Clause" tabindex="0" aria-describedby="license-help-2">BSD-3-Clause</span><span role="tooltip" class="license-tip" id="license-help-2" lang="ko">재배포 시 고지를 유지하고 원저작자 이름을 홍보에 쓰려면 허가가 필요합니다.</span></summary><div lang="en" class="license-en p-2.5 pt-1.5 border-t border-[#1E2738] bg-[#070A0F] text-[9.5px] font-mono text-slate-400 whitespace-pre-wrap leading-relaxed select-text max-h-36 overflow-y-auto">Copyright (c) 2009 The Go Authors. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -1611,9 +1574,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.</div>
               <details class="group bg-[#0B0F15] rounded border border-[#1E2738] overflow-hidden">
                 <summary class="p-2 cursor-pointer flex items-center justify-between select-none hover:bg-[#161F2E] transition-colors text-[10.5px]">
                   <span class="font-mono font-medium text-slate-200">Tailwind CSS</span>
-                  <span class="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-sky-950/80 text-sky-400 border border-sky-800/50">MIT</span>
-                </summary>
-                <div class="p-2.5 pt-1.5 border-t border-[#1E2738] bg-[#070A0F] text-[9.5px] font-mono text-slate-400 whitespace-pre-wrap leading-relaxed select-text max-h-36 overflow-y-auto">MIT License
+                  <span class="license-badge" data-kind="MIT" tabindex="0" aria-describedby="license-help-3">MIT</span><span role="tooltip" class="license-tip" id="license-help-3" lang="ko">사용·수정·배포할 수 있으며 저작권과 허가 고지를 유지해야 합니다.</span></summary><div lang="en" class="license-en p-2.5 pt-1.5 border-t border-[#1E2738] bg-[#070A0F] text-[9.5px] font-mono text-slate-400 whitespace-pre-wrap leading-relaxed select-text max-h-36 overflow-y-auto">MIT License
 
 Copyright (c) Tailwind Labs, Inc.
 
@@ -1640,9 +1601,7 @@ SOFTWARE.</div>
               <details class="group bg-[#0B0F15] rounded border border-[#1E2738] overflow-hidden">
                 <summary class="p-2 cursor-pointer flex items-center justify-between select-none hover:bg-[#161F2E] transition-colors text-[10.5px]">
                   <span class="font-mono font-medium text-slate-200">Lucide Icons</span>
-                  <span class="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-purple-950/80 text-purple-400 border border-purple-800/50">ISC</span>
-                </summary>
-                <div class="p-2.5 pt-1.5 border-t border-[#1E2738] bg-[#070A0F] text-[9.5px] font-mono text-slate-400 whitespace-pre-wrap leading-relaxed select-text max-h-36 overflow-y-auto">ISC License
+                  <span class="license-badge" data-kind="ISC" tabindex="0" aria-describedby="license-help-4">ISC</span><span role="tooltip" class="license-tip" id="license-help-4" lang="ko">유·무료 사용과 배포를 허용하며 모든 복사본에 저작권과 허가 고지를 남겨야 합니다.</span></summary><div lang="en" class="license-en p-2.5 pt-1.5 border-t border-[#1E2738] bg-[#070A0F] text-[9.5px] font-mono text-slate-400 whitespace-pre-wrap leading-relaxed select-text max-h-36 overflow-y-auto">ISC License
 
 Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part of Feather (MIT). All other copyright (c) for Lucide are held by Lucide Contributors 2022.
 
@@ -1663,9 +1622,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.</div>
               <details class="group bg-[#0B0F15] rounded border border-[#1E2738] overflow-hidden">
                 <summary class="p-2 cursor-pointer flex items-center justify-between select-none hover:bg-[#161F2E] transition-colors text-[10.5px]">
                   <span class="font-mono font-medium text-slate-200">jchv/go-winloader</span>
-                  <span class="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-sky-950/80 text-sky-400 border border-sky-800/50">MIT</span>
-                </summary>
-                <div class="p-2.5 pt-1.5 border-t border-[#1E2738] bg-[#070A0F] text-[9.5px] font-mono text-slate-400 whitespace-pre-wrap leading-relaxed select-text max-h-36 overflow-y-auto">MIT License
+                  <span class="license-badge" data-kind="MIT" tabindex="0" aria-describedby="license-help-5">MIT</span><span role="tooltip" class="license-tip" id="license-help-5" lang="ko">사용·수정·배포할 수 있으며 저작권과 허가 고지를 유지해야 합니다.</span></summary><div lang="en" class="license-en p-2.5 pt-1.5 border-t border-[#1E2738] bg-[#070A0F] text-[9.5px] font-mono text-slate-400 whitespace-pre-wrap leading-relaxed select-text max-h-36 overflow-y-auto">MIT License
 
 Copyright (c) 2021 John Chadwick
 
@@ -1687,8 +1644,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.</div>
               </details>
-            </div>
-          </div>
+            </div></section>
 
           <!-- [LEG-01] 비공식 API 면책 조항 및 Rate Limiting 안내 -->
           <div class="p-2.5 rounded bg-chzzk-card/60 border border-chzzk-border text-[10px] text-chzzk-muted leading-relaxed">
@@ -1699,17 +1655,14 @@ SOFTWARE.</div>
             본 도구는 네이버 치지직 비공식 스튜디오 엔드포인트를 사용하며, 네이버 공식 서비스와 무관합니다. 트래픽 과부하 방지를 위해 3초 Rate Limiting이 적용되어 있습니다.
           </div>
 
-          <!-- 버전 정보 -->
-          <div class="text-[10px] text-chzzk-muted text-center pt-2">
-            <p class="font-medium text-white/70">CHZZK OBS Dock {{APP_VERSION}}</p>
-          </div>
+
         </div>
 
       </div>
     </div>
   </div>
 
-  <!-- ===== 자동 업데이트 다운로드 및 설치 모달 (modal-updater) ===== -->
+<!-- ===== 자동 업데이트 다운로드 및 설치 모달 (modal-updater) ===== -->
   <div id="modal-updater" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-[9999] flex items-center justify-center p-3 hidden" onclick="if(event.target===this) closeUpdateModal()">
     <div class="bg-[#111116] border border-[#262635] rounded-xl max-w-md w-full p-4 shadow-2xl space-y-3.5" onclick="event.stopPropagation()">
       <div class="flex items-center justify-between border-b border-[#1E1E2A] pb-2.5">

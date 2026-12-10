@@ -464,15 +464,6 @@ html[data-theme="light"] .mini-select:focus {
   border-color: #059669 !important;
   box-shadow: 0 0 0 2px rgba(5, 150, 105, 0.16) !important;
 }
-html[data-theme="light"] .shortcut-capture[aria-pressed="true"] {
-  background-color: #ECFDF5 !important;
-  border-color: #059669 !important;
-  box-shadow: 0 0 0 2px rgba(5, 150, 105, 0.16) !important;
-  color: #047857 !important;
-}
-html[data-theme="light"] .shortcut-capture:focus-visible {
-  outline-color: #059669 !important;
-}
 html[data-theme="light"] .chzzk-input::placeholder {
   color: #94A3B8 !important;
 }
@@ -849,9 +840,6 @@ html[data-theme="light"] .settings-nav-btn {
 }
 html[data-theme="light"] .settings-nav-container {
   border-color: #CBD5E1 !important;
-}
-html[data-theme="light"] .settings-nav-divider {
-  background: #CBD5E1 !important;
 }
 html[data-theme="light"] .settings-nav-btn:not(.active):hover {
   background: #E2E8F0 !important;

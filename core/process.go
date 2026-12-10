@@ -37,11 +37,11 @@ var (
 	iphlpapiDLL       = syscall.NewLazyDLL("iphlpapi.dll")
 	procGetOsTcpTable = iphlpapiDLL.NewProc("GetExtendedTcpTable")
 
-	procCloseHandle = kernel32.NewProc("CloseHandle")
-	procCreateT32Snap   = kernel32.NewProc("CreateToolhelp32Snapshot")
-	procProcess32FirstW = kernel32.NewProc("Process32FirstW")
-	procProcess32NextW  = kernel32.NewProc("Process32NextW")
-	procOpenProcess     = kernel32.NewProc("OpenProcess")
+	procCloseHandle                = kernel32.NewProc("CloseHandle")
+	procCreateT32Snap              = kernel32.NewProc("CreateToolhelp32Snapshot")
+	procProcess32FirstW            = kernel32.NewProc("Process32FirstW")
+	procProcess32NextW             = kernel32.NewProc("Process32NextW")
+	procOpenProcess                = kernel32.NewProc("OpenProcess")
 	procQueryFullProcessImageNameW = kernel32.NewProc("QueryFullProcessImageNameW")
 
 	procShellExecuteW               = shell32.NewProc("ShellExecuteW")
@@ -625,6 +625,15 @@ func resolveObsRootScriptsDir(rootDir string) string {
 	return filepath.Join(rootDir, "core", "frontend-tools", "data", "scripts")
 }
 
+// Obs33ScriptsDir detects the current layout even before its scripts directory exists.
+func Obs33ScriptsDir(path string) string {
+	root := DeriveObsRootDir(path)
+	if root == "" || detectObsMajorVersionFromRoot(root) < 33 {
+		return ""
+	}
+	return filepath.Join(root, "core", "frontend-tools", "data", "scripts")
+}
+
 // DetectObs33PathMigration: OBS 33 이상 경로(core\frontend-tools\data\scripts)로 설치할 때
 // 이전 32 이하 경로(data\obs-plugins\frontend-tools\scripts)에서 전환되었는지 감지합니다.
 func DetectObs33PathMigration(targetDir string, previousDirs ...string) bool {
@@ -1153,4 +1162,3 @@ func InstallLauncherScriptToObs(customDir string, scriptData []byte, previousDir
 
 	return "", fmt.Errorf("관리자 권한 프로세스 실행 후 최신 스크립트 반영을 확인하지 못했습니다")
 }
-

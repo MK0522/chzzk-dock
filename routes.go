@@ -141,7 +141,7 @@ func buildRouter() http.Handler {
 	wrap("GET /chzzkdock/streaming-urls", handleChzzkStreamingUrlsGet, true)
 	wrap("PUT /chzzkdock/streamkey", handleChzzkStreamKeyPut, true)
 	wrap("GET /chzzkdock/revenue/summary", handleChzzkRevenueSummaryGet, true)
-	wrap("GET /chzzkdock/profile", handleChzzkProfileGet, true)        // 치지직 쿠키 불필요 (공개 프로필)
+	wrap("GET /chzzkdock/profile", handleChzzkProfileGet, true) // 치지직 쿠키 불필요 (공개 프로필)
 	wrap("GET /chzzkdock/mypage", handleChzzkMyPageGet, true)
 	wrap("GET /chzzkdock/live-status", handleChzzkLiveStatusGet, true) // 치지직 쿠키 불필요 (공개 라이브 상태)
 	wrap("GET /chzzkdock/user-status", handleChzzkUserStatusGet, true)
@@ -344,7 +344,7 @@ func handleLogout(w http.ResponseWriter, r *http.Request) {
 }
 
 type webviewStderr struct {
-	pending string
+	pending        string
 	loginCompleted bool
 }
 
@@ -404,8 +404,12 @@ var newLoginCommand = func(exePath string) *exec.Cmd {
 
 func startWebview(cmd *exec.Cmd) error {
 	logPipe := &webviewStderr{}
-	if cmd.Stdout == nil { cmd.Stdout = logPipe }
-	if cmd.Stderr == nil { cmd.Stderr = logPipe }
+	if cmd.Stdout == nil {
+		cmd.Stdout = logPipe
+	}
+	if cmd.Stderr == nil {
+		cmd.Stderr = logPipe
+	}
 	if err := cmd.Start(); err != nil {
 		return err
 	}
@@ -1105,7 +1109,6 @@ func handleAppSettingsPut(w http.ResponseWriter, r *http.Request) {
 	}
 	st := core.LoadSettings()
 	themeUpdated := false
-	viewerUpdated := false
 
 	if v, ok := patch["font_scale"].(float64); ok && v > 0 {
 		st.SetFontScale(v)
@@ -1116,7 +1119,6 @@ func handleAppSettingsPut(w http.ResponseWriter, r *http.Request) {
 	}
 	if v, ok := patch["show_viewer_count"].(bool); ok {
 		st.SetShowViewerCount(v)
-		viewerUpdated = true
 	}
 	if v, ok := patch["auto_check_update"].(bool); ok {
 		st.SetAutoCheckUpdate(v)
@@ -1172,8 +1174,24 @@ func handleAppSettingsPut(w http.ResponseWriter, r *http.Request) {
 	if themeUpdated {
 		broadcastDockEvent("theme", st.GetThemeMode())
 	}
-	if viewerUpdated {
-		if b, err := json.Marshal(map[string]any{"show_viewer_count": st.IsShowViewerCount()}); err == nil {
+	changedControls := map[string]any{}
+	for field, value := range map[string]any{
+		"font_scale":             st.FontScale,
+		"show_viewer_count":      st.IsShowViewerCount(),
+		"popup_on_start":         st.IsPopupOnStart(),
+		"notify_on_shutdown":     st.IsNotifyOnShutdown(),
+		"enable_gpu":             st.IsEnableGPU(),
+		"external_browser_guard": st.IsExternalBrowserGuard(),
+		"enable_beta_updates":    st.IsEnableBetaUpdates(),
+		"auto_check_update":      st.IsAutoCheckUpdate(),
+		"watchdog_timeout_sec":   st.WatchdogTimeoutSec,
+	} {
+		if _, present := patch[field]; present {
+			changedControls[field] = value
+		}
+	}
+	if len(changedControls) > 0 {
+		if b, err := json.Marshal(changedControls); err == nil {
 			broadcastDockEvent("app-settings", string(b))
 		}
 	}
@@ -1258,18 +1276,28 @@ var (
 func handleObsScriptStatus(w http.ResponseWriter, r *http.Request) {
 	scriptsDir, detected := detectObsScriptsDir()
 	st := core.LoadSettings()
+	savedDir := strings.TrimSpace(st.ObsScriptsDir)
 
 	// 사용자가 직접 지정/설치했던 커스텀 경로가 디스크에 존재하면 우선 반영
-	if savedDir := strings.TrimSpace(st.ObsScriptsDir); savedDir != "" {
+	if savedDir != "" {
 		if info, err := os.Stat(savedDir); err == nil && info.IsDir() {
 			scriptsDir = savedDir
 			detected = true
 		}
 	}
 
+	previousDir := scriptsDir
+	newLayoutDir := core.Obs33ScriptsDir(scriptsDir)
+	if newLayoutDir != "" {
+		scriptsDir, detected = newLayoutDir, true
+		if savedDir != "" && strings.EqualFold(core.DeriveObsRootDir(savedDir), core.DeriveObsRootDir(scriptsDir)) {
+			previousDir = savedDir
+		}
+	}
 	installed, needsUpdate, installedVer, latestVer := core.CheckScriptStatusWithVersion(scriptsDir, getLauncherScriptData())
-	valid, warning := core.ValidateObsScriptsDir(scriptsDir, scriptsDir)
-	shouldPrompt := installed && needsUpdate && (st.SkipScriptVersion < latestVer)
+	needsRelocation := newLayoutDir != "" && !installed && core.DetectObs33PathMigration(scriptsDir, previousDir)
+	valid, warning := core.ValidateObsScriptsDir(scriptsDir, core.DeriveObsRootDir(scriptsDir))
+	shouldPrompt := needsRelocation || installed && needsUpdate && st.SkipScriptVersion < latestVer
 
 	respondOK(w, map[string]any{
 		"code":              200,
@@ -1277,8 +1305,11 @@ func handleObsScriptStatus(w http.ResponseWriter, r *http.Request) {
 		"valid":             valid,
 		"warning":           warning,
 		"path":              scriptsDir,
+		"install_root":      core.DeriveObsRootDir(scriptsDir),
 		"installed":         installed,
 		"needs_update":      needsUpdate,
+		"needs_relocation":  needsRelocation,
+		"previous_path":     previousDir,
 		"installed_version": installedVer,
 		"latest_version":    latestVer,
 		"should_prompt":     shouldPrompt,
@@ -1286,7 +1317,7 @@ func handleObsScriptStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleBrowseObsFolder(w http.ResponseWriter, r *http.Request) {
-	selected, err := core.BrowseForObsFolder("OBS 설치 폴더(obs-studio)를 선택하세요")
+	selected, err := core.BrowseForObsFolder("OBS 설치 폴더 선택 (bin과 data가 들어 있는 obs-studio 폴더)")
 	if err != nil {
 		respondErr(w, http.StatusInternalServerError, "OBS 설치 폴더 선택 중 오류가 발생했습니다.")
 		return
@@ -1303,6 +1334,7 @@ func handleBrowseObsFolder(w http.ResponseWriter, r *http.Request) {
 		"cancelled":         false,
 		"selected_path":     selected,
 		"resolved_path":     resolved,
+		"install_root":      core.DeriveObsRootDir(resolved),
 		"valid":             valid,
 		"warning":           warning,
 		"already_installed": installed && !needsUpdate,
@@ -1361,6 +1393,7 @@ func handleInstallObsScript(w http.ResponseWriter, r *http.Request) {
 		"message":        "OBS 스크립트 폴더에 성공적으로 추가되었습니다.",
 		"path":           installedPath,
 		"dir":            installedDir,
+		"install_root":   core.DeriveObsRootDir(installedDir),
 		"valid":          valid,
 		"warning":        warning,
 		"obs33_migrated": obs33Migrated,
@@ -1400,8 +1433,16 @@ func handleUpdateStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleExecuteUpdate(w http.ResponseWriter, r *http.Request) {
-	info, err := core.CheckForUpdate(runtimeAppVersion, false)
-	if err != nil || info == nil || info.DownloadURL == "" {
+	info, err := core.CheckForUpdate(runtimeAppVersion, true)
+	if err != nil || info == nil {
+		respondErr(w, http.StatusBadGateway, "최신 버전을 확인하지 못했습니다. 다시 시도하세요.")
+		return
+	}
+	if !info.HasUpdate {
+		respondOK(w, map[string]any{"code": 200, "info": info})
+		return
+	}
+	if info.DownloadURL == "" {
 		respondErr(w, http.StatusBadRequest, "사용 가능한 업데이트 정보를 찾을 수 없습니다.")
 		return
 	}
@@ -1410,7 +1451,7 @@ func handleExecuteUpdate(w http.ResponseWriter, r *http.Request) {
 		respondErr(w, http.StatusInternalServerError, "업데이트를 시작할 수 없습니다.")
 		return
 	}
-	respondOK(w, map[string]any{"code": 200, "message": "업데이트 다운로드를 시작했습니다."})
+	respondOK(w, map[string]any{"code": 200, "info": info, "message": "업데이트 다운로드를 시작했습니다."})
 }
 
 func sendNoCacheBytes(w http.ResponseWriter, content []byte, contentType string) {
