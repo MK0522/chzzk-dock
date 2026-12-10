@@ -1521,10 +1521,6 @@ async function initConnection() {
         onOpen: () => {
           if (typeof checkObsScriptStatus === 'function') checkObsScriptStatus();
           if (typeof loadAllDockSettings === 'function') loadAllDockSettings();
-          requestAnimationFrame(() => {
-            const active = document.querySelector('#settings-liquid-nav .settings-nav-btn.active');
-            if (typeof moveLiquidPill === 'function' && active) moveLiquidPill('settings-liquid-nav', active, false);
-          });
         }
       });
     }
@@ -1537,6 +1533,7 @@ async function initConnection() {
       tabs.forEach(t => {
         const btn = document.getElementById(`tab-btn-${t}`);
         const content = document.getElementById(`tab-content-${t}`);
+        btn?.setAttribute('aria-pressed', String(t === normalized));
         if (t === normalized) {
           if (btn) btn.classList.add('active');
           if (content) content.classList.remove('hidden');
@@ -1545,9 +1542,6 @@ async function initConnection() {
           if (content) content.classList.add('hidden');
         }
       });
-      if (typeof moveLiquidPill === 'function') {
-        moveLiquidPill('settings-liquid-nav', document.getElementById(`tab-btn-${normalized}`), true);
-      }
     }
 
 
@@ -2859,18 +2853,6 @@ async function initConnection() {
         btn.disabled = false;
         spinner.style.display = 'none';
         if (!liveSuccess) checkBroadcastStateDirty();
-      }
-    }
-
-    function syncAppSettingsFromDock(data) {
-      if (!data || typeof data !== 'object') return;
-      if (typeof data.show_viewer_count === 'boolean') {
-        showViewerCountState = data.show_viewer_count;
-        const toggle = document.getElementById('toggle-show-viewer-count');
-        if (toggle) toggle.checked = showViewerCountState;
-        if (typeof updateLiveStatusUI === 'function') {
-          updateLiveStatusUI(isCurrentlyLive, currentViewerCount);
-        }
       }
     }
 

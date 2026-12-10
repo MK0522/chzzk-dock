@@ -332,7 +332,9 @@
 
   <!-- WebSocket 통신 & 데이터 변환 스크립트 -->
   <script>
-    const WS_URL = 'ws://127.0.0.1:4455';
+    const OBS_LOOPBACK_HOSTS = ['127.0.0.1', '[::1]'];
+    let obsConnectionAttempt = 0;
+    let obsLoopbackIndex = 0;
     const POLL_INTERVAL = 500; // 0.5초 직통 주기
 
     let ws = null;
@@ -419,6 +421,7 @@
     let obsDiagInFlight = false;
     let obsDiagPinned = false;
     let obsConnState = 'connecting';
+    let lastObsHandshakeFailure = '';
 
     function renderObsDiagnosisPopover(d) {
       const titleEl = document.getElementById('stats-diag-title');
@@ -469,8 +472,14 @@
         stateEl.textContent = '열리지 않음';
       }
 
-      summaryEl.textContent = d.summary || '';
-      hintEl.textContent = d.hint || '';
+      if (d.status === 'ws_listening' && lastObsHandshakeFailure) {
+        titleEl.textContent = 'OBS 포트는 열려 있으나 연결에 실패했습니다';
+        summaryEl.textContent = lastObsHandshakeFailure;
+        hintEl.textContent = 'IPv4와 IPv6 로컬 주소에 번갈아 다시 연결합니다.';
+      } else {
+        summaryEl.textContent = d.summary || '';
+        hintEl.textContent = d.hint || '';
+      }
     }
 
     async function fetchObsWsDiagnosis(force = false) {
@@ -605,7 +614,8 @@
       }
     }
 
-    function connectOBS() {
+    async function connectOBS() {
+      const attempt = ++obsConnectionAttempt;
       if (wsReconnectTimer) {
         clearTimeout(wsReconnectTimer);
         wsReconnectTimer = null;
@@ -618,19 +628,44 @@
       if (!hasEverConnected && reconnectAttempts === 0) {
         setStatsConnectionUI('connecting');
       }
+      let port = 4455;
       try {
-        ws = new WebSocket(WS_URL);
+        const response = await Promise.race([
+          chzzkApi.getObsWsDiagnosis(),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('OBS 설정 조회 시간 초과')), 2000))
+        ]);
+        if (response.ok) {
+          const diagnosis = await response.json();
+          if (diagnosis.configFound && Number.isInteger(diagnosis.configuredPort) && diagnosis.configuredPort >= 1 && diagnosis.configuredPort <= 65535) {
+            port = diagnosis.configuredPort;
+          }
+        }
+      } catch (_) { /* 기본 포트로 연결 후 재시도 시 다시 조회 */ }
+      if (attempt !== obsConnectionAttempt) return;
+      let phase = 'WebSocket 접속';
+      const url = `ws://${OBS_LOOPBACK_HOSTS[obsLoopbackIndex]}:${port}`;
+      function tryOtherAddress() {
+        obsLoopbackIndex = (obsLoopbackIndex + 1) % OBS_LOOPBACK_HOSTS.length;
+      }
+      try {
+        const socket = new WebSocket(url);
+        ws = socket;
+        const handshakeTimer = setTimeout(() => {
+          if (ws === socket && !isConnected) socket.close();
+        }, 4000);
 
-        ws.onopen = () => {
-          // OBS v5는 연결 직후 op: 0 (Hello)을 전송하므로 대기
-        };
+        socket.onopen = () => { phase = 'OBS Hello 대기'; };
 
         ws.onmessage = async (e) => {
+          if (ws !== socket) return;
           try {
             const msg = JSON.parse(e.data);
             if (msg.op === 0) {
+              phase = msg.d?.authentication ? 'OBS 인증 응답 대기' : 'OBS 연결 확인 대기';
               await handleHello(msg.d);
             } else if (msg.op === 2) {
+              clearTimeout(handshakeTimer);
+              lastObsHandshakeFailure = '';
               isConnected = true;
               hasEverConnected = true;
               reconnectAttempts = 0;
@@ -648,7 +683,13 @@
           }
         };
 
-        ws.onclose = () => {
+        ws.onclose = event => {
+          clearTimeout(handshakeTimer);
+          if (ws !== socket) return;
+          if (!isConnected) {
+            lastObsHandshakeFailure = `${url} · ${phase} 실패 (종료 코드 ${event.code})`;
+            tryOtherAddress();
+          }
           isConnected = false;
           expectedNextPoll = 0;
           clearTimeout(pollTimer);
@@ -667,6 +708,8 @@
           }
         };
       } catch (err) {
+        lastObsHandshakeFailure = `${url} · ${phase} 실패`;
+        tryOtherAddress();
         reconnectAttempts++;
         if (reconnectAttempts <= MAX_LOADING_RETRIES) {
           setStatsConnectionUI('retrying', reconnectAttempts);

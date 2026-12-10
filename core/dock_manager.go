@@ -658,6 +658,11 @@ func getInstallerTempPath(version string) string {
 
 // CleanOldInstallers: 현재 버전과 다른 이전 임시 인스톨러 및 중단된 임시 파일(.tmp) 정리
 func CleanOldInstallers(currentVersion string) {
+	progressMu.Lock()
+	defer progressMu.Unlock()
+	if currentProgress.Active {
+		return
+	}
 	tempDir := os.TempDir()
 	keepName := filepath.Base(getInstallerTempPath(currentVersion))
 	if matches, err := filepath.Glob(filepath.Join(tempDir, "chzzk-dock-setup-*.exe*")); err == nil {
@@ -844,6 +849,11 @@ func CheckForUpdate(currentVersion string, force bool) (*UpdateInfo, error) {
 			return &UpdateInfo{HasUpdate: false, CurrentVersion: currentVersion}, nil
 		}
 		targetRelease = releases[0]
+		for _, release := range releases[1:] {
+			if CompareSemVer(release.TagName, targetRelease.TagName) > 0 {
+				targetRelease = release
+			}
+		}
 	} else {
 		if err := json.NewDecoder(resp.Body).Decode(&targetRelease); err != nil {
 			return nil, fmt.Errorf("릴리즈 응답 파싱 실패: %w", err)
@@ -851,6 +861,9 @@ func CheckForUpdate(currentVersion string, force bool) (*UpdateInfo, error) {
 	}
 
 	latestVer := targetRelease.TagName
+	if !filepath.IsLocal(latestVer) || filepath.Base(latestVer) != latestVer || strings.ContainsAny(latestVer, `<>:"/\|?*`) {
+		return nil, fmt.Errorf("릴리즈 버전 이름이 올바르지 않습니다")
+	}
 	hasUpdate := CompareSemVer(currentVersion, latestVer) < 0
 
 	// 🛡️ 절대 보안 원칙: 베타 업데이트 옵션이 꺼져있는 경우, 대상 버전이 Pre-release이거나

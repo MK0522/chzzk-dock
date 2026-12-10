@@ -453,10 +453,9 @@ func loginWndProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintp
 						deleteSessionCookiesInList(cm2, listPtr)
 						purgeSessionCookies(cm2)
 
-						fallbackTimer := time.AfterFunc(1500*time.Millisecond, func() {
-							releaseCm2()
-							postClose()
-						})
+						// A late WebView callback still owns this reference. The timer
+						// only requests window closure; release stays on the COM thread.
+						fallbackTimer := time.AfterFunc(1500*time.Millisecond, postClose)
 						cleanupPending := 2
 						onCleanupBarrier := func(bListPtr uintptr, bErr error) {
 							if bErr == nil && bListPtr != 0 {

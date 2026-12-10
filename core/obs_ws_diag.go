@@ -219,7 +219,7 @@ func diagnoseObsWebSocket(env obsDiagEnv) ObsWsDiagnosis {
 
 	cfg, cfgFound := readObsWsConfig(configDir)
 	port := DefaultObsWsPort
-	if cfgFound && cfg.ServerPort > 0 {
+	if cfgFound && cfg.ServerPort > 0 && cfg.ServerPort <= 65535 {
 		port = cfg.ServerPort
 	}
 
@@ -308,16 +308,7 @@ func diagnoseObsWebSocket(env obsDiagEnv) ObsWsDiagnosis {
 		return diag
 	}
 
-	// 7. 포트는 열려 있으나 통계 독 기본 포트(4455)와 다른 경우
-	if port != DefaultObsWsPort {
-		diag.Status = "port_mismatch"
-		diag.Title = fmt.Sprintf("OBS WebSocket 포트가 %d로 설정되어 있습니다", port)
-		diag.Summary = fmt.Sprintf("OBS WebSocket은 포트 %d에서 작동 중이지만 통계 독은 기본 포트 %d로 접속을 시도합니다.", port, DefaultObsWsPort)
-		diag.Hint = "OBS [도구 → WebSocket 서버 설정]에서 서버 포트를 4455로 맞춰 주세요."
-		return diag
-	}
-
-	// 8. 정상 리스닝 중
+	// 7. 정상 리스닝 중
 	diag.Status = "ws_listening"
 	diag.Title = fmt.Sprintf("OBS WebSocket(포트 %d) 정상 작동 중", port)
 	diag.Summary = fmt.Sprintf("OBS가 실행 중이며 포트 %d가 정상적으로 열려 있습니다.", port)

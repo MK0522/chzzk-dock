@@ -3,6 +3,12 @@
   if (typeof EventSource === 'undefined') return;
   const source = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const panels = {'settings-panel': () => toggleSettings(), 'urls-panel': () => toggleUrlsPanel(), 'remote-panel': () => toggleRemotePanel()};
+  // Committed values arrive via app-settings; do not overwrite them with a stale UI snapshot.
+  const savedSettingsControls = new Set([
+    'input-font-scale-pct', 'slider-font-scale', 'toggle-show-viewer-count', 'toggle-popup-on-start',
+    'toggle-shutdown-notify', 'toggle-enable-gpu', 'toggle-external-browser', 'toggle-beta-updates',
+    'toggle-auto-check-update'
+  ]);
   const modals = {
     'modal-preset-load': [() => openPresetLoadModal(), () => closePresetLoadModal()],
     'modal-thumbnail': [() => openThumbnailModal(), () => closeThumbnailModal()],
@@ -98,6 +104,7 @@
       state.draft = {...draft, tagList:[...currentTags], party:activeWatchParty, dropsSupported:isDropsSupported, dropsAvailable:currentDropsCampaignNo};
     }
     for (const control of document.querySelectorAll('input[id],select[id],textarea[id]')) {
+      if (savedSettingsControls.has(control.id)) continue;
       if (control.type === 'file' || control.type === 'password' || control.readOnly || /cookie|stream.?key|nid_|password|token|invite/i.test(control.id)) continue;
       state.controls[control.id] = {value:control.value, checked:control.checked};
     }
@@ -183,11 +190,14 @@
       if (state.tagInput) openTagInput(); else closeTagInput();
     }
     for (const [id, value] of Object.entries(state.controls || {})) {
+      if (savedSettingsControls.has(id)) continue;
       const control = el(id);
       if (!control || !['INPUT','SELECT','TEXTAREA'].includes(control.tagName) || control.type === 'file' || control.type === 'password' || control.readOnly) continue;
       control.value = value.value;
       if (typeof value.checked === 'boolean') control.checked = value.checked;
     }
+    const timeout = el('select-watchdog-timeout');
+    if (timeout && state.controls?.[timeout.id]) syncWatchdogTimeoutControls(timeout.value);
     window.renderWatchPartyList?.();
     syncStreamOptionIconButtons();
     setCategoryErrorState(Boolean(state.categoryError));

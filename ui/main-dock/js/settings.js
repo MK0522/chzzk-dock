@@ -52,17 +52,6 @@
       setFontScale(pct / 100, true);
     }
 
-    function toggleObsScriptGuide() {
-      const box = document.getElementById('obs-script-guide-box');
-      const btn = document.getElementById('btn-obs-script-guide-toggle');
-      const arrow = document.getElementById('obs-script-guide-arrow');
-      if (!box) return;
-      const opening = box.classList.contains('hidden');
-      box.classList.toggle('hidden', !opening);
-      if (btn) btn.setAttribute('aria-expanded', opening ? 'true' : 'false');
-      if (arrow) arrow.textContent = opening ? '▾' : '▸';
-    }
-
     var currentThemeMode = 'dark';
 
     function setThemeMode(mode, save = true) {
@@ -75,12 +64,11 @@
         localStorage.setItem('chzzk_theme_mode', normalized);
       } catch (_) {}
 
-      const iconEl = document.getElementById('theme-toggle-icon');
-      const textEl = document.getElementById('theme-toggle-text');
+      document.querySelectorAll('[data-theme-choice]').forEach(button => {
+        button.setAttribute('aria-pressed', String(button.dataset.themeChoice === normalized));
+      });
       const hdrIcon = document.getElementById('header-theme-icon');
       const drawerIcon = document.getElementById('drawer-theme-icon');
-      if (iconEl) iconEl.textContent = normalized === 'light' ? '☀️' : '🌙';
-      if (textEl) textEl.textContent = normalized === 'light' ? '라이트 모드' : '다크 모드';
       [hdrIcon, drawerIcon].forEach((wrap) => {
         if (!wrap) return;
         const moon = wrap.querySelector?.('.theme-icon-moon');
@@ -133,7 +121,7 @@
             }
           },
           onAppSettings: (s) => {
-            if (typeof syncAppSettingsFromDock === 'function') syncAppSettingsFromDock(s);
+            if (s && typeof s === 'object') applySavedDockControls(s);
           },
           onBroadcastUpdated: (b) => {
             if (typeof syncBroadcastFromDock === 'function') syncBroadcastFromDock(b);
@@ -153,16 +141,14 @@
 
 
     async function onWatchdogTimeoutChange(val) {
-      const customContainer = document.getElementById('custom-watchdog-container');
+      syncWatchdogTimeoutControls(val);
       const customInput = document.getElementById('input-custom-watchdog');
       if (val === 'custom') {
-        if (customContainer) customContainer.classList.remove('hidden');
         if (customInput) {
           customInput.focus();
           if (!customInput.value) customInput.value = '45';
         }
       } else {
-        if (customContainer) customContainer.classList.add('hidden');
         const sec = parseInt(val, 10);
         if (!isNaN(sec)) {
           await saveWatchdogTimeout(sec);
@@ -429,9 +415,6 @@
       updatePortClearButton();
 
       // 2. 폰트/화면 배율 & 테마 & 필터 커스텀 색상
-      if (typeof data.font_scale === 'number') {
-        setFontScale(data.font_scale, false);
-      }
       if (typeof data.theme_mode === 'string') {
         setThemeMode(data.theme_mode, false);
       }
@@ -452,92 +435,44 @@
         ? { ...data.collapsed_category_sections }
         : {};
 
-      // 3. 실시간 시청자 수
+      const browser = document.getElementById('label-default-browser');
+      if (browser) browser.textContent = data.default_browser || '';
+      document.getElementById('wrap-default-browser')?.classList.toggle('hidden', !data.default_browser);
+      applySavedDockControls(data);
+    }
+
+    function syncWatchdogTimeoutControls(value) {
+      document.getElementById('custom-watchdog-container')?.classList.toggle('hidden', value !== 'custom');
+    }
+
+    function applySavedDockControls(data) {
+      if (typeof data.font_scale === 'number') setFontScale(data.font_scale, false);
+      for (const [field, id] of Object.entries({
+        show_viewer_count: 'toggle-show-viewer-count',
+        popup_on_start: 'toggle-popup-on-start',
+        notify_on_shutdown: 'toggle-shutdown-notify',
+        enable_gpu: 'toggle-enable-gpu',
+        external_browser_guard: 'toggle-external-browser',
+        enable_beta_updates: 'toggle-beta-updates',
+        auto_check_update: 'toggle-auto-check-update'
+      })) {
+        const control = document.getElementById(id);
+        if (control && typeof data[field] === 'boolean') control.checked = data[field];
+      }
       if (typeof data.show_viewer_count === 'boolean') {
         showViewerCountState = data.show_viewer_count;
-        const toggleEl = document.getElementById('toggle-show-viewer-count');
-        if (toggleEl) toggleEl.checked = showViewerCountState;
-        if (typeof updateLiveStatusUI === 'function') {
-          updateLiveStatusUI((typeof isCurrentlyLive !== 'undefined') ? isCurrentlyLive : false, (typeof currentViewerCount !== 'undefined') ? currentViewerCount : 0);
+        if (typeof updateLiveStatusUI === 'function') updateLiveStatusUI(isCurrentlyLive, currentViewerCount);
+      }
+      const seconds = data.watchdog_timeout_sec ?? data.timeout_sec;
+      const select = document.getElementById('select-watchdog-timeout');
+      if (select && typeof seconds === 'number') {
+        const value = String(seconds);
+        select.value = Array.from(select.options).some(option => option.value === value) ? value : 'custom';
+        if (select.value === 'custom') {
+          const input = document.getElementById('input-custom-watchdog');
+          if (input) input.value = value;
         }
-      }
-
-      // 4. 시작 시 팝업창
-      const togglePopup = document.getElementById('toggle-popup-on-start');
-      if (togglePopup && typeof data.popup_on_start === 'boolean') {
-        togglePopup.checked = data.popup_on_start;
-      }
-
-      // 5. 자동 종료 알림
-      const toggleShutdown = document.getElementById('toggle-shutdown-notify');
-      if (toggleShutdown && typeof data.notify_on_shutdown === 'boolean') {
-        toggleShutdown.checked = data.notify_on_shutdown;
-      }
-
-      // 6. GPU 가속
-      const toggleGpu = document.getElementById('toggle-enable-gpu');
-      if (toggleGpu && typeof data.enable_gpu === 'boolean') {
-        toggleGpu.checked = data.enable_gpu;
-      }
-
-      // 7. 외부 브라우저 가드 & 기본 브라우저 명
-      const toggleExt = document.getElementById('toggle-external-browser');
-      if (toggleExt && typeof data.external_browser_guard === 'boolean') {
-        toggleExt.checked = data.external_browser_guard;
-      }
-      const labelBrowser = document.getElementById('label-default-browser');
-      const wrapBrowser = document.getElementById('wrap-default-browser');
-      if (labelBrowser && data.default_browser) {
-        if (wrapBrowser) wrapBrowser.classList.remove('hidden');
-        const rawName = data.default_browser;
-        labelBrowser.textContent = rawName;
-        const nameLower = rawName.toLowerCase();
-        let colorClass = "bg-slate-800/80 text-slate-300";
-        if (nameLower.includes('whale') || nameLower.includes('웨일')) {
-          colorClass = "bg-emerald-950/90 text-[#00FFA3]";
-        } else if (nameLower.includes('chrome') || nameLower.includes('크롬')) {
-          colorClass = "bg-amber-950/90 text-amber-300";
-        } else if (nameLower.includes('edge') || nameLower.includes('엣지')) {
-          colorClass = "bg-sky-950/90 text-sky-300";
-        } else if (nameLower.includes('firefox') || nameLower.includes('파이어폭스')) {
-          colorClass = "bg-orange-950/90 text-orange-400";
-        } else if (nameLower.includes('brave') || nameLower.includes('브레이브')) {
-          colorClass = "bg-rose-950/90 text-rose-400";
-        } else if (nameLower.includes('opera') || nameLower.includes('오페라')) {
-          colorClass = "bg-red-950/90 text-red-400";
-        }
-        labelBrowser.className = `px-1.5 py-1 font-mono font-bold ${colorClass}`;
-      }
-
-      // 8. 베타 업데이트
-      const toggleBeta = document.getElementById('toggle-beta-updates');
-      if (toggleBeta && typeof data.enable_beta_updates === 'boolean') {
-        toggleBeta.checked = data.enable_beta_updates;
-      }
-
-      // 9. 업데이트 자동 확인
-      const toggleAuto = document.getElementById('toggle-auto-check-update');
-      if (toggleAuto && typeof data.auto_check_update === 'boolean') {
-        toggleAuto.checked = data.auto_check_update;
-      }
-
-      // 10. OBS 자동 종료 대기 시간 (Watchdog)
-      const sec = (typeof data.watchdog_timeout_sec === 'number') ? data.watchdog_timeout_sec : data.timeout_sec;
-      if (typeof sec === 'number') {
-        const select = document.getElementById('select-watchdog-timeout');
-        const customContainer = document.getElementById('custom-watchdog-container');
-        const customInput = document.getElementById('input-custom-watchdog');
-        if (select) {
-          const presets = ['0', '10', '30', '60', '300', '600', '-1'];
-          if (presets.includes(String(sec))) {
-            select.value = String(sec);
-            if (customContainer) customContainer.classList.add('hidden');
-          } else {
-            select.value = 'custom';
-            if (customInput) customInput.value = sec;
-            if (customContainer) customContainer.classList.remove('hidden');
-          }
-        }
+        syncWatchdogTimeoutControls(select.value);
       }
     }
 
@@ -1619,20 +1554,35 @@
     const UPDATE_RESTART_TIMEOUT_MS = 90000;
 
 
+    function renderUpdateVersion(version) {
+      const value = document.getElementById('label-update-status');
+      const channel = document.getElementById('update-channel');
+      if (!value || !channel) return;
+      if (version) value.textContent = version;
+      channel.textContent = /-/.test(value.textContent.trim().split('+')[0]) ? '베타' : '안정';
+      channel.hidden = false;
+    }
+
+    renderUpdateVersion();
+
+    function renderUpdateActions(info) {
+      cachedUpdateInfo = info;
+      renderUpdateVersion(info.current_version);
+      document.getElementById('btn-check-update')?.classList.toggle('hidden', info.has_update);
+      document.getElementById('btn-run-update')?.classList.toggle('hidden', !info.has_update);
+      const label = document.getElementById('label-run-update');
+      if (label && info.has_update) label.textContent = info.latest_version + ' 업데이트';
+    }
+
     async function checkForUpdate(manual = false) {
       if (isCheckingUpdate) return;
       isCheckingUpdate = true;
 
       const btnCheck = document.getElementById('btn-check-update');
-      const badgeStatus = document.getElementById('badge-update-status');
-      const labelStatus = document.getElementById('label-update-status');
-      const btnRun = document.getElementById('btn-run-update');
-      const labelRun = document.getElementById('label-run-update');
-
       if (btnCheck) {
         btnCheck.disabled = true;
         if (manual) {
-          btnCheck.innerHTML = '<span>⏳</span> <span>확인 중...</span>';
+          btnCheck.textContent = '확인 중…';
         }
       }
 
@@ -1648,41 +1598,11 @@
         }
         const data = await res.json();
         if (data.code === 200 && data.info) {
-          cachedUpdateInfo = data.info;
+          if (isUpdateInProgress) return;
+          renderUpdateActions(data.info);
           if (data.info.has_update) {
-            if (badgeStatus) {
-              badgeStatus.className = 'px-2 py-0.5 rounded text-[9.5px] font-bold bg-amber-950/80 text-amber-400 border border-amber-500/30';
-              badgeStatus.textContent = `${data.info.latest_version} 출시`;
-            }
-            if (labelStatus) {
-              labelStatus.replaceChildren(
-                '현재: ',
-                domEl('b', { className: 'text-slate-300 font-mono', text: data.info.current_version || '' }),
-                ' ➔ 최신: ',
-                domEl('b', { className: 'text-[#00FFA3] font-mono', text: data.info.latest_version || '' })
-              );
-            }
-            if (btnRun) {
-              btnRun.classList.remove('hidden');
-              if (labelRun) labelRun.textContent = `${data.info.latest_version} 지금 업데이트`;
-            }
-
-            if (data.info.should_prompt) {
-              openUpdateModal();
-            }
+            if (data.info.should_prompt) openUpdateModal();
           } else {
-            if (badgeStatus) {
-              badgeStatus.className = 'px-2 py-0.5 rounded text-[9.5px] font-bold bg-emerald-950/80 text-emerald-400 border border-emerald-500/30';
-              badgeStatus.textContent = '최신 상태';
-            }
-            if (labelStatus) {
-              labelStatus.replaceChildren(
-                '현재 버전: ',
-                domEl('b', { className: 'text-slate-300 font-mono', text: data.info.current_version || '' }),
-                ' (최신)'
-              );
-            }
-            if (btnRun) btnRun.classList.add('hidden');
             if (manual) {
               showToast('✅ 최신 버전 사용 중', 'info', `현재 최신 버전(${data.info.current_version})을 사용하고 있습니다.`);
             }
@@ -1702,7 +1622,7 @@
         isCheckingUpdate = false;
         if (btnCheck) {
           btnCheck.disabled = false;
-          btnCheck.innerHTML = '<span>🔍</span> <span>업데이트 확인</span>';
+          btnCheck.textContent = '업데이트 확인';
         }
       }
     }
@@ -1753,7 +1673,7 @@
       if (status !== undefined && statusText) {
         const dotColor = tone === 'amber' ? 'bg-amber-400' : 'bg-[#00FFA3]';
         const dotPulse = pulse ? ' animate-pulse' : '';
-        statusText.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${dotColor}${dotPulse}"></span> ${status}`;
+        statusText.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${dotColor}${dotPulse}"></span> ${escapeHtml(status)}`;
       }
       if (size !== undefined && sizeDetail) sizeDetail.textContent = size;
       if (speed !== undefined && speedDetail) speedDetail.textContent = speed;
@@ -1802,10 +1722,7 @@
         if (typeof openUpdateModal === 'function') openUpdateModal(true);
         return;
       }
-      const promptView = document.getElementById('update-prompt-view');
-      const progressView = document.getElementById('update-progress-view');
-      if (promptView) promptView.classList.add('hidden');
-      if (progressView) progressView.classList.remove('hidden');
+      openUpdateModal(true);
       executeInstall();
     }
 
@@ -1867,7 +1784,7 @@
         : '대기 중...';
       setUpdateProgressUI({
         percent: p.percent,
-        status: p.percent >= 100 ? '무결성 검증 및 설치 준비 중...' : '인스톨러 파일 수신 중...',
+        status: p.percent >= 100 ? '무결성 검증 및 설치 준비 중...' : cachedUpdateInfo.latest_version + ' 다운로드 중…',
         pulse: true,
         size,
         speed
@@ -1930,13 +1847,7 @@
       document.getElementById('update-error-box')?.classList.add('hidden');
       isUpdateInProgress = true;
 
-      if (cachedUpdateInfo?.already_downloaded) {
-        setUpdateProgressUI({
-          percent: 100,
-          status: '보관된 인스톨러로 즉시 설치 실행 중...',
-          pulse: false
-        });
-      }
+      setUpdateProgressUI({ status: '최신 버전 확인 중…' });
 
       try {
         const res = await apiFetch('/execute-update', {
@@ -1947,6 +1858,15 @@
           throw new Error(execData.message || '업데이트 실행 요청 실패');
         }
 
+        renderUpdateActions(execData.info);
+        if (!execData.info.has_update) {
+          resetUpdaterState();
+          closeUpdateModal();
+          showToast('최신 버전을 사용 중입니다.', 'info');
+          return;
+        }
+        openUpdateModal(true);
+        setUpdateProgressUI({ status: execData.info.latest_version + ' 다운로드 중…' });
         updatePollTimer = setInterval(pollUpdateStatusOnce, 500);
       } catch (err) {
         resetUpdateModalToPrompt(err.message);
@@ -1954,51 +1874,33 @@
       }
     }
 
-    // ===== Account Logout & Session Clear (Option B: 깔끔한 계정 전환) =====
 
 
-    // ===== Account Logout & Session Clear (Option B: 깔끔한 계정 전환) =====
 
     function updateObsScriptUI() {
       const btn = document.getElementById('btn-obs-script-action');
-      const reinstallBtn = document.getElementById('btn-obs-script-reinstall');
+      const status = document.getElementById('obs-script-status');
+      const nextStep = document.getElementById('obs-script-next-step');
       const pathInfo = document.getElementById('obs-script-path-info');
       const warningBox = document.getElementById('obs-script-warning-box');
-      if (!btn) return;
+      if (!btn || !status || !nextStep) return;
 
-      if (currentObsStatus.installed) {
-        if (currentObsStatus.needs_update) {
-          btn.textContent = '🔄 스크립트 업데이트';
-          btn.disabled = false;
-          btn.className = 'px-3 py-1.5 text-[11px] font-bold rounded transition-all cursor-pointer bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-md font-extrabold';
-        } else {
-          btn.textContent = '✅ 설치 완료';
-          btn.disabled = true;
-          btn.className = 'px-3 py-1.5 text-[11px] font-bold rounded bg-emerald-950/80 border border-emerald-500/60 text-[#00FFA3] cursor-default shadow-sm';
-        }
-      } else {
-        btn.textContent = '📥 스크립트 설치';
-        btn.disabled = false;
-        btn.className = 'px-3 py-1.5 text-[11px] font-bold rounded transition-all cursor-pointer bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-md font-extrabold';
-      }
-
-      if (reinstallBtn) {
-        reinstallBtn.classList.toggle('hidden', !currentObsStatus.installed);
-      }
-
+      const requiresUpdate = currentObsStatus.needs_update || currentObsStatus.needs_relocation;
+      const installed = currentObsStatus.installed;
+      status.textContent = requiresUpdate ? '업데이트 필요' : installed ? '파일 설치됨' : '파일 미설치';
+      status.dataset.state = requiresUpdate ? 'update' : installed ? 'installed' : 'missing';
+      btn.textContent = requiresUpdate ? '업데이트' : installed ? '다시 설치' : '설치';
+      btn.disabled = false;
+      nextStep.hidden = !obsRegistrationNeeded || !installed || !!requiresUpdate;
+      nextStep.textContent = nextStep.hidden ? '' : '이제 OBS의 도구 → 스크립트에서 등록하세요.';
       if (pathInfo) {
-        if (currentObsStatus.path) {
-          pathInfo.textContent = `경로: ${currentObsStatus.path}`;
-          pathInfo.title = currentObsStatus.path;
-          pathInfo.classList.remove('hidden');
-        } else {
-          pathInfo.classList.add('hidden');
-        }
+        pathInfo.textContent = currentObsStatus.detected ? currentObsStatus.install_root || currentObsStatus.path || 'OBS 설치 폴더 미확인' : 'OBS 설치 폴더 미확인';
+        pathInfo.title = currentObsStatus.detected ? currentObsStatus.path || '' : '';
       }
 
       if (warningBox) {
         if (currentObsStatus.detected === false) {
-          warningBox.textContent = '⚠️ OBS 설치 위치를 자동으로 찾지 못했습니다. [위치 변경] 또는 [스크립트 설치]를 눌러 OBS 설치 폴더(obs-studio 등)를 선택해 주세요.';
+          warningBox.textContent = 'OBS를 찾지 못했습니다. [폴더 변경]을 눌러 OBS 설치 폴더를 선택하세요.';
           warningBox.classList.remove('hidden');
         } else if (currentObsStatus.valid === false && currentObsStatus.warning) {
           warningBox.textContent = `⚠️ ${currentObsStatus.warning}`;
@@ -2011,18 +1913,33 @@
 
 
     let hasPromptedObsScriptUpdate = false;
+    let obsRegistrationNeeded = false;
+
+    let obsScriptInstallInProgress = false;
 
     async function checkObsScriptStatus() {
+      if (obsScriptInstallInProgress) return;
       try {
         const res = await apiFetch('/obs-script-status');
         if (!res.ok) return;
         const data = await res.json();
+        if (obsScriptInstallInProgress) return;
         currentObsStatus = data;
         updateObsScriptUI();
 
         if (data.should_prompt && !hasPromptedObsScriptUpdate) {
           hasPromptedObsScriptUpdate = true;
-          promptObsScriptUpdate(data);
+          if (data.needs_relocation) {
+            const confirmed = await showConfirmModal({
+              title: 'OBS 33 스크립트 업데이트',
+              message: 'OBS 33 이상에서 스크립트 폴더가 바뀌었습니다. 새 경로에 설치할까요?',
+              confirmText: '업데이트',
+              cancelText: '나중에'
+            });
+            if (confirmed) await handleObsScriptAction();
+          } else {
+            promptObsScriptUpdate(data);
+          }
         }
       } catch (e) {
         console.warn('OBS script status check error:', e);
@@ -2076,9 +1993,16 @@
     }
 
 
+    function onObsScriptActionClick() {
+      if (currentObsStatus.installed && !currentObsStatus.needs_update && !currentObsStatus.needs_relocation) {
+        return reinstallObsScript();
+      }
+      return handleObsScriptAction();
+    }
+
     async function handleObsScriptAction(forceReinstall = false, previousDir = '') {
+      if (obsScriptInstallInProgress) return;
       const btn = document.getElementById('btn-obs-script-action');
-      const reinstallBtn = document.getElementById('btn-obs-script-reinstall');
       if (!forceReinstall && currentObsStatus.installed && !currentObsStatus.needs_update) return;
 
       if (!currentObsStatus.detected) {
@@ -2087,13 +2011,13 @@
       }
 
       const wasInstalled = !!currentObsStatus.installed;
-      const isUpdate = (wasInstalled && currentObsStatus.needs_update);
+      const isUpdate = currentObsStatus.needs_update || currentObsStatus.needs_relocation;
       const isReinstall = (forceReinstall && wasInstalled && !isUpdate);
+      obsScriptInstallInProgress = true;
       if (btn) {
         btn.disabled = true;
         btn.textContent = isUpdate ? '업데이트 중...' : (isReinstall ? '재설치 중...' : '설치 중...');
       }
-      if (reinstallBtn) reinstallBtn.disabled = true;
 
       try {
         const res = await apiFetch('/install-obs-script', {
@@ -2101,22 +2025,28 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             custom_dir: currentObsStatus.path || '',
-            previous_dir: previousDir || ''
+            previous_dir: previousDir || currentObsStatus.previous_path || ''
           })
         });
         const data = await res.json();
         if (res.ok && data.code === 200) {
+          const installedDir = data.dir || currentObsStatus.path || '';
+          const folderChanged = !!previousDir && previousDir.toLowerCase() !== installedDir.toLowerCase();
+          obsRegistrationNeeded ||= !wasInstalled || folderChanged || !!data.obs33_migrated;
           if (isUpdate) {
-            showToast('🎉 스크립트 업데이트 완료', 'success', '최신 버전의 chzzk_dock_launcher.lua가 적용되었습니다.');
+            showToast('OBS 스크립트 업데이트 완료', 'success');
           } else if (isReinstall) {
-            showToast('🎉 스크립트 재설치 완료', 'success', '새 위치에 chzzk_dock_launcher.lua를 다시 설치하고 이전 위치의 파일을 정리했습니다.');
+            showToast('OBS 스크립트 재설치 완료', 'success');
           } else {
             showToast('🎉 스크립트 파일 설치 완료', 'success', 'OBS [도구] ➔ [스크립트] ➔ [+] 버튼으로 chzzk_dock_launcher.lua를 등록해 주세요.');
           }
           currentObsStatus.installed = true;
           currentObsStatus.needs_update = false;
+          currentObsStatus.needs_relocation = false;
+          currentObsStatus.previous_path = '';
           currentObsStatus.detected = true;
           if (data.dir) currentObsStatus.path = data.dir;
+          currentObsStatus.install_root = data.install_root;
           if (typeof data.valid === 'boolean') currentObsStatus.valid = data.valid;
           currentObsStatus.warning = data.warning || '';
           if (currentObsStatus.latest_version) {
@@ -2127,7 +2057,7 @@
               showNoticeModal({
                 title: '📂 OBS 33 스크립트 경로 변경 안내',
                 message: 'OBS Studio 33 이상부터 스크립트 기본 폴더 경로가 변경되어 새 경로로 설치되었습니다.',
-                submessage: 'OBS [도구] ➔ [스크립트]에서 기존 항목이 동작하지 않으면 [+] 버튼으로 새 경로의 chzzk_dock_launcher.lua를 다시 등록해 주세요.',
+                submessage: 'OBS [도구 → 스크립트]에서 기존 항목을 제거하고, [+]로 새 경로의 chzzk_dock_launcher.lua를 다시 등록해 주세요.',
                 icon: '📂',
                 html: `
                   <div class="mt-2.5 p-2.5 rounded-lg bg-[#00FFA3]/10 border border-[#00FFA3]/30 text-[11px] text-slate-200 space-y-1 break-all">
@@ -2153,7 +2083,7 @@
       } catch (e) {
         showToast(isUpdate ? '업데이트 오류' : (isReinstall ? '재설치 오류' : '설치 오류'), 'error', e.message);
       } finally {
-        if (reinstallBtn) reinstallBtn.disabled = false;
+        obsScriptInstallInProgress = false;
         updateObsScriptUI();
       }
     }
@@ -2187,6 +2117,7 @@
             onClick: async () => {
               window.__resolveConfirmModal(true);
               currentObsStatus.path = resolvedPath;
+              currentObsStatus.install_root = '';
               currentObsStatus.detected = true;
               currentObsStatus.valid = false;
               currentObsStatus.warning = warningMsg || '';
@@ -2212,9 +2143,9 @@
       }
       if (currentObsStatus.installed && !currentObsStatus.needs_update && typeof showConfirmModal === 'function') {
         const confirmed = await showConfirmModal({
-          title: 'OBS 스크립트 재설치 확인',
-          message: '이미 설정된 위치에 동일한 최신 스크립트(chzzk_dock_launcher.lua)가 설치되어 있습니다.\n정말 다시 설치하시겠습니까?',
-          submessage: currentObsStatus.path ? `설치 위치: ${currentObsStatus.path}` : '',
+          title: 'OBS 스크립트를 다시 설치할까요?',
+          message: '현재 설치된 스크립트를 교체합니다.',
+          submessage: currentObsStatus.install_root || currentObsStatus.path || '',
           confirmText: '다시 설치',
           cancelText: '취소',
           icon: '🔄'
@@ -2237,9 +2168,9 @@
             }
             if (data.already_installed && typeof showConfirmModal === 'function') {
               const confirmed = await showConfirmModal({
-                title: 'OBS 스크립트 재설치 확인',
-                message: '선택한 위치에 이미 동일한 최신 스크립트(chzzk_dock_launcher.lua)가 설치되어 있습니다.\n정말 다시 설치하시겠습니까?',
-                submessage: `설치 위치: ${data.resolved_path}`,
+                title: 'OBS 스크립트를 다시 설치할까요?',
+                message: '선택한 폴더에 설치된 스크립트를 교체합니다.',
+                submessage: data.install_root || data.resolved_path,
                 confirmText: '다시 설치',
                 cancelText: '취소',
                 icon: '🔄'
@@ -2247,6 +2178,9 @@
               if (!confirmed) return;
             }
             currentObsStatus.path = data.resolved_path;
+            currentObsStatus.needs_relocation = false;
+            currentObsStatus.previous_path = '';
+            currentObsStatus.install_root = data.install_root;
             currentObsStatus.detected = true;
             currentObsStatus.valid = data.valid !== false;
             currentObsStatus.warning = data.warning || '';
@@ -2793,60 +2727,184 @@
         }).catch(() => {});
       }
     }
-function bindGlobalShortcut({ buttonId, clearId, statusId, endpoint }) {
-  const button = document.getElementById(buttonId);
-  const status = document.getElementById(statusId);
-  const clearBtn = document.getElementById(clearId);
-  if (!button || !status) return;
-  let pending = false;
+
+function bindGlobalShortcut(row, endpoint) {
+  const edit = row.querySelector('[data-edit]');
+  const keys = row.querySelector('[data-keys]');
+  const capture = row.querySelector('[data-capture]');
+  const clear = row.querySelector('[data-clear]');
+  const status = row.closest('.shortcut-section').querySelector('.shortcut-status');
+  const name = row.querySelector('strong').textContent;
+  let label = '';
+  let pending = true;
   let capturing = false;
-  let currentLabel = '';
-  function render() {
-    button.textContent = capturing ? '키 조합을 누르세요' : currentLabel || '단축키 지정';
-    button.setAttribute('aria-pressed', String(capturing));
+  const modifierKeys = { Control: 2, Alt: 1, Shift: 4, Meta: 8 };
+  const heldKeys = new Set();
+  let primaryKey = null;
+  let modifiers = 0;
+  let invalidChord = false;
+
+  function resetChord() {
+    heldKeys.clear();
+    primaryKey = null;
+    modifiers = 0;
+    invalidChord = false;
   }
+
+  function render() {
+    keys.replaceChildren();
+    if (label) {
+      for (const key of label.split(' + ')) keys.append(domEl('kbd', { text: key }));
+    } else {
+      keys.textContent = '미지정';
+    }
+    keys.hidden = capturing;
+    capture.hidden = !capturing;
+    edit.textContent = capturing ? '취소' : label ? '변경' : '지정';
+    edit.setAttribute('aria-label', name + ' 단축키 ' + edit.textContent);
+    edit.disabled = pending;
+    clear.hidden = capturing || !label;
+    clear.disabled = pending;
+  }
+
+  function stopCapture(restoreFocus) {
+    if (!capturing) return;
+    capturing = false;
+    resetChord();
+    render();
+    if (restoreFocus) edit.focus();
+  }
+
   async function save(shortcut) {
     if (pending) return;
     pending = true;
+    render();
     try {
       const response = await apiFetch(endpoint, { method: 'PUT', body: JSON.stringify(shortcut) });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.message || data.error || '단축키 등록에 실패했습니다.');
-      currentLabel = data.label || '';
-      status.textContent = data.key ? '단축키를 등록했습니다.' : '지정된 단축키가 없습니다.';
-    } catch (error) { status.textContent = error.message; }
-    finally { pending = false; render(); }
+      if (!response.ok) throw new Error(data.message || data.error || '단축키를 저장하지 못했습니다.');
+      label = data.label || '';
+      status.textContent = data.key ? '단축키를 저장했습니다.' : '바인딩을 제거했습니다.';
+      pending = false;
+      stopCapture(true);
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      pending = false;
+      render();
+    }
   }
-  button.addEventListener('click', () => { capturing = true; status.textContent = '조합키를 누르세요. Esc를 누르면 취소합니다.'; render(); });
-  button.addEventListener('blur', () => { if (capturing) { capturing = false; render(); } });
-  button.addEventListener('keydown', event => {
-    if (!capturing) return;
-    if (event.key === 'Tab' && !event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey) { capturing = false; render(); return; }
-    event.preventDefault();
-    if (event.key === 'Escape') { event.stopPropagation(); capturing = false; status.textContent = '단축키 지정을 취소했습니다.'; render(); return; }
-    if (event.repeat || ['Control', 'Alt', 'Shift', 'Meta'].includes(event.key)) return;
-    const modifiers = (event.altKey ? 1 : 0) | (event.ctrlKey ? 2 : 0) | (event.shiftKey ? 4 : 0) | (event.metaKey ? 8 : 0);
-    if ([event.altKey, event.ctrlKey, event.shiftKey, event.metaKey].filter(Boolean).length > 3) { status.textContent = '최대 4개 키까지 조합할 수 있습니다.'; return; }
-    const key = event.keyCode;
-    if (!key || key > 255) { status.textContent = '다른 키를 선택해 주세요.'; return; }
-    const label = [event.ctrlKey && 'Ctrl', event.altKey && 'Alt', event.shiftKey && 'Shift', event.metaKey && 'Win', event.key === ' ' ? 'Space' : event.key.toUpperCase()].filter(Boolean).join(' + ');
-    capturing = false;
+
+  edit.addEventListener('click', () => {
+    if (capturing) {
+      stopCapture(true);
+      status.textContent = '';
+      return;
+    }
+    capturing = true;
+    status.textContent = '';
     render();
-    save({ key, modifiers, label });
+    capture.focus();
   });
-  clearBtn?.addEventListener('click', () => { capturing = false; render(); save({ key: 0, modifiers: 0, label: '' }); });
-  apiFetch(endpoint).then(r => r.json()).then(data => { currentLabel = data.label || ''; render(); }).catch(error => { status.textContent = error.message; });
+  clear.addEventListener('click', async () => {
+    await save({ key: 0, modifiers: 0, label: '' });
+    if (!label && (document.activeElement === clear || document.activeElement === document.body)) edit.focus();
+  });
+  row.addEventListener('focusout', event => {
+    if (!pending && !row.contains(event.relatedTarget)) stopCapture(false);
+  });
+  capture.addEventListener('keydown', event => {
+    if (!capturing) return;
+    // Keep Tab and Shift+Tab available to reach the Cancel button by keyboard.
+    if (event.key === 'Tab' && !primaryKey && !event.ctrlKey && !event.altKey && !event.metaKey) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (pending || event.repeat || event.isComposing) return;
+    if (modifierKeys[event.key]) {
+      if (primaryKey) modifiers |= modifierKeys[event.key];
+      return;
+    }
+    const key = event.key === 'Escape' ? 27 : event.key === 'Tab' ? 9 : event.keyCode;
+    if (!key || key > 255) {
+      status.textContent = '다른 키 조합을 눌러 주세요.';
+      return;
+    }
+    const physicalKey = event.code || key;
+    heldKeys.add(physicalKey);
+    if (heldKeys.size > 1) {
+      invalidChord = true;
+      status.textContent = '일반 키는 하나만 누르세요.';
+      return;
+    }
+    primaryKey = { physicalKey, key, name: event.key === ' ' ? 'Space' : event.key.toUpperCase() };
+    modifiers = (event.altKey ? 1 : 0) | (event.ctrlKey ? 2 : 0) | (event.shiftKey ? 4 : 0) | (event.metaKey ? 8 : 0);
+  });
+  capture.addEventListener('keyup', event => {
+    if (!capturing) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (pending || !primaryKey) return;
+    const physicalKey = event.code || (event.key === 'Escape' ? 27 : event.key === 'Tab' ? 9 : event.keyCode);
+    heldKeys.delete(physicalKey);
+    if (invalidChord) {
+      if (!heldKeys.size) resetChord();
+      return;
+    }
+    if (physicalKey !== primaryKey.physicalKey && !(modifiers & modifierKeys[event.key])) return;
+    const pressed = [modifiers & 2 && 'Ctrl', modifiers & 1 && 'Alt', modifiers & 4 && 'Shift', modifiers & 8 && 'Win'].filter(Boolean);
+    const shortcut = { key: primaryKey.key, modifiers, label: [...pressed, primaryKey.name].join(' + ') };
+    resetChord();
+    if (pressed.length > 3) {
+      status.textContent = '조합 키는 세 개까지 누를 수 있습니다.';
+      return;
+    }
+    save(shortcut);
+  });
+  render();
+  apiFetch(endpoint).then(async response => {
+    if (!response.ok) throw new Error('단축키를 불러오지 못했습니다.');
+    label = (await response.json()).label || '';
+  }).catch(error => { status.textContent = error.message; })
+    .finally(() => { pending = false; render(); });
+}
+document.querySelectorAll('[data-shortcut]').forEach(row => {
+  const endpoint = row.dataset.shortcut === 'overlay' ? '/overlay-shortcut' : '/ad-postpone-shortcut';
+  bindGlobalShortcut(row, endpoint);
+});
+
+function bindShortcutHelp() {
+  const button = document.getElementById('shortcut-help-toggle');
+  const popup = document.getElementById('shortcut-help-popover');
+  if (!button || !popup) return;
+  const container = button.parentElement;
+  let pinned = false;
+
+  function show(visible) {
+    popup.hidden = !visible;
+    button.setAttribute('aria-expanded', String(visible));
+  }
+
+  container.addEventListener('pointerenter', event => {
+    if (event.pointerType !== 'touch') show(true);
+  });
+  container.addEventListener('pointerleave', () => { if (!pinned) show(false); });
+  button.addEventListener('click', () => {
+    pinned = !pinned;
+    show(pinned);
+  });
+  document.addEventListener('pointerdown', event => {
+    if (pinned && !container.contains(event.target)) {
+      pinned = false;
+      show(false);
+    }
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || event.target?.closest?.('[data-capture]') || popup.hidden || !button.closest('#settings-panel.open') || !button.closest('#tab-content-shortcuts:not(.hidden)')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    pinned = false;
+    show(false);
+  }, true);
 }
 
-bindGlobalShortcut({
-  buttonId: 'overlay-shortcut',
-  clearId: 'clear-overlay-shortcut',
-  statusId: 'overlay-shortcut-status',
-  endpoint: '/overlay-shortcut',
-});
-bindGlobalShortcut({
-  buttonId: 'ad-postpone-shortcut',
-  clearId: 'clear-ad-postpone-shortcut',
-  statusId: 'ad-postpone-shortcut-status',
-  endpoint: '/ad-postpone-shortcut',
-});
+bindShortcutHelp();
