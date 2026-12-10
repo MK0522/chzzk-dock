@@ -1,0 +1,3 @@
+/* Fit the released UI in a preview without changing its layout. */
+body { height: auto; }
+#badge-stream-status, #badge-record-status { white-space: nowrap; }

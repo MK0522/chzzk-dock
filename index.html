@@ -14,39 +14,27 @@
     <link rel="stylesheet" href="styles/landing.css" />
   </head>
   <body>
-    <progress class="x-progress" id="page-progress" max="1" value="0" aria-label="페이지 읽기 진행도"></progress>
     <div class="page" id="top">
       <!-- ===== 헤더 ===== -->
       <header class="x-bar">
-        <!-- [편집] 헤더: 서비스 이름 · 내비게이션 · GitHub · 다운로드 -->
+        <!-- [편집] 헤더: 서비스 이름 · GitHub · 다운로드 -->
         <a class="x-brand" href="#top"><img src="images/icon.png" alt="" width="26" height="26" />CHZZK OBS Dock</a>
         <nav class="x-bar__nav" aria-label="상단 메뉴">
-          <a class="x-bar__link x-bar__link--sec" href="#docks">독 체험</a>
-          <a class="x-bar__link x-bar__link--sec" href="#features">기능</a>
-          <a class="x-bar__link x-bar__link--sec" href="#start">설치</a>
+          <a class="x-bar__link" href="https://chzzk.naver.com/a6ff0349f33a34bcdc6ca082e2fae3a0" target="_blank" rel="noopener" aria-label="치지직 띵판 (새 탭)">치지직 띵판 ↗</a>
           <a class="x-bar__link" href="https://github.com/MK0522/chzzk-dock" target="_blank" rel="noopener">GitHub ↗</a>
           <a class="x-bar__cta x-desktop-only" href="https://github.com/MK0522/chzzk-dock/releases/latest/download/chzzk-dock-setup.exe">다운로드</a>
         </nav>
       </header>
-      <nav class="x-rail" aria-label="페이지 섹션">
-        <a href="#hero" aria-current="location"><span>소개</span></a>
-        <a href="#docks"><span>독 체험</span></a>
-        <a href="#features"><span>기능</span></a>
-        <a href="#start"><span>설치 방법</span></a>
-        <a href="#login"><span>계정 연결</span></a>
-        <a href="#get"><span>설치하기</span></a>
-      </nav>
 
       <main class="main">
         <!-- ===== 00 히어로 ===== -->
-        <section class="x-hero x-scene" id="hero" aria-labelledby="hero-title">
+        <section class="x-hero" id="hero" aria-labelledby="hero-title">
           <div class="x-hero__copy">
             <!-- [편집] 히어로: 머리말 · 제목 -->
-            <p class="x-eyebrow">chzzk-dock · OBS 브라우저 독</p>
-            <h1 id="hero-title"><span>치지직 방송 설정을,</span> <em>OBS 안에서.</em></h1>
+            <h1 id="hero-title"><span>치지직 방송용</span> <em>OBS 독</em></h1>
             <!-- [편집] 히어로: 소개 문단 -->
             <p class="x-lede">
-              방송하면서 <strong>제목·카테고리</strong>를 바꾸고, <strong>채팅 모드와 후원 설정</strong>을 바로 조절하세요.
+              치지직 스튜디오로 전환하지 않고도 <strong>방송 제목과 카테고리</strong>를 수정할 수 있습니다. <strong>채팅 모드와 후원 설정</strong>도 OBS에서 바꿉니다.
             </p>
             <div class="x-hero-download">
                 <div class="x-desktop-only">
@@ -61,314 +49,250 @@
                 </ul>
             </div>
             <p class="x-note x-mobile-only">Windows PC에서 이 페이지를 열어 설치하세요.</p>
+            <a class="link x-mobile-only" href="#docks">독 체험하기 ↓</a>
           </div>
           <figure class="x-shot x-hero__shot">
-            <div class="x-hero__frame">
-              <div class="x-hero__frame-bar" aria-hidden="true">
-                <span>OBS Dock · localhost:8081</span>
-                <span class="x-hero__live"><i></i>LIVE</span>
+            <div class="hero-stack" data-active="signed-out">
+              <div class="hero-stack__stage" id="hero-dock-faces">
+                <div class="hero-stack__card hero-stack__card--out">
+                  <div class="x-hero__frame-bar">로그인 전</div>
+                  <div class="hero-stack__crop"><img src="images/dock-logged-out.png" alt="로그인 전 방송 정보 입력이 비활성화된 메인 독" width="540" height="712"></div>
+                </div>
+                <div class="hero-stack__card hero-stack__card--in" aria-hidden="true">
+                  <div class="x-hero__frame-bar">로그인 후</div>
+                  <img src="images/dock-main.png" alt="로그인 후 방송 제목과 카테고리를 편집하는 메인 독" width="446" height="457">
+                </div>
               </div>
-              <img src="images/dock-main.webp" alt="메인 독의 채널 선택, 방송 제목, 카테고리, 같이보기와 태그 설정" width="920" height="684" />
             </div>
-            <!-- [편집] 히어로: 스크린샷 캡션 -->
-            <figcaption>메인 독 예시 · v0.7.4-beta</figcaption>
+            <figcaption class="hero-stack__caption">
+              <span>메인 독 화면 · v0.7.8</span>
+              <button class="x-demo-live__switch hero-stack__switch" type="button" role="switch" aria-label="미리보기 로그인" aria-checked="false" aria-controls="hero-dock-faces" hidden>
+                로그인 <span class="x-demo-live__track" aria-hidden="true"></span>
+              </button>
+            </figcaption>
           </figure>
         </section>
 
-        <!-- ===== 01 독 세 가지 ===== -->
-        <section class="x-sec x-scene" id="docks" aria-labelledby="docks-title" tabindex="-1">
-          <div class="x-sec__head">
-            <!-- [편집] 01 독 세 가지: 번호 · 제목 · 소개 -->
-            <p class="x-sec__num">01</p>
-            <h2 id="docks-title">독 세 가지</h2>
-            <p>필요한 만큼만 OBS에 추가합니다. 각 독은 로컬 주소 하나로 열립니다.</p>
+        <div class="x-content-deck" id="content-deck">
+          <div class="x-content-deck__nav" role="group" aria-label="전시 카드 이동" hidden>
+            <button class="x-content-deck__peek" type="button" data-slide="-1" aria-label="이전 카드"><span class="x-content-deck__peek-label" aria-hidden="true">이전</span></button>
+            <button class="x-content-deck__peek" type="button" data-slide="1" aria-label="다음 카드"><span class="x-content-deck__peek-label" aria-hidden="true">다음</span></button>
+            <span role="status" class="x-content-deck__status"></span>
           </div>
-          <div class="x-indent">
-            <!-- [편집] 01 독 세 가지: 데모 안내 문구 -->
-            <p class="x-hook">예시 데이터로 체험해 보세요.</p>
-            <!-- [편집] 01 독 세 가지: 탭 이름 (각 패널의 제목과 맞추세요) -->
-            <div class="x-tabs" role="tablist" aria-label="독 종류">
-              <button class="x-tab" role="tab" id="tab-main" aria-controls="panel-main" aria-selected="true">메인 독</button>
-              <button class="x-tab" role="tab" id="tab-mini" aria-controls="panel-mini" aria-selected="false" tabindex="-1">미니 독</button>
-              <button class="x-tab" role="tab" id="tab-stats" aria-controls="panel-stats" aria-selected="false" tabindex="-1">통계 독</button>
-            </div>
-            <!-- ----- 01-a 메인 독 ----- -->
-            <div class="x-panel" tabindex="0" role="tabpanel" id="panel-main" aria-labelledby="tab-main">
+          <span class="x-content-deck__count" aria-hidden="true"></span>
+          <div class="x-content-deck__window">
+            <div class="x-content-deck__track">
+            <!-- ===== 01 기능 ===== -->
+            <section class="x-sec" id="features" aria-labelledby="features-title" tabindex="-1">
+              <div class="x-sec__head">
+                <!-- [편집] 02 기능: 번호 · 제목 -->
+                <h2 id="features-title">기능 설명</h2>
+                <small class="x-sub">이미지를 누르면 크게 볼 수 있습니다.</small>
+              </div>
+              <div class="x-feature-group">
+                <div id="feature-cards" class="x-feature-window" role="region" aria-labelledby="features-title">
+                  <div class="x-bento">
+                  <div class="x-tile" data-feature="broadcast">
+                    <div><h4 class="x-a">방송 정보</h4><p class="x-q">방송 중에도 제목, 카테고리, 태그, 썸네일을 수정합니다.</p></div>
+                    <a class="x-shot-link" href="images/feature-broadcast.webp" data-zoom aria-haspopup="dialog" title="크게 보기"><img class="x-feature-shot" src="images/feature-broadcast.webp" alt="방송 제목, 카테고리, 같이보기, 태그와 썸네일 설정" loading="lazy"></a>
+                  </div>
+                  <div class="x-tile" data-feature="preset">
+                    <div><h4 class="x-a">프리셋</h4><p class="x-q">방송 설정을 저장해 다음 방송에서 불러옵니다. 카테고리는 즐겨찾기에 넣을 수 있습니다.</p></div>
+                    <a class="x-shot-link" href="images/feature-preset-picker.webp" data-zoom aria-haspopup="dialog" title="크게 보기"><img class="x-feature-shot" src="images/feature-preset-picker.webp" alt="금요 합방과 일요일 소통이 담긴 방송 프리셋 창" loading="lazy"></a>
+                  </div>
+                  <div class="x-tile" data-feature="account">
+                    <div><h4 class="x-a">채널 전환</h4><p class="x-q">채널명을 눌러 다른 계정을 선택합니다.</p></div>
+                    <a class="x-shot-link" href="images/feature-account.webp" data-zoom aria-haspopup="dialog" title="크게 보기"><img class="x-feature-shot" src="images/feature-account.webp" alt="띵판A와 띵판B 채널 선택 메뉴" loading="lazy"></a>
+                  </div>
+                  <div class="x-tile" data-feature="party">
+                    <div><h4 class="x-a">합방 파티</h4><p class="x-q">파티를 만들거나 다른 스트리머의 파티에 참가합니다.</p></div>
+                    <a class="x-shot-link" href="images/feature-party-host.webp" data-zoom aria-haspopup="dialog" title="크게 보기"><img class="x-feature-shot" src="images/feature-party-host.webp" alt="파티를 만든 뒤 초대 링크와 참여자를 관리하는 화면" loading="lazy"></a>
+                  </div>
+                  <div class="x-tile" data-feature="remote">
+                    <div><h4 class="x-a">리모컨 알림</h4><p class="x-q">팔로우와 후원 알림을 확인하고, 광고가 잡혀 있으면 리모컨에서 10분 미룰 수 있습니다.</p></div>
+                    <a class="x-shot-link" href="images/feature-remote-ad.webp" data-zoom aria-haspopup="dialog" title="크게 보기"><img class="x-feature-shot" src="images/feature-remote-ad.webp" alt="리모컨의 중간 광고 알림과 10분 미루기 버튼" loading="lazy"></a>
+                  </div>
+                  <div class="x-tile" data-feature="hud">
+                    <div>
+                      <h4 class="x-a">중간 광고 알림</h4>
+                      <p class="x-q">다음 광고 시간을 보고 단축키로 광고를 10분 미룹니다.</p>
+                    </div>
+                    <div class="x-shots x-shots--hud" role="group" aria-label="중간 광고 알림 상태">
+                      <div class="x-shot-stage">
+                        <div class="x-shot-track" tabindex="0" aria-label="중간 광고 알림 상태 이미지">
+                          <figure><a class="x-shot-link" href="images/feature-hud-warn.webp" data-zoom aria-haspopup="dialog" title="크게 보기"><img class="x-feature-shot" src="images/feature-hud-warn.webp" alt="광고 예고" loading="lazy"></a><figcaption>광고 예고</figcaption></figure>
+                        <figure><a class="x-shot-link" href="images/feature-hud-urgent.webp" data-zoom aria-haspopup="dialog" title="크게 보기"><img class="x-feature-shot" src="images/feature-hud-urgent.webp" alt="10초 전 임박" loading="lazy"></a><figcaption>10초 전 임박</figcaption></figure>
+                        <figure><a class="x-shot-link" href="images/feature-hud-postponed.webp" data-zoom aria-haspopup="dialog" title="크게 보기"><img class="x-feature-shot" src="images/feature-hud-postponed.webp" alt="10분 연기 완료" loading="lazy"></a><figcaption>10분 연기 완료</figcaption></figure>
+                        <figure><a class="x-shot-link" href="images/feature-hud-playing.webp" data-zoom aria-haspopup="dialog" title="크게 보기"><img class="x-feature-shot" src="images/feature-hud-playing.webp" alt="광고 재생 중" loading="lazy"></a><figcaption>광고 재생 중</figcaption></figure>
+                        <figure><a class="x-shot-link" href="images/feature-hud-blocked.webp" data-zoom aria-haspopup="dialog" title="크게 보기"><img class="x-feature-shot" src="images/feature-hud-blocked.webp" alt="연기 횟수 소진" loading="lazy"></a><figcaption>연기 횟수 소진</figcaption></figure>
+                        </div>
+                      </div>
+                      <div class="x-shot-nav" hidden>
+                        <button class="x-shot-arrow" type="button" data-slide="-1" aria-label="중간 광고 알림 상태 이전" hidden></button>
+                        <div class="x-shot-indicators">
+                          <span class="x-shot-counter" role="status" hidden>1 / 5</span>
+                        </div>
+                        <button class="x-shot-arrow" type="button" data-slide="1" aria-label="중간 광고 알림 상태 다음" hidden></button>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="x-tile" data-feature="chat">
+                    <div><h4 class="x-a">채팅 모드</h4><p class="x-q">채팅을 이모티콘 전용이나 저속 모드로 바꿉니다.</p></div>
+                    <a class="x-shot-link" href="images/feature-chat.webp" data-zoom aria-haspopup="dialog" title="크게 보기"><img class="x-feature-shot" src="images/feature-chat.webp" alt="채팅 참여 권한, 이모티콘 전용 모드와 저속 모드 설정" loading="lazy"></a>
+                  </div>
+                  <div class="x-tile" data-feature="support">
+                    <div><h4 class="x-a">후원·구독 알림</h4><p class="x-q">채팅 후원, 영상 후원, 미션 후원, 구독 알림을 따로 켜거나 끕니다.</p></div>
+                    <a class="x-shot-link" href="images/feature-support-settings.webp" data-zoom aria-haspopup="dialog" title="크게 보기"><img class="x-feature-shot" src="images/feature-support-settings.webp" alt="채팅 후원 금액과 노출 상세 설정" loading="lazy"></a>
+                  </div>
+                  </div>
+                </div>
+                <div class="x-shot-nav x-feature-nav" role="group" aria-label="기능 카드 이동" hidden>
+                  <button type="button" class="x-shot-arrow" data-slide="-1" aria-label="이전 기능 카드" aria-controls="feature-cards"></button>
+                  <span class="x-shot-counter" role="status">1 / 8</span>
+                  <button type="button" class="x-shot-arrow" data-slide="1" aria-label="다음 기능 카드" aria-controls="feature-cards"></button>
+                </div>
+                <div class="x-feature-footer">
+                  <a class="x-feature-try" href="#docks">
+                    <span>체험해보기</span>
+                    <svg class="x-feature-try__arrow" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+                      <path d="M1 5H99L94 1" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+                    </svg>
+                  </a>
+                </div>
+              </div>
+            </section>
+            <!-- ===== 02 독 세 가지 ===== -->
+            <section class="x-sec" id="docks" aria-labelledby="docks-title" tabindex="-1">
+              <div class="x-sec__head">
+                <!-- [편집] 01 독 세 가지: 번호 · 제목 · 소개 -->
+                <h2 id="docks-title">OBS 독 체험</h2>
+                <p>v0.7.8 화면을 예시 데이터로 체험할 수 있습니다.</p>
+              </div>
               <div>
-                <!-- [편집] 01-a 메인 독: 제목 · 설명 · 주요 기능 -->
-                <p>방송 정보, 채팅 모드, 후원, 리모컨, 설정을 한 화면에서.</p>
-                <ul class="x-feat" aria-label="주요 기능">
-                  <li>채널명을 눌러 계정 전환</li>
-                  <li>오른쪽 위 메뉴에서 채팅·후원 설정</li>
-                  <li>파티 생성·참가 <small>메뉴에서 ‘파티’를 열어 생성하거나 체험용 코드 <code>demo-party</code>로 참가해 보세요.</small></li>
-                  <li>독 안에서 리모컨 알림 확인</li>
-                </ul>
-              </div>
-              <div class="x-demo">
-                <div class="x-scroll">
-                  <!-- [편집] 01-a 메인 독: 데모 iframe 제목(data-title) · 미리보기 alt -->
-                  <div class="x-dock x-dock--main" data-dock="main" data-title="메인 독 인터랙티브 데모">
-                    <img class="x-dock__ph" src="images/dock-main.webp" alt="메인 독 화면 미리보기" width="920" height="684" />
+                <!-- [편집] 01 독 세 가지: 데모 안내 문구 -->
+               <p class="x-demo-note">OBS에 등록할 기본 주소는 각 체험 화면 아래에 있습니다.</p>
+                <!-- [편집] 01 독 세 가지: 탭 이름 (각 패널의 제목과 맞추세요) -->
+                <div class="x-demo-toolbar">
+                  <div class="x-tabs" role="tablist" aria-label="독 종류">
+                    <button class="x-tab" role="tab" id="tab-main" aria-controls="panel-main" aria-selected="true">메인 독</button>
+                    <button class="x-tab" role="tab" id="tab-mini" aria-controls="panel-mini" aria-selected="false" tabindex="-1">미니 독</button>
+                    <button class="x-tab" role="tab" id="tab-stats" aria-controls="panel-stats" aria-selected="false" tabindex="-1">통계 독</button>
+                  </div>
+                  <button class="x-demo-live__switch" id="demo-live-switch" type="button" role="switch" aria-label="방송" aria-checked="false" hidden>
+                    <span>방송</span>
+                    <span class="x-demo-live__track" aria-hidden="true"></span>
+                    <span class="x-demo-live__state" aria-hidden="true">OFF</span>
+                  </button>
+                </div>
+                <div class="x-dock-panels">
+                  <!-- ----- 01-a 메인 독 ----- -->
+                  <div class="x-panel" tabindex="0" role="tabpanel" id="panel-main" aria-labelledby="tab-main">
+                    <div class="x-demo">
+                      <div class="x-demo-display">
+                        <div class="x-scroll">
+                          <!-- [편집] 01-a 메인 독: 데모 iframe 제목(data-title) · 미리보기 alt -->
+                          <div class="x-dock x-dock--main" data-dock="main" data-title="메인 독 체험">
+                            <img class="x-dock__ph" src="images/dock-main.png" alt="메인 독 화면 미리보기" width="446" height="457" />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="x-dock__meta">
+                      <p class="x-dock__url"><code class="x-code">http://127.0.0.1:8081</code></p>
+                    </div>
+                    <div>
+                      <!-- [편집] 01-a 메인 독: 제목 · 설명 · 주요 기능 -->
+                      <p>방송 제목, 같이보기 또는 썸네일을 바꾼 뒤 메인 독의 ‘변경사항 적용’을 눌러 보세요.</p>
+                      <p>중간 광고 알림을 보려면 오른쪽 위 메뉴에서 <strong>오버레이</strong>를 열고, <strong>＋ → 중간 광고 알림 (HUD)</strong>을 선택하세요.</p>
+                    </div>
+                  </div>
+                  <!-- ----- 01-b 미니 독 ----- -->
+                  <div class="x-panel" tabindex="0" role="tabpanel" id="panel-mini" aria-labelledby="tab-mini" hidden inert>
+                    <div class="x-demo">
+                      <div class="x-demo-display">
+                        <!-- [편집] 01-b 미니 독: 데모 iframe 제목(data-title) · 미리보기 alt -->
+                        <div class="x-dock x-dock--mini" data-dock="mini" data-title="미니 독 체험">
+                          <img class="x-dock__ph" src="images/dock-mini.webp" alt="미니 독 화면 미리보기" width="1360" height="172" loading="lazy" />
+                        </div>
+                      </div>
+                    </div>
+                    <div class="x-dock__meta">
+                      <p class="x-dock__url"><code class="x-code">http://127.0.0.1:8081/mini</code></p>
+                    </div>
+                    <div>
+                      <!-- [편집] 01-b 미니 독: 제목 · 설명 · 주요 기능 -->
+                      <p>이모티콘 전용 모드를 켜거나 후원 알림 스위치를 눌러 보세요.</p>
+                    </div>
+                  </div>
+                  <!-- ----- 01-c 통계 독 ----- -->
+                  <div class="x-panel" tabindex="0" role="tabpanel" id="panel-stats" aria-labelledby="tab-stats" hidden inert>
+                    <div class="x-demo">
+                      <div class="x-demo-display">
+                        <div class="x-stats-view">
+                          <!-- [편집] 01-c 통계 독: 데모 iframe 제목(data-title) · 미리보기 alt -->
+                          <div class="x-dock x-dock--stats" data-dock="stats" data-title="통계 독 체험">
+                            <img class="x-dock__ph" src="images/dock-stats.webp" alt="통계 독 화면 미리보기" width="1800" height="650" loading="lazy" />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="x-dock__meta">
+                      <p class="x-dock__url"><code class="x-code">http://127.0.0.1:8081/stats</code></p>
+                    </div>
+                    <div>
+                      <!-- [편집] 01-c 통계 독: 제목 · 설명 · 주요 기능 -->
+                      <p>MB와 GB를 눌러 표시 단위를 바꿔 보세요. CPU·메모리, 프레임 손실, 저장 공간과 방송·녹화 상태를 볼 수 있습니다.</p>
+                    </div>
                   </div>
                 </div>
-                <div class="x-dock__meta">
-                  <p class="x-dock__url">http://localhost:8081</p>
-                  </div>
               </div>
-            </div>
-            <!-- ----- 01-b 미니 독 ----- -->
-            <div class="x-panel" tabindex="0" role="tabpanel" id="panel-mini" aria-labelledby="tab-mini" hidden>
-              <div>
-                <!-- [편집] 01-b 미니 독: 제목 · 설명 · 주요 기능 -->
-                <p>채팅 모드(이모티콘 전용, 저속 모드)와 후원 4종(채팅·영상·미션·구독)을 조절하고 채팅창을 여는 작은 독입니다.</p>
-                <ul class="x-feat" aria-label="주요 기능">
-                  <li>이모티콘 전용 토글</li>
-                  <li>후원 on/off 스위치</li>
-                </ul>
+            </section>
+            <section class="x-sec" id="start" aria-labelledby="start-title" tabindex="-1">
+              <div class="x-sec__head">
+                <h2 id="start-title">OBS에 독 추가하기</h2>
               </div>
-              <div class="x-demo">
-                <!-- [편집] 01-b 미니 독: 가로 스크롤 안내 (좁은 화면에서만 보임) -->
-                <p class="x-scroll__hint" hidden>← 옆으로 밀어서 보기 →</p>
-                <div class="x-scroll">
-                  <!-- [편집] 01-b 미니 독: 데모 iframe 제목(data-title) · 미리보기 alt -->
-                  <div class="x-dock x-dock--mini" data-dock="mini" data-title="미니 독 인터랙티브 데모">
-                    <img class="x-dock__ph" src="images/dock-mini.webp" alt="미니 독 화면 미리보기" width="1360" height="172" loading="lazy" />
-                  </div>
-                </div>
-                <div class="x-dock__meta">
-                  <p class="x-dock__url">http://localhost:8081/mini</p>
-                  </div>
-              </div>
-            </div>
-            <!-- ----- 01-c 통계 독 ----- -->
-            <div class="x-panel" tabindex="0" role="tabpanel" id="panel-stats" aria-labelledby="tab-stats" hidden>
-              <div>
-                <!-- [편집] 01-c 통계 독: 제목 · 설명 · 주요 기능 -->
-                <p>OBS의 CPU·메모리 사용량, FPS, 프레임 손실, 저장 공간을 확인할 수 있어요. 방송과 녹화의 누적 시간, 출력 용량, 비트레이트도 표시해요.</p>
-              </div>
-              <div class="x-demo">
-                <dl class="x-stats-preview" aria-label="통계 예시 데이터">
-                  <div><dt>CPU</dt><dd>7.1%</dd></div>
-                  <div><dt>메모리</dt><dd>614 MB</dd></div>
-                  <div><dt>FPS</dt><dd>60</dd></div>
-                </dl>
-                <!-- [편집] 01-c 통계 독: 가로 스크롤 안내 (좁은 화면에서만 보임) -->
-                <p class="x-scroll__hint" hidden>← 옆으로 밀어서 보기 →</p>
-                <div class="x-scroll">
-                  <!-- [편집] 01-c 통계 독: 데모 iframe 제목(data-title) · 미리보기 alt -->
-                  <div class="x-dock x-dock--stats" data-dock="stats" data-title="통계 독 인터랙티브 데모">
-                    <img class="x-dock__ph" src="images/dock-stats.webp" alt="통계 독 화면 미리보기" width="1800" height="650" loading="lazy" />
-                  </div>
-                </div>
-                <div class="x-dock__meta">
-                  <p class="x-dock__url">http://localhost:8081/stats</p>
-                  </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <!-- ===== 02 기능 ===== -->
-        <section class="x-sec x-scene" id="features" aria-labelledby="features-title">
-          <div class="x-sec__head">
-            <!-- [편집] 02 기능: 번호 · 제목 -->
-            <p class="x-sec__num">02</p>
-            <h2 id="features-title">OBS에서 바로 쓰는 방송 기능</h2>
-            <small class="x-sub">이미지를 누르면 크게 볼 수 있습니다.</small>
-          </div>
-          <!-- [편집] 02 기능: 타일마다 질문(x-q) → 답(x-a), 보조 설명(x-sub) -->
-          <div class="x-bento">
-            <div class="x-tile x-tile--2" data-feature="account">
-              <span class="x-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
-              <p class="x-q">계정 여러 개를 사용하는 경우</p>
-              <p class="x-a">→ 채널명 <b class="x-k">한 번 클릭</b>으로 전환</p>
-              <a class="x-shot-link" href="images/feature-account.webp" data-zoom aria-haspopup="dialog"><img class="x-feature-shot" src="images/feature-account.webp" alt="띵판A와 띵판B 채널 선택 메뉴" loading="lazy"></a>
-            </div>
-            <div class="x-tile x-tile--4 x-tile--hero" data-feature="broadcast">
-              <span class="x-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></svg></span>
-              <p class="x-q">제목·카테고리·태그·썸네일</p>
-              <p class="x-a">→ 방송 중에 <b class="x-k">OBS 안에서</b> 바로 수정</p>
-              <p class="x-sub">같이보기 · 드롭스 · 다시보기 · 19세 제한 · 클립 · 해외 시청 · 유료 프로모션까지</p>
-              <a class="x-shot-link" href="images/feature-broadcast.webp" data-zoom aria-haspopup="dialog"><img class="x-feature-shot" src="images/feature-broadcast.webp" alt="방송 제목, 카테고리, 같이보기, 태그와 썸네일 설정" loading="lazy"></a>
-            </div>
-            <div class="x-tile x-tile--3" data-feature="preset">
-              <span class="x-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg></span>
-              <p class="x-q">자주 쓰는 방송 설정</p>
-              <p class="x-a">→ <b class="x-k">프리셋</b>으로 저장해서 불러오기 <span class="x-sub">(카테고리 즐겨찾기도)</span></p>
-              <div class="x-shots" role="group" aria-label="프리셋 화면">
-                <div class="x-shot-stage">
-                  <button class="x-shot-arrow" type="button" data-slide="-1" aria-label="프리셋 화면 이전" hidden>‹</button>
-                  <div class="x-shot-track" tabindex="0" aria-label="프리셋 화면 이미지">
-                    <figure><a class="x-shot-link" href="images/feature-preset.webp" data-zoom aria-haspopup="dialog"><img class="x-feature-shot" src="images/feature-preset.webp" alt="방송 제목 옆의 프리셋 버튼" loading="lazy"></a></figure>
-                  <figure><a class="x-shot-link" href="images/feature-preset-picker.webp" data-zoom aria-haspopup="dialog"><img class="x-feature-shot" src="images/feature-preset-picker.webp" alt="금요 합방과 일요일 소통이 담긴 방송 프리셋 창" loading="lazy"></a></figure>
-                  </div>
-                  <button class="x-shot-arrow" type="button" data-slide="1" aria-label="프리셋 화면 다음" hidden>›</button>
-                </div>
-                <span class="x-shot-counter" role="status" hidden>1 / 2</span>
-              </div>
-            </div>
-            <div class="x-tile x-tile--2" data-feature="remote">
-              <span class="x-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg></span>
-              <p class="x-q">독 안의 리모컨</p>
-              <p class="x-a">→ 팔로우·후원·광고 등 <b class="x-k">방송 알림을 한곳에서</b></p>
-              <div class="x-shots" role="group" aria-label="리모컨 알림 화면">
-                <div class="x-shot-stage">
-                  <button class="x-shot-arrow" type="button" data-slide="-1" aria-label="리모컨 알림 화면 이전" hidden>‹</button>
-                  <div class="x-shot-track" tabindex="0" aria-label="리모컨 알림 화면 이미지">
-                    <figure><a class="x-shot-link" href="images/feature-remote.webp" data-zoom aria-haspopup="dialog"><img class="x-feature-shot" src="images/feature-remote.webp" alt="팔로우, 구독, 후원, 미션, 파티, 광고, 상품 구매 알림이 담긴 리모컨" loading="lazy"></a></figure>
-                  <figure><a class="x-shot-link" href="images/feature-remote-subs.webp" data-zoom aria-haspopup="dialog"><img class="x-feature-shot" src="images/feature-remote-subs.webp" alt="구독 3개월과 구독 선물 5개 예시가 들어간 리모컨 알림" loading="lazy"></a></figure>
-                  <figure><a class="x-shot-link" href="images/feature-remote-ad.webp" data-zoom aria-haspopup="dialog"><img class="x-feature-shot" src="images/feature-remote-ad.webp" alt="리모컨의 중간 광고 알림과 10분 미루기 버튼" loading="lazy"></a></figure>
-                  </div>
-                  <button class="x-shot-arrow" type="button" data-slide="1" aria-label="리모컨 알림 화면 다음" hidden>›</button>
-                </div>
-                <span class="x-shot-counter" role="status" hidden>1 / 3</span>
-              </div>
-              <p class="x-sub">광고 미루기 횟수를 불러오면 리모컨과 중간 광고 HUD에서 남은 횟수를 볼 수 있어요.</p>
-            </div>
-            <div class="x-tile x-tile--3" data-feature="chat">
-              <span class="x-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
-              <p class="x-q">채팅 도배를 줄일 때</p>
-              <p class="x-a">→ <b class="x-k">이모티콘 전용 · 저속 모드</b> 토글 한 번</p>
-              <a class="x-shot-link" href="images/feature-chat.webp" data-zoom aria-haspopup="dialog"><img class="x-feature-shot" src="images/feature-chat.webp" alt="채팅 참여 권한, 이모티콘 전용 모드와 저속 모드 설정" loading="lazy"></a>
-            </div>
-            <div class="x-tile x-tile--4" data-feature="support">
-              <span class="x-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg></span>
-              <p class="x-q">후원과 구독 알림 설정</p>
-              <p class="x-a">→ 채팅 · 영상 · 미션 후원, 구독 알림 <b class="x-k">각각 on/off</b></p>
-              <div class="x-shots" role="group" aria-label="후원 설정 화면">
-                <div class="x-shot-stage">
-                  <button class="x-shot-arrow" type="button" data-slide="-1" aria-label="후원 설정 화면 이전" hidden>‹</button>
-                  <div class="x-shot-track" tabindex="0" aria-label="후원 설정 화면 이미지">
-                    <figure><a class="x-shot-link" href="images/feature-support.webp" data-zoom aria-haspopup="dialog"><img class="x-feature-shot" src="images/feature-support.webp" alt="후원 유형별 스위치" loading="lazy"></a></figure>
-                  <figure><a class="x-shot-link" href="images/feature-support-settings.webp" data-zoom aria-haspopup="dialog"><img class="x-feature-shot" src="images/feature-support-settings.webp" alt="채팅 후원 금액과 노출 상세 설정" loading="lazy"></a></figure>
-                  </div>
-                  <button class="x-shot-arrow" type="button" data-slide="1" aria-label="후원 설정 화면 다음" hidden>›</button>
-                </div>
-                <span class="x-shot-counter" role="status" hidden>1 / 2</span>
-              </div>
-            </div>
-            <div class="x-tile x-tile--wide" data-feature="hud">
-              <span class="x-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span>
-              <div>
-                <p class="x-q">시험판에서 먼저 제공하는 기능</p>
-                <p class="x-a"><b class="x-k">중간 광고 알림</b> · 10분 미루기 단축키</p>
-                <p class="x-sub">투명 채팅 오버레이 · 디스플레이 캡처에서 숨기기(Windows 10 버전 2004 이상)</p>
-              </div>
-              <div class="x-shots x-shots--hud" role="group" aria-label="중간 광고 알림 상태">
-                <div class="x-shot-stage">
-                  <button class="x-shot-arrow" type="button" data-slide="-1" aria-label="중간 광고 알림 상태 이전" hidden>‹</button>
-                  <div class="x-shot-track" tabindex="0" aria-label="중간 광고 알림 상태 이미지">
-                    <figure><a class="x-shot-link" href="images/feature-hud-warn.webp" data-zoom aria-haspopup="dialog"><img class="x-feature-shot" src="images/feature-hud-warn.webp" alt="광고 예고" loading="lazy"></a><figcaption>광고 예고</figcaption></figure>
-                  <figure><a class="x-shot-link" href="images/feature-hud-urgent.webp" data-zoom aria-haspopup="dialog"><img class="x-feature-shot" src="images/feature-hud-urgent.webp" alt="10초 전 임박" loading="lazy"></a><figcaption>10초 전 임박</figcaption></figure>
-                  <figure><a class="x-shot-link" href="images/feature-hud-postponed.webp" data-zoom aria-haspopup="dialog"><img class="x-feature-shot" src="images/feature-hud-postponed.webp" alt="10분 연기 완료" loading="lazy"></a><figcaption>10분 연기 완료</figcaption></figure>
-                  <figure><a class="x-shot-link" href="images/feature-hud-playing.webp" data-zoom aria-haspopup="dialog"><img class="x-feature-shot" src="images/feature-hud-playing.webp" alt="광고 재생 중" loading="lazy"></a><figcaption>광고 재생 중</figcaption></figure>
-                  <figure><a class="x-shot-link" href="images/feature-hud-blocked.webp" data-zoom aria-haspopup="dialog"><img class="x-feature-shot" src="images/feature-hud-blocked.webp" alt="연기 횟수 소진" loading="lazy"></a><figcaption>연기 횟수 소진</figcaption></figure>
-                  </div>
-                  <button class="x-shot-arrow" type="button" data-slide="1" aria-label="중간 광고 알림 상태 다음" hidden>›</button>
-                </div>
-                <span class="x-shot-counter" role="status" hidden>1 / 5</span>
-              </div>
-            </div>
-            <div class="x-tile x-tile--wide" data-feature="party">
-              <span class="x-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M20 8v6m-3-3h6"/></svg></span>
-              <div><p class="x-q">합방 파티</p><p class="x-a">→ 독에서 <b class="x-k">파티를 만들고 참가</b>할 수 있어요</p></div>
-              <div class="x-shots" role="group" aria-label="파티 화면">
-                <div class="x-shot-stage">
-                  <button class="x-shot-arrow" type="button" data-slide="-1" aria-label="파티 화면 이전" hidden>‹</button>
-                  <div class="x-shot-track" tabindex="0" aria-label="파티 화면 이미지">
-                    <figure><a class="x-shot-link" href="images/feature-party-start.webp" data-zoom aria-haspopup="dialog"><img class="x-feature-shot" src="images/feature-party-start.webp" alt="합방 파티 메뉴의 생성 및 참가 버튼" loading="lazy"></a></figure>
-                  <figure><a class="x-shot-link" href="images/feature-party-host.webp" data-zoom aria-haspopup="dialog"><img class="x-feature-shot" src="images/feature-party-host.webp" alt="파티를 만든 뒤 초대 링크와 참여자를 관리하는 화면" loading="lazy"></a></figure>
-                  <figure><a class="x-shot-link" href="images/feature-party-guest.webp" data-zoom aria-haspopup="dialog"><img class="x-feature-shot" src="images/feature-party-guest.webp" alt="파티에 참가한 뒤 참여자를 확인하는 화면" loading="lazy"></a></figure>
-                  </div>
-                  <button class="x-shot-arrow" type="button" data-slide="1" aria-label="파티 화면 다음" hidden>›</button>
-                </div>
-                <span class="x-shot-counter" role="status" hidden>1 / 3</span>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <!-- ===== 03 시작하기 ===== -->
-        <section class="x-sec x-scene" id="start" aria-labelledby="start-title">
-          <div class="x-sec__head">
-            <!-- [편집] 03 시작하기: 번호 · 제목 -->
-            <p class="x-sec__num">03</p>
-            <h2 id="start-title">세팅은 딱 3단계&nbsp;🚀</h2>
-          </div>
-          <!-- [편집] 03 시작하기: 3단계 (1단계에 다운로드 링크) -->
-          <ol class="x-big">
-            <li>
-              <span class="x-num" aria-hidden="true">1</span>
-              <p>설치 후 앱 실행<small><a class="link" href="#get"><span class="x-desktop-only">Windows용 다운로드</span><span class="x-mobile-only">Windows PC 설치 안내</span></a></small></p>
-            </li>
-            <li>
-              <span class="x-num" aria-hidden="true">2</span>
-              <p>OBS에 독 추가<small>독 → 사용자 지정 브라우저 독에서 <span class="x-code">http://localhost:8081</span> 입력 후 적용</small></p>
-            </li>
-            <li>
-              <span class="x-num" aria-hidden="true">3</span>
-              <p>네이버 계정 연결<small>독 설정 → 로그인 → 네이버 로그인</small></p>
-            </li>
-          </ol>
-          <p class="x-note">OBS의 도구 → 스크립트에서 연동하면 OBS와 함께 실행할 수 있어요.</p>
-        </section>
-
-        <!-- ===== 04 로그인 ===== -->
-        <section class="x-sec x-scene" id="login" aria-labelledby="login-title">
-          <div class="x-sec__head">
-            <!-- [편집] 04 로그인: 번호 · 제목 -->
-            <p class="x-sec__num">04</p>
-            <h2 id="login-title">네이버 계정 연결 도움말</h2>
-          </div>
-          <div class="x-indent">
-            <div class="x-login">
-              <figure class="x-login__shot">
-                <img src="images/naver-login.png" alt="앱에서 열린 네이버 로그인 화면" width="520" height="500" loading="lazy" />
-              </figure>
-              <div class="x-login__copy">
-                <h3>앱에서 네이버로 로그인</h3>
-                <p>독에서 설정 → 로그인 → 네이버 로그인을 누르세요. 로그인 창에서 인증을 마치면 치지직 계정이 연결돼요.</p>
-                <details class="x-details x-login__advanced">
-                  <summary>로그인 창에서 연결이 안 될 때</summary>
-                  <p>독의 설정 → 로그인에 있는 ‘쿠키 직접 입력하기 (고급)’을 사용할 수 있어요. 인증 정보는 Windows 자격 증명 관리자에 저장돼요.</p>
+              <div class="quick-start__card" id="get" tabindex="-1">
+                <ol class="quick-start__steps">
+                  <li>
+                    <div>
+                      <b>앱 설치</b>
+                      <p class="x-desktop-only"><a class="quick-start__download-link" href="https://github.com/MK0522/chzzk-dock/releases/latest/download/chzzk-dock-setup.exe" aria-label="설치 파일 다운로드">설치 파일</a>을 내려받아 실행하세요.</p>
+                      <p class="x-mobile-only">Windows PC에서 이 페이지를 열어 설치하세요.</p>
+                    </div>
+                  </li>
+                  <li>
+                    <div>
+                      <b>OBS에 독 등록</b>
+                      <p>독 → 사용자 지정 브라우저 독에 아래 주소를 입력하세요.</p>
+                      <p><code class="x-code">http://127.0.0.1:8081</code></p>
+                    </div>
+                  </li>
+                  <li id="login">
+                    <div>
+                      <b>네이버 계정 연결</b>
+                      <p>메인 독 상단에서 <strong class="quick-start__login-label">로그인 필요</strong>를 누르고, 열린 창에서 로그인하세요.</p>
+                    </div>
+                  </li>
+                </ol>
+                <details class="x-details quick-start__detail">
+                  <summary>포트가 다를 때</summary>
+                  <p>앱의 설정 → 일반 → 포트에서 번호를 확인하고, 주소 끝의 8081을 그 번호로 바꾸세요.</p>
                 </details>
+                <details class="x-details quick-start__detail">
+                  <summary>OBS와 함께 독 시작</summary>
+                  <p>설정 → 일반 → OBS 연동에서 스크립트를 설치한 뒤 OBS 등록 방법을 따라 등록하세요.</p>
+                </details>
+                <details class="x-details quick-start__detail">
+                  <summary>로그인 창이 열리지 않을 때</summary>
+                  <p>WebView2 런타임 설치 여부를 확인하세요. 처음 연결하는 경우 <strong class="quick-start__login-label">로그인 필요</strong>, 계정을 추가하는 경우 <strong>새 계정 연동</strong>을 다시 누르세요.</p>
+                </details>
+                <p class="quick-start__release"><a class="link" href="https://github.com/MK0522/chzzk-dock/releases">릴리즈 노트 보기 ↗</a></p>
               </div>
+            </section>
             </div>
           </div>
-        </section>
+        </div>
 
-        <!-- ===== 05 다운로드 · 요구 사양 (마지막 장면) ===== -->
-        <section class="x-sec x-scene" id="get" aria-labelledby="get-title" tabindex="-1">
-          <div class="x-sec__head">
-            <!-- [편집] 05 다운로드: 번호 · 제목 -->
-            <p class="x-sec__num">05</p>
-            <h2 id="get-title" class="x-close__title">설치하기</h2>
-            <p>설치 파일을 받은 뒤 OBS에 독을 추가하세요.</p>
-          </div>
-          <div class="x-get">
-            <div class="x-install-panel x-install-panel--download">
-              <h3>인스톨러</h3>
-              <div class="x-actions x-desktop-only">
-                <a class="x-cta x-cta--installer" href="https://github.com/MK0522/chzzk-dock/releases/latest/download/chzzk-dock-setup.exe">
-                  <span class="x-cta__label"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v11m-4-4 4 4 4-4M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>다운로드</span>
-                  <small class="x-release-version" data-release-version>최신 안정판</small>
-                </a>
-              </div>
-              <p class="x-mobile-only">이 페이지를 Windows PC에서 다시 열고 다운로드 버튼을 눌러 주세요.</p>
-              <p class="x-note"><a class="link" href="https://github.com/MK0522/chzzk-dock/releases" target="_blank" rel="noopener">소스코드 및 릴리즈 노트 ↗</a></p>
-            </div>
-            <div class="x-install-panel">
-              <h3>설치 환경</h3>
-              <!-- [편집] 05 다운로드: 요구 사항 칩 (괄호 안 보조 설명은 <span>) -->
-              <ul class="x-chips x-chips--spec" aria-label="요구 사양">
-            <li><span class="x-ic x-ic--sm" aria-hidden="true"><svg viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg></span>Windows 10/11 64비트</li>
-            <li><span class="x-ic x-ic--sm" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg></span>OBS Studio 28 이상 <span>(권장)</span></li>
-            <li><span class="x-ic x-ic--sm" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg></span>WebView2 런타임</li>
-              </ul>
-              <a class="btn x-install-guide" href="#start">설치 방법 보기 <span aria-hidden="true">↑</span></a>
-            </div>
-          </div>
-        </section>
       </main>
 
       <!-- ===== 푸터 ===== -->
@@ -379,7 +303,7 @@
           <span>라이선스: <a class="link" href="https://github.com/MK0522/chzzk-dock" target="_blank" rel="noopener"><span class="x-mono">MPL-2.0</span></a></span>
         </div>
         <!-- [편집] 푸터: 면책 문구 -->
-        <p>네이버(치지직) 공식 서비스가 아닌 개인 제작 오픈소스 도구예요. 사용 책임은 사용자에게 있어요.</p>
+        <p>네이버·치지직의 공식 도구가 아닌 오픈소스 프로젝트입니다.</p>
       </footer>
     </div>
     <dialog id="photo-zoom" aria-labelledby="photo-zoom-title">
