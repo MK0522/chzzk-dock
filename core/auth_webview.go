@@ -31,7 +31,7 @@ const (
 	// %3A :
 	// %2F /
 
-	// ExternalLinkGuardScript: 네이버 및 로컬 호스트 외 외부 도메인 클릭 시 기본 브라우저로 위임하는 스크립트
+	// ExternalLinkGuardScript routes external and new-window HTTP(S) links to the host.
 	ExternalLinkGuardScript = `
 	(function() {
 		function isInternalHost(hostname) {
@@ -48,7 +48,7 @@ const (
 			var url;
 			try { url = new URL(target.href); } catch(err) { return; }
 			if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
-			if (target.target === '_blank' || !isInternalHost(url.hostname)) {
+			if (String(target.target || '').toLowerCase() === '_blank' || !isInternalHost(url.hostname)) {
 				e.preventDefault();
 				e.stopPropagation();
 				if (window.chrome && window.chrome.webview) {
@@ -62,7 +62,8 @@ const (
 				try {
 					var p = new URL(url, location.href);
 					if (p.protocol === 'http:' || p.protocol === 'https:') {
-						if (!isInternalHost(p.hostname) || target === '_blank') {
+						var popup = !target || String(target).toLowerCase() === '_blank';
+						if (!isInternalHost(p.hostname) || popup) {
 							if (window.chrome && window.chrome.webview) {
 								window.chrome.webview.postMessage('open-external:' + p.href);
 								return null;
@@ -668,10 +669,7 @@ func RunLoginWebview() {
 			return
 		}
 		if strings.HasPrefix(message, "open-external:") {
-			targetURL := strings.TrimPrefix(message, "open-external:")
-			if GetExternalBrowserGuard() {
-				OpenBrowser(targetURL)
-			}
+			openInterceptedWebLink(strings.TrimPrefix(message, "open-external:"))
 		}
 	}
 
