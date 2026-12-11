@@ -727,6 +727,56 @@ func ResolveObsScriptsDir(inputPath string) string {
 	return resolveObsRootScriptsDir(DeriveObsRootDir(cleanPath))
 }
 
+// ResolveExistingObsScriptsDir resolves only an existing script directory inside an OBS installation.
+// A manually selected parent may contain the canonical immediate obs-studio child.
+func ResolveExistingObsScriptsDir(selected string) string {
+	return resolveExistingObsScriptsDir(selected, detectObsMajorVersionFromRoot)
+}
+
+func resolveExistingObsScriptsDir(selected string, majorVersion func(string) int) string {
+	selected = strings.TrimSpace(strings.Trim(strings.TrimSpace(selected), `"'`))
+	if !filepath.IsAbs(selected) || strings.ContainsAny(selected, "\"\r\n") {
+		return ""
+	}
+	selected = filepath.Clean(selected)
+	if !dirExists(selected) {
+		return ""
+	}
+	for _, root := range []string{DeriveObsRootDir(selected), filepath.Join(selected, "obs-studio")} {
+		if !fileExistsNonDir(filepath.Join(root, "bin", "64bit", "obs64.exe")) &&
+			!fileExistsNonDir(filepath.Join(root, "bin", "32bit", "obs32.exe")) &&
+			!fileExistsNonDir(filepath.Join(root, "obs64.exe")) &&
+			!fileExistsNonDir(filepath.Join(root, "obs32.exe")) {
+			continue
+		}
+		modern := filepath.Join(root, "core", "frontend-tools", "data", "scripts")
+		legacy := filepath.Join(root, "data", "obs-plugins", "frontend-tools", "scripts")
+		switch major := majorVersion(root); {
+		case major >= 33:
+			if dirExists(modern) {
+				return modern
+			}
+		case major > 0:
+			if dirExists(legacy) {
+				return legacy
+			}
+		default:
+			// Without version metadata, accept an unambiguous existing layout.
+			modernExists, legacyExists := dirExists(modern), dirExists(legacy)
+			if modernExists != legacyExists {
+				if modernExists {
+					return modern
+				}
+				return legacy
+			}
+			if modernExists && (strings.EqualFold(selected, modern) || strings.EqualFold(selected, legacy)) {
+				return selected
+			}
+		}
+	}
+	return ""
+}
+
 type winGUID struct {
 	Data1 uint32
 	Data2 uint16
@@ -1059,8 +1109,10 @@ func ObsScriptCleanupCandidates(excludeDir string, extraDirs ...string) []string
 
 // WriteLauncherScriptAndCleanup: 대상 폴더에 런처 스크립트를 먼저 기록하고, 쓰기 성공 후에만 이전 위치의 구 파일을 정리합니다.
 func WriteLauncherScriptAndCleanup(targetDir string, scriptData []byte, cleanupFiles []string) (string, []string, error) {
-	_ = os.MkdirAll(targetDir, 0755)
 	targetPath := filepath.Join(targetDir, "chzzk_dock_launcher.lua")
+	if resolved := ResolveExistingObsScriptsDir(targetDir); resolved == "" || !strings.EqualFold(filepath.Clean(targetDir), resolved) {
+		return targetPath, cleanupFiles, fmt.Errorf("OBS 스크립트 폴더가 없거나 유효하지 않습니다")
+	}
 	if err := os.WriteFile(targetPath, scriptData, 0644); err != nil {
 		return targetPath, cleanupFiles, err
 	}
@@ -1084,23 +1136,17 @@ func WriteLauncherScriptAndCleanup(targetDir string, scriptData []byte, cleanupF
 
 // InstallLauncherScriptToObs: 지정된(또는 자동 감지된) OBS scripts 폴더에 스크립트를 추가하고, 기존 위치의 구 파일을 제거합니다.
 func InstallLauncherScriptToObs(customDir string, scriptData []byte, previousDirs ...string) (string, error) {
-	var targetDir string
-	if customDir != "" {
-		targetDir = ResolveObsScriptsDir(customDir)
-	} else {
-		targetDir, _ = DetectObsScriptsDir()
+	if strings.TrimSpace(customDir) == "" {
+		detected, ok := DetectObsScriptsDir()
+		if !ok {
+			return "", fmt.Errorf("OBS 스크립트 폴더를 찾을 수 없습니다")
+		}
+		customDir = detected
 	}
-	if strings.TrimSpace(targetDir) == "" {
-		return "", fmt.Errorf("OBS scripts 폴더를 찾을 수 없습니다")
+	targetDir := ResolveExistingObsScriptsDir(customDir)
+	if targetDir == "" || !strings.EqualFold(filepath.Clean(customDir), targetDir) {
+		return "", fmt.Errorf("OBS 스크립트 폴더가 없거나 변경되었습니다")
 	}
-	if strings.ContainsAny(targetDir, "\"\r\n") || !filepath.IsAbs(targetDir) {
-		return "", fmt.Errorf("유효하지 않은 OBS scripts 경로입니다")
-	}
-	cleanTargetDir := filepath.Clean(targetDir)
-	if filepath.Dir(cleanTargetDir) == cleanTargetDir {
-		return "", fmt.Errorf("드라이브 루트 경로에는 스크립트를 설치할 수 없습니다")
-	}
-	targetDir = cleanTargetDir
 
 	scriptData = PrepareLauncherScriptWithExePath(scriptData)
 	cleanupFiles := ObsScriptCleanupCandidates(targetDir, previousDirs...)

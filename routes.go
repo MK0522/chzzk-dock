@@ -1274,29 +1274,25 @@ var (
 )
 
 func handleObsScriptStatus(w http.ResponseWriter, r *http.Request) {
-	scriptsDir, detected := detectObsScriptsDir()
+	autoDir, _ := detectObsScriptsDir()
 	st := core.LoadSettings()
 	savedDir := strings.TrimSpace(st.ObsScriptsDir)
-
-	// 사용자가 직접 지정/설치했던 커스텀 경로가 디스크에 존재하면 우선 반영
-	if savedDir != "" {
-		if info, err := os.Stat(savedDir); err == nil && info.IsDir() {
-			scriptsDir = savedDir
-			detected = true
-		}
+	scriptsDir := core.ResolveExistingObsScriptsDir(savedDir)
+	if scriptsDir == "" {
+		scriptsDir = core.ResolveExistingObsScriptsDir(autoDir)
 	}
-
+	detected := scriptsDir != ""
 	previousDir := scriptsDir
-	newLayoutDir := core.Obs33ScriptsDir(scriptsDir)
-	if newLayoutDir != "" {
-		scriptsDir, detected = newLayoutDir, true
-		if savedDir != "" && strings.EqualFold(core.DeriveObsRootDir(savedDir), core.DeriveObsRootDir(scriptsDir)) {
-			previousDir = savedDir
-		}
+	if detected && savedDir != "" && strings.EqualFold(core.DeriveObsRootDir(savedDir), core.DeriveObsRootDir(scriptsDir)) {
+		previousDir = savedDir
 	}
-	installed, needsUpdate, installedVer, latestVer := core.CheckScriptStatusWithVersion(scriptsDir, getLauncherScriptData())
-	needsRelocation := newLayoutDir != "" && !installed && core.DetectObs33PathMigration(scriptsDir, previousDir)
-	valid, warning := core.ValidateObsScriptsDir(scriptsDir, core.DeriveObsRootDir(scriptsDir))
+	var installed, needsUpdate, needsRelocation bool
+	var installedVer, latestVer int
+	if detected {
+		installed, needsUpdate, installedVer, latestVer = core.CheckScriptStatusWithVersion(scriptsDir, getLauncherScriptData())
+		needsRelocation = !installed && core.DetectObs33PathMigration(scriptsDir, previousDir)
+	}
+	valid, warning := detected, ""
 	shouldPrompt := needsRelocation || installed && needsUpdate && st.SkipScriptVersion < latestVer
 
 	respondOK(w, map[string]any{
@@ -1326,8 +1322,11 @@ func handleBrowseObsFolder(w http.ResponseWriter, r *http.Request) {
 		respondOK(w, map[string]any{"code": 200, "cancelled": true})
 		return
 	}
-	resolved := core.ResolveObsScriptsDir(selected)
-	valid, warning := core.ValidateObsScriptsDir(resolved, selected)
+	resolved := core.ResolveExistingObsScriptsDir(selected)
+	if resolved == "" {
+		respondErr(w, http.StatusBadRequest, "OBS 실행 파일과 기존 스크립트 폴더를 찾지 못했습니다. OBS 설치 폴더를 선택해 주세요.")
+		return
+	}
 	installed, needsUpdate, _, _ := core.CheckScriptStatusWithVersion(resolved, getLauncherScriptData())
 	respondOK(w, map[string]any{
 		"code":              200,
@@ -1335,9 +1334,10 @@ func handleBrowseObsFolder(w http.ResponseWriter, r *http.Request) {
 		"selected_path":     selected,
 		"resolved_path":     resolved,
 		"install_root":      core.DeriveObsRootDir(resolved),
-		"valid":             valid,
-		"warning":           warning,
+		"valid":             true,
 		"already_installed": installed && !needsUpdate,
+		"installed":         installed,
+		"needs_update":      needsUpdate,
 	})
 }
 
@@ -1369,11 +1369,10 @@ func handleInstallObsScript(w http.ResponseWriter, r *http.Request) {
 		prevDirs = append(prevDirs, st.ObsScriptsDir)
 	}
 
-	var targetDir string
-	if strings.TrimSpace(req.CustomDir) != "" {
-		targetDir = core.ResolveObsScriptsDir(req.CustomDir)
-	} else {
-		targetDir, _ = core.DetectObsScriptsDir()
+	targetDir := core.ResolveExistingObsScriptsDir(req.CustomDir)
+	if targetDir == "" || !strings.EqualFold(filepath.Clean(req.CustomDir), targetDir) {
+		respondErr(w, http.StatusBadRequest, "확인한 OBS 스크립트 폴더가 없거나 변경되었습니다. 폴더를 다시 선택해 주세요.")
+		return
 	}
 	obs33Migrated := core.DetectObs33PathMigration(targetDir, prevDirs...)
 
@@ -1387,7 +1386,7 @@ func handleInstallObsScript(w http.ResponseWriter, r *http.Request) {
 	st.ObsScriptsDir = installedDir
 	_ = core.SaveSettings(st)
 
-	valid, warning := core.ValidateObsScriptsDir(installedDir, req.CustomDir)
+	valid, warning := true, ""
 	respondOK(w, map[string]any{
 		"code":           200,
 		"message":        "OBS 스크립트 폴더에 성공적으로 추가되었습니다.",

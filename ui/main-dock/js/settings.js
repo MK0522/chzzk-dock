@@ -1916,14 +1916,15 @@
     let obsRegistrationNeeded = false;
 
     let obsScriptInstallInProgress = false;
+    let obsScriptPromptInProgress = false;
 
     async function checkObsScriptStatus() {
-      if (obsScriptInstallInProgress) return;
+      if (obsScriptInstallInProgress || obsScriptPromptInProgress) return;
       try {
         const res = await apiFetch('/obs-script-status');
         if (!res.ok) return;
         const data = await res.json();
-        if (obsScriptInstallInProgress) return;
+        if (obsScriptInstallInProgress || obsScriptPromptInProgress) return;
         currentObsStatus = data;
         updateObsScriptUI();
 
@@ -1932,11 +1933,12 @@
           if (data.needs_relocation) {
             const confirmed = await showConfirmModal({
               title: 'OBS 33 스크립트 업데이트',
-              message: 'OBS 33 이상에서 스크립트 폴더가 바뀌었습니다. 새 경로에 설치할까요?',
+              message: 'OBS 33 이상에서 스크립트 폴더가 바뀌었습니다. 새 경로에 설치하시겠습니까?',
+              submessage: obsScriptInstallPath(data.path),
               confirmText: '업데이트',
               cancelText: '나중에'
             });
-            if (confirmed) await handleObsScriptAction();
+            if (confirmed) await handleObsScriptAction(data);
           } else {
             promptObsScriptUpdate(data);
           }
@@ -1957,7 +1959,7 @@
       showNoticeModal({
         title: 'OBS 연동 스크립트 업데이트',
         message: `OBS 연동 스크립트의 새로운 버전(v${latestVer})이 있습니다. 지금 업데이트하시겠습니까?`,
-        submessage,
+        submessage: submessage + ' ' + obsScriptInstallPath(data.path),
         icon: '🔄',
         onDismiss: () => {
           if (document.getElementById(chkId)?.checked) {
@@ -1985,7 +1987,7 @@
             className: 'px-3.5 py-1.5 rounded-lg bg-[#00FFA3] hover:bg-[#00E591] text-black text-xs font-bold transition-all cursor-pointer shadow-lg shadow-[#00FFA3]/20',
             onClick: async () => {
               window.__resolveConfirmModal(true);
-              await handleObsScriptAction();
+              await handleObsScriptAction(data);
             }
           }
         ]
@@ -1993,26 +1995,45 @@
     }
 
 
-    function onObsScriptActionClick() {
-      if (currentObsStatus.installed && !currentObsStatus.needs_update && !currentObsStatus.needs_relocation) {
-        return reinstallObsScript();
-      }
-      return handleObsScriptAction();
+    function obsScriptInstallPath(dir) {
+      return dir ? `${dir}\\chzzk_dock_launcher.lua` : '';
     }
 
-    async function handleObsScriptAction(forceReinstall = false, previousDir = '') {
-      if (obsScriptInstallInProgress) return;
-      const btn = document.getElementById('btn-obs-script-action');
-      if (!forceReinstall && currentObsStatus.installed && !currentObsStatus.needs_update) return;
-
-      if (!currentObsStatus.detected) {
-        await browseAndInstallObsFolder();
+    async function confirmObsScriptAction(target, previousDir = '') {
+      if (!target?.path || !target.detected || target.valid === false) {
+        showToast('OBS 폴더 확인 필요', 'error', 'OBS 설치 폴더를 다시 선택해 주세요.');
         return;
       }
+      const mode = target.needs_update || target.needs_relocation ? '업데이트' : target.installed ? '다시 설치' : '설치';
+      const confirmed = await showConfirmModal({
+        title: 'OBS 스크립트 ' + mode,
+        message: '아래 경로에 OBS 스크립트를 ' + mode + '하시겠습니까?',
+        submessage: obsScriptInstallPath(target.path),
+        confirmText: mode,
+        cancelText: '취소',
+      });
+      if (confirmed) await handleObsScriptAction(target, previousDir);
+    }
 
-      const wasInstalled = !!currentObsStatus.installed;
-      const isUpdate = currentObsStatus.needs_update || currentObsStatus.needs_relocation;
-      const isReinstall = (forceReinstall && wasInstalled && !isUpdate);
+    async function onObsScriptActionClick() {
+      if (obsScriptInstallInProgress || obsScriptPromptInProgress) return;
+      const target = { ...currentObsStatus };
+      if (!target.path || !target.detected || target.valid === false) return browseAndInstallObsFolder();
+
+      obsScriptPromptInProgress = true;
+      try {
+        await confirmObsScriptAction(target);
+      } finally {
+        obsScriptPromptInProgress = false;
+      }
+    }
+
+    async function handleObsScriptAction(target, previousDir = '') {
+      if (obsScriptInstallInProgress || !target?.path || !target.detected || target.valid === false) return;
+      const btn = document.getElementById('btn-obs-script-action');
+      const wasInstalled = !!target.installed;
+      const isUpdate = target.needs_update || target.needs_relocation;
+      const isReinstall = wasInstalled && !isUpdate;
       obsScriptInstallInProgress = true;
       if (btn) {
         btn.disabled = true;
@@ -2024,8 +2045,8 @@
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            custom_dir: currentObsStatus.path || '',
-            previous_dir: previousDir || currentObsStatus.previous_path || ''
+            custom_dir: target.path,
+            previous_dir: previousDir || target.previous_path || ''
           })
         });
         const data = await res.json();
@@ -2088,117 +2109,35 @@
       }
     }
 
-    function promptObsInvalidFolderConfirm(resolvedPath, warningMsg, prevPath) {
-      const safePath = escapeHtml(String(resolvedPath || ''));
-      const plainWarn = String(warningMsg || '선택한 폴더가 올바른 OBS Studio 경로인지 확인할 수 없습니다.');
-      showNoticeModal({
-        title: '⚠️ OBS 위치 확인 필요',
-        message: plainWarn,
-        submessage: 'OBS가 설치된 폴더(예: C:\\Program Files\\obs-studio)를 선택해 주세요. 폴더 이름이 달라도 내부에 bin, core, data 폴더가 있으면 자동으로 인식됩니다.',
-        icon: '⚠️',
-        html: `
-          <div class="mt-2.5 p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200 break-all">
-            <div class="font-semibold text-amber-300 mb-1">예상 설치 경로</div>
-            <code>${safePath}</code>
-          </div>
-        `,
-        buttons: [
-          {
-            text: '다시 선택',
-            className: 'px-3.5 py-1.5 rounded-lg bg-[#00FFA3] hover:bg-[#00E591] text-black text-xs font-bold transition-all cursor-pointer',
-            onClick: async () => {
-              window.__resolveConfirmModal(false);
-              await browseAndInstallObsFolder();
-            }
-          },
-          {
-            text: '그래도 설치',
-            className: 'px-3.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-200 text-xs font-semibold transition-colors cursor-pointer',
-            onClick: async () => {
-              window.__resolveConfirmModal(true);
-              currentObsStatus.path = resolvedPath;
-              currentObsStatus.install_root = '';
-              currentObsStatus.detected = true;
-              currentObsStatus.valid = false;
-              currentObsStatus.warning = warningMsg || '';
-              updateObsScriptUI();
-              await handleObsScriptAction(true, prevPath);
-            }
-          },
-          {
-            text: '취소',
-            className: 'px-3.5 py-1.5 rounded-lg bg-[#1C1C26] hover:bg-[#282837] text-zinc-300 text-xs font-medium transition-colors cursor-pointer',
-            onClick: () => {
-              window.__resolveConfirmModal(false);
-            }
-          }
-        ]
-      });
-    }
-
-    async function reinstallObsScript() {
-      if (!currentObsStatus.detected || currentObsStatus.valid === false) {
-        await browseAndInstallObsFolder();
-        return;
-      }
-      if (currentObsStatus.installed && !currentObsStatus.needs_update && typeof showConfirmModal === 'function') {
-        const confirmed = await showConfirmModal({
-          title: 'OBS 스크립트를 다시 설치할까요?',
-          message: '현재 설치된 스크립트를 교체합니다.',
-          submessage: currentObsStatus.install_root || currentObsStatus.path || '',
-          confirmText: '다시 설치',
-          cancelText: '취소',
-          icon: '🔄'
-        });
-        if (!confirmed) return;
-      }
-      await handleObsScriptAction(true, currentObsStatus.path || '');
-    }
-
     async function browseAndInstallObsFolder() {
-      const prevPath = currentObsStatus.path || '';
+      if (obsScriptInstallInProgress || obsScriptPromptInProgress) return;
+      obsScriptPromptInProgress = true;
+      const previousDir = currentObsStatus.path || '';
       try {
         const res = await apiFetch('/browse-obs-folder', { method: 'POST' });
         const data = await res.json();
-        if (res.ok && data.code === 200) {
-          if (!data.cancelled && data.resolved_path) {
-            if (data.valid === false) {
-              promptObsInvalidFolderConfirm(data.resolved_path, data.warning, prevPath);
-              return;
-            }
-            if (data.already_installed && typeof showConfirmModal === 'function') {
-              const confirmed = await showConfirmModal({
-                title: 'OBS 스크립트를 다시 설치할까요?',
-                message: '선택한 폴더에 설치된 스크립트를 교체합니다.',
-                submessage: data.install_root || data.resolved_path,
-                confirmText: '다시 설치',
-                cancelText: '취소',
-                icon: '🔄'
-              });
-              if (!confirmed) return;
-            }
-            currentObsStatus.path = data.resolved_path;
-            currentObsStatus.needs_relocation = false;
-            currentObsStatus.previous_path = '';
-            currentObsStatus.install_root = data.install_root;
-            currentObsStatus.detected = true;
-            currentObsStatus.valid = data.valid !== false;
-            currentObsStatus.warning = data.warning || '';
-            updateObsScriptUI();
-            await handleObsScriptAction(true, prevPath);
-          } else {
-            updateObsScriptUI();
-          }
-        } else {
-          updateObsScriptUI();
-          showToast('폴더 선택 실패', 'error', data.message || '폴더 선택 다이얼로그 실행 실패');
+        if (!res.ok || data.code !== 200) {
+          showToast('OBS 폴더 선택 실패', 'error', data.message || 'OBS 설치 폴더를 확인하지 못했습니다.');
+          return;
         }
+        if (data.cancelled) return;
+        if (!data.resolved_path || data.valid === false) {
+          showToast('OBS 폴더 확인 필요', 'error', data.warning || 'OBS 설치 폴더를 다시 선택해 주세요.');
+          return;
+        }
+        await confirmObsScriptAction({
+          path: data.resolved_path,
+          detected: true,
+          valid: true,
+          installed: data.installed ?? data.already_installed,
+          needs_update: data.needs_update,
+        }, previousDir);
       } catch (e) {
-        updateObsScriptUI();
-        showToast('폴더 선택 오류', 'error', e.message);
+        showToast('OBS 폴더 선택 오류', 'error', e.message);
+      } finally {
+        obsScriptPromptInProgress = false;
       }
     }
-
 
     async function loadCategoryFavorites() {
       fetchLivePopularCategories();
