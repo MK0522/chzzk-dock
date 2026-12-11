@@ -6,6 +6,7 @@ import (
 	"embed"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -451,6 +452,12 @@ func handleSubcommands() {
 	}
 	cmd := os.Args[1]
 	switch cmd {
+	case "--link-viewer":
+		core.StartParentWatchdog()
+		if target, err := io.ReadAll(io.LimitReader(os.Stdin, core.MaxWebLinkLength+1)); err == nil {
+			core.RunLinkViewer(string(target))
+		}
+		os.Exit(0)
 	case "--login", "-l":
 		core.StartParentWatchdog()
 		core.RunLoginWebview()

@@ -649,10 +649,7 @@ func InitDockWindow(port int, version string, showInitially bool) uintptr {
 			chromium.Eval(fmt.Sprintf("if (window.__updateTopmostUI) window.__updateTopmostUI(%v);", isDockTopmost))
 		default:
 			if strings.HasPrefix(message, "open-external:") {
-				targetURL := strings.TrimPrefix(message, "open-external:")
-				if GetExternalBrowserGuard() {
-					OpenBrowser(targetURL)
-				}
+				openInterceptedWebLink(strings.TrimPrefix(message, "open-external:"))
 			}
 		}
 	}
@@ -723,21 +720,22 @@ func updateSystemMenuTopmost(hwnd uintptr, topmost bool, cmdId uintptr) {
 }
 
 type ToolWebviewConfig struct {
-	Title          string
-	ClassName      string
-	MutexName      string
-	StateFileName  string
-	StoragePinKey  string
-	DefaultWidth   int
-	DefaultHeight  int
-	AlignRight     bool // true: 기본 위치 우측 상단 (리모컨), false: 기본 위치 좌측 상단 (채팅)
-	TargetURL      string
-	ProfileDir     string
-	CookieInjector func(chromium *edge.Chromium)
-	ChatOverlay      bool
-	CustomOverlay    bool
-	OverlayLayer     OverlayLayer
-	AdHudPreviewOnly bool
+	Title              string
+	ClassName          string
+	MutexName          string
+	StateFileName      string
+	StoragePinKey      string
+	DefaultWidth       int
+	DefaultHeight      int
+	AlignRight         bool // true: 기본 위치 우측 상단 (리모컨), false: 기본 위치 좌측 상단 (채팅)
+	TargetURL          string
+	ProfileDir         string
+	CookieInjector     func(chromium *edge.Chromium)
+	ChatOverlay        bool
+	CustomOverlay      bool
+	OverlayLayer       OverlayLayer
+	AdHudPreviewOnly   bool
+	IsolatedLinkViewer bool
 }
 
 func loadToolWindowState(fileName string, defW, defH, minW, minH int) ToolWindowState {
@@ -1267,6 +1265,9 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 
 	// 웹뷰 IPC 메시지 핸들러
 	chromium.MessageCallback = func(message string, sender *edge.ICoreWebView2, args *edge.ICoreWebView2WebMessageReceivedEventArgs) {
+		if cfg.IsolatedLinkViewer {
+			return
+		}
 		source, err := args.GetSource()
 		if err != nil {
 			return
@@ -1292,10 +1293,7 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 			chromium.Eval(fmt.Sprintf("if (window.__updateTopmostUI) window.__updateTopmostUI(%v);", isTopmost))
 		default:
 			if strings.HasPrefix(message, "open-external:") {
-				targetUrl := strings.TrimPrefix(message, "open-external:")
-				if targetUrl != "" && GetExternalBrowserGuard() {
-					OpenBrowser(targetUrl)
-				}
+				openInterceptedWebLink(strings.TrimPrefix(message, "open-external:"))
 			}
 		}
 	}
@@ -1322,6 +1320,19 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 	}
 
 	hardenWebViewSettings(chromium)
+	if cfg.IsolatedLinkViewer {
+		cleanup, err := installIsolatedLinkViewerGuards(chromium)
+		if err != nil {
+			LogError("[Link Viewer] 브라우저 초기화 실패: %v", err)
+			if title, titleErr := syscall.UTF16PtrFromString(cfg.Title); titleErr == nil {
+				message, _ := syscall.UTF16PtrFromString("앱에서 링크를 열지 못했습니다. 잠시 뒤 다시 시도해 주세요.")
+				procMessageBoxW.Call(hwnd, uintptr(unsafe.Pointer(message)), uintptr(unsafe.Pointer(title)), 0x10)
+			}
+			procDestroyWindow.Call(hwnd)
+			return
+		}
+		defer cleanup()
+	}
 
 	// 컨트롤러 가시성 및 크기 동기화
 	_ = chromium.Show()
@@ -1338,14 +1349,17 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 
 	// 공통 링크 가드 및 플로팅 툴바 주입
 	toolbarScript := makeFloatingToolbarScript(cfg.StoragePinKey, cfg.AlignRight, true)
-	if !cfg.CustomOverlay {
+	if !cfg.CustomOverlay && !cfg.IsolatedLinkViewer {
 		chromium.Init(ExternalLinkGuardScript)
 	}
-	if overlay == nil {
+	if overlay == nil && !cfg.IsolatedLinkViewer {
 		chromium.Init(toolbarScript)
 	}
 
 	chromium.NavigationCompletedCallback = func(sender *edge.ICoreWebView2, args *edge.ICoreWebView2NavigationCompletedEventArgs) {
+		if cfg.IsolatedLinkViewer {
+			return
+		}
 		src, _ := sender.GetSource()
 		LogInfo("[%s] 웹뷰 페이지 로드 완료: %s", cfg.Title, redactURLForLog(src))
 		if overlay != nil {
@@ -1377,10 +1391,12 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 	}
 	procUpdateWindow.Call(hwnd)
 
-	if cfg.CookieInjector != nil {
-		cfg.CookieInjector(chromium)
+	if !cfg.IsolatedLinkViewer {
+		if cfg.CookieInjector != nil {
+			cfg.CookieInjector(chromium)
+		}
+		LogInfo("[%s] 웹뷰 페이지 이동: %s", cfg.Title, redactURLForLog(cfg.TargetURL))
 	}
-	LogInfo("[%s] 웹뷰 페이지 이동: %s", cfg.Title, redactURLForLog(cfg.TargetURL))
 	chromium.Navigate(cfg.TargetURL)
 
 	// 독의 로그아웃 요청은 창이 뜨기 전에 도착해도 stdin에 남아 있습니다.
