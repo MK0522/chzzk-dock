@@ -415,31 +415,61 @@ func showMessageBox(title, msg string) {
 	procMessageBoxW.Call(0, uintptr(unsafe.Pointer(msgPtr)), uintptr(unsafe.Pointer(titlePtr)), 0x10)
 }
 
+// 창 클래스 이름만 믿고 다른 프로그램에 포커스 전환 권한을 주지 않는다.
+func allowDockForeground(hwnd uintptr) {
+	var pid uint32
+	if _, err := windows.GetWindowThreadProcessId(windows.HWND(hwnd), &pid); err != nil || pid == 0 {
+		return
+	}
+	process, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+	if err != nil {
+		return
+	}
+	defer windows.CloseHandle(process)
+	exe, err := os.Executable()
+	if err != nil {
+		return
+	}
+	path := make([]uint16, len(exe)+1)
+	size := uint32(len(path))
+	if windows.QueryFullProcessImageName(process, 0, &path[0], &size) == nil && strings.EqualFold(windows.UTF16ToString(path[:size]), exe) {
+		procAllowSetForegroundWindow.Call(uintptr(pid))
+	}
+}
+
 func activateExistingInstance(user32 *syscall.LazyDLL) {
-	className := "ChzzkDockWindowClass"
-	classNamePtr, _ := syscall.UTF16PtrFromString(className)
-
-	procFindWindowW := user32.NewProc("FindWindowW")
-	procPostMessageW := user32.NewProc("PostMessageW")
-
-	var existingHwnd uintptr
-	for i := 0; i < 15; i++ {
-		existingHwnd, _, _ = procFindWindowW.Call(uintptr(unsafe.Pointer(classNamePtr)), 0)
-		if existingHwnd != 0 {
-			break
+	manual := len(os.Args) == 1
+	attempts := 15
+	if manual {
+		attempts = 100 // 기존 프로세스가 뮤텍스만 얻고 트레이를 준비하는 동안 최대 약 3초 대기
+	}
+	dockClass, _ := syscall.UTF16PtrFromString("ChzzkDockWindowClass")
+	trayClass, _ := syscall.UTF16PtrFromString("ChzzkPureTrayClass")
+	find := user32.NewProc("FindWindowW")
+	post := user32.NewProc("PostMessageW")
+	msg := core.GetShowDockMessageId()
+	for i := 0; msg != 0 && i < attempts; i++ {
+		hwnd, _, _ := find.Call(uintptr(unsafe.Pointer(dockClass)), 0)
+		if hwnd == 0 && manual {
+			hwnd, _, _ = find.Call(uintptr(unsafe.Pointer(trayClass)), 0)
+		}
+		if hwnd != 0 {
+			if manual {
+				allowDockForeground(hwnd)
+			}
+			ok, _, err := post.Call(hwnd, uintptr(msg), 0, 0)
+			if ok != 0 {
+				return
+			}
+			if err == syscall.ERROR_ACCESS_DENIED {
+				break
+			}
 		}
 		time.Sleep(30 * time.Millisecond)
 	}
-
-	if existingHwnd != 0 {
-		showMsgId := core.GetShowDockMessageId()
-		if showMsgId != 0 {
-			// [Ponytail/YAGNI] 동기식 ShowWindow/ForceForegroundWindow 호출로 인한 타 프로세스 UI 블로킹을 배제하고 비동기 PostMessageW만 전송
-			procPostMessageW.Call(existingHwnd, uintptr(showMsgId), 0, 0)
-		}
+	if manual {
+		showMessageBox("CHZZK OBS Dock", "실행 중인 앱에 창 열기 요청을 보내지 못했습니다. 트레이 아이콘을 더블클릭해 주세요.")
 	}
-
-	time.Sleep(30 * time.Millisecond)
 }
 
 // ============================================================
@@ -646,7 +676,7 @@ func bindServerListener(cliPort int, silentMode bool, user32 *syscall.LazyDLL) n
 
 		if strings.EqualFold(procName, "chzzk-dock.exe") || strings.EqualFold(procName, "chzzk-dock") || strings.EqualFold(procName, "chzzk-obs-dock.exe") {
 			core.LogInfo("[Main] 포트(%d)를 점유 중인 프로세스가 이미 chzzk-dock (PID: %d)입니다. 기존 창을 활성화합니다.", targetPort, pid)
-			if silentMode {
+			if silentMode || isObsLaunchMode() {
 				os.Exit(0)
 			}
 			activateExistingInstance(user32)

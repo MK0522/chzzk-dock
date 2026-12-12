@@ -394,8 +394,13 @@ func (t *PureWinTrayIcon) Run() {
 	defer runtime.UnlockOSThread()
 
 	GlobalTray = t
+	showDockMsg := GetShowDockMessageId()
 
 	wndProcCallback := syscall.NewCallback(func(hwnd syscall.Handle, msg uint32, wparam, lparam uintptr) uintptr {
+		if showDockMsg != 0 && msg == showDockMsg && wparam == 0 && lparam == 0 {
+			ShowDockWindow()
+			return 0
+		}
 		if handled, result := handleOverlayTrayMessage(msg, wparam); handled {
 			return result
 		}
