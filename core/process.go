@@ -532,25 +532,25 @@ func getExecutableMajorVersion(exePath string) int {
 	buf := make([]byte, size)
 	ret, _, _ := procGetFileVersionInfoW.Call(uintptr(unsafe.Pointer(p)), 0, size, uintptr(unsafe.Pointer(&buf[0])))
 	if ret == 0 {
+		LogWarn("[OBS] [%s] 버전 정보를 읽지 못해 다음 경로를 확인합니다.", ErrSysObsVersionInvalid)
 		return 0
 	}
 	subBlock, _ := syscall.UTF16PtrFromString(`\`)
-	var infoPtr uintptr
+	// VerQueryValueW는 원본 버퍼 안의 주소를 돌려준다.
+	defer runtime.KeepAlive(buf)
+	var info *vsFixedFileInfo
 	var infoLen uint32
 	ret, _, _ = procVerQueryValueW.Call(
 		uintptr(unsafe.Pointer(&buf[0])),
 		uintptr(unsafe.Pointer(subBlock)),
-		uintptr(unsafe.Pointer(&infoPtr)),
+		uintptr(unsafe.Pointer(&info)),
 		uintptr(unsafe.Pointer(&infoLen)),
 	)
-	if ret == 0 || infoPtr == 0 || infoLen < uint32(unsafe.Sizeof(vsFixedFileInfo{})) {
+	if ret == 0 || info == nil || infoLen < uint32(unsafe.Sizeof(*info)) || info.DwSignature != 0xFEEF04BD {
+		LogWarn("[OBS] [%s] 버전 정보가 올바르지 않아 다음 경로를 확인합니다.", ErrSysObsVersionInvalid)
 		return 0
 	}
-	ffi := (*vsFixedFileInfo)(unsafe.Pointer(infoPtr))
-	if ffi.DwSignature != 0xFEEF04BD {
-		return 0
-	}
-	return int(ffi.DwFileVersionMS >> 16)
+	return int(info.DwFileVersionMS >> 16)
 }
 
 func detectObsMajorVersionFromRoot(rootDir string) int {

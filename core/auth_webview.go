@@ -281,9 +281,14 @@ func purgeSessionCookiesSync(cm *edge.ICoreWebView2CookieManager, timeout time.D
 		"https://nid.naver.com",
 	}
 
+	// WebView2 콜백은 이 UI 스레드에서 순차 실행된다. 반환 후에는 호출자가 cm을 해제한다.
 	done := false
+	defer func() { done = true }()
 	phase2Pending := len(verifyTargets)
 	onVerify := func(listPtr uintptr, err error) {
+		if done {
+			return
+		}
 		if err == nil && listPtr != 0 {
 			deleteSessionCookiesInList(cm, listPtr)
 		}
@@ -306,6 +311,9 @@ func purgeSessionCookiesSync(cm *edge.ICoreWebView2CookieManager, timeout time.D
 
 	phase1Pending := len(deleteTargets)
 	onDeleteList := func(listPtr uintptr, err error) {
+		if done {
+			return
+		}
 		if err == nil && listPtr != 0 {
 			deleteSessionCookiesInList(cm, listPtr)
 		}
