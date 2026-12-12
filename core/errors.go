@@ -24,6 +24,7 @@ const (
 	ErrApiOtherError     = "API-305" // 기타 치지직 API 응답 오류 (지정 외 HTTP 상태 코드)
 
 	// [SYS: 400 ~ 499] 시스템 환경 & 파일 I/O
-	ErrSysWebviewRuntime = "SYS-401" // WebView2 런타임 미설치 또는 실행 장애
-	ErrSysFileIoFailed   = "SYS-403" // 파일 읽기/쓰기 실패 (Lua 스크립트, settings.json, 로그 저장 등)
+	ErrSysWebviewRuntime    = "SYS-401" // WebView2 런타임 미설치 또는 실행 장애
+	ErrSysFileIoFailed      = "SYS-403" // 파일 읽기/쓰기 실패 (Lua 스크립트, settings.json, 로그 저장 등)
+	ErrSysObsVersionInvalid = "SYS-404" // OBS 실행 파일의 버전 리소스 읽기 또는 형식 확인 실패
 )
