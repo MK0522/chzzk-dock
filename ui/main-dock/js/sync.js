@@ -2,7 +2,7 @@
 (() => {
   if (typeof EventSource === 'undefined') return;
   const source = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  const panels = {'settings-panel': () => toggleSettings(), 'urls-panel': () => toggleUrlsPanel(), 'remote-panel': () => toggleRemotePanel()};
+  const panels = {'settings-panel': () => toggleSettings(), 'urls-panel': () => toggleUrlsPanel(), 'remote-panel': () => toggleRemotePanel(), 'party-panel': () => togglePartyPanel()};
   // Committed values arrive via app-settings; do not overwrite them with a stale UI snapshot.
   const savedSettingsControls = new Set([
     'input-font-scale-pct', 'slider-font-scale', 'toggle-show-viewer-count', 'toggle-popup-on-start',
@@ -80,10 +80,10 @@
     for (const id of Object.keys(panels)) state.panels[id] = el(id)?.classList.contains('open') || false;
     for (const id of Object.keys(modals)) state.modals[id] = visible(id);
     state.drawer = el('menu-drawer')?.classList.contains('open') || false;
-    state.menuPopover = ['popover-party','popover-chatmode','popover-donations'].find(visible) || '';
+    state.menuPopover = ['popover-chatmode','popover-donations'].find(visible) || '';
     state.partyStep = ['choose','create','join','active'].find(step => visible(`party-step-${step}`)) || 'choose';
     state.presetRenames = Array.from(document.querySelectorAll('[id^="rename-box-"]')).filter(box => !box.classList.contains('hidden')).map(box => box.id);
-    state.details = Array.from(document.querySelectorAll('details')).map(detail => detail.open);
+    state.details = Array.from(document.querySelectorAll('details:not(#party-donation-draft details)')).map(detail => detail.open);
     state.settingsTab = ['general','ui','shortcuts','info'].find(tab => !el(`tab-content-${tab}`)?.classList.contains('hidden')) || 'general';
     state.urlsTab = typeof activeUrlsPanelTab === 'string' ? activeUrlsPanelTab : 'layers';
     state.replay = visible('popover-replay-menu');
@@ -104,6 +104,7 @@
       state.draft = {...draft, tagList:[...currentTags], party:activeWatchParty, dropsSupported:isDropsSupported, dropsAvailable:currentDropsCampaignNo};
     }
     for (const control of document.querySelectorAll('input[id],select[id],textarea[id]')) {
+      if (control.closest('#party-donation-draft')) continue;
       if (savedSettingsControls.has(control.id)) continue;
       if (control.type === 'file' || control.type === 'password' || control.readOnly || /cookie|stream.?key|nid_|password|token|invite/i.test(control.id)) continue;
       state.controls[control.id] = {value:control.value, checked:control.checked};
@@ -166,9 +167,9 @@
     }
     await Promise.all(opens);
     if (state.menuPopover && !visible(state.menuPopover)) openMenuLeftPopover(state.menuPopover);
-    if (state.menuPopover === 'popover-party' && !visible(`party-step-${state.partyStep}`)) showPartySubView(state.partyStep);
+    if (state.panels?.['party-panel'] && ['create', 'join'].includes(state.partyStep) && !currentPartyInfo?.participating) showPartySubView(state.partyStep);
     for (const box of document.querySelectorAll('[id^="rename-box-"]')) box.classList.toggle('hidden', !state.presetRenames?.includes(box.id));
-    document.querySelectorAll('details').forEach((detail,index) => { detail.open = !!state.details?.[index]; });
+    document.querySelectorAll('details:not(#party-donation-draft details)').forEach((detail,index) => { detail.open = !!state.details?.[index]; });
     if (state.overlay) await window.applyOverlayEditorView?.(state.overlay);
     if (state.draft && broadcastSettingsLoaded) {
       const d = state.draft;

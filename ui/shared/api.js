@@ -173,7 +173,43 @@ const chzzkApi = {
     `/chzzkdock/remote/mission/${encodeURIComponent(outcome)}?missionDonationId=${encodeURIComponent(missionDonationId)}`,
     { method: 'PUT' }
   ),
-  getParty: () => apiFetch('/chzzkdock/remote/party'),
+  getParty: (includeLive = false) => apiFetch('/chzzkdock/remote/party' + (includeLive ? '?includeLive=1' : '')),
+  getPartyDonationEligible: (channelId, partyNo, signal) => apiFetch(
+    `/chzzkdock/remote/party/donation-eligible?${new URLSearchParams({ channelId, partyNo })}`, { signal }
+  ),
+  getNativePartyDonation: (channelId, partyNo, signal) => apiFetch(
+    `/chzzkdock/remote/party/donation?${new URLSearchParams({ channelId, partyNo })}`, { signal }
+  ),
+  startNativePartyDonation: (channelId, partyNo, settings) => apiFetch('/chzzkdock/remote/party/donation/start', {
+    method: 'POST', timeout: 25000, body: JSON.stringify({ channelId, partyNo, settings })
+  }),
+  finishNativePartyDonation: (channelId, partyNo, partyDonationSettingNo) => apiFetch('/chzzkdock/remote/party/donation/finish', {
+    method: 'POST', timeout: 25000, body: JSON.stringify({ channelId, partyNo, partyDonationSettingNo })
+  }),
+  getNativePartyDonationQuote: (channelId, partyNo, partyDonationSettingNo) => apiFetch(
+    `/chzzkdock/remote/party/donation/quote?${new URLSearchParams({ channelId, partyNo, partyDonationSettingNo })}`,
+    { timeout: 25000 }
+  ),
+  getNativePartyDonationResult: (channelId, partyNo, partyDonationSettingNo) => apiFetch(
+    `/chzzkdock/remote/party/donation/result?${new URLSearchParams({ channelId, partyNo, partyDonationSettingNo })}`,
+    { timeout: 25000 }
+  ),
+  previewNativePartyDonation: (channelId, partyNo, partyDonationSettingNo, choices) => apiFetch(
+    '/chzzkdock/remote/party/donation/preview',
+    { method: 'POST', timeout: 25000, body: JSON.stringify({ channelId, partyNo, partyDonationSettingNo, choices }) }
+  ),
+  confirmNativePartyDonation: (channelId, partyNo, partyDonationSettingNo, choices, digest) => apiFetch(
+    '/chzzkdock/remote/party/donation/confirm',
+    { method: 'POST', timeout: 25000, body: JSON.stringify({ channelId, partyNo, partyDonationSettingNo, choices, digest }) }
+  ),
+  startParty: (channelId, partyNo) => apiFetch('/chzzkdock/remote/party/start', {
+    method: 'PUT',
+    body: JSON.stringify({ channelId, partyNo })
+  }),
+  excludePartyGuest: (channelId, partyNo, guestChannelId, memberNo, status) => apiFetch('/chzzkdock/remote/party/exclude', {
+    method: 'POST',
+    body: JSON.stringify({ channelId, partyNo, guestChannelId, memberNo, status })
+  }),
   createParty: (partyName) => apiFetch('/chzzkdock/remote/party', {
     method: 'POST',
     body: JSON.stringify({ partyName })

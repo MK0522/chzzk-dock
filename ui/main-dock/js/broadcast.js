@@ -1051,6 +1051,7 @@ async function initConnection() {
     function clearAccountCaches() {
       broadcastRevision = null;
       broadcastLoadSequence++;
+      if (typeof resetPartyAccountState === 'function') resetPartyAccountState();
       broadcastSettingsLoaded = false;
       savedBroadcastBaseline = null;
       if (typeof myPageRequestSeq !== 'undefined') myPageRequestSeq++;
