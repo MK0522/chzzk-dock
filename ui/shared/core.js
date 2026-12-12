@@ -94,6 +94,7 @@ async function resolveChannelId() {
 
 var confirmModalResolver = null;
 var confirmModalDismissHandler = null;
+var confirmModalCloseHandler = null;
 
 function escapeHtml(str) {
   if (str == null) return '';
@@ -265,10 +266,16 @@ function showNoticeModal({
   icon = 'ℹ️',
   buttons = null,
   onConfirm = null,
-  onDismiss = null
+  onDismiss = null,
+  onClose = null,
+  variant = ''
 } = {}) {
-  confirmModalDismissHandler = typeof onDismiss === 'function' ? onDismiss : null;
   const modal = document.getElementById('modal-custom-confirm');
+  const previousClose = confirmModalCloseHandler;
+  confirmModalCloseHandler = typeof onClose === 'function' ? onClose : null;
+  if (previousClose) previousClose();
+  confirmModalDismissHandler = typeof onDismiss === 'function' ? onDismiss : null;
+  if (modal) modal.dataset.noticeVariant = variant;
   const elTitle = document.getElementById('confirm-modal-title');
   const elMsg = document.getElementById('confirm-modal-message');
   const elSub = document.getElementById('confirm-modal-submessage');
@@ -392,11 +399,14 @@ function showConfirmModal({ title = '확인', message = '', submessage = '', con
 window.__resolveConfirmModal = function(val) {
   const modal = document.getElementById('modal-custom-confirm');
   const dismissFn = confirmModalDismissHandler;
+  const closeFn = confirmModalCloseHandler;
   confirmModalDismissHandler = null;
+  confirmModalCloseHandler = null;
   if (!val && dismissFn) {
     try { dismissFn(); } catch (_) {}
   }
   if (modal) modal.classList.add('hidden');
+  if (closeFn) closeFn();
   if (confirmModalResolver) {
     const r = confirmModalResolver;
     confirmModalResolver = null;

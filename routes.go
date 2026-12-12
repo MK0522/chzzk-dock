@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -12,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -19,12 +21,6 @@ import (
 	"chzzk-dock/core"
 )
 
-// ============================================================
-//  Go 1.22+ 표준 보일러플레이트 제거 헬퍼 (Server Helpers)
-// ============================================================
-
-// bindJSON: [A. 보일러플레이트 제거] 제네릭 기반 JSON 요청 파싱 헬퍼
-// 매 엔드포인트마다 반복되던 10줄의 디코딩 + 400 에러 처리 코드를 단 1줄로 단축합니다.
 func bindJSON[T any](w http.ResponseWriter, r *http.Request, dst *T) bool {
 	if r.Body == nil {
 		respondErr(w, http.StatusBadRequest, "요청 본문이 비어있습니다.")
@@ -38,22 +34,16 @@ func bindJSON[T any](w http.ResponseWriter, r *http.Request, dst *T) bool {
 	return true
 }
 
-// respondOK: 200 OK 성공 응답 헬퍼
 func respondOK(w http.ResponseWriter, data any) {
 	sendJSON(w, data, http.StatusOK)
 }
 
-// respondErr: 에러 응답 표준 헬퍼
 func respondErr(w http.ResponseWriter, status int, msg string) {
 	sendJSON(w, map[string]any{
 		"code":    status,
 		"message": msg,
 	}, status)
 }
-
-// ============================================================
-//  Go 1.22+ 표준 라우터 구축 (B. Method Routing Table)
-// ============================================================
 
 func buildRouter() http.Handler {
 	mux := http.NewServeMux()
@@ -199,10 +189,6 @@ func buildRouter() http.Handler {
 
 	return mux
 }
-
-// ============================================================
-//  분해된 개별 도메인 핸들러 함수들 (15~20줄 내외의 독립 함수)
-// ============================================================
 
 // --- [인증 및 세션 핸들러] ---
 
@@ -917,6 +903,14 @@ func handleChatWebview(w http.ResponseWriter, r *http.Request) {
 	respondOK(w, map[string]any{"status": "started", "open": true, "message": "치지직 채팅 창이 열렸습니다."})
 }
 
+func validateDockPort(w http.ResponseWriter, port int) bool {
+	if core.ValidDockPort(port) {
+		return true
+	}
+	respondErr(w, http.StatusBadRequest, fmt.Sprintf("포트 번호는 1024 ~ 65535 사이여야 합니다 (입력값: %d).", port))
+	return false
+}
+
 func handleCheckPort(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Port int `json:"port"`
@@ -924,8 +918,7 @@ func handleCheckPort(w http.ResponseWriter, r *http.Request) {
 	if !bindJSON(w, r, &req) {
 		return
 	}
-	if req.Port < 1024 || req.Port > 65535 {
-		respondErr(w, http.StatusBadRequest, fmt.Sprintf("포트 번호는 1024 ~ 65535 사이여야 합니다 (입력값: %d).", req.Port))
+	if !validateDockPort(w, req.Port) {
 		return
 	}
 	if req.Port == activeHttpPort {
@@ -967,8 +960,7 @@ func handleSavePort(w http.ResponseWriter, r *http.Request) {
 	if !bindJSON(w, r, &req) {
 		return
 	}
-	if req.Port < 1024 || req.Port > 65535 {
-		respondErr(w, http.StatusBadRequest, fmt.Sprintf("포트 번호는 1024 ~ 65535 사이여야 합니다 (입력값: %d).", req.Port))
+	if !validateDockPort(w, req.Port) {
 		return
 	}
 	if err := core.SaveConfiguredPort(req.Port); err != nil {
@@ -1479,11 +1471,11 @@ func handleIndexHtml(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleStatsHtml(w http.ResponseWriter, r *http.Request) {
-	serveDockPage(w, getRenderedStatsHTML())
+	serveDockPage(w, embeddedStatsHTML)
 }
 
 func handleMiniHtml(w http.ResponseWriter, r *http.Request) {
-	serveDockPage(w, getRenderedMiniHTML())
+	serveDockPage(w, embeddedMiniHTML)
 }
 
 func handleAppIconPNG(w http.ResponseWriter, r *http.Request) {
@@ -1537,4 +1529,146 @@ func sendStaticAsset(w http.ResponseWriter, path string, data []byte) {
 		}
 	}
 	sendNoCacheBytes(w, data, ctype)
+}
+
+func openPartyDonationScope(w http.ResponseWriter, r *http.Request, channel string, partyNo int64) (*core.PartyDonationScope, context.CancelFunc, bool) {
+	if partyNo <= 0 || !channelIdRegex.MatchString(channel) {
+		respondErr(w, http.StatusBadRequest, "파티 정보를 확인할 수 없습니다.")
+		return nil, nil, false
+	}
+	cid, ok := requireChannelID(w, r)
+	if !ok {
+		return nil, nil, false
+	}
+	if cid != channel {
+		respondErr(w, http.StatusConflict, "선택한 계정이 바뀌었습니다.")
+		return nil, nil, false
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 24*time.Second)
+	request, current := partySession(cid)
+	return core.NewPartyDonationScope(ctx, cid, partyNo, current, channelIdRegex.MatchString, request), cancel, true
+}
+
+func writePartyDonationResponse(w http.ResponseWriter, result any, failure *core.PartyDonationError) {
+	if failure == nil {
+		respondOK(w, result)
+		return
+	}
+	status := http.StatusConflict
+	switch failure.Kind {
+	case core.PartyDonationInvalid:
+		status = http.StatusBadRequest
+	case core.PartyDonationUpstream:
+		status = http.StatusBadGateway
+	}
+	respondErr(w, status, failure.Message)
+}
+
+func handleNativePartyDonationStatus(w http.ResponseWriter, r *http.Request) {
+	partyNo, _ := strconv.ParseInt(r.URL.Query().Get("partyNo"), 10, 64)
+	scope, cancel, ok := openPartyDonationScope(w, r, r.URL.Query().Get("channelId"), partyNo)
+	if !ok {
+		return
+	}
+	defer cancel()
+	result, failure := scope.Status()
+	writePartyDonationResponse(w, result, failure)
+}
+
+func handleNativePartyDonationStart(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Channel  string                  `json:"channelId"`
+		PartyNo  int64                   `json:"partyNo"`
+		Settings core.PartyDonationStart `json:"settings"`
+	}
+	if !bindJSON(w, r, &req) {
+		return
+	}
+	scope, cancel, ok := openPartyDonationScope(w, r, req.Channel, req.PartyNo)
+	if !ok {
+		return
+	}
+	defer cancel()
+	result, failure := scope.Start(req.Settings)
+	writePartyDonationResponse(w, result, failure)
+}
+
+func handleNativePartyDonationFinish(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Channel   string `json:"channelId"`
+		PartyNo   int64  `json:"partyNo"`
+		SettingNo int64  `json:"partyDonationSettingNo"`
+	}
+	if !bindJSON(w, r, &req) {
+		return
+	}
+	if req.SettingNo <= 0 {
+		respondErr(w, http.StatusBadRequest, "종료할 파티 후원을 확인할 수 없습니다.")
+		return
+	}
+	scope, cancel, ok := openPartyDonationScope(w, r, req.Channel, req.PartyNo)
+	if !ok {
+		return
+	}
+	defer cancel()
+	result, failure := scope.Finish(req.SettingNo)
+	writePartyDonationResponse(w, result, failure)
+}
+
+func handleNativePartyDonationQuote(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	partyNo, _ := strconv.ParseInt(q.Get("partyNo"), 10, 64)
+	settingNo, _ := strconv.ParseInt(q.Get("partyDonationSettingNo"), 10, 64)
+	scope, cancel, ok := openPartyDonationScope(w, r, q.Get("channelId"), partyNo)
+	if !ok {
+		return
+	}
+	defer cancel()
+	result, failure := scope.Quote(settingNo)
+	writePartyDonationResponse(w, result, failure)
+}
+
+func handleNativePartyDonationPreview(w http.ResponseWriter, r *http.Request) {
+	var req core.PartyDonationDistributionRequest
+	if !bindJSON(w, r, &req) {
+		return
+	}
+	scope, cancel, ok := openPartyDonationScope(w, r, req.Channel, req.PartyNo)
+	if !ok {
+		return
+	}
+	defer cancel()
+	result, failure := scope.Preview(req)
+	writePartyDonationResponse(w, result, failure)
+}
+
+func handleNativePartyDonationResult(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	partyNo, _ := strconv.ParseInt(q.Get("partyNo"), 10, 64)
+	settingNo, _ := strconv.ParseInt(q.Get("partyDonationSettingNo"), 10, 64)
+	scope, cancel, ok := openPartyDonationScope(w, r, q.Get("channelId"), partyNo)
+	if !ok {
+		return
+	}
+	defer cancel()
+	result, failure := scope.Result(settingNo)
+	writePartyDonationResponse(w, result, failure)
+}
+
+func handleNativePartyDonationConfirm(w http.ResponseWriter, r *http.Request) {
+	var req core.PartyDonationDistributionRequest
+	if !bindJSON(w, r, &req) {
+		return
+	}
+	if len(req.Digest) != 64 {
+		respondErr(w, http.StatusBadRequest, "최종 분배 금액을 먼저 확인해 주세요.")
+		return
+	}
+	scope, cancel, ok := openPartyDonationScope(w, r, req.Channel, req.PartyNo)
+	if !ok {
+		return
+	}
+	defer cancel()
+	result, failure := scope.Confirm(req)
+	writePartyDonationResponse(w, result, failure)
 }

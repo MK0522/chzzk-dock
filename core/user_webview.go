@@ -169,14 +169,7 @@ func ForceForegroundWindow(hwnd uintptr, isTopmost bool) {
 	procSetForegroundWindow.Call(hwnd)
 	procBringWindowToTop.Call(hwnd)
 
-	var insertAfter uintptr = HWND_NOTOPMOST_VAL
-	if isTopmost {
-		insertAfter = HWND_TOPMOST_VAL
-	}
-	procSetWindowPos.Call(
-		hwnd, insertAfter, 0, 0, 0, 0,
-		uintptr(SWP_NOMOVE_VAL|SWP_NOSIZE_VAL|0x0040 /* SWP_SHOWWINDOW */),
-	)
+	SetWindowTopmost(hwnd, isTopmost)
 }
 
 // SetWindowTopmost: 창의 Always-on-top (최상위 고정) 속성 토글

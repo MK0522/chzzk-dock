@@ -2,12 +2,13 @@
   const select = document.getElementById('select-watch-party');
   const trigger = document.getElementById('watch-party-trigger');
   const list = document.getElementById('watch-party-list');
+  const viewerNotice = document.getElementById('watch-party-viewer-notice');
   if (!select || !trigger || !list) return;
   const descriptions = {
     live:'지금 방송 중인 실시간 콘텐츠입니다.',
     scheduled:'아직 시작하지 않은 실시간 콘텐츠입니다.',
     plus:'추가 기능과 콘텐츠별 방송 규정이 적용되는 같이보기입니다.',
-    memberOnly:'네이버 멤버십 또는 치트키 등 이용 자격이 필요한 콘텐츠입니다.',
+    memberOnly:'네이버플러스 멤버십 또는 치지직 치트키 이용자는 영상 시청 가능, 그 외 시청자는 라디오 모드만 이용 가능',
     memberPreferred:'네이버 멤버십 이용자에게 혜택이 있는 콘텐츠입니다.',
     drm:'저작권 보호가 적용되어 녹화나 화면 캡처가 제한될 수 있습니다.',
     prime:'별도 구매나 이용권이 필요할 수 있는 콘텐츠입니다.'
@@ -19,7 +20,20 @@
     span.title = descriptions[kind];
     parent.append(span);
   }
+  function updateViewerNotice() {
+    if (!viewerNotice) return;
+    const selectedNo = select.value;
+    const selected = selectedNo && (availableWatchParties.find(party => String(party.watchPartyNo) === selectedNo) ||
+      (String(activeWatchParty?.watchPartyNo ?? '') === selectedNo ? activeWatchParty : null));
+    const limited = selected?.membershipBenefitType === 'MEMBER_ONLY';
+    viewerNotice.hidden = !limited;
+    if (limited) trigger.setAttribute('aria-describedby', viewerNotice.id);
+    else trigger.removeAttribute('aria-describedby');
+  }
+  window.updateWatchPartyViewerNotice = updateViewerNotice;
+
   function render() {
+    updateViewerNotice();
     trigger.textContent = select.selectedOptions[0]?.textContent || '사용 안 함 (일반 방송)';
     trigger.disabled = select.disabled;
     const fragment = document.createDocumentFragment();

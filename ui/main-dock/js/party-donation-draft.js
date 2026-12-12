@@ -161,6 +161,14 @@ const syncPartyDonationDraft = (() => {
     activeDropZone = null;
   }
 
+  function redrawRoster(draft) {
+    moveMemberId = null;
+    dragMemberId = null;
+    clearDropZone();
+    drawMembers(draft);
+    drawTeams(draft);
+  }
+
   function moveMember(draft, memberId, lane, focus) {
     if (current !== draft || draft.eligibility !== 'ready' || draft.kind !== 'team' ||
         !Number.isInteger(lane) || lane < -1 || lane >= teamCount(draft)) return;
@@ -168,11 +176,7 @@ const syncPartyDonationDraft = (() => {
     if (!member) return;
     if (lane === -1) draft.assignments.delete(memberId);
     else draft.assignments.set(memberId, lane);
-    moveMemberId = null;
-    dragMemberId = null;
-    clearDropZone();
-    drawMembers(draft);
-    drawTeams(draft);
+    redrawRoster(draft);
     updateNavigation();
     node('move-status').textContent = member.name + ': ' + teamName(draft, lane);
     if (focus) {
@@ -225,15 +229,18 @@ const syncPartyDonationDraft = (() => {
       attrs: { referrerpolicy: 'no-referrer', draggable: 'false', 'data-party-avatar': member.id, 'data-party-member-no': member.memberNo },
       on: { error: event => event.currentTarget.replaceWith(fallback()) }
     }) : fallback();
-    if (matching && rosterMember.live === true && avatar.tagName === 'IMG') avatar.classList.add('party-avatar-live');
-    const children = [avatar, domEl('span', { className: 'party-draft-visually-hidden', hidden: !(matching && rosterMember.live === true && avatar.tagName === 'IMG'), dataset: { partyAvatarStatus: member.id }, text: '방송 중' }), domEl('span', { className: 'party-pill-name', text: member.name }),
+    const live = matching && rosterMember.live === true && avatar.tagName === 'IMG';
+    if (live) avatar.classList.add('party-avatar-live');
+    const liveLabel = domEl('span', { className: 'party-draft-visually-hidden', dataset: { partyAvatarStatus: member.id }, text: '방송 중' });
+    liveLabel.hidden = !live;
+    const children = [avatar, liveLabel, domEl('span', { className: 'party-pill-name', text: member.name }),
       member.id === draft.channel ? domEl('span', { className: 'party-pill-me', text: '나' }) : null];
     if (readOnly || draft.kind !== 'team') return domEl('span', { className: 'party-member-pill' }, ...children);
 
     const button = domEl('button', {
       type: 'button', className: 'party-member-pill', dataset: { partyMember: member.id },
       attrs: { draggable: 'true', 'aria-expanded': String(moveMemberId === member.id),
-        'aria-description': matching && rosterMember.live === true ? '방송 중' : null,
+        'aria-description': live ? '방송 중' : null,
         'aria-controls': 'party-draft-member-move', 'aria-label': member.name + (member.id === draft.channel ? ', 나' : '') + ', ' + teamName(draft, teamOf(draft, member)) + ', 이동' },
       on: {
         click: () => {
@@ -342,15 +349,12 @@ const syncPartyDonationDraft = (() => {
   }
 
   function refreshTeams(draft) {
-    moveMemberId = null;
-    dragMemberId = null;
-    clearDropZone();
-    drawMembers(draft);
-    drawTeams(draft);
+    redrawRoster(draft);
     if (draft.split === 'custom') drawRates(draft);
-    else if (draft.split === 'equal') drawEqualShares(draft);
-    paintLiveAvatars(draft);
-    updateNavigation();
+    else {
+      if (draft.split === 'equal') drawEqualShares(draft);
+      updateNavigation();
+    }
   }
 
   function removeTeam(draft, removed) {
@@ -513,21 +517,6 @@ const syncPartyDonationDraft = (() => {
       domEl('strong', { className: 'party-draft-equal-percent', text: percentage }))));
   }
 
-  function paintLiveAvatars(draft) {
-    for (const avatar of editor.querySelectorAll('img[data-party-avatar]')) {
-      const id = avatar.dataset.partyAvatar;
-      const member = draft.rosterById.get(id);
-      const live = member?.live === true && String(member.partyMemberNo) === avatar.dataset.partyMemberNo;
-      avatar.classList.toggle('party-avatar-live', live);
-      const pill = avatar.closest('button.party-member-pill');
-      if (pill) {
-        if (live) pill.setAttribute('aria-description', '방송 중');
-        else pill.removeAttribute('aria-description');
-      }
-      if (avatar.nextElementSibling?.dataset.partyAvatarStatus === id) avatar.nextElementSibling.hidden = !live;
-    }
-  }
-
   function showMode(mode, focus = false) {
     if (!current) return;
     current.split = mode;
@@ -543,7 +532,6 @@ const syncPartyDonationDraft = (() => {
       if (mode === 'equal') drawEqualShares(current);
       updateNavigation();
     }
-    paintLiveAvatars(current);
   }
 
   function drawFee(draft) {
@@ -632,16 +620,12 @@ const syncPartyDonationDraft = (() => {
     if (!editor.open || !current) return;
     current.fee = fee.checked ? '10' : '0';
     drawFee(current);
-    if (current.split === 'equal') { drawEqualShares(current); paintLiveAvatars(current); }
+    if (current.split === 'equal') drawEqualShares(current);
   });
 
-  function pageVisible() {
-    return !document.hidden && document.getElementById('party-panel')?.classList.contains('open');
-  }
-
   function eligibilityFresh(draft) {
-    return draft?.eligibility === 'ready' && draft.generation === broadcastLoadSequence &&
-      draft.channel === userChannelId && Date.now() - draft.checkedAt < eligibilityTTL;
+    return draft?.eligibility === 'ready' && partyAccountCurrent(draft.channel, draft.generation) &&
+      Date.now() - draft.checkedAt < eligibilityTTL;
   }
 
   function paintTrigger() {
@@ -649,7 +633,7 @@ const syncPartyDonationDraft = (() => {
     glowExpiry = null;
     const draft = current;
     const trigger = node('trigger');
-    const valid = pageVisible() && !trigger.disabled && eligibilityFresh(draft) &&
+    const valid = draft && partyPageVisible() && !trigger.disabled && eligibilityFresh(draft) &&
       draft.members.some(member => member.host) && new Set(draft.members.map(member => member.id)).size >= 2;
     trigger.classList.toggle('is-eligible', Boolean(valid));
     if (valid) {
@@ -673,7 +657,7 @@ const syncPartyDonationDraft = (() => {
   }
 
   async function loadEligibility(keepSnapshot = false) {
-    if (!pageVisible() || !current) return;
+    if (!current || !partyPageVisible()) return;
     const draft = current;
     const generation = broadcastLoadSequence;
     const rosterKey = draft.rosterKey;
@@ -682,8 +666,8 @@ const syncPartyDonationDraft = (() => {
     cancelEligibility();
     const controller = new AbortController();
     const request = { controller, draft, generation, rosterKey };
-    const active = () => eligibilityRequest === request && pageVisible() && current === draft &&
-      userChannelId === draft.channel && broadcastLoadSequence === generation && draft.rosterKey === rosterKey;
+    const active = () => eligibilityRequest === request && current === draft &&
+      partyViewCurrent(draft.channel, generation) && draft.rosterKey === rosterKey;
     eligibilityRequest = request;
     const preserve = keepSnapshot === true && draft.eligibility === 'ready';
     const before = preserve ? JSON.stringify(draft.members) : '';
@@ -693,11 +677,7 @@ const syncPartyDonationDraft = (() => {
     if (!preserve) { draft.checkedAt = 0; draft.members = []; }
     paintTrigger();
     if (editor.open && !preserve) {
-      moveMemberId = null;
-      dragMemberId = null;
-      clearDropZone();
-      drawMembers(draft);
-      drawTeams(draft);
+      redrawRoster(draft);
       updateNavigation();
     }
     try {
@@ -738,7 +718,7 @@ const syncPartyDonationDraft = (() => {
         if (editor.open && (draft.eligibility === 'ready' || draft.eligibility === 'error')) {
           if (preserve && draft.eligibility === 'ready' && before === JSON.stringify(draft.members)) {
             syncTeamControls(draft);
-            if (draft.split === 'equal') { drawEqualShares(draft); paintLiveAvatars(draft); }
+            if (draft.split === 'equal') drawEqualShares(draft);
             updateNavigation();
           } else draw(draft);
         }
@@ -934,7 +914,6 @@ const syncPartyDonationDraft = (() => {
     }
     draft.rosterById = new Map(roster.map(member => [member.channelId, member]));
     current = draft;
-    if (editor.open) paintLiveAvatars(draft);
     if (reset) {
       invalidateEligibility();
       draft.rosterKey = rosterKey;

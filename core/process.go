@@ -464,9 +464,13 @@ func FindProcessUsingPort(port int) (uint32, string) {
 	return 0, ""
 }
 
+func ValidDockPort(port int) bool {
+	return port >= 1024 && port <= 65535
+}
+
 // CheckPortAvailable: 지정된 포트가 사용 가능한지 검사합니다.
 func CheckPortAvailable(port int) (bool, uint32, string, error) {
-	if port < 1024 || port > 65535 {
+	if !ValidDockPort(port) {
 		return false, 0, "", fmt.Errorf("포트 번호는 1024 ~ 65535 사이여야 합니다 (입력값: %d)", port)
 	}
 
@@ -625,15 +629,6 @@ func resolveObsRootScriptsDir(rootDir string) string {
 	return filepath.Join(rootDir, "core", "frontend-tools", "data", "scripts")
 }
 
-// Obs33ScriptsDir detects the current layout even before its scripts directory exists.
-func Obs33ScriptsDir(path string) string {
-	root := DeriveObsRootDir(path)
-	if root == "" || detectObsMajorVersionFromRoot(root) < 33 {
-		return ""
-	}
-	return filepath.Join(root, "core", "frontend-tools", "data", "scripts")
-}
-
 // DetectObs33PathMigration: OBS 33 이상 경로(core\frontend-tools\data\scripts)로 설치할 때
 // 이전 32 이하 경로(data\obs-plugins\frontend-tools\scripts)에서 전환되었는지 감지합니다.
 func DetectObs33PathMigration(targetDir string, previousDirs ...string) bool {
@@ -663,8 +658,7 @@ func DetectObs33PathMigration(targetDir string, previousDirs ...string) bool {
 	return false
 }
 
-// DeriveObsRootDir: OBS 실행 파일, 스크립트 폴더, 하위 디렉터리 경로에서 OBS 설치 루트 폴더를 추출합니다.
-func DeriveObsRootDir(inputPath string) string {
+func cleanObsInputDir(inputPath string) string {
 	cleanPath := strings.TrimSpace(inputPath)
 	cleanPath = strings.Trim(cleanPath, `"'`)
 	if cleanPath == "" {
@@ -677,6 +671,12 @@ func DeriveObsRootDir(inputPath string) string {
 		cleanPath = filepath.Dir(cleanPath)
 	}
 
+	return cleanPath
+}
+
+// DeriveObsRootDir: OBS 실행 파일, 스크립트 폴더, 하위 디렉터리 경로에서 OBS 설치 루트 폴더를 추출합니다.
+func DeriveObsRootDir(inputPath string) string {
+	cleanPath := cleanObsInputDir(inputPath)
 	norm := filepath.ToSlash(cleanPath)
 	lowerNorm := strings.ToLower(norm)
 	for _, marker := range []string{"/bin/64bit", "/bin/32bit", "/core/frontend-tools", "/data/obs-plugins"} {
@@ -687,13 +687,7 @@ func DeriveObsRootDir(inputPath string) string {
 	if strings.HasSuffix(lowerNorm, "/bin") {
 		return filepath.Dir(cleanPath)
 	}
-	if strings.HasSuffix(lowerNorm, "/core") || strings.HasSuffix(lowerNorm, "/data") {
-		parent := filepath.Dir(cleanPath)
-		if st, err := os.Stat(filepath.Join(parent, "bin")); err == nil && st.IsDir() {
-			return parent
-		}
-	}
-	if strings.EqualFold(filepath.Base(cleanPath), "scripts") {
+	if strings.HasSuffix(lowerNorm, "/core") || strings.HasSuffix(lowerNorm, "/data") || strings.EqualFold(filepath.Base(cleanPath), "scripts") {
 		parent := filepath.Dir(cleanPath)
 		if st, err := os.Stat(filepath.Join(parent, "bin")); err == nil && st.IsDir() {
 			return parent
@@ -704,26 +698,14 @@ func DeriveObsRootDir(inputPath string) string {
 
 // ResolveObsScriptsDir: 사용자가 입력하거나 선택한 폴더 경로로부터 scripts 디렉터리 경로를 도출합니다.
 func ResolveObsScriptsDir(inputPath string) string {
-	cleanPath := strings.TrimSpace(inputPath)
-	cleanPath = strings.Trim(cleanPath, `"'`)
+	cleanPath := cleanObsInputDir(inputPath)
 	if cleanPath == "" {
 		def, _ := DetectObsScriptsDir()
 		return def
 	}
-
-	cleanPath = filepath.Clean(cleanPath)
-	lowerClean := strings.ToLower(cleanPath)
-	if strings.HasSuffix(lowerClean, ".lua") || strings.HasSuffix(lowerClean, ".exe") {
-		cleanPath = filepath.Dir(cleanPath)
-	}
-
-	// 1. 이미 scripts 폴더를 가리키고 있는 경우
-	base := strings.ToLower(filepath.Base(cleanPath))
-	if base == "scripts" {
+	if strings.EqualFold(filepath.Base(cleanPath), "scripts") {
 		return cleanPath
 	}
-
-	// 2. OBS 루트 폴더를 추출해 내부 bin/core/data 구조로 scripts 경로 도출
 	return resolveObsRootScriptsDir(DeriveObsRootDir(cleanPath))
 }
 

@@ -1,4 +1,4 @@
-package main
+package core
 
 import (
 	"crypto/sha256"
@@ -6,12 +6,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
-
-	"chzzk-dock/core"
 )
 
 type donationSlot struct {
@@ -52,7 +50,7 @@ type donationChoice struct {
 	No   int64 `json:"recipientNo"`
 }
 
-type donationDistributionRequest struct {
+type PartyDonationDistributionRequest struct {
 	Channel   string           `json:"channelId"`
 	PartyNo   int64            `json:"partyNo"`
 	SettingNo int64            `json:"partyDonationSettingNo"`
@@ -89,11 +87,11 @@ type donationResult struct {
 	} `json:"teamPlayResult"`
 }
 
-func (s *partyDonationScope) distributionPath() string {
+func (s *PartyDonationScope) distributionPath() string {
 	return fmt.Sprintf("%s/parties/%d/party-donation/distribution", s.channelPath(), s.partyNo)
 }
 
-func (s *partyDonationScope) distributionQuote(settingNo int64) (donationQuote, error) {
+func (s *PartyDonationScope) distributionQuote(settingNo int64) (donationQuote, error) {
 	var quote donationQuote
 	if _, err := s.activeHost(); err != nil {
 		return quote, err
@@ -166,17 +164,20 @@ func (s *partyDonationScope) distributionQuote(settingNo int64) (donationQuote, 
 	return quote, nil
 }
 
-func (s *partyDonationScope) makePreview(quote donationQuote, choices []donationChoice) (donationPreview, error) {
+func (s *PartyDonationScope) makePreview(quote donationQuote, choices []donationChoice) (donationPreview, []map[string]int64, error) {
 	preview := donationPreview{Total: quote.Total, Fee: quote.Fee, Rows: make([]donationPreviewRow, 0, len(choices))}
 	if len(choices) != len(quote.Slots) {
-		return preview, fmt.Errorf("모든 순위의 수령자를 지정해 주세요")
+		return preview, nil, fmt.Errorf("모든 순위의 수령자를 지정해 주세요")
 	}
+	choices = slices.Clone(choices)
 	sort.Slice(choices, func(i, j int) bool { return choices[i].Rank < choices[j].Rank })
+	// Bind each recipient to the slot being previewed, not to the order of the caller's slice.
+	allocations := make([]map[string]int64, 0, len(choices))
 	seen := make(map[int64]bool, len(choices))
 	for i, choice := range choices {
 		slot := quote.Slots[i]
 		if choice.Rank != slot.Rank || choice.No <= 0 || seen[choice.No] {
-			return preview, fmt.Errorf("같은 수령자를 두 번 지정할 수 없습니다")
+			return preview, nil, fmt.Errorf("같은 수령자를 두 번 지정할 수 없습니다")
 		}
 		seen[choice.No] = true
 		row := donationPreviewRow{Rank: slot.Rank, Amount: slot.Amount}
@@ -190,8 +191,9 @@ func (s *partyDonationScope) makePreview(quote donationQuote, choices []donation
 				}
 			}
 			if !found {
-				return preview, fmt.Errorf("지정한 후원 참여자가 바뀌었습니다")
+				return preview, nil, fmt.Errorf("지정한 후원 참여자가 바뀌었습니다")
 			}
+			allocations = append(allocations, map[string]int64{"partyDonationParticipantNo": choice.No, "rank": int64(slot.Rank)})
 		} else {
 			found := false
 			for _, team := range quote.Teams {
@@ -202,7 +204,7 @@ func (s *partyDonationScope) makePreview(quote donationQuote, choices []donation
 				}
 			}
 			if !found {
-				return preview, fmt.Errorf("지정한 팀이 바뀌었습니다")
+				return preview, nil, fmt.Errorf("지정한 팀이 바뀌었습니다")
 			}
 			var response struct {
 				Participants []donationRecipient `json:"participantList"`
@@ -211,20 +213,22 @@ func (s *partyDonationScope) makePreview(quote donationQuote, choices []donation
 				"partyNo": s.partyNo, "partyDonationSettingNo": quote.SettingNo,
 				"partyDonationTeamNo": choice.No, "partyDonationDistributionNo": slot.No,
 			}, &response); err != nil {
-				return preview, err
+				return preview, nil, err
 			}
 			if len(response.Participants) == 0 {
-				return preview, fmt.Errorf("팀원별 분배 금액을 확인하지 못했습니다")
+				return preview, nil, fmt.Errorf("팀원별 분배 금액을 확인하지 못했습니다")
 			}
 			seenPeople := make(map[int64]bool, len(response.Participants))
 			for _, person := range response.Participants {
 				if person.No <= 0 || seenPeople[person.No] || person.Amount == nil || *person.Amount < 0 {
-					return preview, fmt.Errorf("팀원별 분배 금액을 확인하지 못했습니다")
+					return preview, nil, fmt.Errorf("팀원별 분배 금액을 확인하지 못했습니다")
 				}
 				seenPeople[person.No] = true
 			}
 			sort.Slice(response.Participants, func(i, j int) bool { return response.Participants[i].No < response.Participants[j].No })
 			row.Participants = response.Participants
+			allocations = append(allocations, map[string]int64{"partyDonationTeamNo": choice.No,
+				"partyDonationDistributionNo": slot.No, "rank": int64(slot.Rank)})
 		}
 		preview.Rows = append(preview.Rows, row)
 	}
@@ -239,54 +243,14 @@ func (s *partyDonationScope) makePreview(quote donationQuote, choices []donation
 		Preview      donationPreview
 	}{s.channel, s.partyNo, quote.SettingNo, quote.Mode, quote.Distribution, quote.Slots, choices, preview})
 	if err != nil {
-		return preview, err
+		return preview, nil, err
 	}
 	digest := sha256.Sum256(data)
 	preview.Digest = hex.EncodeToString(digest[:])
-	return preview, nil
+	return preview, allocations, nil
 }
 
-func handleNativePartyDonationQuote(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
-	partyNo, _ := strconv.ParseInt(q.Get("partyNo"), 10, 64)
-	settingNo, _ := strconv.ParseInt(q.Get("partyDonationSettingNo"), 10, 64)
-	scope, ok := openPartyDonationScope(w, r, q.Get("channelId"), partyNo)
-	if !ok {
-		return
-	}
-	defer scope.cancel()
-	quote, err := scope.distributionQuote(settingNo)
-	if err != nil {
-		respondErr(w, http.StatusConflict, err.Error())
-		return
-	}
-	respondOK(w, quote)
-}
-
-func handleNativePartyDonationPreview(w http.ResponseWriter, r *http.Request) {
-	var req donationDistributionRequest
-	if !bindJSON(w, r, &req) {
-		return
-	}
-	scope, ok := openPartyDonationScope(w, r, req.Channel, req.PartyNo)
-	if !ok {
-		return
-	}
-	defer scope.cancel()
-	quote, err := scope.distributionQuote(req.SettingNo)
-	if err != nil {
-		respondErr(w, http.StatusConflict, err.Error())
-		return
-	}
-	preview, err := scope.makePreview(quote, req.Choices)
-	if err != nil {
-		respondErr(w, http.StatusConflict, err.Error())
-		return
-	}
-	respondOK(w, preview)
-}
-
-func (s *partyDonationScope) finalResult(settingNo int64) (donationResult, error) {
+func (s *PartyDonationScope) finalResult(settingNo int64) (donationResult, error) {
 	var result donationResult
 	path := fmt.Sprintf("%s/result?partyDonationSettingNo=%d", s.distributionPath(), settingNo)
 	if err := s.call(http.MethodGet, path, nil, &result); err != nil {
@@ -299,118 +263,95 @@ func (s *partyDonationScope) finalResult(settingNo int64) (donationResult, error
 	return result, nil
 }
 
-func handleNativePartyDonationResult(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
-	partyNo, _ := strconv.ParseInt(q.Get("partyNo"), 10, 64)
-	settingNo, _ := strconv.ParseInt(q.Get("partyDonationSettingNo"), 10, 64)
-	scope, ok := openPartyDonationScope(w, r, q.Get("channelId"), partyNo)
-	if !ok {
-		return
+func (scope *PartyDonationScope) Quote(settingNo int64) (donationQuote, *PartyDonationError) {
+	quote, err := scope.distributionQuote(settingNo)
+	if err != nil {
+		return donationQuote{}, &PartyDonationError{PartyDonationConflict, err.Error()}
 	}
-	defer scope.cancel()
+	return quote, nil
+}
+
+func (scope *PartyDonationScope) Preview(req PartyDonationDistributionRequest) (donationPreview, *PartyDonationError) {
+	quote, err := scope.distributionQuote(req.SettingNo)
+	if err != nil {
+		return donationPreview{}, &PartyDonationError{PartyDonationConflict, err.Error()}
+	}
+	preview, _, err := scope.makePreview(quote, req.Choices)
+	if err != nil {
+		return donationPreview{}, &PartyDonationError{PartyDonationConflict, err.Error()}
+	}
+	return preview, nil
+}
+
+func (scope *PartyDonationScope) Result(settingNo int64) (donationResult, *PartyDonationError) {
 	if _, err := scope.activeHost(); err != nil {
-		respondErr(w, http.StatusConflict, err.Error())
-		return
+		return donationResult{}, &PartyDonationError{PartyDonationConflict, err.Error()}
 	}
 	status, err := scope.status(false)
 	if err != nil || status.State != partyDonationConfirmed || status.SettingNo != settingNo {
-		respondErr(w, http.StatusConflict, "같은 파티의 분배 확정 상태를 확인하지 못했습니다.")
-		return
+		return donationResult{}, &PartyDonationError{PartyDonationConflict, "같은 파티의 분배 확정 상태를 확인하지 못했습니다."}
 	}
 	result, err := scope.finalResult(settingNo)
 	if err != nil {
-		respondErr(w, http.StatusBadGateway, err.Error())
-		return
+		return donationResult{}, &PartyDonationError{PartyDonationUpstream, err.Error()}
 	}
-	respondOK(w, result)
+	return result, nil
 }
 
-func handleNativePartyDonationConfirm(w http.ResponseWriter, r *http.Request) {
-	var req donationDistributionRequest
-	if !bindJSON(w, r, &req) {
-		return
-	}
-	if len(req.Digest) != 64 {
-		respondErr(w, http.StatusBadRequest, "최종 분배 금액을 먼저 확인해 주세요.")
-		return
-	}
-	scope, ok := openPartyDonationScope(w, r, req.Channel, req.PartyNo)
+func (scope *PartyDonationScope) Confirm(req PartyDonationDistributionRequest) (map[string]any, *PartyDonationError) {
+	release, ok := BeginPartyMutation(scope.channel)
 	if !ok {
-		return
+		return map[string]any{}, &PartyDonationError{PartyDonationConflict, "다른 파티 요청을 처리 중입니다."}
 	}
-	defer scope.cancel()
-	if _, busy := partyMutationsInFlight.LoadOrStore(scope.channel, struct{}{}); busy {
-		respondErr(w, http.StatusConflict, "다른 파티 요청을 처리 중입니다.")
-		return
-	}
-	defer partyMutationsInFlight.Delete(scope.channel)
+	defer release()
 	quote, err := scope.distributionQuote(req.SettingNo)
 	if err != nil {
-		respondErr(w, http.StatusConflict, err.Error())
-		return
+		return map[string]any{}, &PartyDonationError{PartyDonationConflict, err.Error()}
 	}
 	if quote.Locked {
-		respondErr(w, http.StatusConflict, "이 후원 건은 이미 분배 확정을 요청했습니다. 치지직 결과를 확인해 주세요.")
-		return
+		return map[string]any{}, &PartyDonationError{PartyDonationConflict, "이 후원 건은 이미 분배 확정을 요청했습니다. 치지직 결과를 확인해 주세요."}
 	}
-	preview, err := scope.makePreview(quote, req.Choices)
+	preview, allocations, err := scope.makePreview(quote, req.Choices)
 	if err != nil || !strings.EqualFold(preview.Digest, req.Digest) {
-		respondErr(w, http.StatusConflict, "수령자 또는 금액이 바뀌었습니다. 미리보기를 다시 확인해 주세요.")
-		return
+		return map[string]any{}, &PartyDonationError{PartyDonationConflict, "수령자 또는 금액이 바뀌었습니다. 미리보기를 다시 확인해 주세요."}
 	}
 	if _, err := scope.activeHost(); err != nil {
-		respondErr(w, http.StatusConflict, "같은 파티의 호스트인지 다시 확인할 수 없습니다.")
-		return
+		return map[string]any{}, &PartyDonationError{PartyDonationConflict, "같은 파티의 호스트인지 다시 확인할 수 없습니다."}
 	}
 	now, err := scope.status(false)
 	if err != nil || now.State != partyDonationReview || now.SettingNo != quote.SettingNo || now.Mode != quote.Mode ||
 		now.Distribution != quote.Distribution || now.ConfirmLocked {
-		respondErr(w, http.StatusConflict, "파티 후원 분배 상태가 바뀌었습니다.")
-		return
+		return map[string]any{}, &PartyDonationError{PartyDonationConflict, "파티 후원 분배 상태가 바뀌었습니다."}
 	}
 	route := scope.channelPath() + "/party-donation/distribution/"
 	payload := map[string]any{"partyNo": scope.partyNo, "partyDonationSettingNo": req.SettingNo}
-	items := make([]map[string]int64, 0, len(req.Choices))
-	for i, choice := range req.Choices {
-		if quote.Mode == "SOLO_PLAY" {
-			items = append(items, map[string]int64{"partyDonationParticipantNo": choice.No, "rank": int64(choice.Rank)})
-		} else {
-			items = append(items, map[string]int64{"partyDonationTeamNo": choice.No,
-				"partyDonationDistributionNo": quote.Slots[i].No, "rank": int64(choice.Rank)})
-		}
-	}
 	if quote.Mode == "SOLO_PLAY" {
 		route += "solo-play/confirm"
-		payload["allocations"] = items
+		payload["allocations"] = allocations
 	} else {
 		route += "team-play/confirm"
-		payload["confirmTeamRequestList"] = items
+		payload["confirmTeamRequestList"] = allocations
 	}
-	if err := core.ReservePartyDonationDispatch("confirm", scope.channel, scope.partyNo, req.SettingNo); err != nil {
-		respondErr(w, http.StatusConflict, "이미 요청했거나 요청 기록을 저장할 수 없어 분배를 확정할 수 없습니다.")
-		return
+	if err := reservePartyDonationDispatch("confirm", scope.channel, scope.partyNo, req.SettingNo); err != nil {
+		return map[string]any{}, &PartyDonationError{PartyDonationConflict, "이미 요청했거나 요청 기록을 저장할 수 없어 분배를 확정할 수 없습니다."}
 	}
 	if err := scope.call(http.MethodPost, route, payload, nil); err != nil {
-		respondErr(w, http.StatusBadGateway, "분배 확정 결과를 확인하지 못했습니다. 상태를 먼저 확인해 주세요.")
-		return
+		return map[string]any{}, &PartyDonationError{PartyDonationUpstream, "분배 확정 결과를 확인하지 못했습니다. 상태를 먼저 확인해 주세요."}
 	}
 	timer := time.NewTimer(time.Second)
 	defer timer.Stop()
 	select {
 	case <-scope.ctx.Done():
-		respondErr(w, http.StatusBadGateway, "분배 확정 요청 이후 상태 확인 시간이 지났습니다.")
-		return
+		return map[string]any{}, &PartyDonationError{PartyDonationUpstream, "분배 확정 요청 이후 상태 확인 시간이 지났습니다."}
 	case <-timer.C:
 	}
 	after, err := scope.status(false)
 	if err != nil || after.State != partyDonationConfirmed || after.SettingNo != req.SettingNo {
-		respondErr(w, http.StatusBadGateway, "확정 요청을 보냈지만 치지직의 확정 상태를 확인하지 못했습니다.")
-		return
+		return map[string]any{}, &PartyDonationError{PartyDonationUpstream, "확정 요청을 보냈지만 치지직의 확정 상태를 확인하지 못했습니다."}
 	}
 	result, err := scope.finalResult(req.SettingNo)
 	if err != nil || !scope.current() {
-		respondErr(w, http.StatusBadGateway, "확정 결과가 아직 준비되지 않았습니다. 결과를 먼저 다시 확인해 주세요.")
-		return
+		return map[string]any{}, &PartyDonationError{PartyDonationUpstream, "확정 결과가 아직 준비되지 않았습니다. 결과를 먼저 다시 확인해 주세요."}
 	}
-	respondOK(w, map[string]any{"status": after, "result": result})
+	return map[string]any{"status": after, "result": result}, nil
 }

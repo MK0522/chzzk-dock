@@ -333,7 +333,7 @@ func normalizeAppSettings(s *AppSettings) {
 		s.WatchdogDisabled = false
 		s.WatchdogTimeoutSec = 0
 	}
-	if s.HttpPort < 1024 || s.HttpPort > 65535 {
+	if !ValidDockPort(s.HttpPort) {
 		s.HttpPort = 8081
 	}
 }

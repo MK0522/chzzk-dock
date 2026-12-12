@@ -1,4 +1,4 @@
-package main
+package core
 
 import (
 	"bytes"
@@ -7,12 +7,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"strconv"
 	"strings"
-	"time"
 	"unicode/utf16"
-
-	"chzzk-dock/core"
 )
 
 const (
@@ -38,49 +34,45 @@ func (s partyDonationStatus) running() bool {
 	return s.State == partyDonationRunning || s.State == partyDonationEmpty
 }
 
-type partyDonationScope struct {
-	ctx     context.Context
-	cancel  context.CancelFunc
-	channel string
-	partyNo int64
-	config  core.Config
-	client  http.Client
+type PartyDonationScope struct {
+	ctx          context.Context
+	channel      string
+	partyNo      int64
+	isCurrent    func() bool
+	validChannel func(string) bool
+	request      PartyRequest
 }
 
-func openPartyDonationScope(w http.ResponseWriter, r *http.Request, channel string, partyNo int64) (*partyDonationScope, bool) {
-	if partyNo <= 0 || !channelIdRegex.MatchString(channel) {
-		respondErr(w, http.StatusBadRequest, "파티 정보를 확인할 수 없습니다.")
-		return nil, false
-	}
-	cid, ok := requireChannelID(w, r)
-	if !ok {
-		return nil, false
-	}
-	if cid != channel {
-		respondErr(w, http.StatusConflict, "선택한 계정이 바뀌었습니다.")
-		return nil, false
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), 24*time.Second)
-	scope := &partyDonationScope{ctx: ctx, cancel: cancel, channel: cid, partyNo: partyNo, config: core.LoadConfig(), client: *httpClient}
-	scope.client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return scope, true
+func NewPartyDonationScope(ctx context.Context, channel string, partyNo int64, isCurrent func() bool, validChannel func(string) bool, request PartyRequest) *PartyDonationScope {
+	return &PartyDonationScope{ctx: ctx, channel: channel, partyNo: partyNo, isCurrent: isCurrent, validChannel: validChannel, request: request}
 }
 
-func (s *partyDonationScope) current() bool {
-	cfg := core.LoadConfig()
-	return s.ctx.Err() == nil && GetCachedActiveChannelId() == s.channel &&
-		s.config.NidAut != "" && s.config.NidSes != "" && cfg.NidAut == s.config.NidAut && cfg.NidSes == s.config.NidSes
+func (s *PartyDonationScope) current() bool {
+	return s.ctx.Err() == nil && s.isCurrent()
 }
 
-func (s *partyDonationScope) channelPath() string {
+type PartyDonationErrorKind uint8
+
+const (
+	PartyDonationInvalid PartyDonationErrorKind = iota
+	PartyDonationConflict
+	PartyDonationUpstream
+)
+
+type PartyDonationError struct {
+	Kind    PartyDonationErrorKind
+	Message string
+}
+
+func (s *PartyDonationScope) channelPath() string {
 	return "/manage/v1/channels/" + s.channel
 }
 
-func (s *partyDonationScope) donationPath(suffix string) string {
+func (s *PartyDonationScope) donationPath(suffix string) string {
 	return fmt.Sprintf("%s/parties/%d/donation/%s", s.channelPath(), s.partyNo, suffix)
 }
 
-func (s *partyDonationScope) call(method, path string, payload any, content any) error {
+func (s *PartyDonationScope) call(method, path string, payload any, content any) error {
 	if !s.current() {
 		return fmt.Errorf("선택한 계정이 바뀌었거나 요청 시간이 지났습니다")
 	}
@@ -94,7 +86,7 @@ func (s *partyDonationScope) call(method, path string, payload any, content any)
 		body = bytes.NewReader(data)
 		contentType = "application/json"
 	}
-	status, data, err := doChzzkRequestWithConfig(s.ctx, &s.client, method, chzzkApiBaseURL+path, body, contentType, &s.config)
+	status, data, err := s.request(s.ctx, method, path, body, contentType)
 	if err != nil || status < 200 || status >= 300 || !s.current() {
 		return fmt.Errorf("치지직 응답을 확인하지 못했습니다")
 	}
@@ -109,31 +101,24 @@ func (s *partyDonationScope) call(method, path string, payload any, content any)
 		len(envelope.Content) == 0 || bytes.Equal(bytes.TrimSpace(envelope.Content), []byte("null")) {
 		return fmt.Errorf("치지직 응답의 상태를 확인하지 못했습니다")
 	}
-	if content != nil && json.Unmarshal(envelope.Content, content) != nil {
+	if json.Unmarshal(envelope.Content, content) != nil {
 		return fmt.Errorf("치지직 응답을 읽지 못했습니다")
 	}
 	return nil
 }
 
-func (s *partyDonationScope) activeHost() (*chzzkPartyState, error) {
-	var party chzzkPartyState
-	var reply json.RawMessage
-	if err := s.call(http.MethodGet, s.channelPath()+"/party", nil, &reply); err != nil {
+func (s *PartyDonationScope) activeHost() (*PartyState, error) {
+	var party PartyState
+	if err := s.call(http.MethodGet, s.channelPath()+"/party", nil, &party.Content); err != nil {
 		return nil, err
 	}
-	data, _ := json.Marshal(map[string]json.RawMessage{"content": reply})
-	if json.Unmarshal(data, &party) != nil {
-		return nil, fmt.Errorf("파티 정보를 불러오지 못했습니다")
-	}
-	info := party.Content.Info
-	if !party.Content.Participating || info == nil || info.Host == nil || info.Host.ChannelID != s.channel ||
-		info.PartyNo != s.partyNo || strings.TrimSpace(info.Status) == "" || strings.EqualFold(strings.TrimSpace(info.Status), "WAITING") {
+	if !party.ActiveHost(s.channel, s.partyNo) {
 		return nil, fmt.Errorf("현재 진행 중인 파티의 호스트인지 확인할 수 없습니다")
 	}
 	return &party, nil
 }
 
-func (s *partyDonationScope) status(withTotal bool) (partyDonationStatus, error) {
+func (s *PartyDonationScope) status(withTotal bool) (partyDonationStatus, error) {
 	var status partyDonationStatus
 	if err := s.call(http.MethodGet, s.donationPath("status"), nil, &status); err != nil {
 		return status, err
@@ -147,10 +132,10 @@ func (s *partyDonationScope) status(withTotal bool) (partyDonationStatus, error)
 	default:
 		return status, fmt.Errorf("후원 상태를 확인하지 못했습니다")
 	}
-	status.StartLocked = core.PartyDonationDispatched("start", s.channel, s.partyNo, 0)
+	status.StartLocked = partyDonationDispatched("start", s.channel, s.partyNo, 0)
 	if status.SettingNo > 0 {
-		status.FinishLocked = core.PartyDonationDispatched("finish", s.channel, s.partyNo, status.SettingNo)
-		status.ConfirmLocked = core.PartyDonationDispatched("confirm", s.channel, s.partyNo, status.SettingNo)
+		status.FinishLocked = partyDonationDispatched("finish", s.channel, s.partyNo, status.SettingNo)
+		status.ConfirmLocked = partyDonationDispatched("confirm", s.channel, s.partyNo, status.SettingNo)
 	}
 	if withTotal && status.running() {
 		var settings struct {
@@ -167,33 +152,20 @@ func (s *partyDonationScope) status(withTotal bool) (partyDonationStatus, error)
 	return status, nil
 }
 
-func (s *partyDonationScope) eligible(party *chzzkPartyState) ([]int64, error) {
-	var available struct {
-		Members []chzzkPartyMemberRaw `json:"availablePartyMemberList"`
-	}
+func (s *PartyDonationScope) eligible(party *PartyState) ([]int64, error) {
+	var available PartyEligibility
 	if err := s.call(http.MethodGet, s.donationPath("available-members"), nil, &available); err != nil {
 		return nil, err
 	}
-	info := party.Content.Info
-	expected := map[string]int64{s.channel: info.Host.PartyMemberNo}
-	for _, guest := range info.Guests {
-		expected[guest.ChannelID] = guest.PartyMemberNo
+	members, ok := party.EligibleMembers(available, s.validChannel)
+	if !ok {
+		return nil, fmt.Errorf("참여 가능 목록이 바뀌었습니다. 다시 확인해 주세요")
 	}
 	host := false
-	seen := make(map[int64]bool, len(available.Members))
-	seenChannels := make(map[string]bool, len(available.Members))
-	numbers := make([]int64, 0, len(available.Members))
-	for _, member := range available.Members {
-		isHost := member.ChannelID == s.channel
-		if member.PartyMemberNo <= 0 || !channelIdRegex.MatchString(member.ChannelID) ||
-			expected[member.ChannelID] != member.PartyMemberNo || seen[member.PartyMemberNo] || seenChannels[member.ChannelID] ||
-			(isHost && member.Type != "HOST") || (!isHost && member.Type != "GUEST") {
-			return nil, fmt.Errorf("참여 가능 목록이 바뀌었습니다. 다시 확인해 주세요")
-		}
-		host = host || isHost
+	numbers := make([]int64, 0, len(members))
+	for _, member := range members {
+		host = host || member.IsHost
 		numbers = append(numbers, member.PartyMemberNo)
-		seen[member.PartyMemberNo] = true
-		seenChannels[member.ChannelID] = true
 	}
 	if !host || len(numbers) < 2 {
 		return nil, fmt.Errorf("수익 창출이 가능한 호스트와 게스트가 1명씩 필요합니다")
@@ -212,7 +184,7 @@ type partyDonationRank struct {
 	Rate     int    `json:"rate"`
 }
 
-type partyDonationStart struct {
+type PartyDonationStart struct {
 	Mode         string              `json:"mode"`
 	Distribution string              `json:"distributionMode"`
 	Minimum      int                 `json:"minAmount"`
@@ -227,7 +199,7 @@ func partyDonationNameValid(name string) bool {
 	return len(utf16.Encode([]rune(name))) <= 10
 }
 
-func (input *partyDonationStart) validate(eligible []int64) error {
+func (input *PartyDonationStart) validate(eligible []int64) error {
 	if input.Minimum < 1000 || input.Minimum > 3000000 || input.Message < input.Minimum || input.Message > 3000000 ||
 		(input.Fee != 0 && input.Fee != 10) {
 		return fmt.Errorf("후원 금액 또는 수고비 설정을 확인해 주세요")
@@ -313,145 +285,93 @@ func (input *partyDonationStart) validate(eligible []int64) error {
 	return nil
 }
 
-func handleNativePartyDonationStatus(w http.ResponseWriter, r *http.Request) {
-	partyNo, _ := strconv.ParseInt(r.URL.Query().Get("partyNo"), 10, 64)
-	scope, ok := openPartyDonationScope(w, r, r.URL.Query().Get("channelId"), partyNo)
-	if !ok {
-		return
-	}
-	defer scope.cancel()
+func (scope *PartyDonationScope) Status() (partyDonationStatus, *PartyDonationError) {
 	if _, err := scope.activeHost(); err != nil {
-		respondErr(w, http.StatusConflict, err.Error())
-		return
+		return partyDonationStatus{}, &PartyDonationError{PartyDonationConflict, err.Error()}
 	}
 	status, err := scope.status(true)
 	if err != nil || !scope.current() {
-		respondErr(w, http.StatusBadGateway, "파티 후원 상태를 확인하지 못했습니다.")
-		return
+		return partyDonationStatus{}, &PartyDonationError{PartyDonationUpstream, "파티 후원 상태를 확인하지 못했습니다."}
 	}
-	respondOK(w, status)
+	return status, nil
 }
 
-func handleNativePartyDonationStart(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		Channel  string             `json:"channelId"`
-		PartyNo  int64              `json:"partyNo"`
-		Settings partyDonationStart `json:"settings"`
-	}
-	if !bindJSON(w, r, &req) {
-		return
-	}
-	scope, ok := openPartyDonationScope(w, r, req.Channel, req.PartyNo)
+func (scope *PartyDonationScope) Start(settings PartyDonationStart) (partyDonationStatus, *PartyDonationError) {
+	release, ok := BeginPartyMutation(scope.channel)
 	if !ok {
-		return
+		return partyDonationStatus{}, &PartyDonationError{PartyDonationConflict, "다른 파티 요청을 처리 중입니다."}
 	}
-	defer scope.cancel()
-	if _, busy := partyMutationsInFlight.LoadOrStore(scope.channel, struct{}{}); busy {
-		respondErr(w, http.StatusConflict, "다른 파티 요청을 처리 중입니다.")
-		return
-	}
-	defer partyMutationsInFlight.Delete(scope.channel)
+	defer release()
 	party, err := scope.activeHost()
 	if err != nil {
-		respondErr(w, http.StatusConflict, err.Error())
-		return
+		return partyDonationStatus{}, &PartyDonationError{PartyDonationConflict, err.Error()}
 	}
 	before, err := scope.status(false)
 	if err != nil || before.State != partyDonationOff || before.StartLocked {
-		respondErr(w, http.StatusConflict, "현재 후원 상태에서는 시작할 수 없습니다. 상태를 확인해 주세요.")
-		return
+		return partyDonationStatus{}, &PartyDonationError{PartyDonationConflict, "현재 후원 상태에서는 시작할 수 없습니다. 상태를 확인해 주세요."}
 	}
 	eligible, err := scope.eligible(party)
 	if err != nil {
-		respondErr(w, http.StatusConflict, err.Error())
-		return
+		return partyDonationStatus{}, &PartyDonationError{PartyDonationConflict, err.Error()}
 	}
-	if err := req.Settings.validate(eligible); err != nil {
-		respondErr(w, http.StatusBadRequest, err.Error())
-		return
+	if err := settings.validate(eligible); err != nil {
+		return partyDonationStatus{}, &PartyDonationError{PartyDonationInvalid, err.Error()}
 	}
-	if err := core.ReservePartyDonationDispatch("start", scope.channel, scope.partyNo, 0); err != nil {
-		respondErr(w, http.StatusConflict, "이미 요청했거나 요청 기록을 저장할 수 없어 시작할 수 없습니다.")
-		return
+	if err := reservePartyDonationDispatch("start", scope.channel, scope.partyNo, 0); err != nil {
+		return partyDonationStatus{}, &PartyDonationError{PartyDonationConflict, "이미 요청했거나 요청 기록을 저장할 수 없어 시작할 수 없습니다."}
 	}
 	var started struct {
 		PartyNo   int64 `json:"partyNo"`
 		SettingNo int64 `json:"partyDonationSettingNo"`
 	}
-	if scope.call(http.MethodPost, scope.donationPath("start"), &req.Settings, &started) != nil ||
-		started.PartyNo != req.PartyNo || started.SettingNo <= 0 || started.SettingNo == before.SettingNo {
-		respondErr(w, http.StatusBadGateway, "시작 여부를 확인하지 못했습니다. 다시 누르기 전에 후원 상태를 확인해 주세요.")
-		return
+	if scope.call(http.MethodPost, scope.donationPath("start"), &settings, &started) != nil ||
+		started.PartyNo != scope.partyNo || started.SettingNo <= 0 || started.SettingNo == before.SettingNo {
+		return partyDonationStatus{}, &PartyDonationError{PartyDonationUpstream, "시작 여부를 확인하지 못했습니다. 다시 누르기 전에 후원 상태를 확인해 주세요."}
 	}
 	after, err := scope.status(true)
 	if err != nil || !after.running() || after.SettingNo != started.SettingNo {
-		respondErr(w, http.StatusBadGateway, "시작 응답을 받았지만 진행 상태를 확인하지 못했습니다.")
-		return
+		return partyDonationStatus{}, &PartyDonationError{PartyDonationUpstream, "시작 응답을 받았지만 진행 상태를 확인하지 못했습니다."}
 	}
 	if _, err := scope.activeHost(); err != nil || !scope.current() {
-		respondErr(w, http.StatusConflict, "같은 파티의 후원 진행 상태를 확인할 수 없습니다.")
-		return
+		return partyDonationStatus{}, &PartyDonationError{PartyDonationConflict, "같은 파티의 후원 진행 상태를 확인할 수 없습니다."}
 	}
-	core.ClearConfirmedPartyDonationStart(scope.channel, scope.partyNo)
-	after.StartLocked = core.PartyDonationDispatched("start", scope.channel, scope.partyNo, 0)
-	respondOK(w, after)
+	clearConfirmedPartyDonationStart(scope.channel, scope.partyNo)
+	after.StartLocked = partyDonationDispatched("start", scope.channel, scope.partyNo, 0)
+	return after, nil
 }
 
-func handleNativePartyDonationFinish(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		Channel   string `json:"channelId"`
-		PartyNo   int64  `json:"partyNo"`
-		SettingNo int64  `json:"partyDonationSettingNo"`
-	}
-	if !bindJSON(w, r, &req) {
-		return
-	}
-	if req.SettingNo <= 0 {
-		respondErr(w, http.StatusBadRequest, "종료할 파티 후원을 확인할 수 없습니다.")
-		return
-	}
-	scope, ok := openPartyDonationScope(w, r, req.Channel, req.PartyNo)
+func (scope *PartyDonationScope) Finish(settingNo int64) (partyDonationStatus, *PartyDonationError) {
+	release, ok := BeginPartyMutation(scope.channel)
 	if !ok {
-		return
+		return partyDonationStatus{}, &PartyDonationError{PartyDonationConflict, "다른 파티 요청을 처리 중입니다."}
 	}
-	defer scope.cancel()
-	if _, busy := partyMutationsInFlight.LoadOrStore(scope.channel, struct{}{}); busy {
-		respondErr(w, http.StatusConflict, "다른 파티 요청을 처리 중입니다.")
-		return
-	}
-	defer partyMutationsInFlight.Delete(scope.channel)
+	defer release()
 	if _, err := scope.activeHost(); err != nil {
-		respondErr(w, http.StatusConflict, err.Error())
-		return
+		return partyDonationStatus{}, &PartyDonationError{PartyDonationConflict, err.Error()}
 	}
 	before, err := scope.status(false)
-	if err != nil || !before.running() || before.SettingNo != req.SettingNo || before.FinishLocked {
-		respondErr(w, http.StatusConflict, "종료할 파티 후원 상태가 바뀌었습니다.")
-		return
+	if err != nil || !before.running() || before.SettingNo != settingNo || before.FinishLocked {
+		return partyDonationStatus{}, &PartyDonationError{PartyDonationConflict, "종료할 파티 후원 상태가 바뀌었습니다."}
 	}
-	if err := core.ReservePartyDonationDispatch("finish", scope.channel, scope.partyNo, req.SettingNo); err != nil {
-		respondErr(w, http.StatusConflict, "이미 요청했거나 요청 기록을 저장할 수 없어 종료할 수 없습니다.")
-		return
+	if err := reservePartyDonationDispatch("finish", scope.channel, scope.partyNo, settingNo); err != nil {
+		return partyDonationStatus{}, &PartyDonationError{PartyDonationConflict, "이미 요청했거나 요청 기록을 저장할 수 없어 종료할 수 없습니다."}
 	}
 	var finished struct {
 		Previous  string `json:"previousDonationDisplayStatus"`
 		SettingNo int64  `json:"partyDonationSettingNo"`
 	}
-	if scope.call(http.MethodPost, scope.donationPath("finish"), map[string]int64{"partyDonationSettingNo": req.SettingNo}, &finished) != nil ||
-		finished.SettingNo != req.SettingNo ||
+	if scope.call(http.MethodPost, scope.donationPath("finish"), map[string]int64{"partyDonationSettingNo": settingNo}, &finished) != nil ||
+		finished.SettingNo != settingNo ||
 		(finished.Previous != partyDonationEmpty && finished.Previous != partyDonationRunning) {
-		respondErr(w, http.StatusBadGateway, "후원 종료 결과를 확인하지 못했습니다. 다시 누르기 전에 상태를 확인해 주세요.")
-		return
+		return partyDonationStatus{}, &PartyDonationError{PartyDonationUpstream, "후원 종료 결과를 확인하지 못했습니다. 다시 누르기 전에 상태를 확인해 주세요."}
 	}
 	after, err := scope.status(false)
 	if err != nil || finished.Previous == partyDonationEmpty && after.State != partyDonationOff ||
-		finished.Previous == partyDonationRunning && (after.State != partyDonationReview || after.SettingNo != req.SettingNo) {
-		respondErr(w, http.StatusBadGateway, "종료 응답을 받았지만 후원 상태 전환을 확인하지 못했습니다.")
-		return
+		finished.Previous == partyDonationRunning && (after.State != partyDonationReview || after.SettingNo != settingNo) {
+		return partyDonationStatus{}, &PartyDonationError{PartyDonationUpstream, "종료 응답을 받았지만 후원 상태 전환을 확인하지 못했습니다."}
 	}
 	if _, err := scope.activeHost(); err != nil || !scope.current() {
-		respondErr(w, http.StatusConflict, "같은 파티의 후원 종료를 확인할 수 없습니다.")
-		return
+		return partyDonationStatus{}, &PartyDonationError{PartyDonationConflict, "같은 파티의 후원 종료를 확인할 수 없습니다."}
 	}
-	respondOK(w, after)
+	return after, nil
 }
