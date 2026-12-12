@@ -118,6 +118,7 @@ const (
 var (
 	activeChromium               *edge.Chromium
 	cookieCaptured               = false
+	cookieReadFailed             bool
 	closeOnce                    sync.Once
 	loginURL                     = LOGIN_URL
 	onLoginWebviewStartedForTest func(*edge.Chromium)
@@ -204,62 +205,50 @@ func purgeSessionCookies(cm *edge.ICoreWebView2CookieManager) {
 	}
 }
 
-// forEachCookieInList iterates over an ICoreWebView2CookieList [in] pointer without releasing listPtr itself,
-// releasing each individual cookie COM object after invoking fn.
-func forEachCookieInList(listPtr uintptr, fn func(name, val string, cookiePtr uintptr)) {
-	if listPtr == 0 {
-		return
-	}
-	vtablePtr := *(*uintptr)(unsafe.Pointer(listPtr))
-	vtable := (*[10]uintptr)(unsafe.Pointer(vtablePtr))
-
-	var count uint32
-	hr, _, _ := syscall.SyscallN(vtable[3], listPtr, uintptr(unsafe.Pointer(&count)))
-	if hr != 0 || count == 0 {
-		return
-	}
-
-	for i := uint32(0); i < count; i++ {
-		var cookiePtr uintptr
-		hr, _, _ := syscall.SyscallN(vtable[4], listPtr, uintptr(i), uintptr(unsafe.Pointer(&cookiePtr)))
-		if hr != 0 || cookiePtr == 0 {
-			continue
-		}
-
-		cookieVtablePtr := *(*uintptr)(unsafe.Pointer(cookiePtr))
-		cookieVtable := (*[15]uintptr)(unsafe.Pointer(cookieVtablePtr))
-
-		var namePtr, valPtr *uint16
-		syscall.SyscallN(cookieVtable[3], cookiePtr, uintptr(unsafe.Pointer(&namePtr)))
-		syscall.SyscallN(cookieVtable[4], cookiePtr, uintptr(unsafe.Pointer(&valPtr)))
-
-		cName := ""
-		cVal := ""
-		if namePtr != nil {
-			cName = syscall.UTF16ToString((*[4096]uint16)(unsafe.Pointer(namePtr))[:])
-			procCoTaskMemFree.Call(uintptr(unsafe.Pointer(namePtr)))
-		}
-		if valPtr != nil {
-			cVal = syscall.UTF16ToString((*[4096]uint16)(unsafe.Pointer(valPtr))[:])
-			procCoTaskMemFree.Call(uintptr(unsafe.Pointer(valPtr)))
-		}
-
-		fn(cName, cVal, cookiePtr)
-
-		// Release individual cookie object retrieved via GetValueAtIndex
-		syscall.SyscallN(cookieVtable[2], cookiePtr)
-	}
+// WebView2의 get_Name(3)과 get_Value(4)는 호출자가 해제할 LPWSTR을 준다.
+func cookieString(cookie *edge.ICoreWebView2Cookie, slot int) (string, bool) {
+	vtable := *(**[5]uintptr)(unsafe.Pointer(cookie))
+	var value *uint16
+	hr, _, _ := syscall.SyscallN(vtable[slot], uintptr(unsafe.Pointer(cookie)), uintptr(unsafe.Pointer(&value)))
+	return takeCOMString(hr, value)
 }
 
-// deleteSessionCookiesInList deletes NID_AUT and NID_SES cookie objects from listPtr while preserving 2FA tokens (e.g., NID_JST).
+// 콜백이 빌려준 목록은 해제하지 않고 GetItem으로 받은 개별 쿠키만 한 번씩 해제한다.
+func forEachSessionCookie(listPtr uintptr, visit func(string, *edge.ICoreWebView2Cookie) bool) bool {
+	if listPtr == 0 {
+		return false
+	}
+	list := (*edge.ICoreWebView2CookieList)(unsafe.Pointer(listPtr))
+	count, err := list.GetCount()
+	if err != nil {
+		return false
+	}
+	ok := true
+	for i := uint32(0); i < count; i++ {
+		cookie, err := list.GetItem(i)
+		if err != nil || cookie == nil {
+			ok = false
+			continue
+		}
+		name, read := cookieString(cookie, 3)
+		if !read {
+			ok = false
+		} else if name == "NID_AUT" || name == "NID_SES" {
+			if !visit(name, cookie) {
+				ok = false
+			}
+		}
+		cookie.Release()
+	}
+	return ok
+}
+
 func deleteSessionCookiesInList(cm *edge.ICoreWebView2CookieManager, listPtr uintptr) {
-	if cm == nil || listPtr == 0 {
+	if cm == nil {
 		return
 	}
-	forEachCookieInList(listPtr, func(cName, _ string, cookiePtr uintptr) {
-		if cName == "NID_AUT" || cName == "NID_SES" {
-			_ = cm.DeleteCookie((*edge.ICoreWebView2Cookie)(unsafe.Pointer(cookiePtr)))
-		}
+	forEachSessionCookie(listPtr, func(_ string, cookie *edge.ICoreWebView2Cookie) bool {
+		return cm.DeleteCookie(cookie) == nil
 	})
 }
 
@@ -359,21 +348,32 @@ func purgeSessionCookiesSync(cm *edge.ICoreWebView2CookieManager, timeout time.D
 	}
 }
 
-func inspectCookies(listPtr uintptr) (aut, ses string, found bool) {
-	forEachCookieInList(listPtr, func(cName, cVal string, _ uintptr) {
-		switch cName {
-		case "NID_AUT":
-			aut = cVal
-		case "NID_SES":
-			ses = cVal
-		}
-	})
-
-	if aut != "" && ses != "" {
-		return aut, ses, true
+func noteCookieReadFailure() {
+	if !cookieReadFailed {
+		LogWarn("[Webview Login] [%s] 로그인 정보를 읽지 못해 다시 확인합니다.", ErrAuthCookieReadFailed)
+		cookieReadFailed = true
 	}
+}
 
-	return aut, ses, false
+func inspectCookies(listPtr uintptr) (aut, ses string, found bool) {
+	ok := forEachSessionCookie(listPtr, func(name string, cookie *edge.ICoreWebView2Cookie) bool {
+		value, read := cookieString(cookie, 4)
+		if !read {
+			return false
+		}
+		switch name {
+		case "NID_AUT":
+			aut = value
+		case "NID_SES":
+			ses = value
+		}
+		return true
+	})
+	if !ok {
+		noteCookieReadFailure()
+		return "", "", false
+	}
+	return aut, ses, aut != "" && ses != ""
 }
 
 const autoCheckKeepScript = `(function() {
@@ -431,7 +431,11 @@ func loginWndProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintp
 			if err == nil && cm != nil {
 				defer cm.Release()
 				handleList := func(listPtr uintptr, err error) {
-					if err != nil || listPtr == 0 || cookieCaptured {
+					if cookieCaptured {
+						return
+					}
+					if err != nil || listPtr == 0 {
+						noteCookieReadFailure()
 						return
 					}
 					// [HOTFIX-06-01] ICoreWebView2CookieList*는 Invoke의 [in] 파라미터로 WebView2 런타임이 소유하므로
@@ -452,8 +456,8 @@ func loginWndProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintp
 							"nid_ses": ses,
 						})
 						if !savedOk || saved.NidAut == "" || saved.NidSes == "" {
-							LogError("[Webview Login] 추출한 세션 쿠키 저장 실패 (Windows 자격 증명 관리자 오류)")
-							fmt.Fprintf(os.Stderr, "[Webview Login] 추출한 세션 쿠키 저장 실패 (Windows 자격 증명 관리자 오류)\n")
+							LogError("[Webview Login] [%s] 로그인 정보 저장 실패", ErrAuthVaultAccessFailed)
+							fmt.Fprintln(os.Stdout, "CHZZK_LOGIN_FAILED:"+ErrAuthVaultAccessFailed)
 							postClose()
 							return
 						}
@@ -504,10 +508,16 @@ func loginWndProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintp
 						}
 					}
 				}
-				_ = callGetCookies(cm, "https://chzzk.naver.com", handleList)
-				if !cookieCaptured {
-					_ = callGetCookies(cm, "https://nid.naver.com", handleList)
+				for _, target := range []string{"https://chzzk.naver.com", "https://nid.naver.com"} {
+					if cookieCaptured {
+						break
+					}
+					if err := callGetCookies(cm, target, handleList); err != nil {
+						noteCookieReadFailure()
+					}
 				}
+			} else {
+				noteCookieReadFailure()
 			}
 		}
 		return 0
@@ -569,6 +579,7 @@ func RunLoginWebview() {
 	}()
 
 	cookieCaptured = false
+	cookieReadFailed = false
 	closeOnce = sync.Once{}
 
 	// 치지직 로그인 및 공식 리모컨 창이 공유하는 일원화된 브라우저 프로필
@@ -717,6 +728,9 @@ func RunLoginWebview() {
 	}
 
 	runMessageLoop()
+	if !cookieCaptured && cookieReadFailed {
+		fmt.Fprintln(os.Stdout, "CHZZK_LOGIN_FAILED:"+ErrAuthCookieReadFailed)
+	}
 
 	time.Sleep(100 * time.Millisecond)
 	LogInfo("[Webview Login] 로그인 윈도우 루프 종료")

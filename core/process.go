@@ -16,6 +16,8 @@ import (
 	"syscall"
 	"time"
 	"unsafe"
+
+	"golang.org/x/sys/windows"
 )
 
 // ==============================================================================
@@ -777,6 +779,18 @@ type browseInfoW struct {
 	iImage         int32
 }
 
+// takeCOMString은 호출자가 해제할 LPWSTR을 Go 문자열로 복사한다.
+func takeCOMString(hr uintptr, ptr *uint16) (string, bool) {
+	if ptr == nil {
+		return "", false
+	}
+	defer procCoTaskMemFree.Call(uintptr(unsafe.Pointer(ptr)))
+	if int32(hr) < 0 {
+		return "", false
+	}
+	return windows.UTF16PtrToString(ptr), true
+}
+
 // BrowseForObsFolder: Win32 IFileOpenDialog(폴더 선택 모드)를 사용하여 사용자에게 OBS 설치 폴더 선택 다이얼로그를 표시합니다.
 func BrowseForObsFolder(title string) (string, error) {
 	runtime.LockOSThread()
@@ -865,14 +879,14 @@ func BrowseForObsFolder(title string) (string, error) {
 			if hrRes == 0 && resultItem != 0 {
 				itemVtable := *(*[8]uintptr)(unsafe.Pointer(*(*uintptr)(unsafe.Pointer(resultItem))))
 				defer syscall.SyscallN(itemVtable[2], resultItem)
-				var pszPath uintptr
+				var pszPath *uint16
 				// IShellItem::GetDisplayName (index 5)
 				hrName, _, _ := syscall.SyscallN(itemVtable[5], resultItem, sigdnFileSysPath, uintptr(unsafe.Pointer(&pszPath)))
-				if hrName == 0 && pszPath != 0 {
-					defer procCoTaskMemFree.Call(pszPath)
-					return syscall.UTF16ToString((*[1024]uint16)(unsafe.Pointer(pszPath))[:]), nil
+				if selected, ok := takeCOMString(hrName, pszPath); ok && selected != "" {
+					return selected, nil
 				}
 			}
+			return "", fmt.Errorf("선택한 폴더 경로를 읽을 수 없습니다")
 		}
 	}
 

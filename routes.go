@@ -342,9 +342,11 @@ func handleLogout(w http.ResponseWriter, r *http.Request) {
 type webviewStderr struct {
 	pending        string
 	loginCompleted bool
+	loginError     string
 }
 
 var lastLoginCompleted bool
+var lastLoginError string
 
 func isSubprocessErrorLine(line string) bool {
 	lower := strings.ToLower(line)
@@ -365,8 +367,13 @@ func (w *webviewStderr) Write(p []byte) (int, error) {
 		}
 		w.pending = rest
 		line = strings.TrimRight(line, "\r")
-		if line == "CHZZK_LOGIN_COMPLETED" {
+		switch line {
+		case "CHZZK_LOGIN_COMPLETED":
 			w.loginCompleted = true
+			w.loginError = ""
+			continue
+		case "CHZZK_LOGIN_FAILED:" + core.ErrAuthCookieReadFailed, "CHZZK_LOGIN_FAILED:" + core.ErrAuthVaultAccessFailed:
+			w.loginError = strings.TrimPrefix(line, "CHZZK_LOGIN_FAILED:")
 			continue
 		}
 		switch {
@@ -438,6 +445,7 @@ func handleLoginWebview(w http.ResponseWriter, r *http.Request) {
 	loginOutput := &webviewStderr{}
 	cmd.Stdout, cmd.Stderr = loginOutput, loginOutput
 	lastLoginCompleted = false
+	lastLoginError = ""
 	if err := startWebview(cmd); err != nil {
 		webviewLock.Unlock()
 		core.LogError("[Auth] /login-webview: 로그인 서브프로세스 시작 실패: %v", err)
@@ -454,6 +462,7 @@ func handleLoginWebview(w http.ResponseWriter, r *http.Request) {
 		}
 		webviewLock.Lock()
 		lastLoginCompleted = loginOutput.loginCompleted
+		lastLoginError = loginOutput.loginError
 		if webviewProcess == cmd {
 			webviewProcess = nil
 		}
@@ -463,6 +472,10 @@ func handleLoginWebview(w http.ResponseWriter, r *http.Request) {
 		webviewLock.Unlock()
 		core.InvalidateConfigCache()
 		close(waitCh)
+		if loginOutput.loginError != "" {
+			core.LogError("[Auth] [%s] 로그인 정보 연동 실패", loginOutput.loginError)
+			return
+		}
 
 		cfg := core.LoadConfig()
 		if cfg.NidAut != "" && cfg.NidSes != "" {
@@ -489,17 +502,7 @@ func handleLoginWait(w http.ResponseWriter, r *http.Request) {
 	waitCh := webviewWaitCh
 	webviewLock.Unlock()
 
-	if waitCh == nil {
-		core.InvalidateConfigCache()
-		cfg := core.LoadConfig()
-		if cfg.NidAut == "" || cfg.NidSes == "" {
-			respondOK(w, map[string]any{
-				"status":  "closed",
-				"message": "로그인 창이 열려있지 않습니다.",
-			})
-			return
-		}
-	} else {
+	if waitCh != nil {
 		core.LogInfo("[Auth] /login-wait 대기 시작")
 		timer := time.NewTimer(180 * time.Second)
 		defer timer.Stop()
@@ -512,13 +515,28 @@ func handleLoginWait(w http.ResponseWriter, r *http.Request) {
 		case <-timer.C:
 			core.LogWarn("[Auth] /login-wait: 180초 대기 타임아웃")
 		}
-		core.InvalidateConfigCache()
 	}
-
-	cfg := core.LoadConfig()
+	core.InvalidateConfigCache()
 	webviewLock.Lock()
-	completed := lastLoginCompleted
+	completed, loginError := lastLoginCompleted, lastLoginError
 	webviewLock.Unlock()
+	if loginError != "" {
+		msg := "로그인 정보를 읽지 못했습니다."
+		if loginError == core.ErrAuthVaultAccessFailed {
+			msg = "Windows 자격 증명 관리자에 로그인 정보를 저장하지 못했습니다."
+		}
+		respondOK(w, map[string]any{
+			"status":     "invalid_session",
+			"error_code": loginError,
+			"message":    fmt.Sprintf("%s 다시 로그인해 주세요. (오류 코드: %s)", msg, loginError),
+		})
+		return
+	}
+	cfg := core.LoadConfig()
+	if waitCh == nil && (cfg.NidAut == "" || cfg.NidSes == "") {
+		respondOK(w, map[string]any{"status": "closed", "message": "로그인 창이 열려있지 않습니다."})
+		return
+	}
 	if !completed {
 		respondOK(w, map[string]any{"status": "closed", "message": "로그인 창이 닫혔습니다."})
 		return
@@ -1317,7 +1335,12 @@ func handleObsScriptStatus(w http.ResponseWriter, r *http.Request) {
 func handleBrowseObsFolder(w http.ResponseWriter, r *http.Request) {
 	selected, err := core.BrowseForObsFolder("OBS 설치 폴더 선택 (bin과 data가 들어 있는 obs-studio 폴더)")
 	if err != nil {
-		respondErr(w, http.StatusInternalServerError, "OBS 설치 폴더 선택 중 오류가 발생했습니다.")
+		core.LogError("[OBS] [%s] 선택한 폴더 경로를 읽지 못했습니다.", core.ErrSysObsFolderReadFailed)
+		sendJSON(w, map[string]any{
+			"code":       http.StatusInternalServerError,
+			"error_code": core.ErrSysObsFolderReadFailed,
+			"message":    fmt.Sprintf("선택한 폴더 경로를 읽지 못했습니다. 다시 선택해 주세요. (오류 코드: %s)", core.ErrSysObsFolderReadFailed),
+		}, http.StatusInternalServerError)
 		return
 	}
 	if selected == "" {
