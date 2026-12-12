@@ -145,14 +145,6 @@ func renderOverlayManager(page []byte) []byte {
 	return bytes.ReplaceAll(page, []byte("{{OVERLAY_MANAGER}}"), embeddedOverlayManager)
 }
 
-func getRenderedStatsHTML() []byte {
-	return embeddedStatsHTML
-}
-
-func getRenderedMiniHTML() []byte {
-	return embeddedMiniHTML
-}
-
 // handleDiskTotal: GET /api/disk-total?drive=C (또는 D)
 func handleDiskTotal(w http.ResponseWriter, r *http.Request) {
 	drive := strings.ToUpper(strings.TrimSpace(r.URL.Query().Get("drive")))
@@ -645,7 +637,7 @@ func parseCliPort() int {
 	for i := 1; i < len(os.Args); i++ {
 		if (os.Args[i] == "--port" || os.Args[i] == "-p") && i+1 < len(os.Args) {
 			var p int
-			if _, err := fmt.Sscanf(os.Args[i+1], "%d", &p); err == nil && p >= 1024 && p <= 65535 {
+			if _, err := fmt.Sscanf(os.Args[i+1], "%d", &p); err == nil && core.ValidDockPort(p) {
 				return p
 			}
 		}
@@ -659,7 +651,7 @@ func bindServerListener(cliPort int, silentMode bool, user32 *syscall.LazyDLL) n
 		targetPort = cliPort
 	} else {
 		targetPort = core.GetConfiguredPort()
-		if targetPort < 1024 || targetPort > 65535 {
+		if !core.ValidDockPort(targetPort) {
 			targetPort = DEFAULT_HTTP_PORT
 		}
 	}

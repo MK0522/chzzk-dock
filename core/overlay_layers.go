@@ -129,10 +129,6 @@ func cloneOverlaySettings(src overlaySettings) overlaySettings {
 	return dst
 }
 
-func overlayDataDir() string {
-	return appDataDir()
-}
-
 type overlaySettings struct {
 	Layers             []OverlayLayer  `json:"layers"`
 	Mode               uint32          `json:"mode"`
@@ -148,8 +144,17 @@ func defaultOverlaySettings() overlaySettings {
 	}
 }
 
+func (settings *overlaySettings) normalize() {
+	if settings.Layers == nil {
+		settings.Layers = []OverlayLayer{}
+	}
+	if settings.Mode > uint32(overlayInteract) {
+		settings.Mode = uint32(overlayPass)
+	}
+}
+
 func saveOverlaySettingsLocked(settings overlaySettings) error {
-	dir := overlayDataDir()
+	dir := appDataDir()
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
@@ -180,13 +185,13 @@ func saveOverlaySettingsLocked(settings overlaySettings) error {
 
 func removeLegacyOverlaySettings() {
 	for _, name := range []string{"overlay_layers.json", "overlay_mode.json", "overlay_shortcut.json", "overlay_preview_window.json"} {
-		_ = os.Remove(filepath.Join(overlayDataDir(), name))
+		_ = os.Remove(filepath.Join(appDataDir(), name))
 	}
 }
 
 // loadOverlaySettingsLocked migrates legacy files only after the combined file is written.
 func loadOverlaySettingsLocked() (overlaySettings, error) {
-	dir := overlayDataDir()
+	dir := appDataDir()
 	if cachedOverlaySettings != nil && cachedOverlayDir == dir {
 		return cloneOverlaySettings(*cachedOverlaySettings), nil
 	}
@@ -196,12 +201,7 @@ func loadOverlaySettingsLocked() (overlaySettings, error) {
 		if err := json.Unmarshal(data, &settings); err != nil {
 			return overlaySettings{}, err
 		}
-		if settings.Layers == nil {
-			settings.Layers = []OverlayLayer{}
-		}
-		if settings.Mode > uint32(overlayInteract) {
-			settings.Mode = uint32(overlayPass)
-		}
+		settings.normalize()
 		cloned := cloneOverlaySettings(settings)
 		cachedOverlaySettings = &cloned
 		cachedOverlayDir = dir
@@ -211,33 +211,26 @@ func loadOverlaySettingsLocked() (overlaySettings, error) {
 		return overlaySettings{}, err
 	}
 
-	if data, err = os.ReadFile(filepath.Join(dir, "overlay_layers.json")); err == nil {
-		if err := json.Unmarshal(data, &settings.Layers); err != nil {
+	for _, legacy := range []struct {
+		name string
+		dst  any
+	}{
+		{"overlay_layers.json", &settings.Layers},
+		{"overlay_mode.json", &settings.Mode},
+		{"overlay_shortcut.json", &settings.Shortcut},
+	} {
+		data, err := os.ReadFile(filepath.Join(dir, legacy.name))
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
 			return overlaySettings{}, err
 		}
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return overlaySettings{}, err
-	}
-	if data, err = os.ReadFile(filepath.Join(dir, "overlay_mode.json")); err == nil {
-		if err := json.Unmarshal(data, &settings.Mode); err != nil {
+		if err := json.Unmarshal(data, legacy.dst); err != nil {
 			return overlaySettings{}, err
 		}
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return overlaySettings{}, err
 	}
-	if data, err = os.ReadFile(filepath.Join(dir, "overlay_shortcut.json")); err == nil {
-		if err := json.Unmarshal(data, &settings.Shortcut); err != nil {
-			return overlaySettings{}, err
-		}
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return overlaySettings{}, err
-	}
-	if settings.Layers == nil {
-		settings.Layers = []OverlayLayer{}
-	}
-	if settings.Mode > uint32(overlayInteract) {
-		settings.Mode = uint32(overlayPass)
-	}
+	settings.normalize()
 	if err := saveOverlaySettingsLocked(settings); err != nil {
 		return overlaySettings{}, err
 	}
@@ -269,14 +262,14 @@ func LoadOverlayCaptureExclude() (bool, error) {
 	return settings.ExcludeFromCapture == nil || *settings.ExcludeFromCapture, nil
 }
 
-func SaveOverlayCaptureExclude(exclude bool) error {
+func updateOverlaySettings(change func(*overlaySettings)) error {
 	overlaySettingsLock.Lock()
 	defer overlaySettingsLock.Unlock()
 	settings, err := loadOverlaySettingsLocked()
 	if err != nil {
 		return err
 	}
-	settings.ExcludeFromCapture = &exclude
+	change(&settings)
 	if err := saveOverlaySettingsLocked(settings); err != nil {
 		return err
 	}
@@ -284,23 +277,17 @@ func SaveOverlayCaptureExclude(exclude bool) error {
 	return nil
 }
 
+func SaveOverlayCaptureExclude(exclude bool) error {
+	return updateOverlaySettings(func(settings *overlaySettings) { settings.ExcludeFromCapture = &exclude })
+}
+
 func SaveOverlayMode(mode uint32) error {
 	if mode > uint32(overlayInteract) {
 		return errors.New("잘못된 오버레이 모드입니다.")
 	}
-	overlaySettingsLock.Lock()
-	defer overlaySettingsLock.Unlock()
-	settings, err := loadOverlaySettingsLocked()
-	if err != nil {
-		return err
-	}
-	settings.Mode = mode
-	if err := saveOverlaySettingsLocked(settings); err != nil {
-		return err
-	}
-	removeLegacyOverlaySettings()
-	return nil
+	return updateOverlaySettings(func(settings *overlaySettings) { settings.Mode = mode })
 }
+
 func overlayURL(raw string) (*url.URL, bool) {
 	u, err := url.Parse(raw)
 	return u, err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Hostname() != "" && u.User == nil
@@ -370,18 +357,7 @@ func SaveOverlayLayers(layers []OverlayLayer) error {
 	if layers == nil {
 		layers = []OverlayLayer{}
 	}
-	overlaySettingsLock.Lock()
-	defer overlaySettingsLock.Unlock()
-	settings, err := loadOverlaySettingsLocked()
-	if err != nil {
-		return err
-	}
-	settings.Layers = layers
-	if err := saveOverlaySettingsLocked(settings); err != nil {
-		return err
-	}
-	removeLegacyOverlaySettings()
-	return nil
+	return updateOverlaySettings(func(settings *overlaySettings) { settings.Layers = layers })
 }
 
 func overlayLayerMutex(id string) string {
@@ -595,7 +571,7 @@ func RunOverlayLayerWithOptions(channelID, id string, previewOnly bool) error {
 				DefaultWidth:     360,
 				DefaultHeight:    88,
 				TargetURL:        targetURL,
-				ProfileDir:       filepath.Join(overlayDataDir(), "overlay_profiles", layer.ID),
+				ProfileDir:       filepath.Join(appDataDir(), "overlay_profiles", layer.ID),
 				ChatOverlay:      true,
 				CustomOverlay:    true,
 				OverlayLayer:     layer,
@@ -623,7 +599,7 @@ func RunOverlayLayerWithOptions(channelID, id string, previewOnly bool) error {
 			MutexName:     overlayLayerMutex(layer.ID),
 			StateFileName: overlayLayerStateFile(layer.ID),
 			DefaultWidth:  440, DefaultHeight: 720,
-			TargetURL: target.String(), ProfileDir: filepath.Join(overlayDataDir(), "overlay_profiles", layer.ID),
+			TargetURL: target.String(), ProfileDir: filepath.Join(appDataDir(), "overlay_profiles", layer.ID),
 			ChatOverlay: true, CustomOverlay: true,
 			OverlayLayer: layer,
 		}
@@ -641,12 +617,12 @@ func configureOverlayLogin(cfg *ToolWebviewConfig, layer OverlayLayer) {
 		cfg.CookieInjector = injectUserSessionCookies
 		// Keep overlays on their own UserDataFolder because overlays pass GetOverlayBrowserArgs(),
 		// whereas webview_profile windows (--chat, --remote, --login) share GetSharedBrowserArgs().
-		cfg.ProfileDir = filepath.Join(overlayDataDir(), "overlay_profiles", layer.ID)
+		cfg.ProfileDir = filepath.Join(appDataDir(), "overlay_profiles", layer.ID)
 		return
 	}
 	cfg.CookieInjector = nil
 	// The signed-in WebView profile can already contain cookies. Use a separate one.
-	cfg.ProfileDir = filepath.Join(overlayDataDir(), "overlay_profiles_anonymous", layer.ID)
+	cfg.ProfileDir = filepath.Join(appDataDir(), "overlay_profiles_anonymous", layer.ID)
 }
 
 func isChzzkChatURL(raw string) bool {

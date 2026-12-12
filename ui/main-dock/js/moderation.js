@@ -1562,6 +1562,67 @@ function resetPartyInviteMask() {
 }
 
 let partyReturnFocus = null;
+const partyStudioNoticeKey = 'chzzk_party_studio_notice_dismissed_v2';
+let partyStudioNoticeDismissed = false;
+let partyStudioNoticeOpen = false;
+
+function showPartyStudioNotice(panel) {
+  try {
+    partyStudioNoticeDismissed ||= localStorage.getItem(partyStudioNoticeKey) === '1';
+  } catch (_) {}
+  const modal = document.getElementById('modal-custom-confirm');
+  if (!modal || partyStudioNoticeDismissed || partyStudioNoticeOpen ||
+      document.querySelector('dialog[open]') ||
+      [...document.querySelectorAll('[id^="modal-"]:not(.hidden):not([hidden])')]
+        .some(el => el.getClientRects().length)) return;
+
+  let acknowledge;
+  const keepFocus = event => {
+    if (event.key !== 'Tab') return;
+    event.preventDefault();
+    acknowledge?.focus();
+  };
+  showNoticeModal({
+    variant: 'party-studio',
+    icon: 'i',
+    title: '파티 후원 종료·정산 안내',
+    message: '파티 후원 종료와 정산은 치지직 스튜디오에서 진행해 주세요.',
+    submessage: '후원금이 있을 때는 독의 종료·정산 기능이 아직 검증되지 않았어요. 왼쪽 위 ‘스튜디오에서 열기’를 눌러 주세요.',
+    buttons: [{
+      text: '알겠어요',
+      className: 'party-studio-notice-ack',
+      onClick: () => {
+        partyStudioNoticeDismissed = true;
+        try { localStorage.setItem(partyStudioNoticeKey, '1'); } catch (_) {}
+        window.__resolveConfirmModal(true);
+      }
+    }],
+    onClose: () => {
+      partyStudioNoticeOpen = false;
+      modal.removeEventListener('keydown', keepFocus);
+      if (!panel.classList.contains('open')) return;
+      panel.inert = false;
+      if (modal.classList.contains('hidden')) {
+        document.getElementById('btn-party-open-studio')?.focus({ preventScroll: true });
+      }
+    }
+  });
+  partyStudioNoticeOpen = true;
+  panel.inert = true;
+  acknowledge = document.querySelector('#confirm-modal-buttons button');
+  modal.addEventListener('keydown', keepFocus);
+  acknowledge?.focus({ preventScroll: true });
+}
+
+function openPartyStudio() {
+  if (!partyPageVisible()) return;
+  const channel = userChannelId;
+  if (typeof channel !== 'string' || !/^[0-9a-f]{32}$/i.test(channel)) {
+    showToast('스튜디오 열기 실패', 'warn', '독에서 선택한 치지직 채널을 확인해 주세요.');
+    return;
+  }
+  return openExternalUrl('https://studio.chzzk.naver.com/' + channel + '/party', '치지직 스튜디오 파티');
+}
 
 function setPartyHomeCovered(covered) {
   const home = document.getElementById('main-view');
@@ -1571,6 +1632,7 @@ function setPartyHomeCovered(covered) {
 
 function closePartyPanel(panel = document.getElementById('party-panel'), restoreFocus = false) {
   panel?.classList.remove('open');
+  if (partyStudioNoticeOpen) window.__resolveConfirmModal(false);
   if (panel) panel.inert = true;
   setPartyHomeCovered(false);
   stopPartyPolling();
@@ -1598,6 +1660,7 @@ function togglePartyPanel() {
         showPartySubView('active');
       } else showPartySubView('choose');
       document.getElementById('party-page-title')?.focus();
+      showPartyStudioNotice(panel);
       void refreshPartyStatus();
     },
     onClose: () => closePartyPanel(panel, true)
@@ -1768,8 +1831,9 @@ function renderActivePartyView(data, manualRefresh = false) {
 
   const showGuestRemoval = member => isHost && !!status && isPartyGuest(member, userChannelId);
   const removalNote = document.getElementById('party-remove-unavailable');
-  if (removalNote) removalNote.hidden = !members.some(member => showGuestRemoval(member) && !partyGuestCanRemove(member, userChannelId));
-  const listKey = JSON.stringify([userChannelId, data.partyNo, isHost, status, members]);
+  if (removalNote) removalNote.hidden = !waiting || !members.some(member => showGuestRemoval(member) && !partyGuestCanRemove(member, userChannelId));
+  const listKey = JSON.stringify([userChannelId, data.partyNo, isHost, status,
+    members.map(({ live, liveLookup, ...profile }) => profile)]);
   if (listEl && listEl.dataset.partyListKey !== listKey) {
     listEl.dataset.partyListKey = listKey;
     if (members.length === 0) {
@@ -1786,7 +1850,10 @@ function renderActivePartyView(data, manualRefresh = false) {
           'party-member-avatar w-6 h-6 rounded-full object-cover border flex items-center justify-center text-[10px] font-bold flex-shrink-0',
           avatarStateClass
         );
-        if (m.live === true && avatarNode.tagName === 'IMG') avatarNode.classList.add('party-avatar-live');
+        avatarNode.dataset.partyAvatar = m.channelId;
+        avatarNode.dataset.partyMemberNo = String(m.partyMemberNo);
+        const liveLabel = domEl('span', { className: 'party-draft-visually-hidden', dataset: { partyAvatarStatus: m.channelId }, text: '방송 중' });
+        liveLabel.hidden = true;
         const memberButton = domEl('button', {
           type: 'button',
           className: `w-full min-w-0 px-2 py-1.5 rounded-md border ${rowClass} flex items-center justify-between cursor-pointer transition-colors`,
@@ -1794,26 +1861,27 @@ function renderActivePartyView(data, manualRefresh = false) {
           on: { click: () => openPartyMemberLive(m.channelId || '', name) }
         },
           domEl('div', { className: 'flex items-center gap-2 min-w-0' },
-            avatarNode,
+            avatarNode, liveLabel,
             domEl('span', { className: 'party-member-name text-[11.5px] truncate', text: name }),
-            m.live === true ? domEl('span', { className: 'party-draft-visually-hidden party-avatar-live-status', text: '방송 중' }) : null,
             m.isMe ? domEl('span', { className: 'party-me-badge text-[9px] px-1 py-0.2 rounded font-bold flex-shrink-0', text: '나' }) : null
           ),
           m.isHost ? domEl('span', { className: 'party-host-badge', text: '호스트' }) : null
         );
         if (!showGuestRemoval(m)) return memberButton;
-        const ready = partyGuestCanRemove(m, userChannelId);
+        const ready = waiting && partyGuestCanRemove(m, userChannelId);
         return domEl('div', { className: 'party-guest-row' }, memberButton,
           domEl('button', {
             type: 'button', className: 'party-remove-button', text: '제외', disabled: !ready,
-            title: ready ? name + ' 제외' : '게스트 정보를 확인한 뒤 제외할 수 있습니다.',
-            attrs: { 'aria-label': name + ' 제외', 'aria-describedby': ready ? null : 'party-remove-unavailable' },
+            title: !waiting ? '파티 시작 전에만 게스트를 제외할 수 있습니다.' :
+              ready ? name + ' 제외' : '게스트 정보를 확인한 뒤 제외할 수 있습니다.',
+            attrs: { 'aria-label': name + ' 제외', 'aria-describedby': waiting && !ready ? 'party-remove-unavailable' : null },
             on: ready ? { click: event => void removePartyGuest(m, data.partyNo, status, event.currentTarget) } : {}
           }));
       }));
     }
   }
 
+  paintPartyLiveAvatars(members);
   if (exitBtn) {
     exitBtn.classList.toggle('hidden', data.isHost ? !isHost || !status : data.myChannelId !== userChannelId || !userChannelId);
     if (isHost) {
@@ -1828,6 +1896,8 @@ function renderActivePartyView(data, manualRefresh = false) {
 
 const PARTY_POLL_MS = 10000;
 let partyPollTimer = null;
+let partyLiveExpiryTimer = null;
+let partyLiveScope = null;
 let partyPollGeneration = 0;
 let partyRefreshInFlight = null;
 let partyManualFeedback = false;
@@ -1836,10 +1906,19 @@ function partyPageVisible() {
   return !!document.getElementById('party-panel')?.classList.contains('open') && !document.hidden;
 }
 
+function partyAccountCurrent(channel, sequence) {
+  return userChannelId === channel && broadcastLoadSequence === sequence;
+}
+
+function partyViewCurrent(channel, sequence) {
+  return partyPageVisible() && partyAccountCurrent(channel, sequence);
+}
+
 function stopPartyPolling() {
   clearTimeout(partyPollTimer);
   partyPollTimer = null;
   partyPollGeneration++;
+  partyLiveScope = null;
   partyManualFeedback = false;
 }
 
@@ -1850,6 +1929,61 @@ function resetPartyAccountState() {
   if (typeof updatePanelScrollLock === 'function') updatePanelScrollLock();
 }
 
+function paintPartyLiveAvatars(members) {
+  const byId = new Map(members.map(member => [member.channelId, member]));
+  for (const avatar of document.querySelectorAll('#party-panel [data-party-avatar]')) {
+    const id = avatar.dataset.partyAvatar;
+    const member = byId.get(id);
+    const live = member?.live === true && String(member.partyMemberNo) === avatar.dataset.partyMemberNo;
+    avatar.classList.toggle('party-avatar-live', live && avatar.tagName === 'IMG');
+    const pill = avatar.closest('button.party-member-pill');
+    if (pill) {
+      if (live) pill.setAttribute('aria-description', '방송 중');
+      else pill.removeAttribute('aria-description');
+    }
+    if (avatar.nextElementSibling?.dataset.partyAvatarStatus === id) avatar.nextElementSibling.hidden = !live;
+  }
+}
+
+function applyPartyMemberLive(update) {
+  if (!partyPageVisible() || typeof update?.key !== 'string' || !update.key || typeof update.live !== 'boolean') return;
+  // A fast lookup can finish before the roster and its invitation link reach the dock.
+  const pending = partyRefreshInFlight;
+  if (pending?.generation === partyPollGeneration && partyAccountCurrent(pending.channel, pending.sequence) &&
+      pending.live.size < 32) pending.live.set(update.key, update.live);
+  const scope = partyLiveScope;
+  if (!scope || currentPartyInfo !== scope.data || scope.data.partyNo !== scope.partyNo ||
+      !partyAccountCurrent(scope.data.myChannelId, scope.sequence)) return;
+  const member = scope.data.members.find(m => m.liveLookup === update.key);
+  if (!member) return;
+  delete member.liveLookup;
+  member.live = update.live;
+  paintPartyLiveAvatars(scope.data.members);
+}
+
+function trackPartyLiveRoster(data, request) {
+  clearTimeout(partyLiveExpiryTimer);
+  partyLiveScope = null;
+  if (!data.participating || !Array.isArray(data.members) || !data.members.some(m => m.live || m.liveLookup)) return;
+  if (request.generation === partyPollGeneration && partyPageVisible()) {
+    partyLiveScope = { data, partyNo: data.partyNo, sequence: request.sequence };
+    for (const member of data.members) {
+      if (!request.live.has(member.liveLookup)) continue;
+      member.live = request.live.get(member.liveLookup);
+      delete member.liveLookup;
+    }
+  }
+  partyLiveExpiryTimer = setTimeout(() => {
+    if (currentPartyInfo !== data) return;
+    partyLiveScope = null;
+    for (const member of data.members) {
+      member.live = false;
+      delete member.liveLookup;
+    }
+    paintPartyLiveAvatars(data.members);
+  }, PARTY_POLL_MS * 2 + 5000);
+}
+
 function schedulePartyPolling() {
   clearTimeout(partyPollTimer);
   partyPollTimer = null;
@@ -1858,7 +1992,7 @@ function schedulePartyPolling() {
   const sequence = broadcastLoadSequence;
   partyPollTimer = setTimeout(() => {
     partyPollTimer = null;
-    if (userChannelId === channel && broadcastLoadSequence === sequence && partyPageVisible()) {
+    if (partyViewCurrent(channel, sequence)) {
       void refreshPartyStatus(false, false, true);
     }
   }, PARTY_POLL_MS);
@@ -1874,12 +2008,12 @@ async function refreshPartyStatus(showFeedback = false, afterCurrent = false, po
   const channel = userChannelId;
   const sequence = broadcastLoadSequence;
   const generation = partyPollGeneration;
-  const current = () => userChannelId === channel && broadcastLoadSequence === sequence;
+  const current = () => partyAccountCurrent(channel, sequence);
   const sameView = () => partyPollGeneration === generation;
   const refreshIcon = document.getElementById('party-refresh-icon');
   if (partyRefreshInFlight) {
     const pending = partyRefreshInFlight;
-    if (!afterCurrent && pending.channel === channel && pending.sequence === sequence && pending.generation === generation) {
+    if (!afterCurrent && (pending.includeLive || !partyPageVisible()) && pending.channel === channel && pending.sequence === sequence && pending.generation === generation) {
       if (showFeedback) {
         partyManualFeedback = true;
         refreshIcon?.classList.add('animate-spin');
@@ -1893,20 +2027,21 @@ async function refreshPartyStatus(showFeedback = false, afterCurrent = false, po
 
   partyManualFeedback = showFeedback;
   if (showFeedback) refreshIcon?.classList.add('animate-spin');
-  const request = { channel, sequence, generation, promise: null };
+  const request = { channel, sequence, generation, includeLive: partyPageVisible(), live: new Map(), promise: null };
   partyRefreshInFlight = request;
   request.promise = Promise.resolve().then(async () => {
     const usable = () => current() && (!polling || sameView());
     const notify = (...args) => { if (partyManualFeedback && sameView() && current()) showToast(...args); };
     try {
       if (!usable()) return null;
-      const res = await chzzkApi.getParty(partyPageVisible());
+      const res = await chzzkApi.getParty(request.includeLive);
       if (!usable()) return null;
       if (!res.ok) throw new Error('파티 정보 요청 실패');
       const data = await res.json();
       if (!usable()) return null;
       if (data?.myChannelId !== channel || typeof data.participating !== 'boolean') throw new Error('파티 정보 확인 실패');
       currentPartyInfo = data;
+      trackPartyLiveRoster(data, request);
       updatePartyToolbarButtonUI(data);
 
       if (partyPageVisible()) {
@@ -1924,12 +2059,6 @@ async function refreshPartyStatus(showFeedback = false, afterCurrent = false, po
       notify('파티 정보 새로고침 완료', 'info');
       return data;
     } catch (_) {
-      if (usable() && partyPageVisible()) {
-        document.querySelectorAll('#party-member-list .party-avatar-live').forEach(avatar => avatar.classList.remove('party-avatar-live'));
-        document.querySelectorAll('#party-member-list .party-avatar-live-status').forEach(notice => notice.remove());
-        const roster = document.getElementById('party-member-list');
-        if (roster) delete roster.dataset.partyListKey;
-      }
       if (usable() && partyPageVisible() && typeof syncPartyDonationDraft === 'function') syncPartyDonationDraft.markUncertain();
       if (usable() && partyPageVisible() && typeof nativePartyDonation !== 'undefined') nativePartyDonation.markUncertain();
       notify('파티 정보 새로고침 실패', 'error', '잠시 후 다시 시도해 주세요.');
@@ -2129,7 +2258,7 @@ async function renamePartySubmit() {
 }
 
 async function removePartyGuest(member, partyNo, status, button) {
-  if (!button || button.disabled || partyRemoveInFlight || partyStartInFlight ||
+  if (status !== 'WAITING' || !button || button.disabled || partyRemoveInFlight || partyStartInFlight ||
       document.getElementById('btn-party-exit')?.disabled ||
       document.getElementById('party-donation-draft')?.open) return;
   if (typeof checkLoginGuard === 'function' && !checkLoginGuard('게스트 제외')) return;

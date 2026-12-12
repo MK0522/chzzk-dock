@@ -10,12 +10,8 @@ const nativePartyDonation = (() => {
   let review = null;
   const reviewArea = node('review');
 
-  function visible() {
-    return !document.hidden && document.getElementById('party-panel')?.classList.contains('open');
-  }
-
   function current(s) {
-    return s && scope === s && visible() && s.channel === userChannelId && s.generation === broadcastLoadSequence;
+    return s && scope === s && partyViewCurrent(s.channel, s.generation);
   }
 
   function fresh(s) {
@@ -59,10 +55,11 @@ const nativePartyDonation = (() => {
     if (trigger) trigger.disabled = !!s.busy || state !== 'OFF' || !!value?.startLocked;
     actions?.classList.toggle('hidden', !!state && state !== 'OFF');
     area.hidden = state === 'OFF' && !s.error && !s.busy && !value.startLocked;
+    const running = isRunning(value);
     const stateText = s.busy ? '치지직 응답 확인 중' : s.error ||
       (value?.startLocked && state === 'OFF' ? '이미 시작을 요청했습니다. 치지직 상태를 먼저 확인해 주세요.' :
-        value?.finishLocked && isRunning(value) ? '이미 종료를 요청했습니다. 치지직 상태를 먼저 확인해 주세요.' :
-        isRunning(value) ? '후원 중' :
+        value?.finishLocked && running ? '이미 종료를 요청했습니다. 치지직 상태를 먼저 확인해 주세요.' :
+        running ? '후원 중' :
         state === 'DISTRIBUTION_REQUIRED' ? '후원 분배 확인 필요' :
         state === 'DISTRIBUTION_CONFIRMED' ? '후원 분배 확정됨' :
         state === 'OFF' ? '' : '후원 확인 중');
@@ -75,8 +72,7 @@ const nativePartyDonation = (() => {
           { duration: 180, easing: 'ease-out' });
       }
     }
-    area.classList.toggle('is-live', isRunning(value) && !s.busy && !s.error && !value.finishLocked);
-    const running = isRunning(value);
+    area.classList.toggle('is-live', running && !s.busy && !s.error && !value.finishLocked);
     node('total').hidden = !running;
     const total = value?.totalDonationAmount;
     const knownTotal = Number.isSafeInteger(total) && total >= 0;
@@ -84,7 +80,7 @@ const nativePartyDonation = (() => {
     if (node('value').textContent !== amountText) node('value').textContent = amountText;
     node('value').classList.toggle('is-unavailable', !knownTotal);
     node('unit').hidden = !knownTotal;
-    node('finish').hidden = !isRunning(value);
+    node('finish').hidden = !running;
     node('finish').disabled = !!s.busy || !!value?.finishLocked;
     syncReview(s, value);
     document.dispatchEvent(new Event('native-party-donation-state'));
@@ -100,6 +96,10 @@ const nativePartyDonation = (() => {
 
   function action(label, callback, disabled = false) {
     return domEl('button', { type: 'button', className: 'quiet-button', text: label, disabled, on: { click: callback } });
+  }
+
+  function showAmounts(total, fee) {
+    reviewArea.appendChild(domEl('p', { text: '총 후원금 ' + cheese(total) + ' · 수고비 ' + cheese(fee) }));
   }
 
   function rowsSummary(rows) {
@@ -124,7 +124,7 @@ const nativePartyDonation = (() => {
         return;
       }
       const result = r.result;
-      reviewArea.appendChild(domEl('p', { text: '총 후원금 ' + cheese(result.totalAmount) + ' · 수고비 ' + cheese(result.hostRewardAmount) }));
+      showAmounts(result.totalAmount, result.hostRewardAmount);
       const solo = result.soloPlayResult?.participantList ?? [];
       const teams = result.teamPlayResult?.teamResultList ?? [];
       reviewArea.appendChild(rowsSummary([
@@ -146,9 +146,7 @@ const nativePartyDonation = (() => {
     }
     if (r.preview) {
       const preview = r.preview;
-      reviewArea.appendChild(domEl('p', {
-        text: '총 후원금 ' + cheese(preview.totalDonationAmount) + ' · 수고비 ' + cheese(preview.hostRewardAmount)
-      }));
+      showAmounts(preview.totalDonationAmount, preview.hostRewardAmount);
       reviewArea.appendChild(rowsSummary(preview.rows.map(row => ({
         label: row.rank + '등 · ' + row.name + ' · ' + cheese(row.amount),
         details: row.participants?.map(person => (person.channelName || '참여자') + ' · ' + cheese(person.distributedAmount))
@@ -165,7 +163,7 @@ const nativePartyDonation = (() => {
       if (!r.error) reviewArea.appendChild(domEl('p', { text: '분배 정보 확인 중' }));
       return;
     }
-    reviewArea.appendChild(domEl('p', { text: '총 후원금 ' + cheese(quote.totalDonationAmount) + ' · 수고비 ' + cheese(quote.hostRewardAmount) }));
+    showAmounts(quote.totalDonationAmount, quote.hostRewardAmount);
     const solo = quote.mode === 'SOLO_PLAY';
     const candidates = solo ? quote.participantList : quote.teamList;
     const getID = p => solo ? p.partyDonationParticipantNo : p.partyDonationTeamNo;
@@ -199,76 +197,55 @@ const nativePartyDonation = (() => {
     return [...r.choices.entries()].sort(([a], [b]) => a - b).map(([rank, recipientNo]) => ({ rank, recipientNo }));
   }
 
-  async function getQuote(r) {
+  async function loadReview(r, request, apply) {
     if (!sameReview(r) || r.busy || r.scope.busy) return;
-    const s = r.scope;
     r.busy = true;
     r.error = '';
     renderReview();
     try {
-      const response = await chzzkApi.getNativePartyDonationQuote(s.channel, s.partyNo, r.setting);
-      const quote = await response.json();
-      if (!sameReview(r)) return;
-      if (!response.ok || quote.partyDonationSettingNo !== r.setting || !Array.isArray(quote.distributionInfoList)) {
+      const response = await request(r.scope);
+      const data = await response.json();
+      if (sameReview(r)) apply(data, response.ok);
+    } catch (error) {
+      if (sameReview(r)) r.error = error.message;
+    } finally {
+      r.busy = false;
+      if (sameReview(r)) renderReview();
+    }
+  }
+
+  function getQuote(r) {
+    return loadReview(r, s => chzzkApi.getNativePartyDonationQuote(s.channel, s.partyNo, r.setting), (quote, ok) => {
+      if (!ok || quote.partyDonationSettingNo !== r.setting || !Array.isArray(quote.distributionInfoList)) {
         throw new Error(quote.message || '분배 견적을 확인하지 못했습니다.');
       }
       r.quote = quote;
       if (quote.mode === 'SOLO_PLAY' && quote.distributionMode === 'SAME_FOR_ALL') {
         const participants = (quote.participantList ?? []).slice().sort((a, b) =>
-          Number(b.channelId === s.channel) - Number(a.channelId === s.channel) ||
+          Number(b.channelId === r.scope.channel) - Number(a.channelId === r.scope.channel) ||
           (a.channelName || '').localeCompare(b.channelName || '', 'ko', { numeric: true }));
         quote.distributionInfoList.forEach((slot, index) => {
           if (participants[index]) r.choices.set(slot.rank, participants[index].partyDonationParticipantNo);
         });
       }
-    } catch (error) {
-      if (sameReview(r)) r.error = error.message;
-    } finally {
-      r.busy = false;
-      if (sameReview(r)) renderReview();
-    }
+    });
   }
 
-  async function getPreview(r) {
-    if (!sameReview(r) || r.busy || r.scope.busy || r.choices.size !== r.quote?.distributionInfoList.length) return;
-    const s = r.scope;
-    r.busy = true;
-    r.error = '';
-    renderReview();
-    try {
-      const response = await chzzkApi.previewNativePartyDonation(s.channel, s.partyNo, r.setting, choicesFor(r));
-      const preview = await response.json();
-      if (!sameReview(r)) return;
-      if (!response.ok || !Array.isArray(preview.rows) || typeof preview.digest !== 'string') {
+  function getPreview(r) {
+    if (!sameReview(r) || r.choices.size !== r.quote?.distributionInfoList.length) return;
+    return loadReview(r, s => chzzkApi.previewNativePartyDonation(s.channel, s.partyNo, r.setting, choicesFor(r)), (preview, ok) => {
+      if (!ok || !Array.isArray(preview.rows) || typeof preview.digest !== 'string') {
         throw new Error(preview.message || '분배 금액을 확인하지 못했습니다.');
       }
       r.preview = preview;
-    } catch (error) {
-      if (sameReview(r)) r.error = error.message;
-    } finally {
-      r.busy = false;
-      if (sameReview(r)) renderReview();
-    }
+    });
   }
 
-  async function getResult(r) {
-    if (!sameReview(r) || r.busy || r.scope.busy) return;
-    const s = r.scope;
-    r.busy = true;
-    r.error = '';
-    renderReview();
-    try {
-      const response = await chzzkApi.getNativePartyDonationResult(s.channel, s.partyNo, r.setting);
-      const value = await response.json();
-      if (!sameReview(r)) return;
-      if (!response.ok) throw new Error(value.message || '분배 결과를 확인하지 못했습니다.');
+  function getResult(r) {
+    return loadReview(r, s => chzzkApi.getNativePartyDonationResult(s.channel, s.partyNo, r.setting), (value, ok) => {
+      if (!ok) throw new Error(value.message || '분배 결과를 확인하지 못했습니다.');
       r.result = value;
-    } catch (error) {
-      if (sameReview(r)) r.error = error.message;
-    } finally {
-      r.busy = false;
-      if (sameReview(r)) renderReview();
-    }
+    });
   }
 
   async function confirmDistribution(r) {
@@ -415,8 +392,8 @@ const nativePartyDonation = (() => {
     finishConfirming = true;
     try {
       const accepted = await showConfirmModal({
-        title: '파티 후원 종료', message: '파티 후원을 종료할까요?',
-        submessage: '후원금이 있으면 별도의 분배 확인이 필요합니다. 파티는 계속됩니다.',
+        title: '파티 후원 종료', message: '후원만 종료할까요? 파티는 계속됩니다.',
+        submessage: '후원금이 있을 때는 독의 종료·정산 기능이 아직 검증되지 않았어요. 치지직 스튜디오에서 종료하고 정산해 주세요.',
         confirmText: '후원 종료', cancelText: '취소', danger: true
       });
       if (!accepted || !fresh(s) || !isRunning(s.status) || s.status.partyDonationSettingNo !== no || s.status.finishLocked || s.busy) return;
@@ -446,7 +423,7 @@ const nativePartyDonation = (() => {
   }
 
   function sync(party, channel, manual = false) {
-    if (!party || !channel || !visible()) {
+    if (!party || !channel || !partyPageVisible()) {
       cancelRead();
       scope = null;
       paint();

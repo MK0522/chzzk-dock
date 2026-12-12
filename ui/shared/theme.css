@@ -186,52 +186,6 @@ body.panel-open {
   border-color: #FFFFFF !important;
 }
 
-/* Custom Radio (+2px scale: 16x16) */
-.chzzk-radio {
-  appearance: none;
-  -webkit-appearance: none;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: #0B0F15;
-  border: 1.5px solid #243044;
-  outline: none;
-  cursor: pointer;
-  transition: all 0.15s ease;
-  position: relative;
-  flex-shrink: 0;
-  display: inline-grid;
-  place-content: center;
-  margin: 0;
-  vertical-align: middle;
-}
-.chzzk-radio:hover {
-  border-color: #00FFA3;
-  background: #101620;
-}
-.chzzk-radio:checked {
-  border-color: #00FFA3;
-  background: #0B0F15;
-  box-shadow: 0 0 8px rgba(0, 255, 163, 0.35);
-}
-.chzzk-radio:checked::before {
-  content: "";
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #00FFA3;
-}
-.chzzk-radio:disabled:not(:checked) {
-  opacity: 0.25 !important;
-  border-color: #1E2738 !important;
-  cursor: not-allowed !important;
-}
-.chzzk-radio:disabled:checked {
-  opacity: 0.95 !important;
-  border-color: #00FFA3 !important;
-  cursor: not-allowed !important;
-}
-
 /* 기본 입력 & 셀렉트 폼 컨트롤 */
 .chzzk-input {
   background: #0B0F15;
@@ -354,14 +308,6 @@ input:-webkit-autofill:active {
   100% { transform: scale(1); background-color: transparent; }
 }
 .pulse-feedback { animation: pulsePop 0.35s ease-out; }
-
-@keyframes tabPaneFade {
-  0% { opacity: 0; transform: translateY(4px); }
-  100% { opacity: 1; transform: translateY(0); }
-}
-.tab-pane-animate {
-  animation: tabPaneFade 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
 
 @keyframes liveSoftGlow {
   0%, 100% {
@@ -621,16 +567,13 @@ html[data-theme="light"] .text-obsText {
 }
 html[data-theme="light"] .text-slate-200,
 html[data-theme="light"] .text-slate-300,
-html[data-theme="light"] .text-zinc-300,
-html[data-theme="light"] .text-gray-200,
-html[data-theme="light"] .text-gray-300 {
+html[data-theme="light"] .text-zinc-300 {
   color: #334155 !important;
 }
 html[data-theme="light"] .text-slate-400,
 html[data-theme="light"] .text-slate-500,
 html[data-theme="light"] .text-zinc-400,
 html[data-theme="light"] .text-zinc-500,
-html[data-theme="light"] .text-gray-400,
 html[data-theme="light"] .text-chzzk-muted,
 html[data-theme="light"] [class*="text-obsMuted"] {
   color: #475569 !important;
@@ -765,26 +708,14 @@ html[data-theme="light"] #header-channel-name:hover {
   text-shadow: none !important;
 }
 
-/* 라디오 · 체크박스 · 스위치 · 물방울 탭 */
-html[data-theme="light"] .chzzk-radio,
+/* 체크박스 · 스위치 · 물방울 탭 */
 html[data-theme="light"] .chzzk-checkbox-input {
   background: #FFFFFF !important;
   border-color: #94A3B8 !important;
 }
-html[data-theme="light"] .chzzk-checkbox-input:hover,
-html[data-theme="light"] .chzzk-radio:hover {
+html[data-theme="light"] .chzzk-checkbox-input:hover {
   border-color: #059669 !important;
   background: #F8FAFC !important;
-}
-html[data-theme="light"] .chzzk-radio:checked {
-  border-color: #059669 !important;
-  box-shadow: none !important;
-}
-html[data-theme="light"] .chzzk-radio:checked::before {
-  background: #059669 !important;
-}
-html[data-theme="light"] .chzzk-radio:disabled:checked {
-  border-color: #059669 !important;
 }
 html[data-theme="light"] .chzzk-checkbox-input:checked {
   background: #059669 !important;
@@ -1110,11 +1041,6 @@ html[data-theme="light"] .menu-drawer-item.is-popover-active {
   background: #ECFDF5 !important;
   border-color: #059669 !important;
   color: #047857 !important;
-}
-html[data-theme="light"] .menu-drawer-item.menu-drawer-new-window:hover {
-  background: rgba(2, 132, 199, 0.1) !important;
-  border-color: rgba(2, 132, 199, 0.55) !important;
-  color: #0284C7 !important;
 }
 html[data-theme="light"] #header-btn-chat,
 html[data-theme="light"] #drawer-btn-theme,

@@ -1837,6 +1837,7 @@ async function initConnection() {
 
     function applyWatchPartyLock(wp, showNotify = true) {
       activeWatchParty = wp;
+      window.updateWatchPartyViewerNotice?.();
       const isRs = !!(wp && wp.watchPartyType === 'RS');
       const badge = document.getElementById('watch-party-badge');
       if (badge) {
@@ -1957,6 +1958,7 @@ async function initConnection() {
 
     function releaseWatchPartyLock(showNotify = true) {
       activeWatchParty = null;
+      window.updateWatchPartyViewerNotice?.();
       currentDonationBoardMessage = '';
       const badge = document.getElementById('watch-party-badge');
       const notice = document.getElementById('watch-party-notice');

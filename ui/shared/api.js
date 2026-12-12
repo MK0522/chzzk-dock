@@ -300,6 +300,12 @@ function connectDockEvents(onTheme, onChatMode, extraHandlers = {}) {
       try { favorites = JSON.parse(e.data); } catch (_) { return; }
       if (Array.isArray(favorites)) extraHandlers.onCategoryFavorites?.(favorites);
     });
+    es.addEventListener('party-member-live', (e) => {
+      if (typeof window.applyPartyMemberLive !== 'function') return;
+      let update;
+      try { update = JSON.parse(e.data); } catch (_) { return; }
+      window.applyPartyMemberLive(update);
+    });
     es.addEventListener('dock-ui', (e) => {
       let message;
       try { message = JSON.parse(e.data); } catch (_) { return; }
@@ -337,9 +343,7 @@ function initDockThemeSync(options = {}) {
   window.addEventListener('storage', (e) => {
     if (e.key === 'chzzk_theme_mode' && e.newValue) applyTheme(e.newValue);
   });
-  if (typeof connectDockEvents === 'function') {
-    connectDockEvents(applyTheme, onChatMode);
-  }
+  connectDockEvents(applyTheme, onChatMode);
   apiFetch('/app-settings')
     .then(r => r.ok ? r.json() : null)
     .then(d => { if (d && d.theme_mode) applyTheme(d.theme_mode); })

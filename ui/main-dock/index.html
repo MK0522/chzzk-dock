@@ -275,6 +275,7 @@
             <button type="button" id="watch-party-trigger" class="chzzk-select watch-party-trigger" aria-haspopup="listbox" aria-expanded="false" aria-controls="watch-party-list">사용 안 함 (일반 방송)</button>
             <div id="watch-party-list" class="watch-party-list hidden" role="listbox" aria-label="같이보기 목록"></div>
           </div>
+          <p id="watch-party-viewer-notice" class="watch-party-viewer-notice" hidden><strong>시청 안내</strong> 네이버플러스 멤버십 회원 또는 치지직 치트키 이용자는 영상 시청이 가능해요. 그 외 시청자는 라디오 모드로만 이용할 수 있어요.</p>
         </div>
       </div>
 
@@ -846,7 +847,8 @@
 
   <section id="party-panel" class="settings-panel party-page" aria-labelledby="party-page-title" inert>
     <header class="party-page-header">
-      <h2 id="party-page-title" tabindex="-1">파티</h2>
+      <h2 id="party-page-title" class="party-draft-visually-hidden" tabindex="-1">파티</h2>
+      <button type="button" id="btn-party-open-studio" class="party-studio-button" onclick="openPartyStudio()" title="기본 브라우저에서 열기. 로그인 계정이 독과 다를 수 있습니다.">스튜디오에서 열기 <span aria-hidden="true">↗</span></button>
       <button type="button" onclick="refreshPartyStatus(true)" class="icon-refresh-btn party-page-refresh flex-shrink-0" title="파티와 후원 새로고침" aria-label="파티와 후원 새로고침">
             <svg aria-hidden="true" id="party-refresh-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
           </button>
@@ -962,7 +964,7 @@
           <div class="party-roster-header">
             <h3 class="party-roster-heading">파티원 목록 <span><span id="party-member-count">1</span>명</span></h3>
             <div id="party-donation-actions" class="hidden">
-              <button type="button" id="party-draft-trigger" class="party-roster-donate" disabled aria-haspopup="dialog">파티후원</button>
+              <button type="button" id="party-draft-trigger" disabled aria-haspopup="dialog">파티후원</button>
               <span id="party-draft-ready" class="party-draft-visually-hidden">후원 참여가 가능한 파티입니다.</span>
             </div>
           </div>
@@ -1096,7 +1098,7 @@
           <button type="button" id="party-draft-back" class="party-secondary-button">이전</button>
           <button type="button" id="party-draft-next" class="quiet-button party-draft-primary">다음</button>
           <button type="button" id="party-draft-submit" class="quiet-button party-draft-primary" disabled hidden aria-describedby="party-draft-submit-note">파티 후원 시작하기</button>
-          <button type="button" hidden id="party-draft-start-cancel" class="quiet-button party-draft-cancel" aria-describedby="party-draft-start-confirm">설정으로 돌아가기</button>
+          <button type="button" hidden id="party-draft-start-cancel" class="quiet-button" aria-describedby="party-draft-start-confirm">수정하기</button>
           <button type="button" hidden id="party-draft-start-accept" class="quiet-button party-draft-primary" aria-describedby="party-draft-start-confirm">시작</button>
         </div>
       </div>
@@ -2060,13 +2062,13 @@ SOFTWARE.</div>
 
   <!-- ===== 공통 비동기 팝업/확인 모달 (Unified Modal System) ===== -->
   <div id="modal-custom-confirm" class="fixed inset-0 bg-black/25 z-[9999] flex items-center justify-center p-3 hidden" onclick="if(event.target===this) window.__resolveConfirmModal(false)">
-    <div class="unified-notice-dialog bg-[#131B26] border border-[#2A3B54] rounded-xl max-w-[290px] w-full p-3 shadow-[0_14px_40px_rgba(0,0,0,0.78)] space-y-2.5" onclick="event.stopPropagation()">
+    <div role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title" aria-describedby="confirm-modal-message confirm-modal-submessage" class="unified-notice-dialog bg-[#131B26] border border-[#2A3B54] rounded-xl max-w-[290px] w-full p-3 shadow-[0_14px_40px_rgba(0,0,0,0.78)] space-y-2.5" onclick="event.stopPropagation()">
       <div class="unified-notice-header flex items-center justify-between border-b border-[#1E2738] pb-2">
         <div class="flex items-center gap-1.5 min-w-0">
           <span id="confirm-modal-icon" class="text-sm flex-shrink-0">⚠️</span>
           <span id="confirm-modal-title" class="text-xs font-bold text-white truncate">확인</span>
         </div>
-        <button type="button" onclick="window.__resolveConfirmModal(false)" class="unified-notice-close w-5 h-5 rounded-md hover:bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center text-xs font-bold cursor-pointer flex-shrink-0">
+        <button type="button" onclick="window.__resolveConfirmModal(false)" aria-label="안내 닫기" class="unified-notice-close w-5 h-5 rounded-md hover:bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center text-xs font-bold cursor-pointer flex-shrink-0">
           ✕
         </button>
       </div>
