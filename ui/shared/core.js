@@ -459,7 +459,7 @@ function closeTopmostOverlayOnEsc() {
     return true;
   }
 
-  const popoverIds = ['channel-popover-menu', 'popover-chatmode', 'popover-donations', 'popover-party', 'popover-replay-menu'];
+  const popoverIds = ['channel-popover-menu', 'popover-chatmode', 'popover-donations', 'popover-replay-menu'];
   if (popoverIds.some(isShown)) {
     if (typeof closeAllPopovers === 'function') {
       closeAllPopovers();
@@ -499,6 +499,12 @@ function closeTopmostOverlayOnEsc() {
     return true;
   }
 
+  const partyPanel = document.getElementById('party-panel');
+  if (partyPanel?.classList.contains('open')) {
+    if (typeof togglePartyPanel === 'function') togglePartyPanel();
+    return true;
+  }
+
   const remotePanel = document.getElementById('remote-panel');
   if (remotePanel && remotePanel.classList.contains('open')) {
     if (typeof toggleRemotePanel === 'function') toggleRemotePanel();
@@ -517,11 +523,12 @@ function closeTopmostOverlayOnEsc() {
 function toggleSidePanel(panelId, { onOpen, onClose } = {}) {
   if (typeof closeAllPopovers === 'function') closeAllPopovers();
   if (typeof closeMenuDrawer === 'function') closeMenuDrawer();
-  ['settings-panel', 'urls-panel', 'remote-panel'].forEach(id => {
+  ['settings-panel', 'urls-panel', 'remote-panel', 'party-panel'].forEach(id => {
     if (id === panelId) return;
     const other = document.getElementById(id);
     if (other && other.classList.contains('open')) {
       other.classList.remove('open');
+      if (id === 'party-panel' && typeof closePartyPanel === 'function') closePartyPanel(other);
       if (id === 'remote-panel') {
         if (typeof closeRemoteVolumeDrawer === 'function') closeRemoteVolumeDrawer();
         if (typeof stopRemotePolling === 'function') stopRemotePolling();
@@ -543,7 +550,8 @@ document.addEventListener('keydown', (e) => {
     return;
   }
   if (e.key === 'Escape' && !e.isComposing) {
-    if (document.getElementById('overlay-editor')?.matches?.(':modal')) return;
+    if (document.getElementById('overlay-editor')?.matches?.(':modal') ||
+        document.getElementById('party-donation-draft')?.matches?.(':modal')) return;
     if (closeTopmostOverlayOnEsc()) {
       e.preventDefault();
     }
