@@ -51,6 +51,7 @@ async function handleSessionExpired() {
   if (typeof liveCheckTimeout !== 'undefined') clearTimeout(liveCheckTimeout);
 
   if (typeof closeAccountSourceUrls === 'function') closeAccountSourceUrls();
+  if (typeof closeMyPageModal === 'function') closeMyPageModal();
   if (typeof setBroadcastFormLocked === 'function') setBroadcastFormLocked(true);
 }
 
@@ -444,7 +445,7 @@ function closeTopmostOverlayOnEsc() {
   }
 
   if (isShown('modal-mypage')) {
-    if (typeof closeMyPageModal === 'function') closeMyPageModal();
+    if (typeof closeMyPageModal === 'function') closeMyPageModal({ escape: true });
     return true;
   }
   if (isShown('modal-thumbnail')) {

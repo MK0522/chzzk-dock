@@ -36,6 +36,7 @@ function applyBootstrapState(content) {
     userChannelId = content.channelId || "";
     currentChannelName = content.nickname || "";
     currentChannelAvatarUrl = content.profileImageUrl || "";
+    window.myPageAccountChanged?.(userChannelId);
 
     const headerAvatarImg = document.getElementById('header-avatar-img');
     const headerLiveSvg = document.getElementById('header-live-svg');
@@ -71,6 +72,7 @@ function applyBootstrapState(content) {
   } else {
     userChannelId = "";
     currentChannelName = "";
+    window.closeMyPageModal?.();
     if (elChannelName) elChannelName.style.display = 'none';
     if (elLoginBox) elLoginBox.style.display = 'inline-flex';
     handleSessionExpired();
@@ -1061,9 +1063,7 @@ async function initConnection() {
       if (typeof resetDonationAccountState === 'function') resetDonationAccountState();
       broadcastSettingsLoaded = false;
       savedBroadcastBaseline = null;
-      if (typeof myPageRequestSeq !== 'undefined') myPageRequestSeq++;
-      if (typeof cachedMyPageData !== 'undefined') cachedMyPageData = null;
-      if (typeof myPageLoading !== 'undefined') myPageLoading = false;
+      window.myPageAccountChanged?.('');
       Object.keys(dropsCampaignDetailsCache).forEach(k => delete dropsCampaignDetailsCache[k]);
       activeChannelDrops = [];
       livePopularCategories = [];
@@ -1073,9 +1073,6 @@ async function initConnection() {
       }
       if (typeof categoryStatsCache !== 'undefined' && categoryStatsCache) {
         categoryStatsCache.clear();
-      }
-      if (typeof revenueCache !== 'undefined' && revenueCache) {
-        Object.keys(revenueCache).forEach(k => delete revenueCache[k]);
       }
       if (typeof cachedNewsFeeds !== 'undefined') cachedNewsFeeds = [];
       if (typeof locallySettledMissions !== 'undefined' && locallySettledMissions) {
@@ -1094,15 +1091,7 @@ async function initConnection() {
       currentChannelAvatarUrl = "";
       const channelId = await updateConnectionStatus();
       if (channelId) await loadCurrentSettings(true);
-      const myPageModal = document.getElementById('modal-mypage');
-      if (myPageModal && !myPageModal.classList.contains('hidden')) {
-        if (channelId) {
-          renderMyPageLoading();
-          refreshMyPageModal(false);
-        } else {
-          closeMyPageModal();
-        }
-      }
+      if (!channelId) window.closeMyPageModal?.();
       return channelId;
     }
 
@@ -1167,318 +1156,6 @@ async function initConnection() {
         }
       } catch (e) {
         showToast('오류', 'error', e.message);
-      }
-    }
-
-
-    let cachedMyPageData = null;
-    let myPageLoading = false;
-    let myPageRequestSeq = 0;
-
-    function getMyPageGradeMeta(grade) {
-      switch (String(grade || '').trim().toUpperCase()) {
-        case 'PRO':
-          return { label: '⚡ 프로', cls: 'pro' };
-        case 'CHALLENGER':
-          return { label: '💎 챌린저', cls: 'challenger' };
-        case 'PARTNER':
-          return { label: '👑 파트너', cls: 'partner' };
-        default:
-          return { label: '🌱 루키', cls: 'rookie' };
-      }
-    }
-
-    function openMyPageModal() {
-      if (typeof checkLoginGuard === 'function' && !checkLoginGuard('내 채널 마이페이지')) return;
-      const modal = document.getElementById('modal-mypage');
-      if (!modal) return;
-      modal.classList.remove('hidden');
-      if (cachedMyPageData) {
-        renderMyPageModal(cachedMyPageData);
-      } else {
-        renderMyPageLoading();
-      }
-      refreshMyPageModal(false);
-    }
-
-    function closeMyPageModal() {
-      document.getElementById('modal-mypage')?.classList.add('hidden');
-    }
-
-    function renderMyPageLoading() {
-      const body = document.getElementById('mypage-modal-body');
-      if (!body) return;
-      body.replaceChildren(
-        domEl('div', { className: 'py-8 text-center text-slate-400 text-xs' }, '마이페이지 정보를 불러오는 중...')
-      );
-    }
-
-    async function refreshMyPageModal(showFeedback = true) {
-      if (myPageLoading) return;
-      myPageLoading = true;
-      const reqSeq = ++myPageRequestSeq;
-      try {
-        const res = await chzzkApi.getMyPage();
-        if (!res.ok) throw new Error('마이페이지 정보를 가져오지 못했습니다.');
-        const data = await res.json();
-        if (reqSeq !== myPageRequestSeq) return;
-        cachedMyPageData = data;
-        renderMyPageModal(data);
-        if (showFeedback && typeof showToast === 'function') {
-          showToast('마이페이지 갱신', 'info', '최신 채널 등급 및 통계를 불러왔습니다.');
-        }
-      } catch (err) {
-        if (reqSeq !== myPageRequestSeq) return;
-        if (!cachedMyPageData) {
-          const body = document.getElementById('mypage-modal-body');
-          if (body) {
-            body.replaceChildren(
-              domEl('div', { className: 'flex items-center justify-between pb-2 border-b border-[#1E2738]' },
-                domEl('span', { className: 'font-bold text-slate-100', text: '내 채널 마이페이지' }),
-                domEl('button', { type: 'button', className: 'mypage-btn px-2 py-1 rounded text-[11px] cursor-pointer', text: '닫기 ✕', on: { click: closeMyPageModal } })
-              ),
-              domEl('div', { className: 'py-6 text-center text-rose-300 text-xs', text: err.message || '조회에 실패했습니다.' })
-            );
-          }
-        }
-      } finally {
-        if (reqSeq === myPageRequestSeq) {
-          myPageLoading = false;
-        }
-      }
-    }
-
-    function buildMyPageProgressRow(label, cur, target, unit) {
-      const pct = Math.min(100, Math.max(0, (Number(cur || 0) / target) * 100));
-      return domEl('div', { className: 'space-y-1' },
-        domEl('div', { className: 'flex items-center justify-between text-[11px]' },
-          domEl('span', { className: 'text-slate-400', text: label }),
-          domEl('strong', { className: 'text-slate-100 tabular-nums', text: `${Number(cur || 0).toLocaleString('ko-KR')} / ${target.toLocaleString('ko-KR')}${unit}` })
-        ),
-        domEl('div', { className: 'mypage-prog-track' },
-          domEl('div', { className: 'mypage-prog-fill', style: { width: `${pct.toFixed(1)}%` } })
-        )
-      );
-    }
-
-    function renderMyPageModal(data) {
-      const body = document.getElementById('mypage-modal-body');
-      if (!body || !data) return;
-
-      const grade = String(data.grade || 'ROOKIE').trim().toUpperCase();
-      const gradeMeta = getMyPageGradeMeta(grade);
-      const chName = (document.getElementById('header-channel-text')?.textContent || '').trim() || '내 채널';
-      const safeAvatarUrl = safeHttpUrl(document.getElementById('header-avatar-img')?.getAttribute('src') || '');
-      const subTxt = data.joinedDate ? `스튜디오 가입 ${data.joinedDate}` : '치지직 스튜디오 연동됨';
-
-      const sum = data.summary || {};
-      const subs = Number(sum.subscriberCount || 0);
-      const followers = Number(sum.followerCount || 0);
-      const hours = Math.floor(Number(sum.totalLiveDurationSeconds || 0) / 3600);
-
-      const headerAvatar = (safeAvatarUrl && !document.getElementById('header-avatar-img')?.classList.contains('hidden'))
-        ? domEl('img', { src: safeAvatarUrl, alt: '프로필', className: 'w-10 h-10 rounded-full object-cover border-2 border-[#00FFA3] flex-shrink-0' })
-        : domEl('div', { className: 'w-10 h-10 rounded-full bg-[#161F2E] border-2 border-[#00FFA3] flex items-center justify-center text-base flex-shrink-0', text: '📺' });
-
-      const headerEl = domEl('div', { className: 'flex items-center justify-between gap-2 pb-2 border-b border-[#1E2738]' },
-        domEl('div', { className: 'flex items-center gap-2.5 min-w-0' },
-          headerAvatar,
-          domEl('div', { className: 'min-w-0' },
-            domEl('div', { className: 'flex items-center gap-1.5 flex-wrap' },
-              domEl('span', { className: 'text-sm font-extrabold text-white truncate', text: chName }),
-              domEl('span', { className: `mypage-grade-badge ${gradeMeta.cls}`, text: gradeMeta.label })
-            ),
-            domEl('div', { className: 'text-[10.5px] text-slate-400 mt-0.5', text: subTxt })
-          )
-        ),
-        domEl('button', {
-          type: 'button',
-          className: 'mypage-btn px-2 py-1 rounded-md text-[11px] font-semibold cursor-pointer flex-shrink-0',
-          text: '닫기 ✕',
-          on: { click: closeMyPageModal }
-        })
-      );
-
-      const makeKpi = (label, val, unit) => domEl('div', { className: 'mypage-box p-2' },
-        domEl('div', { className: 'text-[10px] text-slate-400', text: label }),
-        domEl('div', { className: 'text-[15px] font-extrabold text-slate-100 tabular-nums mt-0.5' },
-          Number(val).toLocaleString('ko-KR'),
-          domEl('span', { className: 'text-[10.5px] font-semibold text-slate-400 ml-0.5', text: unit })
-        )
-      );
-
-      const kpiGrid = domEl('div', { className: 'grid grid-cols-3 gap-1.5' },
-        makeKpi('구독자', subs, '명'),
-        makeKpi('팔로워', followers, '명'),
-        makeKpi('총 방송', hours, '시간')
-      );
-
-      let gradeSection;
-      if (grade === 'ROOKIE' && data.proQualification) {
-        const q = data.proQualification;
-        const liveHours = Math.floor(Number(q.minutesOfLiveStreamingTime || 0) / 60);
-        const chipCls = ok => ok ? 'mypage-chip-ok' : 'mypage-chip-warn';
-        gradeSection = domEl('div', { className: 'mypage-box p-2.5 space-y-2' },
-          domEl('div', { className: 'flex items-center justify-between text-[11.5px] font-bold text-slate-100' },
-            domEl('span', { text: '🎯 프로 전환 조건' }),
-            domEl('span', { className: 'text-[10.5px] font-mono text-slate-400', text: q.isQualified ? '전환 가능' : '누적 기준' })
-          ),
-          buildMyPageProgressRow('팔로워 (150명)', q.numberOfFollowers, 150, '명'),
-          buildMyPageProgressRow('총 시청자 (500명)', q.numberOfViewers, 500, '명'),
-          buildMyPageProgressRow('라이브 시간 (20시간)', liveHours, 20, '시간'),
-          domEl('div', { className: 'flex flex-wrap gap-1.5 pt-0.5' },
-            domEl('span', { className: chipCls(q.isTwoFactorAuthenticationEnabled), text: q.isTwoFactorAuthenticationEnabled ? '✓ 2단계 인증 완료' : '• 2단계 인증 필요' }),
-            domEl('span', { className: chipCls(q.isCpAvailable), text: q.isCpAvailable ? '✓ 수익 창출 가능' : '• 수익 창출 조건 확인' })
-          )
-        );
-      } else {
-        const noticeTitle = grade === 'PRO' ? '⚠️ 챌린저 전환 현황 미지원' : '⚠️ 등급 전용 현황 미지원';
-        const noticeDesc = grade === 'PRO'
-          ? '프로 등급 계정의 전환 API 조사가 불가능해 지원하지 않습니다. 스튜디오 마이페이지에서 확인해 주세요.'
-          : `${gradeMeta.label} 등급 계정은 API 조사가 불가능해 전용 현황을 지원하지 않습니다.`;
-        gradeSection = domEl('div', { className: 'mypage-box p-2.5 space-y-1.5' },
-          domEl('div', { className: 'flex items-center justify-between text-[11.5px] font-bold text-slate-100' },
-            domEl('span', { text: noticeTitle }),
-            domEl('span', { className: 'text-[10.5px] font-mono text-slate-400', text: 'API 미확인' })
-          ),
-          domEl('div', { className: 'text-[11px] text-slate-400 leading-relaxed' },
-            noticeDesc,
-            domEl('br'),
-            domEl('span', { className: 'mypage-btn-accent font-medium', text: '🙋 프로·챌린저·파트너 API 조사를 도와주실 분을 모집하고 있어요! (GitHub 제보 환영)' })
-          )
-        );
-      }
-
-      const history = Array.isArray(data.history) ? data.history : [];
-      const historyRows = history.slice(0, 6).map(h => {
-        const dateTxt = (h.createdDate || '').slice(0, 10).replace(/-/g, '.');
-        return domEl('div', { className: 'flex items-center justify-between text-[11px] text-slate-400 pt-1.5 border-t border-dashed border-[#1E2738]' },
-          domEl('span', {},
-            domEl('strong', { className: 'text-slate-100 mr-1', text: h.gradeName || h.grade || '' }),
-            h.isAvailableToEarnProfit ? '· 수익 창출 가능' : '· 수익 창출 불가능'
-          ),
-          domEl('span', { className: 'text-[10.5px] font-mono text-slate-400', text: dateTxt })
-        );
-      });
-      const historyDetails = domEl('details', { className: 'mypage-box px-2.5 py-2' },
-        domEl('summary', { className: 'flex items-center justify-between text-[11px] font-semibold text-slate-400 cursor-pointer select-none list-none' },
-          domEl('span', { text: `등급 변경 내역 (${history.length}건)` }),
-          domEl('span', { text: '펼치기 ▾' })
-        ),
-        domEl('div', { className: 'mt-2 space-y-1.5' },
-          ...(historyRows.length > 0 ? historyRows : [domEl('div', { className: 'text-[11px] text-slate-500 pt-1', text: '변경 내역이 없습니다.' })])
-        )
-      );
-
-      const revenueSection = domEl('div', { id: 'mypage-revenue-section', className: 'hidden mypage-box p-2.5 space-y-2' },
-        domEl('div', { className: 'flex items-center justify-between gap-1.5' },
-          domEl('div', { className: 'flex items-center gap-1 flex-1 justify-between mypage-rev-row px-1.5 py-1 rounded-lg border' },
-            domEl('button', {
-              type: 'button',
-              className: 'mypage-btn px-1.5 py-0.5 rounded text-[10.5px] font-bold cursor-pointer',
-              'aria-label': '이전 달',
-              text: '◀',
-              on: { click: () => typeof changeRevenueMonth === 'function' && changeRevenueMonth(-1) }
-            }),
-            domEl('div', { className: 'text-[10.5px] font-bold flex items-center gap-1' },
-              domEl('span', { id: 'revenue-month-display', text: '' }),
-              domEl('span', { id: 'revenue-loading-spinner', className: 'animate-spin inline-block text-[#00FFA3]', style: { display: 'none' }, text: '⏳' })
-            ),
-            domEl('button', {
-              type: 'button',
-              className: 'mypage-btn px-1.5 py-0.5 rounded text-[10.5px] font-bold cursor-pointer',
-              'aria-label': '다음 달',
-              text: '▶',
-              on: { click: () => typeof changeRevenueMonth === 'function' && changeRevenueMonth(1) }
-            })
-          ),
-          domEl('button', {
-            type: 'button',
-            id: 'btn-toggle-rev-all',
-            className: 'mypage-btn px-2 py-1 rounded-lg text-[10.5px] font-bold flex items-center gap-1 flex-shrink-0 cursor-pointer',
-            title: '전체 금액 표시/숨김',
-            on: { click: () => typeof toggleAllRevenuePrivacy === 'function' && toggleAllRevenuePrivacy() }
-          },
-            domEl('span', { id: 'label-toggle-rev-all', text: '전체 표시' })
-          )
-        ),
-        domEl('div', { className: 'space-y-1.5' },
-          domEl('button', {
-            type: 'button',
-            className: 'w-full px-2.5 py-2 rounded-lg border mypage-rev-row flex items-center justify-between text-left cursor-pointer transition-colors',
-            title: '클릭해 총 후원액 표시/숨김',
-            on: { click: () => typeof toggleRevenueFieldPrivacy === 'function' && toggleRevenueFieldPrivacy('total') }
-          },
-            domEl('span', { className: 'text-[11px] text-slate-400 font-medium', text: '총 후원액' }),
-            domEl('span', { id: 'revenue-total-amount', className: 'text-xs font-bold text-amber-300 font-mono filter blur-[5px] select-none transition-all', text: '₩ ••••••' })
-          ),
-          domEl('button', {
-            type: 'button',
-            className: 'w-full px-2.5 py-2 rounded-lg border mypage-rev-row flex items-center justify-between text-left cursor-pointer transition-colors',
-            title: '클릭해 정산 예정액 표시/숨김',
-            on: { click: () => typeof toggleRevenueFieldPrivacy === 'function' && toggleRevenueFieldPrivacy('settlement') }
-          },
-            domEl('span', { className: 'text-[11px] text-slate-400 font-medium', text: '정산 예정액' }),
-            domEl('span', { id: 'revenue-settlement-amount', className: 'text-xs font-bold text-[#00FFA3] font-mono filter blur-[5px] select-none transition-all', text: '₩ ••••••' })
-          ),
-          domEl('button', {
-            type: 'button',
-            className: 'w-full px-2.5 py-2 rounded-lg border mypage-rev-row flex items-center justify-between text-left cursor-pointer transition-colors',
-            title: '클릭해 후원 건수 표시/숨김',
-            on: { click: () => typeof toggleRevenueFieldPrivacy === 'function' && toggleRevenueFieldPrivacy('count') }
-          },
-            domEl('span', { className: 'text-[11px] text-slate-400 font-medium', text: '후원 건수' }),
-            domEl('span', { id: 'revenue-donation-count', className: 'text-xs font-bold font-mono filter blur-[5px] select-none transition-all', text: '0건' })
-          ),
-          domEl('div', { className: 'px-2.5 py-2 rounded-lg border mypage-rev-row flex items-center justify-between text-[10.5px]' },
-            domEl('div', { className: 'flex items-center gap-1.5' },
-              domEl('span', { className: 'text-slate-400', text: '정산 상태' }),
-              domEl('span', { id: 'revenue-settlement-status', className: 'px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-[#161F2E] text-slate-300', text: '미정산' })
-            ),
-            domEl('span', { id: 'revenue-paid-date', className: 'font-mono text-slate-400 text-[10px]', text: '-' })
-          )
-        )
-      );
-
-      const studioUrl = data.studioMyPageUrl || (data.channelId ? `https://studio.chzzk.naver.com/${data.channelId}/my` : 'https://studio.chzzk.naver.com');
-      const footerEl = domEl('div', { className: 'flex items-center justify-between gap-2 pt-0.5' },
-        domEl('button', {
-          type: 'button',
-          className: 'mypage-btn px-2.5 py-1.5 rounded-md text-[11px] font-semibold cursor-pointer',
-          text: '↻ 새로고침',
-          on: { click: () => refreshMyPageModal(true) }
-        }),
-        domEl('div', { className: 'flex items-center gap-1.5' },
-          domEl('button', {
-            type: 'button',
-            id: 'btn-mypage-revenue-toggle',
-            className: 'mypage-btn px-2.5 py-1.5 rounded-md text-[11px] font-semibold cursor-pointer',
-            text: '수익 요약',
-            on: { click: () => toggleMyPageRevenueSection() }
-          }),
-          domEl('button', {
-            type: 'button',
-            className: 'mypage-btn mypage-btn-accent px-2.5 py-1.5 rounded-md text-[11px] font-semibold cursor-pointer',
-            text: '스튜디오 마이페이지 ↗',
-            on: { click: () => openExternalUrl(studioUrl, '스튜디오 마이페이지') }
-          })
-        )
-      );
-
-      body.replaceChildren(headerEl, kpiGrid, gradeSection, historyDetails, revenueSection, footerEl);
-    }
-
-    function toggleMyPageRevenueSection() {
-      const section = document.getElementById('mypage-revenue-section');
-      const btn = document.getElementById('btn-mypage-revenue-toggle');
-      if (!section) return;
-      const opening = section.classList.contains('hidden');
-      section.classList.toggle('hidden', !opening);
-      if (btn) btn.classList.toggle('mypage-btn-accent', opening);
-      if (opening) {
-        if (typeof openRevenueNoticeModal === 'function') openRevenueNoticeModal();
-        if (typeof updateRevenueDisplayDate === 'function') updateRevenueDisplayDate();
-        if (typeof fetchRevenueSummary === 'function') fetchRevenueSummary();
       }
     }
 

@@ -574,10 +574,31 @@ func handleChzzkDonationDetailSubscriptionPatch(w http.ResponseWriter, r *http.R
 	respondRawJSON(w, data)
 }
 
+func myPageSession(w http.ResponseWriter, r *http.Request) (string, core.PartyRequest, func() bool) {
+	cid, ok := requireDonationChannel(w, r)
+	if !ok {
+		return "", nil, nil
+	}
+	request, current := partySession(cid)
+	valid := func() bool {
+		if !current() {
+			respondErr(w, http.StatusConflict, "계정이 변경되었습니다. 다시 확인해 주세요.")
+			return false
+		}
+		return true
+	}
+	if !valid() {
+		return "", nil, nil
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-ChzzkDock-Channel", cid)
+	return cid, request, valid
+}
+
 // handleChzzkRevenueSummaryGet: GET /chzzkdock/revenue/summary (월간 정산 수익 요약)
 func handleChzzkRevenueSummaryGet(w http.ResponseWriter, r *http.Request) {
-	cid, ok := requireChannelID(w, r)
-	if !ok {
+	cid, request, current := myPageSession(w, r)
+	if request == nil {
 		return
 	}
 	ym := r.URL.Query().Get("yearMonth")
@@ -587,15 +608,17 @@ func handleChzzkRevenueSummaryGet(w http.ResponseWriter, r *http.Request) {
 	if ym == "" {
 		ym = time.Now().Format("200601")
 	}
-	if !revenueYearMonthRegex.MatchString(ym) {
+	if !revenueYearMonthRegex.MatchString(ym) || ym[4:] < "01" || ym[4:] > "12" {
 		respondErr(w, http.StatusBadRequest, "잘못된 연월 형식입니다 (YYYYMM).")
 		return
 	}
 
 	path := fmt.Sprintf("/manage/v2/channels/%s/revenue/summary?channelId=%s&fromYearMonth=%s&toYearMonth=%s", cid, cid, ym, ym)
-	status, data, err := callChzzkCtx(r.Context(), "GET", path, nil, true)
+	status, data, err := request(r.Context(), http.MethodGet, path, nil, "")
+	if !current() {
+		return
+	}
 	if err != nil {
-		core.LogWarn("[BFF] 정산 수익 조회 실패: %v", err)
 		respondErr(w, http.StatusBadGateway, "정산 수익 조회에 실패했습니다.")
 		return
 	}
@@ -607,19 +630,21 @@ func handleChzzkRevenueSummaryGet(w http.ResponseWriter, r *http.Request) {
 		respondErr(w, status, fmt.Sprintf("정산 수익 조회 오류 (status: %d)", status))
 		return
 	}
-
 	var raw struct {
 		Content json.RawMessage `json:"content"`
 	}
-	trimmedContent := bytes.TrimSpace(raw.Content)
-	if err := json.Unmarshal(data, &raw); err == nil {
-		trimmedContent = bytes.TrimSpace(raw.Content)
+	if json.Unmarshal(data, &raw) == nil && len(raw.Content) > 0 {
+		data = raw.Content
 	}
-	if len(trimmedContent) > 0 && string(trimmedContent) != "null" {
-		respondRawJSON(w, trimmedContent)
-	} else {
-		respondRawJSON(w, data)
+	var summary struct {
+		List []json.RawMessage `json:"summaryList"`
 	}
+	if json.Unmarshal(data, &summary) != nil || summary.List == nil {
+		respondErr(w, http.StatusBadGateway, "월간 수익 내역을 확인할 수 없습니다.")
+		return
+	}
+	w.Header().Set("X-ChzzkDock-YearMonth", ym)
+	respondRawJSON(w, data)
 }
 
 // --- [스트림 키 & 방송 위젯 정보 서비스 & 핸들러] ---
@@ -2796,118 +2821,113 @@ func normalizeChzzkGrade(rawGrade, historyGradeName string) string {
 	case "파트너":
 		return "PARTNER"
 	}
-	if g == "" {
-		return "ROOKIE"
-	}
 	return g
+}
+
+// nil은 조회 실패다. 정상인 0·false·빈 이력과 구분한다.
+func fetchMyPagePart[T any](ctx context.Context, request core.PartyRequest, path string) *T {
+	status, data, err := request(ctx, http.MethodGet, path, nil, "")
+	var result struct {
+		Content *T `json:"content"`
+	}
+	if err != nil || status != http.StatusOK || json.Unmarshal(data, &result) != nil {
+		return nil
+	}
+	return result.Content
 }
 
 // handleChzzkMyPageGet: GET /chzzkdock/mypage (컴팩트 마이페이지용 요약·등급·전환요건·변경이력 통합 조회)
 func handleChzzkMyPageGet(w http.ResponseWriter, r *http.Request) {
-	cid, ok := requireChannelID(w, r)
-	if !ok {
+	cid, request, current := myPageSession(w, r)
+	if request == nil {
 		return
 	}
 
 	type profileSummaryContent struct {
-		FollowerCount            int `json:"followerCount"`
-		SubscriberCount          int `json:"subscriberCount"`
-		TotalLiveDurationSeconds int `json:"totalLiveDurationSeconds"`
+		FollowerCount            *int `json:"followerCount"`
+		SubscriberCount          *int `json:"subscriberCount"`
+		TotalLiveDurationSeconds *int `json:"totalLiveDurationSeconds"`
 	}
 	type proQualContent struct {
-		NumberOfFollowers                int    `json:"numberOfFollowers"`
-		NumberOfViewers                  int    `json:"numberOfViewers"`
-		MinutesOfLiveStreamingTime       int    `json:"minutesOfLiveStreamingTime"`
-		IsTwoFactorAuthenticationEnabled bool   `json:"isTwoFactorAuthenticationEnabled"`
-		IsQualified                      bool   `json:"isQualified"`
+		NumberOfFollowers                *int   `json:"numberOfFollowers"`
+		NumberOfViewers                  *int   `json:"numberOfViewers"`
+		MinutesOfLiveStreamingTime       *int   `json:"minutesOfLiveStreamingTime"`
+		IsTwoFactorAuthenticationEnabled *bool  `json:"isTwoFactorAuthenticationEnabled"`
+		IsQualified                      *bool  `json:"isQualified"`
 		StreamerCurrentGrade             string `json:"streamerCurrentGrade"`
-		IsCpAvailable                    bool   `json:"isCpAvailable"`
+		IsCpAvailable                    *bool  `json:"isCpAvailable"`
 	}
 	type gradeHistoryItem struct {
 		Grade                      string  `json:"grade"`
 		GradeName                  string  `json:"gradeName"`
-		IsAvailableToEarnProfit    bool    `json:"isAvailableToEarnProfit"`
+		IsAvailableToEarnProfit    *bool   `json:"isAvailableToEarnProfit"`
 		DonationCommissionRate     float64 `json:"donationCommissionRate"`
 		SubscriptionCommissionRate float64 `json:"subscriptionCommissionRate"`
 		AdCommissionRate           float64 `json:"adCommissionRate"`
 		CreatedDate                string  `json:"createdDate"`
 	}
 
+	type monetizationInfo struct {
+		StreamerCurrentGrade string `json:"streamerCurrentGrade"`
+		TwoFactor            *bool  `json:"isTwoFactorAuthenticationEnabled"`
+		CpAvailable          *bool  `json:"cpAvailable"`
+		StreamerAgreement    struct {
+			AgreedDate string `json:"agreedDate"`
+		} `json:"streamerAgreement"`
+	}
 	var (
-		wg        sync.WaitGroup
-		summary   *profileSummaryContent
-		proQual   *proQualContent
-		history   []gradeHistoryItem
-		initGrade string
-		agreedAt  string
-		twoFAInit bool
-		cpAvail   bool
+		summary  *profileSummaryContent
+		proQual  *proQualContent
+		initInfo *monetizationInfo
+		history  []gradeHistoryItem
+		wg       sync.WaitGroup
 	)
 
+	type gradeHistory struct {
+		List []gradeHistoryItem `json:"streamerCenterGradeHistoryResponseList"`
+	}
+	base := "/manage/v1/channels/" + cid
 	wg.Add(4)
 	go func() {
 		defer wg.Done()
-		path := fmt.Sprintf("/manage/v1/channels/%s/profile-summary", cid)
-		if st, data, callErr := callChzzkCtx(r.Context(), "GET", path, nil, true); callErr == nil && st == http.StatusOK {
-			var res struct {
-				Content profileSummaryContent `json:"content"`
-			}
-			if json.Unmarshal(data, &res) == nil {
-				summary = &res.Content
-			}
-		}
+		summary = fetchMyPagePart[profileSummaryContent](r.Context(), request, base+"/profile-summary")
 	}()
 	go func() {
 		defer wg.Done()
-		path := fmt.Sprintf("/manage/v1/channels/%s/monetization/init", cid)
-		if st, data, callErr := callChzzkCtx(r.Context(), "GET", path, nil, true); callErr == nil && st == http.StatusOK {
-			var res struct {
-				Content struct {
-					StreamerCurrentGrade             string `json:"streamerCurrentGrade"`
-					IsTwoFactorAuthenticationEnabled bool   `json:"isTwoFactorAuthenticationEnabled"`
-					CpAvailable                      bool   `json:"cpAvailable"`
-					StreamerAgreement                struct {
-						AgreedDate string `json:"agreedDate"`
-					} `json:"streamerAgreement"`
-				} `json:"content"`
-			}
-			if json.Unmarshal(data, &res) == nil {
-				initGrade = strings.ToUpper(strings.TrimSpace(res.Content.StreamerCurrentGrade))
-				agreedAt = formatChzzkDate(res.Content.StreamerAgreement.AgreedDate)
-				twoFAInit = res.Content.IsTwoFactorAuthenticationEnabled
-				cpAvail = res.Content.CpAvailable
-			}
-		}
+		initInfo = fetchMyPagePart[monetizationInfo](r.Context(), request, base+"/monetization/init")
 	}()
 	go func() {
 		defer wg.Done()
-		path := fmt.Sprintf("/manage/v1/channels/%s/pro-contract/qualification/metrics", cid)
-		if st, data, callErr := callChzzkCtx(r.Context(), "GET", path, nil, true); callErr == nil && st == http.StatusOK {
-			var res struct {
-				Content proQualContent `json:"content"`
-			}
-			if json.Unmarshal(data, &res) == nil {
-				proQual = &res.Content
-			}
-		}
+		proQual = fetchMyPagePart[proQualContent](r.Context(), request, base+"/pro-contract/qualification/metrics")
 	}()
 	go func() {
 		defer wg.Done()
-		path := fmt.Sprintf("/manage/v1/channels/%s/streamer/grade/history", cid)
-		if st, data, callErr := callChzzkCtx(r.Context(), "GET", path, nil, true); callErr == nil && st == http.StatusOK {
-			var res struct {
-				Content struct {
-					List []gradeHistoryItem `json:"streamerCenterGradeHistoryResponseList"`
-				} `json:"content"`
-			}
-			if json.Unmarshal(data, &res) == nil {
-				history = res.Content.List
-			}
+		if result := fetchMyPagePart[gradeHistory](r.Context(), request, base+"/streamer/grade/history"); result != nil {
+			history = result.List
 		}
 	}()
 	wg.Wait()
+	if !current() {
+		return
+	}
+	if summary == nil && initInfo == nil && proQual == nil && history == nil {
+		respondErr(w, http.StatusBadGateway, "마이페이지 정보를 불러오지 못했습니다.")
+		return
+	}
 
-	rawGrade := initGrade
+	var rawGrade, agreedAt string
+	if initInfo != nil {
+		rawGrade = strings.TrimSpace(initInfo.StreamerCurrentGrade)
+		agreedAt = formatChzzkDate(initInfo.StreamerAgreement.AgreedDate)
+		if proQual != nil {
+			if proQual.IsTwoFactorAuthenticationEnabled == nil || (initInfo.TwoFactor != nil && *initInfo.TwoFactor) {
+				proQual.IsTwoFactorAuthenticationEnabled = initInfo.TwoFactor
+			}
+			if proQual.IsCpAvailable == nil || (initInfo.CpAvailable != nil && *initInfo.CpAvailable) {
+				proQual.IsCpAvailable = initInfo.CpAvailable
+			}
+		}
+	}
 	if rawGrade == "" && proQual != nil {
 		rawGrade = strings.ToUpper(strings.TrimSpace(proQual.StreamerCurrentGrade))
 	}
@@ -2919,18 +2939,9 @@ func handleChzzkMyPageGet(w http.ResponseWriter, r *http.Request) {
 		historyGradeName = history[0].GradeName
 	}
 	grade := normalizeChzzkGrade(rawGrade, historyGradeName)
-	if agreedAt == "" && len(history) > 0 {
-		agreedAt = formatChzzkDate(history[len(history)-1].CreatedDate)
-	}
-	if proQual != nil && !proQual.IsTwoFactorAuthenticationEnabled && twoFAInit {
-		proQual.IsTwoFactorAuthenticationEnabled = true
-	}
-	if proQual != nil && !proQual.IsCpAvailable && cpAvail {
-		proQual.IsCpAvailable = true
-	}
-	if history == nil {
-		history = []gradeHistoryItem{}
-	}
+	partial := summary == nil || summary.FollowerCount == nil || summary.SubscriberCount == nil ||
+		summary.TotalLiveDurationSeconds == nil || initInfo == nil || grade == "" || history == nil ||
+		(grade == "ROOKIE" && proQual == nil)
 
 	respondOK(w, map[string]any{
 		"code":             200,
@@ -2940,6 +2951,7 @@ func handleChzzkMyPageGet(w http.ResponseWriter, r *http.Request) {
 		"summary":          summary,
 		"proQualification": proQual,
 		"history":          history,
+		"partial":          partial,
 		"studioMyPageUrl":  fmt.Sprintf("https://studio.chzzk.naver.com/%s/my", cid),
 	})
 }

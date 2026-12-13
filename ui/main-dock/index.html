@@ -34,7 +34,7 @@
       <div id="header-identity" class="flex items-center gap-1.5 min-w-0">
         <!-- 채널 마이페이지 모달 트리거 아바타 (라이브 시 2px 레드 테두리 + 하단 LIVE 배지, 오프라인 시 테두리 없음) -->
         <div class="relative flex-shrink-0">
-          <button id="header-live-icon" onclick="openMyPageModal()" class="w-9 h-9 rounded-full overflow-hidden flex items-center justify-center cursor-pointer transition-all p-0 bg-[#161F2E]" title="내 채널 마이페이지 보기">
+          <button id="header-live-icon" type="button" aria-haspopup="dialog" aria-controls="mypage-modal-card" aria-label="마이페이지 열기" onclick="openMyPageModal()" class="w-9 h-9 rounded-full overflow-hidden flex items-center justify-center cursor-pointer transition-all p-0 bg-[#161F2E]" title="내 채널 마이페이지 보기">
             <img id="header-avatar-img" src="" class="w-full h-full object-cover hidden" alt="프로필" onerror="this.classList.add('hidden'); document.getElementById('header-live-svg').classList.remove('hidden');" />
             <svg id="header-live-svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#6EE7B7" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="opacity-70"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
           </button>
@@ -2264,8 +2264,25 @@ SOFTWARE.</div>
 
   <!-- ===== 내 채널 컴팩트 마이페이지 모달 ===== -->
   <div id="modal-mypage" class="fixed inset-0 flex items-center justify-center p-2.5 hidden" onclick="if(event.target===this) closeMyPageModal()">
-    <div id="mypage-modal-card" class="flex flex-col overflow-hidden" style="max-height: calc(100dvh / var(--chzzk-zoom, 1.2) - 20px)" onclick="event.stopPropagation()">
-      <div id="mypage-modal-body" class="overflow-y-auto p-3 space-y-2.5 text-xs text-slate-200"></div>
+    <div id="mypage-modal-card" role="dialog" aria-modal="true" aria-label="마이페이지">
+      <header class="mp-topline">
+        <img id="mypage-avatar" alt="" hidden>
+        <div class="mp-user">
+          <div class="mp-name"><b id="mypage-name"></b><span id="mypage-grade" hidden></span></div>
+          <div id="mypage-joined" class="mp-subline" hidden></div>
+        </div>
+        <button type="button" data-act="close" class="mp-square" aria-label="마이페이지 닫기"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+      </header>
+      <div class="mp-tabline" role="tablist" aria-label="마이페이지 메뉴">
+        <button type="button" role="tab" data-tab="channel" id="mypage-tab-channel" aria-controls="mypage-modal-body" aria-selected="true">채널</button>
+        <button type="button" role="tab" data-tab="revenue" id="mypage-tab-revenue" aria-controls="mypage-modal-body" aria-selected="false" tabindex="-1">수익 요약</button>
+        <button type="button" role="tab" data-tab="history" id="mypage-tab-history" aria-controls="mypage-modal-body" aria-selected="false" tabindex="-1">등급 이력</button>
+      </div>
+      <div id="mypage-modal-body" role="tabpanel" tabindex="0" aria-labelledby="mypage-tab-channel"></div>
+      <footer class="mp-foot">
+        <button type="button" data-act="refresh" class="mp-flat"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5v6h-6M19.2 10a7.5 7.5 0 1 0-.6 5.6"/></svg><span>채널 새로고침</span></button>
+        <button type="button" data-act="studio" class="mp-flat mp-accent">스튜디오<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></button>
+      </footer>
     </div>
   </div>
 
@@ -2281,6 +2298,7 @@ SOFTWARE.</div>
   <script src="/ui/main-dock/js/party-donation-draft.js"></script>
   <script src="/ui/main-dock/js/moderation.js"></script>
   <script src="/ui/main-dock/js/remote-feed.js"></script>
+  <script src="/ui/main-dock/js/mypage.js"></script>
   <script src="/ui/main-dock/js/broadcast.js"></script>
   <script src="/ui/main-dock/js/watch-party-list.js"></script>
   <script src="/ui/overlay-settings/settings.js"></script>
