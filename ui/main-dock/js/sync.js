@@ -104,7 +104,7 @@
       state.draft = {...draft, tagList:[...currentTags], party:activeWatchParty, dropsSupported:isDropsSupported, dropsAvailable:currentDropsCampaignNo};
     }
     for (const control of document.querySelectorAll('input[id],select[id],textarea[id]')) {
-      if (control.closest('#party-donation-draft')) continue;
+      if (control.closest('#party-donation-draft, #popover-chatmode')) continue;
       if (control.id.startsWith('dsetting-') || savedSettingsControls.has(control.id)) continue;
       if (control.type === 'file' || control.type === 'password' || control.readOnly || /cookie|stream.?key|nid_|password|token|invite/i.test(control.id)) continue;
       state.controls[control.id] = {value:control.value, checked:control.checked};
@@ -193,7 +193,7 @@
     for (const [id, value] of Object.entries(state.controls || {})) {
       if (id.startsWith('dsetting-') || savedSettingsControls.has(id)) continue;
       const control = el(id);
-      if (!control || !['INPUT','SELECT','TEXTAREA'].includes(control.tagName) || control.type === 'file' || control.type === 'password' || control.readOnly) continue;
+      if (!control || control.closest('#popover-chatmode') || !['INPUT','SELECT','TEXTAREA'].includes(control.tagName) || control.type === 'file' || control.type === 'password' || control.readOnly) continue;
       control.value = value.value;
       if (typeof value.checked === 'boolean') control.checked = value.checked;
     }

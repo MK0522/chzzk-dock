@@ -26,6 +26,7 @@ function setAuthConnectedUI() {
 
 function applyBootstrapState(content) {
   if (userChannelId !== (content?.channelId || '')) {
+    window.chatSettings?.reset();
     window.remoteLive?.reset();
     if (typeof closeAccountSourceUrls === 'function') closeAccountSourceUrls();
   }
@@ -1060,6 +1061,7 @@ async function initConnection() {
       broadcastRevision = null;
       broadcastLoadSequence++;
       if (typeof resetPartyAccountState === 'function') resetPartyAccountState();
+      window.chatSettings?.reset();
       if (typeof resetDonationAccountState === 'function') resetDonationAccountState();
       broadcastSettingsLoaded = false;
       savedBroadcastBaseline = null;
@@ -2157,7 +2159,7 @@ async function initConnection() {
           fetchAndRenderWatchParties().catch(() => ({ ok: false })),
           fetchChannelDropsCampaigns(userChannelId).catch(() => null),
           chzzkApi.getBroadcast().catch(() => null),
-          chzzkApi.getChatRule().catch(() => null)
+          chzzkApi.getChatRule(channelAtLoad).catch(() => null)
         ]);
         const watchPartiesFetchOk = !!(wpSettled && wpSettled.ok);
 
@@ -2253,15 +2255,7 @@ async function initConnection() {
           const chatData = await chatRes.json();
           const chatContent = chatData.content || chatData;
           if (chatContent) {
-            if (chatContent.chatAvailableGroup) {
-              setSelectedChatGroup(chatContent.chatAvailableGroup);
-            }
-            if (chatContent.minFollowerMinute !== undefined) {
-              document.getElementById('min-follower-minute').value = chatContent.minFollowerMinute;
-            }
-            if (chatContent.allowSubscriberInFollowerMode !== undefined) {
-              document.getElementById('toggle-sub-exception').checked = chatContent.allowSubscriberInFollowerMode;
-            }
+            // 진행 중인 채팅 변경을 앞서 요청한 방송 조회로 덮지 않는다.
             loaded = true;
           }
         }
