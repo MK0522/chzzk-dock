@@ -304,6 +304,37 @@
     }
 
 
+    // The replacement starts after the old server exits. Probe a public asset
+    // without sending API headers or a referrer.
+    async function moveToRestartedDock(port) {
+      const target = new URL(window.location.href);
+      target.port = String(port);
+      const probe = new URL('/app-icon.png', target);
+      const deadline = Date.now() + 15000;
+      while (Date.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 400));
+        const ready = await new Promise(resolve => {
+          const image = new Image();
+          const timeout = setTimeout(() => finish(false), 1200);
+          function finish(ok) {
+            clearTimeout(timeout);
+            image.onload = image.onerror = null;
+            resolve(ok);
+          }
+          image.referrerPolicy = 'no-referrer';
+          image.onload = () => finish(true);
+          image.onerror = () => finish(false);
+          probe.search = '?restart=' + Date.now();
+          image.src = probe.href;
+        });
+        if (ready) {
+          window.location.replace(target.href);
+          return true;
+        }
+      }
+      return false;
+    }
+
     async function confirmSavePort(applyNow) {
       const port = pendingPortToSave;
       if (!port) {
@@ -331,16 +362,19 @@
 
         if (res.ok && data.code === 200) {
           currentConfiguredPort = port;
-          if (applyNow) {
-            if (resultEl) {
-              resultEl.className = 'text-[10px] leading-tight text-emerald-400 font-medium';
-              resultEl.textContent = `🚀 포트 ${port}번 즉시 적용 완료! 잠시 후 새 주소로 자동 이동합니다...`;
+          if (data.restarting) {
+            if (resultEl) resultEl.textContent = '새 포트에서 독 서버가 시작되기를 기다리고 있어요.';
+            if (!await moveToRestartedDock(port)) {
+              const message = '새 포트에 연결하지 못했습니다. 트레이에서 독 주소를 확인해 주세요.';
+              if (resultEl) {
+                resultEl.className = 'text-[10px] leading-tight text-rose-400 font-medium';
+                resultEl.textContent = message;
+              }
+              showToast('포트 연결 확인 필요', 'warn', message);
             }
-            showToast('🌐 포트 즉시 적용', 'success', `포트 ${port}번으로 재시작합니다. 잠시 후 이동합니다...`);
-            setTimeout(() => {
-              const newUrl = `${window.location.protocol}//${window.location.hostname}:${port}${window.location.pathname}${window.location.search}`;
-              window.location.href = newUrl;
-            }, 1200);
+          } else if (!data.restart_required) {
+            if (resultEl) resultEl.textContent = '현재 사용 중인 포트입니다.';
+            showToast('포트 설정 저장됨', 'success', '현재 포트로 계속 실행합니다.');
           } else {
             if (resultEl) {
               resultEl.className = 'text-[10px] leading-tight text-emerald-400 font-medium';

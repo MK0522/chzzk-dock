@@ -128,7 +128,7 @@ var (
 	renderedHTMLCache []byte
 	renderedHTMLOnce  sync.Once
 	globalMutexHandle uintptr
-	restartExecutor   = restartSelf
+	restartExecutor   = startReplacement
 	runtimeAppVersion = APP_VERSION
 )
 
@@ -280,11 +280,14 @@ func exitApp() {
 	os.Exit(0)
 }
 
-func restartSelf() {
+const restartParentEnv = "CHZZK_DOCK_RESTART_PARENT"
+const reopenDockEnv = "CHZZK_DOCK_REOPEN_WINDOW"
+
+// Start before closing either window. Both WM_CLOSE handlers can exit the process.
+func startReplacement() error {
 	exePath, err := os.Executable()
 	if err != nil {
-		core.LogError("[Main] 재시작 실패 (os.Executable): %v", err)
-		return
+		return err
 	}
 
 	var cleanArgs []string
@@ -296,24 +299,31 @@ func restartSelf() {
 		cleanArgs = append(cleanArgs, os.Args[i])
 	}
 
-	core.DestroyDockWindow()
-	if trayInstance != nil {
-		trayInstance.Stop()
-	}
-	core.FinalizeSessionLog()
-
-	releaseSingleInstanceMutex()
-
 	cmd := exec.Command(exePath, cleanArgs...)
+	cmd.Env = append(os.Environ(), restartParentEnv+"="+strconv.Itoa(os.Getpid()),
+		reopenDockEnv+"="+strconv.FormatBool(core.DockWindowVisible()))
 	core.DetachFromJob(cmd)
 	if err := cmd.Start(); err != nil {
-		core.LogError("[Main] 새 프로세스 실행 실패: %v", err)
+		return err
 	}
-
-	os.Exit(0)
+	_ = cmd.Process.Release()
+	return nil
 }
 
-func runTray(silentMode bool) {
+// Wait before acquiring the single-instance mutex or opening the same WebView profile.
+func waitForRestartParent() bool {
+	parent := os.Getenv(restartParentEnv)
+	reopen := os.Getenv(reopenDockEnv) == "true"
+	os.Unsetenv(restartParentEnv)
+	os.Unsetenv(reopenDockEnv)
+	if parent == "" || parent != strconv.Itoa(os.Getppid()) {
+		return false
+	}
+	core.WaitForProcessExit(uint32(os.Getppid()))
+	return reopen
+}
+
+func runTray(silentMode, reopenDock bool) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
@@ -327,9 +337,9 @@ func runTray(silentMode bool) {
 	trayInstance = tray
 
 	// 2. 독 독립 윈도우(WebView2) 인스턴스 준비 (Lazy Init)
-	// - silentMode가 아니고, 설정에서 '시작 시 팝업 열기'가 켜져 있을 때만 화면에 즉시 표시
+	// 포트 변경 직전에 보이던 창은 일반 시작 설정과 무관하게 복원한다.
 	// - 팝업 열기가 꺼져 있으면 WebView2를 미리 띄우지 않아 백그라운드 메모리(~240MB) 절감
-	showWindow := !silentMode && core.GetPopupOnStart()
+	showWindow := reopenDock || (!silentMode && core.GetPopupOnStart())
 	core.EnsureDockWindow(activeHttpPort, APP_VERSION, showWindow)
 
 	tray.StartNotificationTitle = "CHZZK OBS Dock"
@@ -740,6 +750,7 @@ func startHttpServer(listener net.Listener) {
 //
 // ============================================================
 func main() {
+	reopenDock := waitForRestartParent()
 	core.SetAppVersion(APP_VERSION)
 	if appVersionLoadErr != nil {
 		core.LogWarn("[Version] versioninfo.json 파싱 실패로 기본 버전(%s) 사용: %v", APP_VERSION, appVersionLoadErr)
@@ -794,7 +805,7 @@ func main() {
 	}()
 	time.Sleep(150 * time.Millisecond)
 
-	runTray(silentMode)
+	runTray(silentMode, reopenDock)
 }
 
 

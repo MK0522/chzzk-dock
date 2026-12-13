@@ -970,6 +970,11 @@ func handleCheckPort(w http.ResponseWriter, r *http.Request) {
 	respondOK(w, map[string]any{"code": 200, "available": true, "port": req.Port, "message": fmt.Sprintf("포트 %d번은 사용 가능합니다.", req.Port)})
 }
 
+var portChange struct {
+	sync.Mutex
+	restarting bool
+}
+
 func handleSavePort(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Port    int  `json:"port"`
@@ -981,12 +986,31 @@ func handleSavePort(w http.ResponseWriter, r *http.Request) {
 	if !validateDockPort(w, req.Port) {
 		return
 	}
+	portChange.Lock()
+	defer portChange.Unlock()
+	if portChange.restarting {
+		respondErr(w, http.StatusConflict, "이미 포트를 변경하고 있습니다.")
+		return
+	}
+	restart := req.Restart && req.Port != activeHttpPort
+	if restart {
+		if available, _, _, _ := core.CheckPortAvailable(req.Port); !available {
+			respondErr(w, http.StatusConflict, "사용할 수 없는 포트입니다. 다른 포트를 선택해 주세요.")
+			return
+		}
+	}
 	if err := core.SaveConfiguredPort(req.Port); err != nil {
 		core.LogError("[Settings] Failed to save port: %v", err)
 		respondErr(w, http.StatusInternalServerError, "포트 설정을 저장하는 중 오류가 발생했습니다.")
 		return
 	}
-	if req.Restart && req.Port != activeHttpPort {
+	if restart {
+		if err := restartExecutor(); err != nil {
+			core.LogError("[Main] 재시작 실패: %v", err)
+			respondErr(w, http.StatusInternalServerError, "포트는 저장했지만 재시작하지 못했습니다. 기존 서버는 계속 실행됩니다.")
+			return
+		}
+		portChange.restarting = true
 		respondOK(w, map[string]any{
 			"code":             200,
 			"port":             req.Port,
@@ -994,12 +1018,7 @@ func handleSavePort(w http.ResponseWriter, r *http.Request) {
 			"restarting":       true,
 			"message":          fmt.Sprintf("기본 포트가 %d번으로 설정되었습니다.\n프로그램을 재시작합니다.", req.Port),
 		})
-		if restartExecutor != nil {
-			go func() {
-				time.Sleep(300 * time.Millisecond)
-				restartExecutor()
-			}()
-		}
+		time.AfterFunc(300*time.Millisecond, exitApp)
 		return
 	}
 	respondOK(w, map[string]any{
