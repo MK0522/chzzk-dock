@@ -533,13 +533,16 @@
   <div id="menu-left-popover" class="menu-left-popover hidden" role="dialog" aria-label="도구 세부 설정">
     <!-- [팝오버 3] 후원 제어 (1행 리스트 UI) -->
     <div id="popover-donations" class="hidden space-y-1.5">
-      <div class="flex items-center justify-between pb-2 border-b border-[#1A2436]">
+      <div class="quick-donation-header">
         <div class="flex items-center gap-1.5 min-w-0">
           <span class="text-xs font-bold text-slate-100">후원 제어</span>
           <span class="text-[10px] text-slate-400 font-normal truncate">즉시 반영</span>
         </div>
         <button type="button" onclick="refreshDonationsAndRevenue()" class="icon-refresh-btn" title="후원 설정 새로고침" aria-label="후원 설정 새로고침">
           <svg id="donations-popover-refresh-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
+        </button>
+        <button type="button" id="close-quick-donation" onclick="closeQuickDonation()" title="메뉴로 돌아가기 (Esc)" aria-label="후원 제어 닫기">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M6 18 18 6"/></svg>
         </button>
       </div>
 
@@ -623,7 +626,7 @@
         <button type="button" id="urls-panel-refresh" onclick="fetchStreamingInfo()" hidden class="icon-refresh-btn" title="새로고침" aria-label="방송 URL 새로고침">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
         </button>
-        <button type="button" onclick="toggleUrlsPanel()" aria-label="패널 닫기" title="닫기" class="w-6 h-6 rounded-md bg-chzzk-card border border-chzzk-border flex items-center justify-center hover:border-chzzk-muted transition-colors cursor-pointer">
+        <button type="button" onclick="closeToolPanel('urls-panel', toggleUrlsPanel)" aria-label="패널 닫기" title="닫기" class="w-6 h-6 rounded-md bg-chzzk-card border border-chzzk-border flex items-center justify-center hover:border-chzzk-muted transition-colors cursor-pointer">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5A6577" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </div>
@@ -711,7 +714,7 @@
       <button type="button" onclick="refreshPartyStatus(true)" class="icon-refresh-btn party-page-refresh flex-shrink-0" title="파티와 후원 새로고침" aria-label="파티와 후원 새로고침">
             <svg aria-hidden="true" id="party-refresh-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
           </button>
-      <button type="button" id="btn-close-party-panel" onclick="togglePartyPanel()" class="w-6 h-6 rounded-md bg-chzzk-card border border-chzzk-border flex items-center justify-center hover:border-chzzk-muted transition-colors flex-shrink-0 cursor-pointer" title="파티 닫기" aria-label="파티 닫기">
+      <button type="button" id="btn-close-party-panel" onclick="closeToolPanel('party-panel', togglePartyPanel)" class="w-6 h-6 rounded-md bg-chzzk-card border border-chzzk-border flex items-center justify-center hover:border-chzzk-muted transition-colors flex-shrink-0 cursor-pointer" title="파티 닫기" aria-label="파티 닫기">
           <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#5A6577" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
     </header>
@@ -984,7 +987,7 @@
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
         </button>
       <button type="button" onclick="openRemoteWebview()" class="remote-official-btn" title="공식 리모컨 열기">공식 ↗</button>
-      <button type="button" id="btn-close-remote-panel" onclick="toggleRemotePanel()" class="w-6 h-6 rounded-md bg-chzzk-card border border-chzzk-border flex items-center justify-center hover:border-chzzk-muted transition-colors flex-shrink-0 cursor-pointer" title="리모컨 닫기">
+      <button type="button" id="btn-close-remote-panel" onclick="closeToolPanel('remote-panel', toggleRemotePanel)" class="w-6 h-6 rounded-md bg-chzzk-card border border-chzzk-border flex items-center justify-center hover:border-chzzk-muted transition-colors flex-shrink-0 cursor-pointer" title="리모컨 닫기">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#5A6577" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
     </div>
@@ -1161,11 +1164,11 @@
   <!-- ===== SETTINGS PANEL (사이드 내비게이션 바) ===== -->
   <div id="settings-panel" class="settings-panel px-2.5 py-3 flex flex-col">
     <!-- Header -->
-    <div class="flex items-center justify-between mb-2.5 border-b border-chzzk-border pb-2 flex-shrink-0">
+    <div class="settings-header flex items-center justify-between mb-2.5 border-b border-chzzk-border pb-2 flex-shrink-0">
       <div class="flex items-center gap-1.5">
         <span class="text-xs font-bold text-white">설정</span>
       </div>
-      <button class="w-6 h-6 rounded-md bg-chzzk-card border border-chzzk-border flex items-center justify-center hover:border-chzzk-muted transition-colors cursor-pointer" title="설정 닫기" onclick="toggleSettings()">
+      <button class="w-6 h-6 rounded-md bg-chzzk-card border border-chzzk-border flex items-center justify-center hover:border-chzzk-muted transition-colors cursor-pointer" title="설정 닫기" onclick="closeToolPanel('settings-panel', toggleSettings)">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5A6577" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       </button>
     </div>

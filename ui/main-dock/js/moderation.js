@@ -129,6 +129,7 @@ function closeMenuLeftPopoverEntry(id) {
   if (!anyOpen) {
     document.getElementById('menu-left-popover')?.classList.add('hidden');
   }
+  layoutQuickMenu();
 }
 
 function closeMenuLeftPopovers(exceptId = '') {
@@ -141,21 +142,37 @@ function closeMenuLeftPopovers(exceptId = '') {
   });
   if (!exceptId) {
     document.getElementById('menu-left-popover')?.classList.add('hidden');
+    layoutQuickMenu();
   }
 }
 
-function positionMenuLeftPopover(triggerId) {
-  const container = document.getElementById('menu-left-popover');
-  const trigger = document.getElementById(triggerId);
-  if (!container || !trigger || typeof trigger.getBoundingClientRect !== 'function') return;
-  const zoom = (typeof getComputedStyle === 'function'
-    ? parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--chzzk-zoom'))
-    : 1) || 1;
-  const desiredTop = trigger.getBoundingClientRect().top / zoom;
-  const viewportH = (typeof window !== 'undefined' && window.innerHeight ? window.innerHeight : 720) / zoom;
-  const popH = container.offsetHeight || 260;
-  const top = Math.max(12, Math.min(desiredTop, viewportH - popH - 12));
-  container.style.top = `${Math.round(top)}px`;
+// Keep the drawer logically open for dock sync even when a quick panel replaces it.
+function layoutQuickMenu() {
+  const drawer = document.getElementById('menu-drawer');
+  if (!drawer) return;
+  const zoom = parseFloat(document.body?.style?.zoom) || 1;
+  const side = window.innerWidth / zoom >= 452;
+  const quick = document.getElementById('popover-chatmode')?.open ||
+    document.getElementById('menu-left-popover')?.classList.contains('hidden') === false;
+  document.body?.classList?.toggle('quick-side', side);
+  drawer.inert = Boolean(quick && !side);
+}
+
+if (typeof window !== 'undefined') window.addEventListener?.('resize', layoutQuickMenu);
+
+function closeQuickDonation() {
+  closeMenuLeftPopoverEntry('popover-donations');
+  document.getElementById('menu-item-donations')?.focus?.({preventScroll:true});
+}
+
+function closeToolPanel(id, toggle) {
+  const panel = document.getElementById(id);
+  const origin = panel?.dataset?.menuOrigin;
+  toggle();
+  if (origin && !panel.classList.contains('open')) {
+    openMenuDrawer();
+    document.getElementById(origin)?.focus?.({preventScroll:true});
+  }
 }
 
 function openMenuDrawer() {
@@ -173,6 +190,7 @@ function openMenuDrawer() {
 
 function openMenuLeftPopover(popoverId) {
   if (popoverId === 'popover-chatmode') return window.chatSettings?.open();
+  const switching = Boolean(document.getElementById('popover-chatmode')?.open);
   closeAllPopovers(popoverId);
   closeMenuLeftPopovers(popoverId);
 
@@ -189,13 +207,13 @@ function openMenuLeftPopover(popoverId) {
   const container = document.getElementById('menu-left-popover');
   const target = document.getElementById(popoverId);
   const triggerId = MENU_POPOVER_TRIGGERS[popoverId];
+  container?.classList.toggle("quick-switch", switching);
   container?.classList.remove('hidden');
   target?.classList.remove('hidden');
   document.getElementById(triggerId)?.classList.add('is-popover-active');
   if (typeof updatePanelScrollLock === 'function') updatePanelScrollLock();
-  if (typeof requestAnimationFrame === 'function') {
-    requestAnimationFrame(() => positionMenuLeftPopover(triggerId));
-  }
+  layoutQuickMenu();
+  document.getElementById('close-quick-donation')?.focus?.({preventScroll:true});
 }
 
 function closeMenuDrawer() {
@@ -217,20 +235,19 @@ function toggleMenuDrawer() {
 }
 
 function openMenuFeature(feature) {
-  if (feature === 'party') {
-    togglePartyPanel();
-    return;
-  }
+  const fromDrawer = document.getElementById('menu-drawer')?.classList.contains('open');
   if (feature === 'donations') {
     toggleDonationsPopover();
     return;
   }
   if (feature === 'chatmode') {
-    window.chatSettings.open();
+    if (document.getElementById('popover-chatmode')?.open) window.chatSettings.close(true);
+    else window.chatSettings.open();
     return;
   }
   closeMenuDrawer();
-  if (feature === 'remote') {
+  if (feature === 'party') togglePartyPanel();
+  else if (feature === 'remote') {
     if (typeof toggleRemotePanel === 'function') toggleRemotePanel();
   } else if (feature === 'urls') {
     if (typeof toggleUrlsPanel === 'function') toggleUrlsPanel('layers');
@@ -238,6 +255,12 @@ function openMenuFeature(feature) {
     if (typeof toggleUrlsPanel === 'function') toggleUrlsPanel('urls');
   } else if (feature === 'settings') {
     if (typeof toggleSettings === 'function') toggleSettings();
+  }
+  const target = feature === 'studio-urls' ? 'urls' : feature;
+  const panel = document.getElementById(target + '-panel');
+  if (fromDrawer && panel?.classList.contains('open')) {
+    panel.dataset.menuOrigin = feature === 'party' ? 'btn-party-panel' :
+      feature === 'settings' ? 'btn-settings' : 'menu-item-' + feature;
   }
 }
 

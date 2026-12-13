@@ -3462,13 +3462,204 @@ html[data-theme="light"] :is(.donation-detail, .donation-feedback) {
 .donation-detail .loading { padding: 14px; color: var(--muted); }
 .donation-feedback[hidden] { display: none; }
 .donation-feedback .retry { cursor: pointer; font-weight: 650; line-height: 1.3; }
-.menu-left-popover:has(#popover-donations:not(.hidden)) {
-  --dock-width: calc(100vw / var(--chzzk-zoom, 1.2));
-  width: min(304px, var(--dock-width) - 16px);
-  right: clamp(8px, var(--dock-width) - 312px, 164px);
-}
 @media (max-width: 320px) {
   .menu-left-popover:has(#popover-donations:not(.hidden)) { padding: 8px; }
   #popover-donations .donation-list-row, #popover-donations .donation-list-row > div { gap: 5px; }
   #popover-donations .donation-row-badge { width: 21px; height: 21px; }
+}
+
+/* Shared panel layout and controls */
+body :is(#popover-chatmode, #settings-panel, #remote-panel) {
+  padding: 0 12px 12px !important;
+  color: var(--dock-text) !important;
+  background: var(--dock-bg) !important;
+  gap: 12px !important;
+}
+
+body :is(.chat-head, #settings-panel > .settings-header, .remote-tools) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 !important;
+  margin: 0 !important;
+  height: 48px;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--dock-border) !important;
+}
+
+body :is(.chat-head h2, #settings-panel > .settings-header span, .remote-tools strong) {
+  font-size: 14px !important;
+  font-weight: 700;
+  letter-spacing: -.03em;
+  color: var(--dock-text) !important;
+}
+
+body :is(.chat-head, #settings-panel > .settings-header, .remote-tools) button {
+  min-width: 28px;
+  height: 28px;
+  border: 1px solid var(--dock-border) !important;
+  border-radius: 8px;
+  background: var(--dock-surface) !important;
+  color: var(--dock-sub) !important;
+}
+
+body :is(.chat-head, #settings-panel > .settings-header, .remote-tools) svg {
+  stroke: currentColor;
+}
+
+body #remote-alert-state {
+  font-size: 11px;
+  color: var(--dock-mint);
+  padding: 3px 7px;
+  background: var(--dock-selected);
+  border-radius: 20px;
+}
+
+body #remote-alert-state.paused {
+  background: #fde9bd;
+  color: #803900;
+}
+
+body #popover-chatmode .chat-body {
+  padding: 12px 0;
+}
+
+html body :is(#popover-chatmode .chat-body fieldset, #settings-panel .section-card, #remote-panel .remote-feed-card:not([data-custom-colored])) {
+  border: 1px solid var(--dock-border) !important;
+  border-radius: 12px !important;
+  background: var(--dock-surface) !important;
+  padding: 12px !important;
+}
+
+body #settings-panel .settings-group-title, body #popover-chatmode .chat-title {
+  font-size: 12px !important;
+  color: var(--dock-text) !important;
+  font-weight: 700;
+}
+
+body :is(.chat-body small, .remote-preference small) {
+  font-size: 11px !important;
+  color: var(--dock-sub) !important;
+  opacity: 1;
+}
+
+body :is(#popover-chatmode, #settings-panel) .toggle-switch {
+  width: 36px;
+  height: 20px;
+}
+
+body :is(#popover-chatmode, #settings-panel) .toggle-slider {
+  background: #657387 !important;
+  border: 0 !important;
+  box-shadow: none;
+}
+
+body :is(#popover-chatmode, #settings-panel) .toggle-slider:before {
+  background: white !important;
+  height: 14px;
+  width: 14px;
+  top: 3px;
+  left: 3px;
+}
+
+body :is(#popover-chatmode, #settings-panel) input:checked + .toggle-slider {
+  background: #04815e !important;
+}
+
+body :is(#popover-chatmode, #settings-panel) input:checked + .toggle-slider:before {
+  transform: translateX(16px);
+}
+
+html body #remote-panel .remote-filter-chip.on {
+  background: var(--chip-bg, var(--dock-control)) !important;
+  border-color: var(--chip-border, var(--dock-border)) !important;
+  color: var(--chip-fg, var(--dock-text)) !important;
+}
+
+html body :is(#remote-liquid-tabs .active, #settings-nav .active, .chat-groups input:checked + span, .chat-speeds input:checked + span) {
+  background: var(--dock-selected) !important;
+  color: var(--dock-mint) !important;
+  border-radius: 8px !important;
+  box-shadow: inset 0 0 0 1px var(--dock-ring) !important;
+}
+
+body #remote-liquid-tabs .liquid-pill {
+  display: none;
+}
+
+html[data-theme] body #remote-panel .remote-controls #btn-remote-skip, html[data-theme] body #remote-panel .remote-controls #btn-remote-skip span {
+  color: var(--dock-mint) !important;
+  background: var(--dock-selected) !important;
+}
+
+body #remote-panel .remote-controls button {
+  border-radius: 8px !important;
+}
+
+body :is(#popover-chatmode, #settings-panel, #remote-panel) :focus-visible {
+  outline: 2px solid var(--dock-mint);
+  outline-offset: 2px;
+}
+
+/* Quick panels replace the drawer below 280 + 8 + 156 + 8 logical pixels. */
+body :is(#menu-left-popover, #popover-chatmode) {
+  --quick-width: calc(100vw / var(--chzzk-zoom, 1.2));
+  --quick-height: calc(100dvh / var(--chzzk-zoom, 1.2));
+  position: fixed;
+  inset: 0 0 auto auto;
+  margin: 0;
+  width: min(320px, var(--quick-width));
+  height: var(--quick-height);
+  max-height: none;
+  box-sizing: border-box;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 12px 12px !important;
+  background: var(--dock-bg) !important;
+  border: 0;
+  border-left: 1px solid var(--dock-border);
+  border-radius: 0;
+  box-shadow: -8px 0 24px #0003;
+  z-index: 92;
+  animation: quick-enter 190ms cubic-bezier(.2,.8,.2,1);
+}
+body.quick-side :is(#menu-left-popover, #popover-chatmode) {
+  top: 8px;
+  right: calc(var(--menu-drawer-width) + 8px);
+  width: min(320px, var(--quick-width) - var(--menu-drawer-width) - 16px);
+  height: auto;
+  max-height: calc(var(--quick-height) - 16px);
+  border: 1px solid var(--dock-border);
+  border-radius: 12px;
+}
+.menu-drawer.open[inert] { visibility: hidden; pointer-events: none; }
+.quick-donation-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 48px;
+  border-bottom: 1px solid var(--dock-border);
+}
+.quick-donation-header > div { margin-right: auto; }
+.quick-donation-header button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--dock-surface);
+  border: 1px solid var(--dock-border);
+  color: var(--dock-sub);
+  cursor: pointer;
+}
+#popover-donations .donation-list-row { min-height: 46px; }
+#popover-donations .donation-list-row > div { gap: 6px; }
+#popover-donations .donation-row-setting-btn { min-height: 28px; }
+body :is(#menu-left-popover, #popover-chatmode).quick-switch { animation: quick-switch 140ms ease-out; }
+.donation-detail:not(.hidden) .frame { animation: quick-detail 160ms ease-out; }
+@keyframes quick-enter { from { opacity: 0; transform: translateX(18px); } }
+@keyframes quick-switch { from { opacity: 0; transform: translateY(5px); } }
+@keyframes quick-detail { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) {
+  body :is(#menu-left-popover, #popover-chatmode), .donation-detail .frame { animation: none !important; }
 }

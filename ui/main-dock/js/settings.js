@@ -7,6 +7,7 @@
 
       if (document.body) {
         document.body.style.zoom = String(num);
+        if (typeof layoutQuickMenu === 'function') layoutQuickMenu();
       }
       const pinScale = Math.max(0.5, 1 + (num - 1) * 0.5);
       if (document.documentElement) {

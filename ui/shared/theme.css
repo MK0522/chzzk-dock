@@ -3,6 +3,30 @@
    ui/shared/theme.css
    ============================================================ */
 
+html {
+  --dock-bg: #0d1219;
+  --dock-text: #e6edf5;
+  --dock-sub: #acbbcc;
+  --dock-surface: #161e29;
+  --dock-control: #202c3b;
+  --dock-border: #303f52;
+  --dock-mint: #65e8bc;
+  --dock-selected: #133c33;
+  --dock-ring: #29856b;
+}
+
+html[data-theme=light] {
+  --dock-bg: #f3f5f8;
+  --dock-text: #152334;
+  --dock-sub: #526278;
+  --dock-surface: white;
+  --dock-control: #e9eff5;
+  --dock-border: #ced8e3;
+  --dock-mint: #00664a;
+  --dock-selected: #dbf7ed;
+  --dock-ring: #75bca8;
+}
+
 /* 전역 스크롤바 */
 * {
   scrollbar-width: thin;
@@ -25,7 +49,7 @@
 
 /* 기본 HTML / Body 뷰포트 레이아웃 */
 html {
-  background: #080A0D;
+  background: var(--dock-bg);
   width: 100%;
   height: 100%;
   margin: 0;
@@ -33,7 +57,7 @@ html {
   overflow: hidden !important; /* 브라우저/OBS 루트 뷰포트의 중복 스크롤바 원천 차단 */
 }
 body {
-  background: #080A0D;
+  background: var(--dock-bg);
   width: 100%;
   height: 100%;
   margin: 0;
@@ -48,7 +72,7 @@ body.panel-open {
   position: relative;
   width: 100%;
   min-height: 100%;
-  background: #080A0D;
+  background: var(--dock-bg);
   overflow: hidden;
   box-sizing: border-box;
 }
