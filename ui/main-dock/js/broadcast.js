@@ -1055,6 +1055,7 @@ async function initConnection() {
       broadcastRevision = null;
       broadcastLoadSequence++;
       if (typeof resetPartyAccountState === 'function') resetPartyAccountState();
+      if (typeof resetDonationAccountState === 'function') resetDonationAccountState();
       broadcastSettingsLoaded = false;
       savedBroadcastBaseline = null;
       if (typeof myPageRequestSeq !== 'undefined') myPageRequestSeq++;

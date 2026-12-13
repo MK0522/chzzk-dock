@@ -53,6 +53,10 @@ async function apiFetch(url, options = {}) {
   }
 }
 
+function donationHeaders(channelId) {
+  return channelId ? { 'X-ChzzkDock-Channel': channelId } : {};
+}
+
 /**
  * 치지직 독 전용 백엔드 BFF API 클라이언트
  * 각 버튼/토글마다 개별 엔드포인트로 1:1 매핑되어 경량화된 단일 요청을 전송합니다.
@@ -71,28 +75,33 @@ const chzzkApi = {
 
   // --- [2. 후원 제어 4종] (각 스위치마다 독립 엔드포인트 전송) ---
   getDonations: () => apiFetch('/chzzkdock/donations'),
-  getDonationDetails: () => apiFetch('/chzzkdock/donations/details'),
-  saveDonationDetailChat: (payload) => apiFetch('/chzzkdock/donations/details/chat', {
+  getDonationDetails: (channelId) => apiFetch('/chzzkdock/donations/details', { headers: donationHeaders(channelId) }),
+  saveDonationDetailChat: (payload, channelId) => apiFetch('/chzzkdock/donations/details/chat', {
+    headers: donationHeaders(channelId),
     method: 'PUT',
     body: JSON.stringify(payload)
   }),
-  saveDonationDetailVideo: (payload) => apiFetch('/chzzkdock/donations/details/video', {
+  saveDonationDetailVideo: (payload, channelId) => apiFetch('/chzzkdock/donations/details/video', {
+    headers: donationHeaders(channelId),
     method: 'PUT',
     body: JSON.stringify(payload)
   }),
-  saveDonationDetailMission: (payload) => apiFetch('/chzzkdock/donations/details/mission', {
+  saveDonationDetailMission: (payload, channelId) => apiFetch('/chzzkdock/donations/details/mission', {
+    headers: donationHeaders(channelId),
     method: 'PUT',
     body: JSON.stringify(payload)
   }),
-  saveDonationDetailSubscription: (payload) => apiFetch('/chzzkdock/donations/details/subscription', {
+  saveDonationDetailSubscription: (payload, channelId) => apiFetch('/chzzkdock/donations/details/subscription', {
+    headers: donationHeaders(channelId),
     method: 'PATCH',
     body: JSON.stringify(payload)
   }),
   // 범용 후원 토글 디스패처
-  toggleDonation: (target, enabled) => {
+  toggleDonation: (target, enabled, channelId) => {
     const t = target === 'sub' ? 'subscription' : target.toLowerCase();
     return apiFetch(`/chzzkdock/donations/${t}`, {
       method: 'PUT',
+      headers: donationHeaders(channelId),
       body: JSON.stringify({ enabled: !!enabled })
     });
   },

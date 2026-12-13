@@ -337,10 +337,22 @@ func handleChzzkDonationsGet(w http.ResponseWriter, r *http.Request) {
 	respondOK(w, don)
 }
 
+func requireDonationChannel(w http.ResponseWriter, r *http.Request) (string, bool) {
+	cid, ok := requireChannelID(w, r)
+	if !ok {
+		return "", false
+	}
+	if expected := r.Header.Get("X-ChzzkDock-Channel"); expected != "" && expected != cid {
+		respondErr(w, http.StatusConflict, "계정이 변경되었습니다. 다시 확인해 주세요.")
+		return "", false
+	}
+	return cid, true
+}
+
 // handleChzzkDonationToggle: 공통 개별 후원 토글 (chat, video, mission, subscription)
 func handleChzzkDonationToggle(target string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		cid, ok := requireChannelID(w, r)
+		cid, ok := requireDonationChannel(w, r)
 		if !ok {
 			return
 		}
@@ -425,7 +437,7 @@ func fetchDonationDetailsFromChzzk(channelId string) (*CleanDonationDetails, err
 
 // handleChzzkDonationDetailsGet: GET /chzzkdock/donations/details (후원 4종 세부 설정 일괄 조회)
 func handleChzzkDonationDetailsGet(w http.ResponseWriter, r *http.Request) {
-	cid, ok := requireChannelID(w, r)
+	cid, ok := requireDonationChannel(w, r)
 	if !ok {
 		return
 	}
@@ -449,7 +461,7 @@ func respondRawJSON(w http.ResponseWriter, data []byte) {
 
 // handleChzzkDonationDetailChatPut: PUT /chzzkdock/donations/details/chat (채팅 후원 세부 설정 저장)
 func handleChzzkDonationDetailChatPut(w http.ResponseWriter, r *http.Request) {
-	cid, ok := requireChannelID(w, r)
+	cid, ok := requireDonationChannel(w, r)
 	if !ok {
 		return
 	}
@@ -492,7 +504,7 @@ func handleChzzkDonationDetailChatPut(w http.ResponseWriter, r *http.Request) {
 
 // handleChzzkDonationDetailVideoPut: PUT /chzzkdock/donations/details/video (영상 후원 세부 설정 저장)
 func handleChzzkDonationDetailVideoPut(w http.ResponseWriter, r *http.Request) {
-	cid, ok := requireChannelID(w, r)
+	cid, ok := requireDonationChannel(w, r)
 	if !ok {
 		return
 	}
@@ -502,8 +514,7 @@ func handleChzzkDonationDetailVideoPut(w http.ResponseWriter, r *http.Request) {
 	}
 
 	videoPath := fmt.Sprintf("/manage/v1/channels/%s/donations/video-setting", cid)
-	payload, _ := json.Marshal(body)
-	status, data, err := callChzzk("PUT", videoPath, payload, true)
+	status, data, err := mergeChzzkSettingMap(r.Context(), http.MethodPut, videoPath, body)
 	if err != nil || status != http.StatusOK {
 		respondErr(w, http.StatusBadGateway, "영상 후원 설정 저장 실패")
 		return
@@ -518,7 +529,7 @@ func handleChzzkDonationDetailVideoPut(w http.ResponseWriter, r *http.Request) {
 
 // handleChzzkDonationDetailMissionPut: PUT /chzzkdock/donations/details/mission (미션 후원 세부 설정 저장)
 func handleChzzkDonationDetailMissionPut(w http.ResponseWriter, r *http.Request) {
-	cid, ok := requireChannelID(w, r)
+	cid, ok := requireDonationChannel(w, r)
 	if !ok {
 		return
 	}
@@ -529,8 +540,7 @@ func handleChzzkDonationDetailMissionPut(w http.ResponseWriter, r *http.Request)
 	body["channelId"] = cid
 
 	missionPath := fmt.Sprintf("/manage/v1/channels/%s/donations/mission/setting", cid)
-	payload, _ := json.Marshal(body)
-	status, data, err := callChzzk("PUT", missionPath, payload, true)
+	status, data, err := mergeChzzkSettingMap(r.Context(), http.MethodPut, missionPath, body)
 	if err != nil || status != http.StatusOK {
 		respondErr(w, http.StatusBadGateway, "미션 후원 설정 저장 실패")
 		return
@@ -545,7 +555,7 @@ func handleChzzkDonationDetailMissionPut(w http.ResponseWriter, r *http.Request)
 
 // handleChzzkDonationDetailSubscriptionPatch: PATCH /chzzkdock/donations/details/subscription (구독 알림 세부 설정 저장)
 func handleChzzkDonationDetailSubscriptionPatch(w http.ResponseWriter, r *http.Request) {
-	cid, ok := requireChannelID(w, r)
+	cid, ok := requireDonationChannel(w, r)
 	if !ok {
 		return
 	}

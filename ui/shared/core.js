@@ -26,6 +26,7 @@ async function handleSessionExpired() {
   } catch (e) {}
 
   userChannelId = "";
+  if (typeof resetDonationAccountState === 'function') resetDonationAccountState();
   currentChannelName = "";
   currentChannelAvatarUrl = "";
   const elChannelName = document.getElementById('header-channel-name');
