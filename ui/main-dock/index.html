@@ -547,20 +547,27 @@
         <button class="policy-primary" id="policy-save">규칙 저장</button>
       </div>
     </section>
-    <section class="policy-card" id="chat-words-pane" role="tabpanel" aria-labelledby="chat-words-tab" hidden>
-      <div class="policy-row"><h3 class="chat-title"><svg width="15" height="15" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m6 6 12 12"/></svg>금칙어 관리</h3><small id="policy-total"></small></div>
-      <div class="policy-row"><label for="policy-word" id="policy-label">새 금칙어</label><small id="policy-length"></small></div>
-      <input type="text" id="policy-word" maxlength="100" autocomplete="off" placeholder="예) 사과 또는 사과*" aria-describedby="policy-help" disabled>
-      <p id="policy-help">끝에 *를 붙이면 포함된 표현도 차단합니다. 사과* → 풋사과</p>
-      <div class="policy-row"><small id="policy-match"></small><div class="policy-actions">
-        <button id="policy-abort" hidden>취소</button><button class="policy-primary" id="policy-add">추가</button>
-      </div></div>
-      <input type="search" id="policy-search" aria-label="금칙어 검색" placeholder="목록에서 검색" autocomplete="off">
-      <div class="policy-row"><label><input type="checkbox" id="policy-pick"><span id="policy-hits"></span></label>
-        <button class="policy-danger" id="policy-remove">선택 삭제</button>
+    <section id="chat-words-pane" role="tabpanel" aria-labelledby="chat-words-tab" hidden>
+      <div class="policy-card">
+        <label for="policy-word" id="policy-label">새 금칙어</label>
+        <div class="policy-input">
+          <input type="text" id="policy-word" maxlength="100" autocomplete="off" placeholder="금칙어 입력" aria-describedby="policy-help policy-length" disabled>
+          <small id="policy-length"></small>
+        </div>
+        <p id="policy-help">끝에 *를 붙이면 포함된 표현도 차단합니다. 예) 사과* → 풋사과</p>
+        <div class="policy-row"><small id="policy-match"></small><div class="policy-actions">
+          <button id="policy-abort" hidden>취소</button><button class="policy-primary" id="policy-add">추가</button>
+        </div></div>
       </div>
-      <div id="policy-list"></div>
-      <p>채널 소유자·관리자는 제외됩니다.</p>
+      <div class="policy-card">
+        <div class="policy-row"><h3>금칙어 목록</h3><small id="policy-total"></small></div>
+        <input type="search" id="policy-search" aria-label="금칙어 검색" placeholder="목록에서 검색" autocomplete="off">
+        <div class="policy-row"><label><input type="checkbox" id="policy-pick"><span id="policy-hits"></span></label>
+          <button class="policy-danger" id="policy-remove">선택 삭제</button>
+        </div>
+        <div id="policy-list"></div>
+        <p>채널 소유자·관리자는 제외됩니다.</p>
+      </div>
     </section>
   </dialog>
 
@@ -693,33 +700,55 @@
         <details>
           <summary>OBS 커스텀 독 URL<span>4개 <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary>
           <div class="source-list-body">
-            <label for="field-main-dock-url">메인 방송 제어 독</label>
-            <div class="source-field"><input type="password" id="field-main-dock-url" readonly autocomplete="off" spellcheck="false" aria-label="메인 방송 제어 독"></div>
-            <label for="field-mini-dock-url">미니 퀵 컨트롤러 독<small>36px</small></label>
-            <div class="source-field"><input type="password" id="field-mini-dock-url" readonly autocomplete="off" spellcheck="false" aria-label="미니 퀵 컨트롤러 독"></div>
-            <label for="field-stats-dock-url">실시간 방송 통계 독</label>
-            <div class="source-field"><input type="password" id="field-stats-dock-url" readonly autocomplete="off" spellcheck="false" aria-label="실시간 방송 통계 독"></div>
-            <label for="field-chat-url">공식 채팅창 독</label>
-            <div class="source-field"><input type="password" id="field-chat-url" data-source-key="chatUrl" readonly autocomplete="off" spellcheck="false" aria-label="공식 채팅창 독"></div>
+            <div class="source-card">
+              <label for="field-main-dock-url">메인 방송 제어 독</label>
+              <div class="source-field"><input type="password" id="field-main-dock-url" readonly autocomplete="off" spellcheck="false" aria-label="메인 방송 제어 독"></div>
+            </div>
+            <div class="source-card">
+              <label for="field-mini-dock-url">미니 퀵 컨트롤러 독<small>36px</small></label>
+              <div class="source-field"><input type="password" id="field-mini-dock-url" readonly autocomplete="off" spellcheck="false" aria-label="미니 퀵 컨트롤러 독"></div>
+            </div>
+            <div class="source-card">
+              <label for="field-stats-dock-url">실시간 방송 통계 독</label>
+              <div class="source-field"><input type="password" id="field-stats-dock-url" readonly autocomplete="off" spellcheck="false" aria-label="실시간 방송 통계 독"></div>
+            </div>
+            <div class="source-card">
+              <label for="field-chat-url">공식 채팅창 독</label>
+              <div class="source-field"><input type="password" id="field-chat-url" data-source-key="chatUrl" readonly autocomplete="off" spellcheck="false" aria-label="공식 채팅창 독"></div>
+            </div>
           </div>
         </details>
         <details>
           <summary>후원 알림 URL<span>7개 <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary>
           <div class="source-list-body">
-            <label for="field-alert-donation">채팅 후원 / 구독 알림</label>
-            <div class="source-field"><input type="password" id="field-alert-donation" data-source-key="donationUrl" readonly autocomplete="off" spellcheck="false" aria-label="채팅 후원 / 구독 알림"></div>
-            <label for="field-alert-video">영상 후원 알림</label>
-            <div class="source-field"><input type="password" id="field-alert-video" data-source-key="videoUrl" readonly autocomplete="off" spellcheck="false" aria-label="영상 후원 알림"></div>
-            <label for="field-alert-mission">미션 후원 알림</label>
-            <div class="source-field"><input type="password" id="field-alert-mission" data-source-key="missionUrl" readonly autocomplete="off" spellcheck="false" aria-label="미션 후원 알림"></div>
-            <label for="field-alert-party-amount">파티 누적 후원금 안내</label>
-            <div class="source-field"><input type="password" id="field-alert-party-amount" data-source-key="partyAmountUrl" readonly autocomplete="off" spellcheck="false" aria-label="파티 누적 후원금 안내"></div>
-            <label for="field-alert-party-ticker">파티 후원 실시간 티커</label>
-            <div class="source-field"><input type="password" id="field-alert-party-ticker" data-source-key="partyTickerUrl" readonly autocomplete="off" spellcheck="false" aria-label="파티 후원 실시간 티커"></div>
-            <label for="field-alert-gift">구독 선물 효과</label>
-            <div class="source-field"><input type="password" id="field-alert-gift" data-source-key="giftUrl" readonly autocomplete="off" spellcheck="false" aria-label="구독 선물 효과"></div>
-            <label for="field-alert-shop">상품 구매 알림</label>
-            <div class="source-field"><input type="password" id="field-alert-shop" data-source-key="shopUrl" readonly autocomplete="off" spellcheck="false" aria-label="상품 구매 알림"></div>
+            <div class="source-card">
+              <label for="field-alert-donation">채팅 후원 / 구독 알림</label>
+              <div class="source-field"><input type="password" id="field-alert-donation" data-source-key="donationUrl" readonly autocomplete="off" spellcheck="false" aria-label="채팅 후원 / 구독 알림"></div>
+            </div>
+            <div class="source-card">
+              <label for="field-alert-video">영상 후원 알림</label>
+              <div class="source-field"><input type="password" id="field-alert-video" data-source-key="videoUrl" readonly autocomplete="off" spellcheck="false" aria-label="영상 후원 알림"></div>
+            </div>
+            <div class="source-card">
+              <label for="field-alert-mission">미션 후원 알림</label>
+              <div class="source-field"><input type="password" id="field-alert-mission" data-source-key="missionUrl" readonly autocomplete="off" spellcheck="false" aria-label="미션 후원 알림"></div>
+            </div>
+            <div class="source-card">
+              <label for="field-alert-party-amount">파티 누적 후원금 안내</label>
+              <div class="source-field"><input type="password" id="field-alert-party-amount" data-source-key="partyAmountUrl" readonly autocomplete="off" spellcheck="false" aria-label="파티 누적 후원금 안내"></div>
+            </div>
+            <div class="source-card">
+              <label for="field-alert-party-ticker">파티 후원 실시간 티커</label>
+              <div class="source-field"><input type="password" id="field-alert-party-ticker" data-source-key="partyTickerUrl" readonly autocomplete="off" spellcheck="false" aria-label="파티 후원 실시간 티커"></div>
+            </div>
+            <div class="source-card">
+              <label for="field-alert-gift">구독 선물 효과</label>
+              <div class="source-field"><input type="password" id="field-alert-gift" data-source-key="giftUrl" readonly autocomplete="off" spellcheck="false" aria-label="구독 선물 효과"></div>
+            </div>
+            <div class="source-card">
+              <label for="field-alert-shop">상품 구매 알림</label>
+              <div class="source-field"><input type="password" id="field-alert-shop" data-source-key="shopUrl" readonly autocomplete="off" spellcheck="false" aria-label="상품 구매 알림"></div>
+            </div>
           </div>
         </details>
         <details id="accordion-donation-test">

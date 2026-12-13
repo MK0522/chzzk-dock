@@ -2,17 +2,17 @@
   <div class="mode-banner" id="overlay-mode-banner" data-active-mode="1">
     <div class="mode-banner-info">
       <h2 class="mode-title" id="overlay-mode-title">수정 모드</h2>
-      <p class="mode-desc" id="overlay-mode-desc">위치·크기 조절 (투명)</p>
+      <p class="mode-desc" id="overlay-mode-desc">위치와 크기를 조절해요 · 투명</p>
     </div>
     <div class="mode-tabs" role="group" aria-labelledby="overlay-mode-title">
       <button type="button" data-mode="1" aria-pressed="false" title="수정 모드 (위치·크기 조절)" aria-label="수정 모드">
-        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/></svg>
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/></svg>수정
       </button>
       <button type="button" data-mode="2" aria-pressed="false" title="상호작용 모드 (채팅 입력·클릭)" aria-label="상호작용 모드">
-        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M5 3v16l4.5-4.5 3.3 6.5 2.4-1.2-3.3-6.5H18L5 3Z"/></svg>
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M5 3v16l4.5-4.5 3.3 6.5 2.4-1.2-3.3-6.5H18L5 3Z"/></svg>상호작용
       </button>
       <button type="button" data-mode="0" aria-pressed="false" title="고정 모드 (클릭 통과·송출)" aria-label="고정 모드">
-        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M18 10V7a6 6 0 1 0-12 0v3H4v11h16V10h-2Zm-10 0V7a4 4 0 1 1 8 0v3H8Z"/></svg>
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M18 10V7a6 6 0 1 0-12 0v3H4v11h16V10h-2Zm-10 0V7a4 4 0 1 1 8 0v3H8Z"/></svg>고정
       </button>
     </div>
   </div>
@@ -20,6 +20,12 @@
     <div class="source-header">
       <h2 id="sources-title">소스</h2>
       <div class="source-header-controls">
+        <div class="capture-header-controls" role="group" aria-label="화면 캡처 숨김 제어">
+          <button type="button" id="global-capture-exclude" aria-pressed="true" title="화면 캡처 숨김: 전체 숨김 중 (클릭해 개별 설정으로 전환)" aria-label="화면 캡처 숨김 일괄/개별 전환">
+            <svg id="global-capture-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.66 6H14a2 2 0 0 1 2 2v2.5l5.248-3.062A.5.5 0 0 1 22 7.87v8.196"/><path d="M16 16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2"/><line x1="2" y1="2" x2="22" y2="22"/></svg>
+            <span id="global-capture-label">전체 숨김</span>
+          </button>
+        </div>
         <div class="layout-toggle" role="group" aria-label="소스 목록 배치">
           <button type="button" data-layout="1" aria-pressed="true" title="1열 배치" aria-label="1열 배치">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/></svg>
@@ -28,19 +34,12 @@
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><rect x="3" y="4" width="7.5" height="7" rx="1.5"/><rect x="13.5" y="4" width="7.5" height="7" rx="1.5"/><rect x="3" y="13" width="7.5" height="7" rx="1.5"/><rect x="13.5" y="13" width="7.5" height="7" rx="1.5"/></svg>
           </button>
         </div>
-        <div class="capture-header-controls" role="group" aria-label="화면 캡처 숨김 제어">
-          <button type="button" id="global-capture-exclude" aria-pressed="true" title="화면 캡처 숨김: 일괄 적용 중 (클릭해 개별 적용으로 전환)" aria-label="화면 캡처 숨김 일괄/개별 전환">
-            <svg id="global-capture-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.66 6H14a2 2 0 0 1 2 2v2.5l5.248-3.062A.5.5 0 0 1 22 7.87v8.196"/><path d="M16 16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2"/><line x1="2" y1="2" x2="22" y2="22"/></svg>
-            <span id="global-capture-label">일괄 적용</span>
-          </button>
-        </div>
       </div>
     </div>
     <div id="layers" data-columns="1"></div>
     <div class="source-tools" role="group" aria-label="소스 작업">
-      <button class="source-tool-icon" id="add" type="button" aria-label="추가" title="추가" aria-haspopup="menu" aria-expanded="false" aria-controls="overlay-add-menu"><span aria-hidden="true">＋</span></button>
-      <button class="source-tool-icon" id="remove" type="button" aria-label="삭제" title="삭제"><span aria-hidden="true">🗑︎</span></button>
-      <button class="source-tool-icon" id="properties" type="button" aria-label="수정" title="수정" aria-haspopup="dialog" aria-controls="overlay-editor"><span aria-hidden="true">⚙︎</span></button>
+      <button class="source-tool-icon" id="add" type="button" aria-label="추가" title="추가" aria-haspopup="menu" aria-expanded="false" aria-controls="overlay-add-menu"><span aria-hidden="true">＋</span> 추가</button>
+      <button class="source-tool-icon" id="remove" type="button" aria-label="삭제" title="삭제"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/></svg></button>
       <span class="tool-spacer"></span>
       <button id="up" type="button" title="앞으로 이동" aria-label="앞으로 이동">↑</button>
       <button id="down" type="button" title="뒤로 이동" aria-label="뒤로 이동">↓</button>
@@ -64,77 +63,83 @@
   <dialog id="overlay-editor" aria-labelledby="editor-title">
     <form id="editor" autocomplete="off">
       <h2 id="editor-title">소스 설정</h2>
-      <label>이름<input name="name" autocomplete="off" maxlength="80" required placeholder="예: 방송 알림" autofocus></label>
-      <label id="url-field" class="non-ad-hud-field">URL<input name="url" autocomplete="off" type="url" maxlength="4096" placeholder="https://example.com/widget"></label>
-      <div class="setting-toggle-row non-ad-hud-field" id="login-link-row">
-        <span class="setting-toggle-label">로그인 연동</span>
-        <label class="toggle-switch toggle-switch--sm">
-          <input type="checkbox" name="linkLogin" checked aria-label="로그인 연동">
-          <span class="toggle-slider"></span>
-        </label>
+      <div class="editor-nav" role="group" aria-label="소스 설정 항목">
+        <button type="button" data-section="editor-basic" aria-pressed="true">기본</button>
+        <button type="button" data-section="appearance-settings" aria-pressed="false">외형</button>
+        <button type="button" data-section="custom-css" aria-pressed="false">CSS</button>
       </div>
-      <div class="setting-toggle-row" id="layer-capture-label">
-        <span class="setting-toggle-label">화면 캡처에서 숨기기</span>
-        <label class="toggle-switch toggle-switch--sm">
-          <input type="checkbox" name="excludeFromCapture" checked aria-label="화면 캡처에서 숨기기">
-          <span class="toggle-slider"></span>
-        </label>
-      </div>
-      <p class="capture-help" id="layer-capture-help" hidden>전역 숨김이 켜져 있어 일괄 적용 중입니다.</p>
-      <div id="ad-hud-fields" class="ad-hud-fields" hidden>
-        <div class="hud-section">
-          <div class="hud-row-head">
-            <span class="hud-label">알림 위치 프리셋</span>
-            <span class="hud-hint">수정 모드에서 드래그 이동도 가능</span>
-          </div>
-          <div class="hud-pos-group" role="group" aria-label="중간 광고 알림 위치">
-            <button type="button" data-hud-pos="top-left" aria-pressed="false">좌상단</button>
-            <button type="button" data-hud-pos="top-center" aria-pressed="true">상단 중앙</button>
-            <button type="button" data-hud-pos="top-right" aria-pressed="false">우상단</button>
-          </div>
+      <div id="editor-basic">
+        <label>이름<input name="name" autocomplete="off" maxlength="80" required placeholder="예: 방송 알림" autofocus></label>
+        <label id="url-field" class="non-ad-hud-field">URL<input name="url" autocomplete="off" type="url" maxlength="4096" placeholder="https://example.com/widget"></label>
+        <div class="setting-toggle-row non-ad-hud-field" id="login-link-row">
+          <button type="button" id="login-help" aria-describedby="login-tip">로그인 연동 <span aria-hidden="true">?</span></button>
+          <div id="login-tip" role="tooltip" hidden>독의 치지직 계정으로 채팅창을 엽니다. 끄면 로그인 정보를 공유하지 않습니다.</div>
+          <label class="toggle-switch toggle-switch--sm">
+            <input type="checkbox" name="linkLogin" checked aria-label="로그인 연동">
+            <span class="toggle-slider"></span>
+          </label>
         </div>
-        <div class="hud-section">
-          <label class="hud-range-label" for="hud-duration">표시 시간 <output id="hud-duration-value">7초</output></label>
-          <input id="hud-duration" type="range" min="5" max="10" step="1" value="7">
-          <label class="hud-range-label" for="hud-bg-opacity">배경 불투명도 <output id="hud-bg-opacity-value">80%</output></label>
-          <input id="hud-bg-opacity" type="range" min="0" max="100" step="1" value="80">
-          <div class="setting-toggle-row setting-toggle-row--compact">
-            <span class="setting-toggle-label">포인트 색(시간 · 진행 바) 선명도 유지</span>
-            <label class="toggle-switch toggle-switch--sm">
-              <input type="checkbox" id="hud-crisp-accent" checked aria-label="포인트 색 선명도 유지">
-              <span class="toggle-slider"></span>
-            </label>
-          </div>
+        <div class="setting-toggle-row" id="layer-capture-label">
+          <span class="setting-toggle-label">캡처 숨김</span>
+          <label class="toggle-switch toggle-switch--sm">
+            <input type="checkbox" name="excludeFromCapture" checked aria-label="화면 캡처에서 숨기기">
+            <span class="toggle-slider"></span>
+          </label>
         </div>
-        <div class="hud-section">
-          <div class="hud-row-head">
-            <span class="hud-label">표시할 알림</span>
+        <p class="capture-help" id="layer-capture-help" hidden>캡처에서 전체 숨김 중</p>
+        <div id="ad-hud-fields" class="ad-hud-fields" hidden>
+          <div class="hud-section">
+            <div class="hud-row-head">
+              <span class="hud-label">알림 위치</span>
+            </div>
+            <div class="hud-pos-group" role="group" aria-label="중간 광고 알림 위치">
+              <button type="button" data-hud-pos="top-left" aria-pressed="false">왼쪽 위</button>
+              <button type="button" data-hud-pos="top-center" aria-pressed="true">가운데 위</button>
+              <button type="button" data-hud-pos="top-right" aria-pressed="false">오른쪽 위</button>
+            </div>
           </div>
-          <div class="hud-check-grid">
-            <label class="hud-check-row"><input class="chzzk-checkbox-input" type="checkbox" id="hud-alert-warn10m" checked><span>광고 예고 (시작 전)</span></label>
-            <label class="hud-check-row"><input class="chzzk-checkbox-input" type="checkbox" id="hud-alert-urgent10s" checked><span>10초 전 임박</span></label>
-            <label class="hud-check-row"><input class="chzzk-checkbox-input" type="checkbox" id="hud-alert-postponed" checked><span>광고 미루기 알림</span></label>
-            <label class="hud-check-row"><input class="chzzk-checkbox-input" type="checkbox" id="hud-alert-playing" checked><span>광고 재생 중</span></label>
+          <div class="hud-section">
+            <label class="hud-range-label" for="hud-duration">표시 시간 <output id="hud-duration-value">7초</output></label>
+            <input id="hud-duration" type="range" min="5" max="10" step="1" value="7">
+            <label class="hud-range-label" for="hud-bg-opacity">배경 불투명도 <output id="hud-bg-opacity-value">80%</output></label>
+            <input id="hud-bg-opacity" type="range" min="0" max="100" step="1" value="80">
+            <div class="setting-toggle-row setting-toggle-row--compact">
+              <span class="setting-toggle-label">시간·진행 바 강조</span>
+              <label class="toggle-switch toggle-switch--sm">
+                <input type="checkbox" id="hud-crisp-accent" checked aria-label="포인트 색 선명도 유지">
+                <span class="toggle-slider"></span>
+              </label>
+            </div>
           </div>
-          <div class="setting-toggle-row setting-toggle-row--compact hud-auto-delay">
-            <span class="setting-toggle-label">자동으로 광고 미루기</span>
-            <label class="toggle-switch toggle-switch--sm">
-              <input type="checkbox" id="hud-auto-delay-first" aria-label="자동으로 광고 미루기">
-              <span class="toggle-slider"></span>
-            </label>
+          <div class="hud-section">
+            <div class="hud-row-head">
+              <span class="hud-label">표시할 알림</span>
+            </div>
+            <div class="hud-check-grid">
+              <label class="hud-check-row"><input class="chzzk-checkbox-input" type="checkbox" id="hud-alert-warn10m" checked><span>광고 예고</span></label>
+              <label class="hud-check-row"><input class="chzzk-checkbox-input" type="checkbox" id="hud-alert-urgent10s" checked><span>시작 10초 전</span></label>
+              <label class="hud-check-row"><input class="chzzk-checkbox-input" type="checkbox" id="hud-alert-postponed" checked><span>광고 미루기</span></label>
+              <label class="hud-check-row"><input class="chzzk-checkbox-input" type="checkbox" id="hud-alert-playing" checked><span>광고 재생 중</span></label>
+            </div>
+            <div class="setting-toggle-row setting-toggle-row--compact hud-auto-delay">
+              <span class="setting-toggle-label">광고 자동 미루기</span>
+              <label class="toggle-switch toggle-switch--sm">
+                <input type="checkbox" id="hud-auto-delay-first" aria-label="자동으로 광고 미루기">
+                <span class="toggle-slider"></span>
+              </label>
+            </div>
           </div>
-        </div>
-        <div class="hud-section">
-          <div class="hud-row-head">
-            <span class="hud-label">미리보기</span>
-            <span class="hud-hint">고정 모드로 화면에 잠시 표시</span>
-          </div>
-          <div class="hud-preview-row">
-            <button type="button" data-hud-preview="warn10m">예고</button>
-            <button type="button" data-hud-preview="urgent10s">10초</button>
-            <button type="button" data-hud-preview="postponed">미루기</button>
-            <button type="button" data-hud-preview="playing">재생중</button>
-            <button type="button" data-hud-preview="shake" title="미루기 불가 시 흔들림 미리보기">불가</button>
+          <div class="hud-section">
+            <div class="hud-row-head">
+              <span class="hud-label">미리보기</span>
+            </div>
+            <div class="hud-preview-row">
+              <button type="button" data-hud-preview="warn10m">예고</button>
+              <button type="button" data-hud-preview="urgent10s">10초 전</button>
+              <button type="button" data-hud-preview="postponed">미루기</button>
+              <button type="button" data-hud-preview="playing">재생 중</button>
+              <button type="button" data-hud-preview="shake" title="미루기 불가 시 흔들림 미리보기">미루기 불가</button>
+            </div>
           </div>
         </div>
       </div>
