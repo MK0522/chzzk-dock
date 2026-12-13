@@ -84,7 +84,7 @@
       row.dataset.visible = String(Boolean(running[layer.id]));
       row.draggable = true;
       row.addEventListener('dragstart', event => {
-        if (busy || event.target.closest('.visibility, .capture-toggle')) { event.preventDefault(); return; }
+        if (busy || event.target.closest('.row-meta button')) { event.preventDefault(); return; }
         draggedId = layer.id;
         event.dataTransfer.effectAllowed = 'move';
         event.dataTransfer.setData('text/plain', layer.id);
@@ -131,7 +131,7 @@
       const name = button(layer.name, () => select(layer.id));
       name.className = 'source-name';
       name.setAttribute('aria-pressed', String(layer.id === selected));
-      name.addEventListener('dblclick', () => openEditor(document.querySelector('#properties'), layer));
+      name.addEventListener('dblclick', () => openEditor(name, layer));
       name.title = layer.id === 'chzzk' ? '기본 치지직 채팅' : layer.id === 'ad-hud' ? '중간 광고 알림 (HUD)' : '브라우저 소스';
 
       const mainWrap = document.createElement('div');
@@ -154,14 +154,8 @@
       row.append(mainWrap);
       const meta = document.createElement('span');
       meta.className = 'row-meta';
-      const hasPresetBadge = layer.id === 'chzzk' || layer.id === 'ad-hud';
-      if (hasPresetBadge) {
-        const badge = document.createElement('span');
-        badge.className = 'preset-badge';
-        badge.dataset.preset = layer.id;
-        badge.textContent = layer.id === 'chzzk' ? '내 채널' : '광고 HUD';
-        meta.append(badge);
-      }
+      const preset = layer.id === 'chzzk' ? '내 채널' : layer.id === 'ad-hud' ? '광고 HUD' : '';
+      if (preset) typeBadge.title = preset;
       if (captureExcludeSupported) {
         const isLayerExcluded = layer.excludeFromCapture ?? true;
         const effectiveExcluded = globalCaptureExclude || isLayerExcluded;
@@ -176,15 +170,26 @@
         capBtn.setAttribute('aria-pressed', String(effectiveExcluded));
         capBtn.disabled = globalCaptureExclude;
         capBtn.title = globalCaptureExclude
-          ? '전체 숨기기 적용 중'
+          ? '캡처에서 전체 숨김 중 · 상단에서 개별 설정으로 전환하세요.'
           : (effectiveExcluded ? '화면 캡처에서 숨김 (클릭해 해제)' : '화면 캡처에 표시됨 (클릭해 숨기기)');
-        capBtn.setAttribute('aria-label', capBtn.title);
+        capBtn.setAttribute('aria-label', layer.name + ' ' + capBtn.title);
         capBtn.innerHTML = effectiveExcluded
           ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.66 6H14a2 2 0 0 1 2 2v2.5l5.248-3.062A.5.5 0 0 1 22 7.87v8.196"/><path d="M16 16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2"/><line x1="2" y1="2" x2="22" y2="22"/></svg>'
           : '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg>';
         meta.append(capBtn);
       }
-      meta.append(toggle);
+      const edit = button('', () => {
+        if (busy) return;
+        select(layer.id);
+        openEditor(edit, layer);
+      });
+      edit.className = 'source-edit';
+      edit.title = '수정';
+      edit.setAttribute('aria-label', layer.name + ' 수정');
+      edit.setAttribute('aria-haspopup', 'dialog');
+      edit.setAttribute('aria-controls', 'overlay-editor');
+      edit.innerHTML = '<svg aria-hidden="true" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 20l4-1L20 7l-3-3L5 16z M14 7l3 3"/></svg>';
+      meta.append(toggle, edit);
       row.append(meta);
       return row;
     }));
@@ -220,10 +225,8 @@
     const index = layers.findIndex(layer => layer.id === selected);
     const layer = layers[index];
     document.querySelector('#remove').disabled = !layer;
-    document.querySelector('#properties').disabled = !layer;
     document.querySelector('#up').disabled = index < 1;
     document.querySelector('#down').disabled = !layer || index >= layers.length - 1;
-
   }
 
   for (const input of [...Object.values(controls), document.querySelector("#background-color")]) {
@@ -264,10 +267,6 @@
     }
     return previewQueue;
   }
-  document.querySelector('#properties').addEventListener('click', event => {
-    const layer = layers.find(layer => layer.id === selected);
-    if (layer) openEditor(event.currentTarget, layer);
-  });
   document.querySelector('#remove').addEventListener('click', async () => {
     const id = selected;
     if (!id || busy) return;
@@ -298,9 +297,9 @@
     0: '고정 모드',
   };
   const MODE_DESCRIPTIONS = {
-    1: '위치·크기 조절 (투명)',
-    2: '채팅 입력·클릭 (불투명)',
-    0: '클릭 통과·송출 (투명)',
+    1: '위치와 크기를 조절해요 · 투명',
+    2: '채팅을 입력하거나 클릭해요 · 불투명',
+    0: '클릭이 아래 창으로 전달돼요 · 투명',
   };
   const modeBanner = document.querySelector('#overlay-mode-banner');
   const modeTitle = document.querySelector('#overlay-mode-title');
@@ -344,7 +343,7 @@
     globalCaptureToggle.setAttribute('aria-pressed', String(globalCaptureExclude));
     globalCaptureToggle.disabled = !captureExcludeSupported;
     if (globalCaptureLabel) {
-      globalCaptureLabel.textContent = globalCaptureExclude ? '일괄 적용' : '개별 적용';
+      globalCaptureLabel.textContent = globalCaptureExclude ? '전체 숨김' : '개별 설정';
     }
     if (globalCaptureIcon) {
       globalCaptureIcon.innerHTML = globalCaptureExclude
@@ -354,8 +353,8 @@
     globalCaptureToggle.title = !captureExcludeSupported
       ? 'Windows 10 2004 이상에서만 지원됩니다.'
       : (globalCaptureExclude
-        ? '화면 캡처 숨김: 일괄 적용 중 (클릭해 개별 적용으로 전환)'
-        : '화면 캡처 숨김: 개별 적용 중 (클릭해 일괄 적용으로 전환)');
+        ? '화면 캡처 숨김: 전체 숨김 중 (클릭해 개별 설정으로 전환)'
+        : '화면 캡처 숨김: 개별 설정 중 (클릭해 전체 숨김으로 전환)');
   }
 
   function update(data) {
@@ -512,6 +511,76 @@
     addBtn?.setAttribute('aria-expanded', 'true');
   }
 
+  const editorNav = editor.querySelector('.editor-nav');
+  const sections = editorNav.querySelectorAll('[data-section]');
+  function selectSection(id) {
+    for (const button of sections) {
+      const pane = document.getElementById(button.dataset.section);
+      const active = pane.id === id;
+      button.setAttribute('aria-pressed', String(active));
+      pane.hidden = !active;
+      if (pane.tagName === 'DETAILS') pane.open = active;
+    }
+    hideLoginTip();
+    dialog.scrollTop = 0;
+  }
+  for (const button of sections) {
+    button.addEventListener('click', () => selectSection(button.dataset.section));
+  }
+  editor.querySelector('#editor-basic').addEventListener('invalid', () => selectSection('editor-basic'), true);
+
+  const loginRow = manager.querySelector('#login-link-row');
+  const loginHelp = manager.querySelector('#login-help');
+  const loginTip = manager.querySelector('#login-tip');
+  let hideLoginTimer;
+  function hideLoginTip() {
+    clearTimeout(hideLoginTimer);
+    loginTip.hidden = true;
+  }
+  function showLoginTip() {
+    clearTimeout(hideLoginTimer);
+    loginTip.hidden = false;
+  }
+  function leaveLoginTip() {
+    if (!loginHelp.matches(':focus-visible')) hideLoginTimer = setTimeout(hideLoginTip, 140);
+  }
+  loginHelp.addEventListener('mouseenter', showLoginTip);
+  loginHelp.addEventListener('mouseleave', leaveLoginTip);
+  loginTip.addEventListener('mouseenter', showLoginTip);
+  loginTip.addEventListener('mouseleave', leaveLoginTip);
+  loginHelp.addEventListener('focus', showLoginTip);
+  loginHelp.addEventListener('blur', hideLoginTip);
+  loginHelp.addEventListener('click', showLoginTip);
+  dialog.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !loginTip.hidden) {
+      event.preventDefault();
+      event.stopPropagation();
+      hideLoginTip();
+    }
+  });
+  dialog.addEventListener('close', hideLoginTip);
+
+  function isChatSource(raw) {
+    // Match core.isChzzkChatURL before URL parsing drops an explicit default port.
+    const match = /^https:\/\/chzzk\.naver\.com(\/[^?#]*)/i.exec(raw.trim());
+    if (!match) return false;
+    let path;
+    try { path = decodeURIComponent(match[1]); } catch { return false; }
+    const parts = [];
+    for (const part of path.split('/')) {
+      if (part === '..') parts.pop();
+      else if (part && part !== '.') parts.push(part);
+    }
+    return parts.length === 3 && parts[0] === 'live' && parts[2] === 'chat';
+  }
+
+  function updateLoginRow() {
+    const id = editing ?? pendingNewId;
+    loginRow.hidden = id === 'ad-hud' || (id !== 'chzzk' && !isChatSource(editor.elements.url.value));
+    hideLoginTip();
+  }
+  editor.elements.url.addEventListener('input', updateLoginRow);
+
   function openEditor(trigger, layer, addType = null) {
     if (busy) return;
     closeAddMenu();
@@ -564,9 +633,9 @@
     editor.elements.cssInteract.value = layer?.cssInteract ?? '';
     editor.elements.cssPass.value = layer?.cssPass ?? legacyCss;
     selectCssTab('arrange');
-    document.querySelector('#custom-css').open = false;
-    const appearanceDetails = document.querySelector('#appearance-settings');
-    if (appearanceDetails) appearanceDetails.open = false;
+    editorNav.hidden = isAdHud;
+    selectSection('editor-basic');
+    updateLoginRow();
     editor.elements.linkLogin.checked = layer?.linkLogin ?? true;
     const excludeInput = editor.elements.excludeFromCapture;
     if (excludeInput) {
@@ -581,7 +650,7 @@
         excludeInput.checked = true;
         excludeInput.disabled = true;
         if (layerCaptureHelp) {
-          layerCaptureHelp.textContent = '전역 숨김이 켜져 있어 일괄 적용 중입니다.';
+          layerCaptureHelp.textContent = '캡처에서 전체 숨김 중';
           layerCaptureHelp.hidden = false;
         }
       } else {
@@ -693,7 +762,7 @@
       const targetId = editing ?? pendingNewId;
       const isChzzk = targetId === 'chzzk';
       const isAdHud = targetId === 'ad-hud';
-      values.linkLogin = editor.elements.linkLogin.checked;
+      values.linkLogin = !loginRow.hidden && editor.elements.linkLogin.checked;
       values.excludeFromCapture = (!captureExcludeSupported || globalCaptureExclude)
         ? editingLayerExclude
         : Boolean(editor.elements.excludeFromCapture?.checked);
@@ -734,7 +803,7 @@
   });
   if (urlsPanel) manager.addEventListener('overlay-activated', () => perform(refresh));
 
-  window.captureOverlayEditorView = () => ({open:dialog.open, editing, addType:pendingNewId, selected, hudPosition:selectedHudPos, addMenu:!!addMenu && !addMenu.hidden, cssTab:cssTabs.find(tab => tab.getAttribute('aria-selected') === 'true')?.dataset.cssTab || 'arrange'});
+  window.captureOverlayEditorView = () => ({open:dialog.open, editing, addType:pendingNewId, selected, section:editorNav.querySelector('[aria-pressed=true]').dataset.section, hudPosition:selectedHudPos, addMenu:!!addMenu && !addMenu.hidden, cssTab:cssTabs.find(tab => tab.getAttribute('aria-selected') === 'true')?.dataset.cssTab || 'arrange'});
   window.applyOverlayEditorView = async view => {
     if (view.selected !== selected) select(view.selected);
     if (view.open && (!dialog.open || editing !== view.editing || pendingNewId !== view.addType)) {
@@ -742,6 +811,10 @@
       const layer = layers.find(item => item.id === view.editing);
       openEditor(addBtn, layer || null, view.addType || (view.editing ? null : 'browser'));
     } else if (!view.open && dialog.open) closeEditor();
+    if (view.open && !editorNav.hidden && [...sections].some(button =>
+      button.dataset.section === view.section && button.getAttribute('aria-pressed') !== 'true')) {
+      selectSection(view.section);
+    }
     selectCssTab(view.cssTab);
     setHudPositionUI(view.hudPosition);
     if (addMenu) addMenu.hidden = !view.addMenu;

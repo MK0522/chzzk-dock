@@ -218,7 +218,7 @@ window.chatPolicy = (() => {
   function updateEditor() {
     const raw = term.value.trim(), full = !editing && active.words.value?.length >= 1000;
     el('label').textContent = editing ? '금칙어 수정' : '새 금칙어';
-    el('length').textContent = term.value.length + ' / 100';
+    el('length').textContent = term.value.length + '/100';
     el('match').textContent = full ? '최대 1,000개' : !raw ? '' : raw.endsWith('*') ? '포함' : '정확히 일치';
     el('abort').hidden = !editing;
     el('add').textContent = editing ? '저장' : '추가';
