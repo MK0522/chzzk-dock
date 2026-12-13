@@ -68,7 +68,7 @@ const POPOVER_REGISTRY = [
   },
   {
     id: 'popover-chatmode',
-    triggerIds: ['menu-item-chatmode', 'menu-drawer', 'menu-left-popover'],
+    triggerIds: ['menu-item-chatmode', 'menu-drawer', 'menu-left-popover', 'modal-custom-confirm'],
     onClose: () => window.chatSettings?.close()
   },
   {

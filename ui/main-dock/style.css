@@ -3663,3 +3663,67 @@ body :is(#menu-left-popover, #popover-chatmode).quick-switch { animation: quick-
 @media (prefers-reduced-motion: reduce) {
   body :is(#menu-left-popover, #popover-chatmode), .donation-detail .frame { animation: none !important; }
 }
+
+/* 채팅 규칙과 금칙어는 채팅 모드와 같은 빠른 설정 패널을 쓴다. */
+.policy-tabs, .policy-row, .policy-actions, .policy-row label, .policy-item, .policy-item label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.policy-tabs { border-bottom: 1px solid var(--dock-border); gap: 0; }
+.policy-tabs button {
+  flex: 1; height: 39px; font-weight: 650; color: var(--dock-sub);
+  border-bottom: 2px solid transparent;
+}
+.policy-tabs [aria-selected=true] { color: var(--dock-mint); border-color: currentColor; }
+.policy-card {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  background: var(--dock-surface);
+  border: 1px solid var(--dock-border);
+  border-radius: 12px;
+  margin-top: 12px;
+  padding: 12px;
+}
+.policy-row { justify-content: space-between; flex-wrap: wrap; }
+.policy-actions { justify-content: flex-end; flex-wrap: wrap; }
+.policy-card :is(small,p), .policy-message {
+  font-size: 11px; line-height: 1.55; color: var(--dock-sub); font-variant-numeric: tabular-nums;
+}
+.policy-message { margin-top: 8px; color: var(--chat-error); }
+.policy-card :is(input:not([type=checkbox]),textarea) {
+  width: 100%; min-width: 0; padding: 6px 8px; font: inherit; line-height: 1.5;
+  background: var(--dock-bg); color: var(--dock-text); border: 1px solid var(--dock-border);
+  border-radius: 7px; resize: none;
+}
+#policy-rule { min-height: 100px; max-height: 215px; }
+.policy-card button {
+  min-height: 29px; padding: 4px 9px; font-weight: 650; font-size: 11.5px;
+  border: 1px solid var(--dock-border); border-radius: 7px; color: var(--dock-text);
+}
+#popover-chatmode button:enabled { cursor: pointer; }
+.policy-card button:enabled:hover { border-color: var(--dock-mint); }
+.policy-card button:disabled { opacity: .48; }
+.policy-card .policy-primary { background: #00e6a1; color: #06271d; border-color: transparent; }
+html[data-theme=light] .policy-card .policy-primary { background: #007755; color: white; }
+.policy-card .policy-danger { color: var(--chat-error); }
+#chat-words-pane {
+  gap: 7px; height: calc(var(--quick-height) - 114px); min-height: 310px;
+  overflow-y: auto;
+}
+body.quick-side #chat-words-pane { height: calc(var(--quick-height) - 132px); }
+#chat-words-pane > * { flex-shrink: 0; }
+#policy-list { flex: 1 0 65px; overflow-y: auto; overflow-wrap: anywhere; }
+.policy-item { border-top: 1px solid var(--dock-border); padding: 6px 0; }
+.policy-item label { flex: 1; min-width: 0; }
+.policy-item strong { white-space: pre-wrap; font-weight: 600; }
+.policy-item small { display: block; font-size: 10.5px; }
+.policy-item button { padding: 4px; border-color: transparent; color: var(--dock-sub); }
+.policy-card input[type=checkbox] { width: 14px; height: 14px; flex: none; accent-color: var(--dock-mint); }
+@container (max-width: 265px) {
+  .policy-card { padding: 9px; }
+  #chat-words-pane { gap: 5px; }
+  .policy-item { gap: 3px; }
+  .policy-tabs button { font-size: 11.5px; }
+}

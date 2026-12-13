@@ -112,6 +112,7 @@
         },
         {
           onChatRule: data => window.chatSettings?.sync('rule', data),
+          onChatPolicy: data => window.chatPolicy?.sync(data),
           onRemoteFeed: data => window.receiveRemoteFeed?.(data),
           onCategoryFavorites: (favorites) => {
             categoryFavoritesList = favorites;

@@ -144,6 +144,12 @@ const chzzkApi = {
     method: 'PUT',
     body: JSON.stringify(payload)
   }),
+  chatPolicy: (kind, channelId, method = 'GET', payload, id) => {
+    const path = kind === 'rules' ? 'chat-rules' : 'prohibit-words';
+    return apiFetch('/chzzkdock/' + path + (id == null ? '' : '/' + encodeURIComponent(id)), {
+      method, headers: donationHeaders(channelId), cache: 'no-store', body: JSON.stringify(payload)
+    });
+  },
   reissueStreamKey: () => apiFetch('/chzzkdock/streamkey', { method: 'PUT' }),
   getStreamingUrls: () => apiFetch('/chzzkdock/streaming-urls'),
   sendDonationTest: (type) => apiFetch('/chzzkdock/donations/test', {
@@ -303,6 +309,14 @@ function connectDockEvents(onTheme, onChatMode, extraHandlers = {}) {
         let mode;
         try { mode = JSON.parse(e.data); } catch (_) { return; }
         if (typeof mode?.emojiOnly === 'boolean' && Number.isInteger(mode.slowSec)) onChatMode(mode);
+      });
+    }
+    if (typeof extraHandlers?.onChatPolicy === 'function') {
+      es.addEventListener('chat-policy', e => {
+        if (stopped || es !== current) return;
+        let data;
+        try { data = JSON.parse(e.data); } catch { return; }
+        extraHandlers.onChatPolicy(data);
       });
     }
     if (typeof extraHandlers?.onChatRule === 'function') {

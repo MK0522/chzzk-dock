@@ -460,7 +460,7 @@
           <span class="menu-drawer-icon" aria-hidden="true">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" fill="#2563EB"/><path d="m9 12 2 2 4-4" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </span>
-          <span class="menu-drawer-label">채팅</span>
+          <span class="menu-drawer-label">채팅 설정</span>
         </button>
       </div>
 
@@ -485,7 +485,12 @@
         </button>
       </div>
     </div>
-    <div class="chat-body">
+    <div class="policy-tabs" role="tablist" aria-label="채팅 설정">
+      <button id="chat-mode-tab" role="tab" aria-controls="chat-mode-pane" aria-selected="true">채팅 모드</button>
+      <button id="chat-rules-tab" role="tab" aria-controls="chat-rules-pane" aria-selected="false" tabindex="-1">규칙</button>
+      <button id="chat-words-tab" role="tab" aria-controls="chat-words-pane" aria-selected="false" tabindex="-1">금칙어</button>
+    </div>
+    <div class="chat-body" id="chat-mode-pane" role="tabpanel" aria-labelledby="chat-mode-tab">
       <div id="chat-settings-error" role="alert" hidden>
         <span></span><button type="button">다시 시도</button>
       </div>
@@ -528,6 +533,35 @@
         </div>
       </fieldset>
     </div>
+    <div class="policy-message" id="policy-message" role="status" hidden></div>
+    <section class="policy-card" id="chat-rules-pane" role="tabpanel" aria-labelledby="chat-rules-tab" hidden>
+      <div class="policy-row">
+        <label for="policy-rule" class="chat-title"><svg width="15" height="15" viewBox="0 0 24 24"><path d="M5 3h14v18H5z M9 8h6M9 12h6M9 16h4"/></svg>채팅 규칙</label>
+        <small id="policy-counter"></small>
+      </div>
+      <p>시청자가 처음 채팅할 때 동의하는 내용입니다.</p>
+      <textarea id="policy-rule" maxlength="500" rows="4" placeholder="규칙을 한 줄씩 입력하세요." disabled></textarea>
+      <p>변경하면 기존 시청자도 다시 동의해야 합니다.</p>
+      <div class="policy-actions">
+        <button id="policy-undo">되돌리기</button>
+        <button class="policy-primary" id="policy-save">규칙 저장</button>
+      </div>
+    </section>
+    <section class="policy-card" id="chat-words-pane" role="tabpanel" aria-labelledby="chat-words-tab" hidden>
+      <div class="policy-row"><h3 class="chat-title"><svg width="15" height="15" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m6 6 12 12"/></svg>금칙어 관리</h3><small id="policy-total"></small></div>
+      <div class="policy-row"><label for="policy-word" id="policy-label">새 금칙어</label><small id="policy-length"></small></div>
+      <input type="text" id="policy-word" maxlength="100" autocomplete="off" placeholder="예) 사과 또는 사과*" aria-describedby="policy-help" disabled>
+      <p id="policy-help">끝에 *를 붙이면 포함된 표현도 차단합니다. 사과* → 풋사과</p>
+      <div class="policy-row"><small id="policy-match"></small><div class="policy-actions">
+        <button id="policy-abort" hidden>취소</button><button class="policy-primary" id="policy-add">추가</button>
+      </div></div>
+      <input type="search" id="policy-search" aria-label="금칙어 검색" placeholder="목록에서 검색" autocomplete="off">
+      <div class="policy-row"><label><input type="checkbox" id="policy-pick"><span id="policy-hits"></span></label>
+        <button class="policy-danger" id="policy-remove">선택 삭제</button>
+      </div>
+      <div id="policy-list"></div>
+      <p>채널 소유자·관리자는 제외됩니다.</p>
+    </section>
   </dialog>
 
   <div id="menu-left-popover" class="menu-left-popover hidden" role="dialog" aria-label="도구 세부 설정">
@@ -2253,6 +2287,7 @@ SOFTWARE.</div>
   <script src="/ui/main-dock/js/settings.js"></script>
   <script src="/ui/main-dock/js/party-donation-native.js"></script>
   <script src="/ui/main-dock/js/party-donation-draft.js"></script>
+  <script src="/ui/main-dock/js/chat-policy.js"></script>
   <script src="/ui/main-dock/js/chat-settings.js"></script>
   <script src="/ui/main-dock/js/moderation.js"></script>
   <script src="/ui/main-dock/js/remote-feed.js"></script>
