@@ -772,8 +772,8 @@
 
   <section id="party-panel" class="settings-panel party-page" aria-labelledby="party-page-title" inert>
     <header class="party-page-header">
-      <h2 id="party-page-title" class="party-draft-visually-hidden" tabindex="-1">파티</h2>
-      <button type="button" id="btn-party-open-studio" class="party-studio-button" onclick="openPartyStudio()" title="기본 브라우저에서 열기. 로그인 계정이 독과 다를 수 있습니다.">스튜디오에서 열기 <span aria-hidden="true">↗</span></button>
+      <h2 id="party-page-title" tabindex="-1">파티 설정</h2>
+      <span id="party-phase" hidden></span>
       <button type="button" onclick="refreshPartyStatus(true)" class="icon-refresh-btn party-page-refresh flex-shrink-0" title="파티와 후원 새로고침" aria-label="파티와 후원 새로고침">
             <svg aria-hidden="true" id="party-refresh-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
           </button>
@@ -846,11 +846,6 @@
 
       <!-- Step 3: 파티 참여 중 화면 -->
       <div id="party-step-active" class="hidden divide-y divide-[#1A2436]">
-        <div class="flex items-center justify-between gap-2 pb-2">
-          <span class="font-bold text-white truncate">파티 설정</span>
-          <span id="party-phase" hidden></span>
-        </div>
-
         <!-- 방장 전용: 파티명 변경 & 초대 링크 관리 -->
         <div id="party-host-controls" class="py-2 space-y-2">
           <div class="space-y-1">

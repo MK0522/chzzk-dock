@@ -2754,15 +2754,9 @@ html[data-theme="light"] #party-panel .party-remove-button:enabled:hover { color
   display: flex; flex: none; align-items: center; justify-content: flex-start; gap: 10px;
   padding-bottom: 10px; border-bottom: 1px solid var(--ui-line);
 }
-#btn-party-open-studio { margin-inline-end: auto; }
-#party-panel .party-studio-button {
-  display: inline-flex; align-items: center; gap: 5px; min-height: 24px; padding: 2px 6px;
-  border: 1px solid var(--quiet-line); border-radius: 5px;
-  background: var(--quiet-control); color: var(--quiet-text);
-  font-size: 11px; line-height: 1.25; cursor: pointer;
-}
-#party-panel .party-studio-button:hover { border-color: var(--quiet-muted); }
-#party-panel .party-studio-button:focus-visible { outline: 2px solid var(--ui-action); outline-offset: 2px; }
+#party-page-title { margin-inline-end: auto; font-size: 15px; font-weight: 700; color: var(--ui-text); }
+#party-panel:has(#party-step-active.hidden) #party-phase { display: none; }
+.party-page-header { flex-wrap: wrap; }
 #modal-custom-confirm[data-notice-variant="party-studio"] { background: rgb(0 0 0 / .55); }
 [data-notice-variant="party-studio"] .unified-notice-dialog {
   max-width: 360px; max-height: 100%; overflow: auto; padding: 16px;

@@ -1558,7 +1558,7 @@ function showPartyStudioNotice(panel) {
     icon: 'i',
     title: '파티 후원 종료·정산 안내',
     message: '파티 후원 종료와 정산은 치지직 스튜디오에서 진행해 주세요.',
-    submessage: '후원금이 있을 때는 독의 종료·정산 기능이 아직 검증되지 않았어요. 왼쪽 위 ‘스튜디오에서 열기’를 눌러 주세요.',
+    submessage: '후원금이 있을 때는 독의 종료·정산 기능이 아직 검증되지 않았어요.',
     buttons: [{
       text: '알겠어요',
       className: 'party-studio-notice-ack',
@@ -1574,7 +1574,7 @@ function showPartyStudioNotice(panel) {
       if (!panel.classList.contains('open')) return;
       panel.inert = false;
       if (modal.classList.contains('hidden')) {
-        document.getElementById('btn-party-open-studio')?.focus({ preventScroll: true });
+        document.getElementById('party-page-title')?.focus({ preventScroll: true });
       }
     }
   });
@@ -1583,16 +1583,6 @@ function showPartyStudioNotice(panel) {
   acknowledge = document.querySelector('#confirm-modal-buttons button');
   modal.addEventListener('keydown', keepFocus);
   acknowledge?.focus({ preventScroll: true });
-}
-
-function openPartyStudio() {
-  if (!partyPageVisible()) return;
-  const channel = userChannelId;
-  if (typeof channel !== 'string' || !/^[0-9a-f]{32}$/i.test(channel)) {
-    showToast('스튜디오 열기 실패', 'warn', '독에서 선택한 치지직 채널을 확인해 주세요.');
-    return;
-  }
-  return openExternalUrl('https://studio.chzzk.naver.com/' + channel + '/party', '치지직 스튜디오 파티');
 }
 
 function setPartyHomeCovered(covered) {
