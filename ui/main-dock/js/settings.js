@@ -485,6 +485,7 @@
       for (const [field, id] of Object.entries({
         donation_banner: 'toggle-donation-banner',
         remote_card_pulse: 'toggle-remote-card-pulse',
+        split_stream_options: 'toggle-split-stream-options',
         show_viewer_count: 'toggle-show-viewer-count',
         popup_on_start: 'toggle-popup-on-start',
         notify_on_shutdown: 'toggle-shutdown-notify',
@@ -497,6 +498,7 @@
         if (control && typeof data[field] === 'boolean') control.checked = data[field];
       }
       if (data.donation_banner === false) document.getElementById('donation-banner')?.replaceChildren();
+      if (typeof data.split_stream_options === 'boolean') setStreamOptionsLayout(data.split_stream_options);
       if (typeof data.show_viewer_count === 'boolean') {
         showViewerCountState = data.show_viewer_count;
         if (typeof updateLiveStatusUI === 'function') updateLiveStatusUI(isCurrentlyLive, currentViewerCount);
@@ -536,6 +538,35 @@
     }
 
     // 개별 설정 저장 제어
+    function setStreamOptionsLayout(split) {
+      const view = document.getElementById('main-view');
+      if (view.classList.contains('split-stream-options') === split) return;
+      const tools = document.getElementById('stream-title-tools');
+      const buttons = document.getElementById('stream-option-buttons');
+      const replay = document.getElementById('replay-picker-wrap');
+      const clock = document.getElementById('stream-elapsed-badge');
+      const focused = document.activeElement;
+      if (split) {
+        tools.append(replay);
+        document.getElementById('stream-title').append(buttons);
+        document.getElementById('header-viewer-count').before(clock);
+      } else {
+        buttons.prepend(replay);
+        tools.append(clock, buttons);
+      }
+      view.classList.toggle('split-stream-options', split);
+      if (buttons.contains(focused) || replay.contains(focused)) focused.focus({ preventScroll: true });
+    }
+
+    async function saveStreamOptionsLayout(input) {
+      const split = input.checked;
+      input.disabled = true;
+      const saved = await saveAppSettingField('split_stream_options', split);
+      if (saved && input.checked === split) setStreamOptionsLayout(split);
+      if (!saved) input.checked = document.getElementById('main-view').classList.contains('split-stream-options');
+      input.disabled = false;
+    }
+
     async function saveShowViewerCountSetting(checked) {
       showViewerCountState = checked;
       if (typeof updateLiveStatusUI === 'function') updateLiveStatusUI(isCurrentlyLive, currentViewerCount);
