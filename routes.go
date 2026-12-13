@@ -1050,6 +1050,7 @@ func handleAppSettingsGet(w http.ResponseWriter, r *http.Request) {
 		"overlay_source_columns":        st.OverlaySourceColumns,
 		"donation_banner":               st.DonationBanner == nil || *st.DonationBanner,
 		"remote_card_pulse":             st.RemoteCardPulse == nil || *st.RemoteCardPulse,
+		"split_stream_options":          st.SplitStreamOptions,
 		"show_viewer_count":             st.IsShowViewerCount(),
 		"popup_on_start":                st.IsPopupOnStart(),
 		"notify_on_shutdown":            st.IsNotifyOnShutdown(),
@@ -1180,6 +1181,9 @@ func handleAppSettingsPut(w http.ResponseWriter, r *http.Request) {
 	if v, ok := patch["remote_card_pulse"].(bool); ok {
 		st.RemoteCardPulse = &v
 	}
+	if v, ok := patch["split_stream_options"].(bool); ok {
+		st.SplitStreamOptions = v
+	}
 	if v, ok := patch["show_viewer_count"].(bool); ok {
 		st.SetShowViewerCount(v)
 	}
@@ -1242,6 +1246,7 @@ func handleAppSettingsPut(w http.ResponseWriter, r *http.Request) {
 		"font_scale":             st.FontScale,
 		"donation_banner":        st.DonationBanner == nil || *st.DonationBanner,
 		"remote_card_pulse":      st.RemoteCardPulse == nil || *st.RemoteCardPulse,
+		"split_stream_options":   st.SplitStreamOptions,
 		"show_viewer_count":      st.IsShowViewerCount(),
 		"popup_on_start":         st.IsPopupOnStart(),
 		"notify_on_shutdown":     st.IsNotifyOnShutdown(),

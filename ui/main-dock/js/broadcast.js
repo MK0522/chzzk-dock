@@ -631,25 +631,27 @@ async function initConnection() {
       if (btnReplay) {
         btnReplay.disabled = replayLocked;
         btnReplay.classList.remove('is-on', 'is-manual');
-        let replayTip = '다시보기: 확인 후 공개';
+        let replayLabel = '확인 후 공개';
         if (replayVal === 'AUTO') {
           btnReplay.classList.add('is-on');
-          replayTip = '다시보기: 자동 공개';
+          replayLabel = '자동 공개';
           if (svgReplay) {
             svgReplay.innerHTML = '<path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>';
           }
         } else if (replayVal === 'NONE') {
-          replayTip = '다시보기: 생성 안함';
+          replayLabel = '생성 안함';
           if (svgReplay) {
             svgReplay.innerHTML = '<circle cx="12" cy="12" r="9"/><line x1="5.6" y1="5.6" x2="18.4" y2="18.4"/>';
           }
         } else {
           btnReplay.classList.add('is-manual');
-          replayTip = '다시보기: 확인 후 공개';
           if (svgReplay) {
             svgReplay.innerHTML = '<circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/>';
           }
         }
+        const label = document.getElementById('opt-replay-label');
+        if (label) label.textContent = replayLabel;
+        const replayTip = '다시보기: ' + replayLabel;
         btnReplay.dataset.tooltip = replayTip;
         btnReplay.setAttribute('aria-label', replayTip);
         if (replayLocked) closeReplayMenu();
