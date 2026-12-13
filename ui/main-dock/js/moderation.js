@@ -1703,6 +1703,7 @@ function togglePartyPanel() {
   });
 }
 function showPartySubView(step) {
+  if (step !== 'active') closePartyRoster();
   ['choose', 'create', 'join', 'active'].forEach(s => {
     document.getElementById(`party-step-${s}`)?.classList.toggle('hidden', s !== step);
   });
@@ -1755,7 +1756,7 @@ function updatePartyToolbarButtonUI(data) {
   const count = data ? (data.memberCount || members.length || 1) : 0;
   if (btn) {
     btn.classList.toggle('party-btn-participating', active);
-    btn.title = active ? '파티 진행 중' : '파티 만들기 또는 참가';
+    btn.title = active ? (partyStatusCode(data) === 'WAITING' ? '파티 대기 중' : '파티 진행 중') : '파티 만들기 또는 참가';
   }
   if (labelText) labelText.textContent = '파티';
   if (badge) {
@@ -1825,6 +1826,74 @@ function partyGuestCanRemove(member, channel) {
     Number.isSafeInteger(member.partyMemberNo) && member.partyMemberNo > 0;
 }
 
+document.getElementById('party-panel')?.addEventListener('click', event => {
+  const control = event.target.closest('button:enabled, .party-mode-choice span');
+  if (!control?.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  control.animate([
+    { boxShadow: 'inset 0 0 0 2px var(--party-mint)', filter: 'brightness(1.18)' },
+    { boxShadow: 'inset 0 0 0 1px transparent', filter: 'brightness(1)' }
+  ], { duration: 230 });
+}, true);
+
+function closePartyRoster(restoreFocus = false) {
+  const button = document.getElementById('party-stack');
+  if (button?.getAttribute('aria-expanded') !== 'true') return false;
+  button.setAttribute('aria-expanded', 'false');
+  document.getElementById('party-roster-list').hidden = true;
+  if (restoreFocus) button.focus({ preventScroll: true });
+  return true;
+}
+
+function togglePartyRoster() {
+  if (closePartyRoster()) return;
+  const button = document.getElementById('party-stack');
+  const list = document.getElementById('party-roster-list');
+  const viewport = button.closest('.party-page-content').getBoundingClientRect();
+  const rect = button.getBoundingClientRect();
+  const scale = rect.width / button.offsetWidth || 1;
+  const above = rect.top - viewport.top;
+  const below = viewport.bottom - rect.bottom;
+  list.classList.toggle('below', above < below);
+  list.style.maxHeight = Math.max(92, Math.max(above, below) / scale - 8) + 'px';
+  list.hidden = false;
+  button.setAttribute('aria-expanded', 'true');
+  list.scrollTop = 0;
+  list.scrollIntoView({ block: 'nearest' });
+  document.getElementById('party-roster-close').focus({ preventScroll: true });
+}
+
+document.addEventListener('pointerdown', event => {
+  if (!event.target.closest?.('#party-roster')) closePartyRoster();
+});
+document.addEventListener('focusin', event => {
+  if (!event.target.closest?.('#party-roster')) closePartyRoster();
+});
+
+function updatePartyRoster(data, status, members, count, changed) {
+  const stack = document.getElementById('party-stack');
+  if (!stack) return;
+  const phase = document.getElementById('party-phase');
+  const compact = !!status && status !== 'WAITING';
+  phase.hidden = !status;
+  phase.textContent = compact ? '진행 중' : '대기 중';
+  phase.classList.toggle('running', compact);
+  if (changed || !compact) closePartyRoster();
+  stack.hidden = !compact;
+  document.getElementById('party-roster').classList.toggle('compact', compact);
+  document.getElementById('party-roster-list').hidden = compact && stack.getAttribute('aria-expanded') !== 'true';
+  if (!compact) return;
+  document.getElementById('party-stack-count').textContent = count + '명';
+  if (!changed) return;
+  const faces = members.slice(0, 5).map(member => {
+    const face = createPartyAvatarNode(member, 'party-stack-face');
+    face.dataset.partyAvatar = member.channelId;
+    face.dataset.partyMemberNo = String(member.partyMemberNo);
+    return face;
+  });
+  if (members.length > 5) faces.push(domEl('span', { className: 'party-stack-face', text: '+' + (members.length - 5) }));
+  document.getElementById('party-stack-faces').replaceChildren(...faces);
+}
+
 function renderActivePartyView(data, manualRefresh = false) {
   const countEl = document.getElementById('party-member-count');
   const hostControls = document.getElementById('party-host-controls');
@@ -1865,11 +1934,12 @@ function renderActivePartyView(data, manualRefresh = false) {
     }
   }
 
-  const showGuestRemoval = member => isHost && !!status && isPartyGuest(member, userChannelId);
+  const showGuestRemoval = member => waiting && isPartyGuest(member, userChannelId);
   const removalNote = document.getElementById('party-remove-unavailable');
   if (removalNote) removalNote.hidden = !waiting || !members.some(member => showGuestRemoval(member) && !partyGuestCanRemove(member, userChannelId));
   const listKey = JSON.stringify([userChannelId, data.partyNo, isHost, status,
     members.map(({ live, liveLookup, ...profile }) => profile)]);
+  updatePartyRoster(data, status, members, count, listEl?.dataset.partyListKey !== listKey);
   if (listEl && listEl.dataset.partyListKey !== listKey) {
     listEl.dataset.partyListKey = listKey;
     if (members.length === 0) {
@@ -1888,7 +1958,7 @@ function renderActivePartyView(data, manualRefresh = false) {
         );
         avatarNode.dataset.partyAvatar = m.channelId;
         avatarNode.dataset.partyMemberNo = String(m.partyMemberNo);
-        const liveLabel = domEl('span', { className: 'party-draft-visually-hidden', dataset: { partyAvatarStatus: m.channelId }, text: '방송 중' });
+        const liveLabel = domEl('span', { className: 'party-member-live-label', dataset: { partyAvatarStatus: m.channelId }, text: '방송 중' });
         liveLabel.hidden = true;
         const memberButton = domEl('button', {
           type: 'button',
@@ -1897,19 +1967,18 @@ function renderActivePartyView(data, manualRefresh = false) {
           on: { click: () => openPartyMemberLive(m.channelId || '', name) }
         },
           domEl('div', { className: 'flex items-center gap-2 min-w-0' },
-            avatarNode, liveLabel,
+            avatarNode,
             domEl('span', { className: 'party-member-name text-[11.5px] truncate', text: name }),
             m.isMe ? domEl('span', { className: 'party-me-badge text-[9px] px-1 py-0.2 rounded font-bold flex-shrink-0', text: '나' }) : null
           ),
-          m.isHost ? domEl('span', { className: 'party-host-badge', text: '호스트' }) : null
+          domEl('span', { className: 'party-member-tags' }, m.isHost ? domEl('span', { className: 'party-host-badge', text: '방장' }) : null, liveLabel)
         );
         if (!showGuestRemoval(m)) return memberButton;
         const ready = waiting && partyGuestCanRemove(m, userChannelId);
         return domEl('div', { className: 'party-guest-row' }, memberButton,
           domEl('button', {
-            type: 'button', className: 'party-remove-button', text: '제외', disabled: !ready,
-            title: !waiting ? '파티 시작 전에만 게스트를 제외할 수 있습니다.' :
-              ready ? name + ' 제외' : '게스트 정보를 확인한 뒤 제외할 수 있습니다.',
+            type: 'button', className: 'party-remove-button', text: '×', disabled: !ready,
+            title: ready ? name + ' 제외' : '게스트 정보를 확인한 뒤 제외할 수 있습니다.',
             attrs: { 'aria-label': name + ' 제외', 'aria-describedby': waiting && !ready ? 'party-remove-unavailable' : null },
             on: ready ? { click: event => void removePartyGuest(m, data.partyNo, status, event.currentTarget) } : {}
           }));
@@ -1967,6 +2036,9 @@ function resetPartyAccountState() {
 
 function paintPartyLiveAvatars(members) {
   const byId = new Map(members.map(member => [member.channelId, member]));
+  for (const label of document.querySelectorAll('#party-panel [data-party-live-text]')) {
+    label.textContent = byId.get(label.dataset.partyLiveText)?.live ? '방송 중' : '';
+  }
   for (const avatar of document.querySelectorAll('#party-panel [data-party-avatar]')) {
     const id = avatar.dataset.partyAvatar;
     const member = byId.get(id);
@@ -1977,7 +2049,8 @@ function paintPartyLiveAvatars(members) {
       if (live) pill.setAttribute('aria-description', '방송 중');
       else pill.removeAttribute('aria-description');
     }
-    if (avatar.nextElementSibling?.dataset.partyAvatarStatus === id) avatar.nextElementSibling.hidden = !live;
+    const label = avatar.closest('.party-member-row')?.querySelector('[data-party-avatar-status]') || avatar.nextElementSibling;
+    if (label?.dataset.partyAvatarStatus === id) label.hidden = !live;
   }
 }
 

@@ -509,6 +509,7 @@ function closeTopmostOverlayOnEsc() {
     return true;
   }
 
+  if (typeof closePartyRoster === 'function' && closePartyRoster(true)) return true;
   const partyPanel = document.getElementById('party-panel');
   if (partyPanel?.classList.contains('open')) {
     if (typeof togglePartyPanel === 'function') togglePartyPanel();
