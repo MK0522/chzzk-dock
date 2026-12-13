@@ -189,11 +189,15 @@ window.chatSettings = (() => {
       return;
     }
     if (active) return;
+    panel.classList.toggle('quick-switch', !document.getElementById('popover-donations')?.classList.contains('hidden'));
     closeAllPopovers(panel.id);
     active = { channel: userChannelId, ready: false };
     render(active);
     panel.classList.remove('hidden');
-    panel.showModal();
+    document.getElementById('menu-item-chatmode')?.classList.add('is-popover-active');
+    panel.show();
+    layoutQuickMenu();
+    closeButton.focus({preventScroll:true});
     panel.scrollTop = 0;
     refresh();
   }
@@ -205,6 +209,8 @@ window.chatSettings = (() => {
     retry.onclick = null;
     panel.close();
     panel.classList.add('hidden');
+    document.getElementById('menu-item-chatmode')?.classList.remove('is-popover-active');
+    layoutQuickMenu();
     if (restoreFocus) document.getElementById('menu-item-chatmode')?.focus({preventScroll: true});
   }
 

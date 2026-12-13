@@ -477,6 +477,10 @@ function closeTopmostOverlayOnEsc() {
     window.chatSettings.close(true);
     return true;
   }
+  if (isShown('popover-donations') && typeof closeQuickDonation === 'function') {
+    closeQuickDonation();
+    return true;
+  }
   const popoverIds = ['channel-popover-menu', 'popover-chatmode', 'popover-donations', 'popover-replay-menu'];
   if (popoverIds.some(isShown)) {
     if (typeof closeAllPopovers === 'function') {
@@ -507,26 +511,30 @@ function closeTopmostOverlayOnEsc() {
 
   const settingsPanel = document.getElementById('settings-panel');
   if (settingsPanel && settingsPanel.classList.contains('open')) {
-    if (typeof toggleSettings === 'function') toggleSettings();
+    if (typeof closeToolPanel === 'function') closeToolPanel('settings-panel', toggleSettings);
+    else if (typeof toggleSettings === 'function') toggleSettings();
     return true;
   }
 
   const urlsPanel = document.getElementById('urls-panel');
   if (urlsPanel && urlsPanel.classList.contains('open')) {
-    if (typeof toggleUrlsPanel === 'function') toggleUrlsPanel();
+    if (typeof closeToolPanel === 'function') closeToolPanel('urls-panel', toggleUrlsPanel);
+    else if (typeof toggleUrlsPanel === 'function') toggleUrlsPanel();
     return true;
   }
 
   if (typeof closePartyRoster === 'function' && closePartyRoster(true)) return true;
   const partyPanel = document.getElementById('party-panel');
   if (partyPanel?.classList.contains('open')) {
-    if (typeof togglePartyPanel === 'function') togglePartyPanel();
+    if (typeof closeToolPanel === 'function') closeToolPanel('party-panel', togglePartyPanel);
+    else if (typeof togglePartyPanel === 'function') togglePartyPanel();
     return true;
   }
 
   const remotePanel = document.getElementById('remote-panel');
   if (remotePanel && remotePanel.classList.contains('open')) {
-    if (typeof toggleRemotePanel === 'function') toggleRemotePanel();
+    if (typeof closeToolPanel === 'function') closeToolPanel('remote-panel', toggleRemotePanel);
+    else if (typeof toggleRemotePanel === 'function') toggleRemotePanel();
     return true;
   }
 
@@ -557,6 +565,7 @@ function toggleSidePanel(panelId, { onOpen, onClose } = {}) {
   });
   const panel = document.getElementById(panelId);
   if (panel) {
+    if (panel.dataset) delete panel.dataset.menuOrigin;
     const isOpen = panel.classList.toggle('open');
     if (isOpen && typeof onOpen === 'function') onOpen(panel);
     if (!isOpen && typeof onClose === 'function') onClose(panel);
