@@ -1029,6 +1029,8 @@ func handleAppSettingsGet(w http.ResponseWriter, r *http.Request) {
 		"dismissed_beta_notices":        st.DismissedBetaNotices,
 		"collapsed_category_sections":   st.CollapsedCategorySections,
 		"overlay_source_columns":        st.OverlaySourceColumns,
+		"donation_banner":               st.DonationBanner == nil || *st.DonationBanner,
+		"remote_card_pulse":             st.RemoteCardPulse == nil || *st.RemoteCardPulse,
 		"show_viewer_count":             st.IsShowViewerCount(),
 		"popup_on_start":                st.IsPopupOnStart(),
 		"notify_on_shutdown":            st.IsNotifyOnShutdown(),
@@ -1042,20 +1044,28 @@ func handleAppSettingsGet(w http.ResponseWriter, r *http.Request) {
 
 var (
 	dockEventsMu     sync.Mutex
-	dockEventSubs    = make(map[chan dockEvent]struct{})
+	dockEventSubs    = make(map[chan dockEvent]bool) // true for same-origin remote feed subscribers
 	serverInstanceID = fmt.Sprintf("%d", time.Now().UnixNano())
 )
 
 type dockEvent struct {
-	name string
-	data string
+	name    string
+	data    string
+	current func() bool // Recheck private feed events after queueing, just before writing.
 }
 
 func broadcastDockEvent(name, data string) {
+	sendDockEvent(dockEvent{name: name, data: data})
+}
+
+func sendDockEvent(event dockEvent) {
 	dockEventsMu.Lock()
-	for ch := range dockEventSubs {
+	for ch, withRemote := range dockEventSubs {
+		if event.name == "remote-feed" && !withRemote {
+			continue
+		}
 		select {
-		case ch <- dockEvent{name: name, data: data}:
+		case ch <- event:
 		default:
 		}
 	}
@@ -1076,15 +1086,20 @@ func handleDockEvents(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
 
-	ch := make(chan dockEvent, 4)
+	withRemote := remoteFeedEnabled(r)
+	ch := make(chan dockEvent, 32)
 	dockEventsMu.Lock()
-	dockEventSubs[ch] = struct{}{}
+	dockEventSubs[ch] = withRemote
 	dockEventsMu.Unlock()
 	defer func() {
 		dockEventsMu.Lock()
 		delete(dockEventSubs, ch)
 		dockEventsMu.Unlock()
 	}()
+
+	if withRemote {
+		defer subscribeRemoteFeed()()
+	}
 
 	writeSSE := func(format string, args ...any) bool {
 		_ = rc.SetWriteDeadline(time.Now().Add(5 * time.Second))
@@ -1109,6 +1124,9 @@ func handleDockEvents(w http.ResponseWriter, r *http.Request) {
 		case <-r.Context().Done():
 			return
 		case event := <-ch:
+			if event.name == "remote-feed" && (event.current == nil || !event.current()) {
+				continue
+			}
 			if !writeSSE("event: %s\ndata: %s\n\n", event.name, event.data) {
 				return
 			}
@@ -1136,6 +1154,12 @@ func handleAppSettingsPut(w http.ResponseWriter, r *http.Request) {
 	if v, ok := patch["theme_mode"].(string); ok {
 		st.SetThemeMode(v)
 		themeUpdated = true
+	}
+	if v, ok := patch["donation_banner"].(bool); ok {
+		st.DonationBanner = &v
+	}
+	if v, ok := patch["remote_card_pulse"].(bool); ok {
+		st.RemoteCardPulse = &v
 	}
 	if v, ok := patch["show_viewer_count"].(bool); ok {
 		st.SetShowViewerCount(v)
@@ -1197,6 +1221,8 @@ func handleAppSettingsPut(w http.ResponseWriter, r *http.Request) {
 	changedControls := map[string]any{}
 	for field, value := range map[string]any{
 		"font_scale":             st.FontScale,
+		"donation_banner":        st.DonationBanner == nil || *st.DonationBanner,
+		"remote_card_pulse":      st.RemoteCardPulse == nil || *st.RemoteCardPulse,
 		"show_viewer_count":      st.IsShowViewerCount(),
 		"popup_on_start":         st.IsPopupOnStart(),
 		"notify_on_shutdown":     st.IsNotifyOnShutdown(),

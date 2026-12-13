@@ -7,7 +7,7 @@
   const savedSettingsControls = new Set([
     'input-font-scale-pct', 'slider-font-scale', 'toggle-show-viewer-count', 'toggle-popup-on-start',
     'toggle-shutdown-notify', 'toggle-enable-gpu', 'toggle-external-browser', 'toggle-beta-updates',
-    'toggle-auto-check-update'
+    'toggle-auto-check-update', 'toggle-donation-banner', 'toggle-remote-card-pulse'
   ]);
   const modals = {
     'modal-preset-load': [() => openPresetLoadModal(), () => closePresetLoadModal()],
