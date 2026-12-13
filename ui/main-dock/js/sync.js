@@ -105,7 +105,7 @@
     }
     for (const control of document.querySelectorAll('input[id],select[id],textarea[id]')) {
       if (control.closest('#party-donation-draft')) continue;
-      if (savedSettingsControls.has(control.id)) continue;
+      if (control.id.startsWith('dsetting-') || savedSettingsControls.has(control.id)) continue;
       if (control.type === 'file' || control.type === 'password' || control.readOnly || /cookie|stream.?key|nid_|password|token|invite/i.test(control.id)) continue;
       state.controls[control.id] = {value:control.value, checked:control.checked};
     }
@@ -191,7 +191,7 @@
       if (state.tagInput) openTagInput(); else closeTagInput();
     }
     for (const [id, value] of Object.entries(state.controls || {})) {
-      if (savedSettingsControls.has(id)) continue;
+      if (id.startsWith('dsetting-') || savedSettingsControls.has(id)) continue;
       const control = el(id);
       if (!control || !['INPUT','SELECT','TEXTAREA'].includes(control.tagName) || control.type === 'file' || control.type === 'password' || control.readOnly) continue;
       control.value = value.value;

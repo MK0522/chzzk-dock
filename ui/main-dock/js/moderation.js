@@ -19,7 +19,6 @@ var revenuePrivacyState = { total: true, settlement: true, count: true };
 var revenueCache = {};
 var cachedNewsFeeds = [];
 var currentPartyInfo = null;
-var cachedSubscriptionSetting = null;
 var isRemoteAlertPaused = false;
 var activeRemoteTab = 'all';
 var activeMissionSort = 'LATEST';
@@ -82,7 +81,7 @@ const POPOVER_REGISTRY = [
   },
   {
     id: 'popover-donations',
-    triggerIds: ['menu-item-donations', 'menu-drawer', 'menu-left-popover'],
+    triggerIds: ['menu-item-donations', 'menu-drawer', 'menu-left-popover', 'modal-dsetting-chat', 'modal-dsetting-video', 'modal-dsetting-mission', 'modal-dsetting-sub', 'modal-custom-confirm'],
     onClose: () => closeMenuLeftPopoverEntry('popover-donations')
   },
   {
@@ -278,7 +277,6 @@ async function refreshDonationsAndRevenue(silent = false) {
   if (icon) icon.classList.add('animate-spin');
   try {
     await fetchDonationsAndChatMode(silent);
-    if (!silent) showToast('후원 설정 갱신 완료', 'success');
   } finally {
     if (icon) setTimeout(() => icon.classList.remove('animate-spin'), 350);
   }
@@ -2522,471 +2520,478 @@ async function endPartySubmit(status) {
   }
 }
 
-// ===== 금액 자동 콤마 포맷팅 헬퍼 함수 =====
-function formatAmountInput(el) {
-  if (!el) return;
-  const raw = el.value.replace(/[^0-9]/g, '');
-  if (!raw) {
-    el.value = '';
-    return;
-  }
-  el.value = Number(raw).toLocaleString();
-}
-
-function parseFormattedAmount(val) {
-  if (!val) return 0;
-  return Number(String(val).replace(/[^0-9]/g, '')) || 0;
-}
-
-// ===== 스팸 영상 필터 단계별 설명 및 UI 동기화 =====
-const SPAM_LEVEL_DESCS = {
-  0: '제한없음 (모든 유튜브 영상 가능)',
-  1: '조회수 2,000 이상 & 좋아요 200개 이상',
-  2: '조회수 30,000 이상 & 좋아요 5,000개 이상',
-  3: '조회수 300,000 이상 & 좋아요 10,000개 이상'
+const DONATION_TYPES = {
+  chat: { target: 'chat', name: '채팅 후원', fields: {
+    min: ['min-amount', 'minCurrencyPayAmount'], exposure: ['exposure', 'exposureDonationAmount'], envelope: ['envelope', 'useLargeDonationEnvelope']
+  }},
+  video: { target: 'video', name: '영상 후원', fields: {
+    min: ['min-cheese', 'minCurrencyPayAmount'], per: ['sec-cheese', 'payAmountPerSecond'], duration: ['max-duration', 'maxDurationLength'],
+    auto: ['autoplay', 'isAutoPlay'], title: ['title', 'isTitleExpose'], filter: ['spam', 'spamFilterLevel']
+  }},
+  mission: { target: 'mission', name: '미션 후원', fields: {
+    min: ['min-amount', 'minCurrencyPayAmount'], rate: ['fail-rate', 'failCheeringRate'], show: ['exposure', 'exposureAmount']
+  }},
+  sub: { target: 'subscription', name: '구독 알림', fields: {
+    alarm: ['alert-vol', 'alertVolume'], tts: ['tts-active', 'ttsActive'], volume: ['tts-vol', 'ttsVolume']
+  }}
 };
 
-function updateSpamFilterUI(val) {
-  const level = Number(val) || 0;
-  const lbl = document.getElementById('dsetting-spam-level-label');
-  const desc = document.getElementById('dsetting-spam-desc-text');
-  if (lbl) lbl.textContent = level + '레벨';
-  if (desc) {
-    desc.textContent = SPAM_LEVEL_DESCS[level] || '제한없음';
-    if (level === 0) desc.className = 'font-medium text-slate-300';
-    else if (level === 1) desc.className = 'font-medium text-emerald-400';
-    else if (level === 2) desc.className = 'font-medium text-amber-400';
-    else desc.className = 'font-medium text-rose-400';
-  }
+let donationEditor = null;
+let donationRevision = 0;
+let donationSwitches = new Set();
+
+function donationToggle(type) {
+  return document.getElementById(type === 'sub' ? 'toggle-sub-alert' : `toggle-${type}-donation`);
 }
 
-// ===== 구독 활성화 여부 확인 및 잠금 UI =====
-async function checkChannelMonetization() {
-  try {
-    const res = await chzzkApi.getProfile();
-    if (res.ok) {
-      const profile = await res.json();
-      return !!profile.subscriptionAvailable;
+function resetDonationAccountState() {
+  donationRevision++;
+  if (donationEditor?.confirming) window.__resolveConfirmModal?.(false);
+  donationEditor?.modal.classList.add('hidden');
+  closeMenuLeftPopoverEntry('popover-donations');
+  donationEditor = null;
+  donationSwitches = new Set();
+  const errors = document.getElementById('donation-menu-failures');
+  if (errors) {
+    errors.textContent = '';
+    errors.hidden = true;
+  }
+  for (const type of Object.keys(DONATION_TYPES)) {
+    const el = donationToggle(type);
+    if (el) {
+      el.checked = false;
+      el.disabled = true;
     }
-  } catch (e) {}
-  return false;
+    if (type !== 'sub') currentDonationState[type + 'DonationActive'] = false;
+  }
+  updateDonationDetailButtonsState();
+}
+
+function donationFailure(box, key, title, hint, retry) {
+  if (!box) return;
+  box.querySelector(`[data-retry="${key}"]`)?.closest('.failure').remove();
+  if (title) {
+    box.append(domEl('div', { className: 'failure', attrs: { role: 'alert' } },
+      domEl('div', {}, domEl('strong', { text: title }), domEl('span', { text: hint })),
+      domEl('button', { type: 'button', className: 'retry', text: '재시도', dataset: { retry: key },
+        attrs: { 'aria-label': title + ' 재시도' }, on: { click: retry } })));
+  }
+  box.hidden = !box.childElementCount;
 }
 
 function updateDonationDetailButtonsState() {
-  const chatOn = !!document.getElementById('toggle-chat-donation')?.checked;
-  const vidOn = !!document.getElementById('toggle-video-donation')?.checked;
-  const misOn = !!document.getElementById('toggle-mission-donation')?.checked;
-  const subOn = !!document.getElementById('toggle-sub-alert')?.checked;
-
-  syncBtnState('btn-dsetting-chat', chatOn, '채팅 후원');
-  syncBtnState('btn-dsetting-video', vidOn, '영상 후원');
-  syncBtnState('btn-dsetting-mission', misOn, '미션 후원');
-  syncBtnState('btn-dsetting-sub', subOn, '구독 알림');
-}
-
-function syncBtnState(btnId, enabled, name) {
-  const btn = document.getElementById(btnId);
-  if (!btn) return;
-  btn.disabled = !enabled;
-  btn.className = 'donation-row-setting-btn';
-  btn.title = enabled ? `${name} 세부 설정 열기` : `${name} 활성화 시 설정 가능`;
-}
-
-async function toggleSubAlertFromMain(checked) {
-  const el = document.getElementById('toggle-sub-alert');
-
-  if (checked) {
-    const isQualified = await checkChannelMonetization();
-    if (!isQualified) {
-      if (el) el.checked = false;
-      showToast('구독 설정 잠김', 'warn', '현재 채널은 루키(ROOKIE) 회원입니다. 구독 알림 설정은 프로(PRO) 또는 파트너 등급 전용 기능입니다.', { replace: true });
-      updateDonationDetailButtonsState();
-      return;
-    }
+  for (const [type, config] of Object.entries(DONATION_TYPES)) {
+    const toggle = donationToggle(type);
+    const btn = document.getElementById('btn-dsetting-' + type);
+    if (!btn) continue;
+    btn.disabled = !toggle?.checked || toggle.disabled;
+    btn.title = btn.disabled ? config.name + ' 활성화 시 설정 가능' : config.name + ' 세부 설정 열기';
   }
+}
 
-  await toggleSubAlertActive(checked);
-  updateDonationDetailButtonsState();
+async function checkChannelMonetization() {
+  const res = await chzzkApi.getProfile();
+  if (!res.ok) throw new Error('구독 권한 조회 실패');
+  return !!(await res.json()).subscriptionAvailable;
+}
+
+function donationValues(type, d) {
+  if (!d || typeof d !== 'object' || !Object.keys(d).length) return null;
+  const min = Number(d.minCurrencyPayAmount ?? d.chatMinCurrencyPayAmount ?? 1000);
+  switch (type) {
+    case 'chat':
+      return { min, exposure: Number(d.exposureDonationAmount) > 0,
+        envelope: !!(d.useLargeDonationEnvelope ?? d.allowHighDonationEnvelope) };
+    case 'video':
+      if (![0, 1, 2, 3].includes(Number(d.spamFilterLevel ?? 0))) return null;
+      return { min, per: Number(d.payAmountPerSecond ?? 30), duration: Number(d.maxDurationLength ?? 60),
+        auto: !!d.isAutoPlay, title: !!d.isTitleExpose, filter: Number(d.spamFilterLevel ?? 0) };
+    case 'mission':
+      return { min, rate: Number(d.failCheeringRate ?? 10), show: d.exposureAmount !== false };
+    case 'sub':
+      return { alarm: Number(d.alertVolume ?? 70), tts: !!d.ttsActive, volume: Number(d.ttsVolume ?? 70) };
+  }
+}
+
+function setDonationFields(type, values) {
+  for (const [key, [suffix]] of Object.entries(DONATION_TYPES[type].fields)) {
+    const el = document.getElementById('dsetting-' + type + '-' + suffix);
+    const value = values[key];
+    if (key === 'filter') {
+      const radio = el.querySelector('input[value="' + value + '"]');
+      if (radio) radio.checked = true;
+    } else if (typeof value === 'boolean') el.checked = value;
+    else el.value = key === 'min' || key === 'per' ? value.toLocaleString('ko-KR') : value;
+  }
+}
+
+function donationEditorCurrent(editor) {
+  return editor === donationEditor && editor.channel === userChannelId;
 }
 
 async function openDonationModal(type) {
   if (typeof checkLoginGuard === 'function' && !checkLoginGuard('후원 설정')) return;
-  if (type === 'sub') {
-    const isQualified = await checkChannelMonetization();
-    if (!isQualified) {
-      showToast('구독 기능 잠김', 'warn', '현재 채널은 루키(ROOKIE) 회원입니다. 구독 설정은 프로 또는 파트너 등급 전용 기능입니다.');
+  const modal = document.getElementById('modal-dsetting-' + type);
+  if (!modal || !userChannelId || donationEditor || donationSwitches.size) return;
+  const editor = { type, modal, channel: userChannelId, errors: modal.querySelector('.failures'), busy: false };
+  donationEditor = editor;
+  modal.classList.remove('hidden');
+  const close = modal.querySelector('.x');
+  if (close) {
+    modal.tabIndex = -1;
+    modal.onclick = event => {
+      if (event.target === modal) closeDonationModal(type);
+    };
+    modal.onkeydown = event => {
+      if (event.key !== 'Tab') return;
+      const available = [...modal.querySelectorAll('input:enabled, button:enabled')]
+        .filter(el => el.getClientRects().length && (el.type !== 'radio' || el.checked));
+      const boundary = event.shiftKey ? available[0] : available.at(-1);
+      if (event.target === modal || event.target === boundary) {
+        event.preventDefault();
+        (event.shiftKey ? available.at(-1) : available[0])?.focus();
+      }
+    };
+    close.disabled = false;
+    close.onclick = () => closeDonationModal(type);
+    close.focus();
+    modal.querySelector('.save').onclick = () => saveDonationChanges(editor);
+    modal.querySelector('.restore').onclick = () => {
+      setDonationFields(type, editor.saved);
+      changedDonationField(editor);
+    };
+    modal.oninput = event => {
+      const el = event.target;
+      const key = el.dataset.key;
+      if (!key || !editor.saved || editor.busy) return;
+      if (type === 'chat' && key !== 'min') {
+        saveDonationChanges(editor, key, el.checked);
+        return;
+      }
+      if (key === 'min' || key === 'per') formatDonationAmount(el);
+      changedDonationField(editor);
+    };
+    for (const btn of modal.querySelectorAll('[data-shift]')) {
+      btn.onclick = () => {
+        const rate = modal.querySelector('[data-key="rate"]');
+        const value = Number(rate.value) || editor.saved.rate;
+        rate.value = Math.min(90, Math.max(10, Math.round(value / 5) * 5 + Number(btn.dataset.shift)));
+        changedDonationField(editor);
+      };
+    }
+  }
+  await loadDonationEditor(editor);
+}
+
+async function loadDonationEditor(editor) {
+  if (!donationEditorCurrent(editor)) return;
+  const { type, modal, channel, errors } = editor;
+  const loading = modal.querySelector('.loading');
+  const main = modal.querySelector('main');
+  const footer = modal.querySelector('footer');
+  if (main) {
+    errors.textContent = '';
+    errors.hidden = main.hidden = true;
+    if (footer) footer.hidden = true;
+    const banner = modal.querySelector('.banner');
+    if (banner) banner.hidden = true;
+    loading.hidden = false;
+  }
+  try {
+    if (type === 'sub') {
+      const qualified = await checkChannelMonetization();
+      if (!donationEditorCurrent(editor)) return;
+      if (!qualified) {
+        closeDonationModal(type);
+        showToast('구독 기능 잠김', 'warn', '구독 설정은 프로 또는 파트너 등급 전용 기능입니다.');
+        return;
+      }
+    }
+    const res = await chzzkApi.getDonationDetails(channel);
+    if (!res.ok) throw new Error('후원 설정 조회 실패');
+    const details = await res.json();
+    if (!donationEditorCurrent(editor)) return;
+    donationRevision++;
+    for (const [kind, config] of Object.entries(DONATION_TYPES)) {
+      const data = details[config.target];
+      const values = donationValues(kind, data);
+      if (values) setDonationFields(kind, values);
+      if (kind === type) editor.saved = values;
+      const active = kind === 'sub' ? data?.alertActive : data?.donationActive;
+      if (typeof active !== 'boolean') continue;
+      donationToggle(kind).checked = active;
+      donationToggle(kind).disabled = false;
+      if (kind !== 'sub') currentDonationState[kind + 'DonationActive'] = active;
+    }
+    updateDonationDetailButtonsState();
+    if (!editor.saved) throw new Error('세부 설정 누락');
+    if (!main) return;
+    loading.hidden = true;
+    main.hidden = false;
+    main.scrollTop = 0;
+    if (footer) footer.hidden = false;
+    renderDonationEditor(editor);
+  } catch {
+    if (!donationEditorCurrent(editor)) return;
+    if (loading) loading.hidden = true;
+    if (main) main.hidden = true;
+    if (footer) footer.hidden = true;
+    donationFailure(errors, 'load', '불러오기 실패', '설정을 다시 불러와 주세요.', () => loadDonationEditor(editor));
+  }
+}
+
+async function closeDonationModal(type) {
+  const editor = donationEditor;
+  if (!editor || editor.type !== type || editor.busy || editor.confirming) return;
+  if (editor.dirty && donationEditorCurrent(editor)) {
+    editor.confirming = true;
+    const discard = await showConfirmModal({
+      title: '저장하지 않고 닫을까요?', message: '저장하지 않은 변경 사항이 사라집니다.',
+      confirmText: '변경 버리기', cancelText: '계속 수정', danger: true
+    });
+    editor.confirming = false;
+    if (editor !== donationEditor) return;
+    if (!discard) {
+      editor.modal.querySelector('.x').focus();
       return;
     }
   }
-  const modal = document.getElementById(`modal-dsetting-${type}`);
-  if (!modal) return;
-  modal.classList.remove('hidden');
-  await loadAllDonationSettings();
-}
-
-function closeDonationModal(type) {
-  const modal = document.getElementById(`modal-dsetting-${type}`);
-  if (modal) modal.classList.add('hidden');
+  editor.modal.classList.add('hidden');
+  donationEditor = null;
+  document.getElementById('btn-dsetting-' + type)?.focus();
   fetchDonationsAndChatMode(true);
 }
 
-async function loadAllDonationSettings() {
-  if (!userChannelId) return;
-  try {
-    const res = await chzzkApi.getDonationDetails();
-    if (!res.ok) return;
-    const details = await res.json();
-
-    if (details.chat) {
-      const d = details.chat;
-      if (typeof d.donationActive === 'boolean') {
-        currentDonationState.chatDonationActive = d.donationActive;
-        const elChatToggle = document.getElementById('toggle-chat-donation');
-        if (elChatToggle) elChatToggle.checked = d.donationActive;
-      }
-      const chatMin = document.getElementById('dsetting-chat-min-amount');
-      const chatExposure = document.getElementById('dsetting-chat-exposure');
-      const chatEnvelope = document.getElementById('dsetting-chat-envelope');
-      const minVal = d.minCurrencyPayAmount || d.chatMinCurrencyPayAmount || 1000;
-      if (chatMin) chatMin.value = Number(minVal).toLocaleString();
-      if (chatExposure) chatExposure.checked = Number(d.exposureDonationAmount) > 0;
-      if (chatEnvelope) chatEnvelope.checked = d.useLargeDonationEnvelope !== false && (d.useLargeDonationEnvelope === true || d.allowHighDonationEnvelope === true);
-    }
-
-    if (details.video) {
-      const d = details.video;
-      if (typeof d.donationActive === 'boolean') {
-        currentDonationState.videoDonationActive = d.donationActive;
-        const elVidToggle = document.getElementById('toggle-video-donation');
-        if (elVidToggle) elVidToggle.checked = d.donationActive;
-      }
-      const vidMin = document.getElementById('dsetting-video-min-cheese');
-      const vidSec = document.getElementById('dsetting-video-sec-cheese');
-      const vidDur = document.getElementById('dsetting-video-max-duration');
-      const vidAuto = document.getElementById('dsetting-video-autoplay');
-      const vidTitle = document.getElementById('dsetting-video-title');
-      const vidSpam = document.getElementById('dsetting-video-spam');
-
-      if (vidMin) vidMin.value = Number(d.minCurrencyPayAmount || 1000).toLocaleString();
-      if (vidSec) vidSec.value = d.payAmountPerSecond || 30;
-      if (vidDur) vidDur.value = d.maxDurationLength || 60;
-      if (vidAuto) vidAuto.checked = !!d.isAutoPlay;
-      if (vidTitle) vidTitle.checked = !!d.isTitleExpose;
-      if (vidSpam) {
-        vidSpam.value = d.spamFilterLevel || 0;
-        updateSpamFilterUI(vidSpam.value);
-      }
-    }
-
-    if (details.mission) {
-      const d = details.mission;
-      if (typeof d.donationActive === 'boolean') {
-        currentDonationState.missionDonationActive = d.donationActive;
-        const elMisToggle = document.getElementById('toggle-mission-donation');
-        if (elMisToggle) elMisToggle.checked = d.donationActive;
-      }
-      const misActive = document.getElementById('dsetting-mission-active');
-      const misMin = document.getElementById('dsetting-mission-min-amount');
-      const misFail = document.getElementById('dsetting-mission-fail-rate');
-      const misExposure = document.getElementById('dsetting-mission-exposure');
-
-      if (misActive) misActive.checked = d.donationActive !== false;
-      if (misMin) misMin.value = Number(d.minCurrencyPayAmount || 1000).toLocaleString();
-      if (misFail) misFail.value = d.failCheeringRate || 10;
-      if (misExposure) misExposure.checked = d.exposureAmount !== false;
-    }
-
-    if (details.subscription) {
-      const d = details.subscription;
-      cachedSubscriptionSetting = d;
-      if (typeof d.alertActive === 'boolean') {
-        const elSubToggle = document.getElementById('toggle-sub-alert');
-        if (elSubToggle) elSubToggle.checked = d.alertActive;
-      }
-      const subAlertVol = document.getElementById('dsetting-sub-alert-vol');
-      const subAlertVolLbl = document.getElementById('dsetting-sub-alert-vol-label');
-      const subTtsActive = document.getElementById('dsetting-sub-tts-active');
-      const subTtsVol = document.getElementById('dsetting-sub-tts-vol');
-      const subTtsVolLbl = document.getElementById('dsetting-sub-tts-vol-label');
-
-      if (subAlertVol) {
-        subAlertVol.value = d.alertVolume != null ? d.alertVolume : 70;
-        if (subAlertVolLbl) subAlertVolLbl.textContent = subAlertVol.value + '%';
-      }
-      if (subTtsActive) subTtsActive.checked = !!d.ttsActive;
-      if (subTtsVol) {
-        subTtsVol.value = d.ttsVolume != null ? d.ttsVolume : 70;
-        if (subTtsVolLbl) subTtsVolLbl.textContent = subTtsVol.value + '%';
-      }
-    }
-    updateDonationDetailButtonsState();
-  } catch (e) {
-    console.error('loadAllDonationSettings failed:', e);
-  }
+function formatDonationAmount(el) {
+  const digits = el.value.replaceAll(',', '');
+  if (!/^\d+$/.test(digits) || !Number.isSafeInteger(Number(digits))) return;
+  const tail = el.value.slice(el.selectionStart).replaceAll(',', '').length;
+  el.value = Number(digits).toLocaleString('ko-KR');
+  let caret = el.value.length;
+  for (let i = 0; caret && i < tail;) if (el.value[--caret] !== ',') i++;
+  el.setSelectionRange(caret, caret);
 }
 
-async function saveChatDonationCondition() {
-  if (!userChannelId) return;
-  const minEl = document.getElementById('dsetting-chat-min-amount');
-  const minVal = parseFormattedAmount(minEl?.value) || 1000;
-  const isChatActive = document.getElementById('toggle-chat-donation') ? document.getElementById('toggle-chat-donation').checked : (currentDonationState.chatDonationActive !== false);
-
-  try {
-    const res = await chzzkApi.saveDonationDetailChat({
-      donationActive: isChatActive,
-      minCurrencyPayAmount: minVal
-    });
-    if (!res.ok) {
-      const errData = await res.json().catch(() => ({}));
-      showToast('후원 조건 설정 저장 실패', 'error', errData.message || `서버 응답 오류 (HTTP ${res.status})`, { replace: true });
-      return;
-    }
-    showToast('💾 후원 조건 설정 저장', 'success', `최소 후원 금액: ${minVal.toLocaleString()} 치즈`, { replace: true });
-  } catch (e) {
-    showToast('오류 발생', 'error', e.message);
-  }
+function donationInputError(type, key, n) {
+  if (!Number.isSafeInteger(n) || n < 1) return '1 이상의 정수를 입력해 주세요.';
+  if (key === 'min' && type === 'chat' && n < 1000) return '최소 1,000치즈부터 가능합니다.';
+  if (key === 'duration' && n > 600) return '1~600초 사이로 입력해 주세요.';
+  if (key === 'rate' && (n < 10 || n > 90 || n % 5)) return '10~90% 사이에서 5씩 조절해 주세요.';
+  return '';
 }
 
-async function toggleChatExposure(checked) {
-  if (!userChannelId) return;
-  const el = document.getElementById('dsetting-chat-exposure');
-  try {
-    const res = await chzzkApi.saveDonationDetailChat({ exposureDonationAmount: checked ? 1000 : 0 });
-    if (!res.ok) {
-      if (el) el.checked = !checked;
-      const errData = await res.json().catch(() => ({}));
-      showToast('후원 금액 표시 설정 실패', 'error', errData.message || `서버 응답 오류 (HTTP ${res.status})`, { replace: true });
-      return;
-    }
-    showToast('후원 금액 표시 설정', 'info', checked ? '채팅창에 후원 금액을 표시합니다.' : '채팅창 후원 금액을 숨깁니다.', { replace: true });
-  } catch (e) {
-    if (el) el.checked = !checked;
-    showToast('오류 발생', 'error', e.message);
-  }
+function changedDonationField(editor) {
+  editor.notice = '';
+  donationFailure(editor.errors, 'draft');
+  renderDonationEditor(editor);
 }
 
-async function toggleEnvelope(checked) {
-  if (!userChannelId) return;
-  const el = document.getElementById('dsetting-chat-envelope');
-  const isChatActive = document.getElementById('toggle-chat-donation') ? document.getElementById('toggle-chat-donation').checked : (currentDonationState.chatDonationActive !== false);
-  try {
-    const res = await chzzkApi.saveDonationDetailChat({
-      donationActive: isChatActive,
-      useLargeDonationEnvelope: checked
-    });
-    if (!res.ok) {
-      if (el) el.checked = !checked;
-      const errData = await res.json().catch(() => ({}));
-      showToast('고액 후원 봉투 설정 실패', 'error', errData.message || `서버 응답 오류 (HTTP ${res.status})`, { replace: true });
-      return;
-    }
-    showToast('고액 후원 봉투', 'info', checked ? '고액 후원 봉투 기능을 허용합니다.' : '고액 후원 봉투 기능을 차단합니다.', { replace: true });
-  } catch (e) {
-    if (el) el.checked = !checked;
-    showToast('오류 발생', 'error', e.message);
-  }
-}
-
-async function saveVideoDonationSetting() {
-  if (!userChannelId) return;
-  const minCheese = parseFormattedAmount(document.getElementById('dsetting-video-min-cheese')?.value) || 1000;
-  const secCheese = Number(document.getElementById('dsetting-video-sec-cheese')?.value) || 30;
-  const maxDur = Number(document.getElementById('dsetting-video-max-duration')?.value) || 60;
-  const autoPlay = !!document.getElementById('dsetting-video-autoplay')?.checked;
-  const titleExp = !!document.getElementById('dsetting-video-title')?.checked;
-  const spamLevel = Number(document.getElementById('dsetting-video-spam')?.value) || 0;
-  const isVideoActive = document.getElementById('toggle-video-donation') ? document.getElementById('toggle-video-donation').checked : (currentDonationState.videoDonationActive !== false);
-
-  try {
-    const res = await chzzkApi.saveDonationDetailVideo({
-      donationActive: isVideoActive,
-      minCurrencyPayAmount: minCheese,
-      payAmountPerSecond: secCheese,
-      maxDurationLength: maxDur,
-      isAutoPlay: autoPlay,
-      isTitleExpose: titleExp,
-      spamFilterLevel: spamLevel
-    });
-    if (!res.ok) {
-      const errData = await res.json().catch(() => ({}));
-      showToast('영상 후원 설정 저장 실패', 'error', errData.message || `서버 응답 오류 (HTTP ${res.status})`, { replace: true });
-      return;
-    }
-    showToast('💾 영상 후원 설정 저장 완료', 'success', '영상 후원 규칙이 성공적으로 반영되었습니다.', { replace: true });
-  } catch (e) {
-    showToast('오류 발생', 'error', e.message);
-  }
-}
-
-async function saveMissionDonationSetting() {
-  if (!userChannelId) return;
-  const minAmount = parseFormattedAmount(document.getElementById('dsetting-mission-min-amount')?.value) || 1000;
-  let failRate = Number(document.getElementById('dsetting-mission-fail-rate')?.value);
-  if (isNaN(failRate) || failRate < 10) failRate = 10;
-  if (failRate > 90) failRate = 90;
-  const exposure = !!document.getElementById('dsetting-mission-exposure')?.checked;
-  const misActiveEl = document.getElementById('dsetting-mission-active');
-  const isMissionActive = misActiveEl ? !!misActiveEl.checked : (document.getElementById('toggle-mission-donation') ? document.getElementById('toggle-mission-donation').checked : (currentDonationState.missionDonationActive !== false));
-
-  try {
-    const res = await chzzkApi.saveDonationDetailMission({
-      donationActive: isMissionActive,
-      minCurrencyPayAmount: minAmount,
-      failCheeringRate: failRate,
-      exposureAmount: exposure
-    });
-
-    if (!res.ok) {
-      const errData = await res.json().catch(() => ({}));
-      throw new Error(errData.message || `치지직 서버 응답 오류 (HTTP ${res.status})`);
-    }
-
-    const mainToggle = document.getElementById('toggle-mission-donation');
-    if (mainToggle) mainToggle.checked = isMissionActive;
-    currentDonationState.missionDonationActive = isMissionActive;
-    updateDonationDetailButtonsState();
-
-    showToast('💾 미션 후원 설정 저장 완료', 'success', '미션 후원 규칙이 성공적으로 반영되었습니다.', { replace: true });
-  } catch (e) {
-    showToast('오류 발생', 'error', e.message);
-  }
-}
-
-async function toggleSubAlertActive(checked) {
-  try {
-    const res = await chzzkApi.toggleDonation('subscription', checked);
-    if (res.ok) {
-      const don = await res.json();
-      if (cachedSubscriptionSetting) cachedSubscriptionSetting.alertActive = don.subscription;
-      const mainEl = document.getElementById('toggle-sub-alert');
-      if (mainEl) mainEl.checked = !!don.subscription;
-      updateDonationDetailButtonsState();
-      showToast(don.subscription ? '⭐ 구독 알림 켜짐' : '⭐ 구독 알림 꺼짐', 'info', `구독 알림이 ${don.subscription ? '활성화' : '비활성화'}되었습니다.`, { replace: true });
+function renderDonationEditor(editor) {
+  const { type, modal, saved, busy, errors } = editor;
+  const values = {};
+  let invalid = false;
+  for (const el of modal.querySelectorAll('[data-key]')) {
+    const key = el.dataset.key;
+    el.disabled = !!busy;
+    if (el.type === 'checkbox') values[key] = el.checked;
+    else if (el.type === 'radio') {
+      if (el.checked) values[key] = Number(el.value);
+    } else if (el.type === 'range') {
+      values[key] = Number(el.value);
+      document.getElementById(el.id + '-label').textContent = el.value + '%';
+      el.style.setProperty('--p', el.value + '%');
     } else {
-      const mainEl = document.getElementById('toggle-sub-alert');
-      if (mainEl) mainEl.checked = !checked;
-      updateDonationDetailButtonsState();
-      const data = await res.json().catch(() => ({}));
-      showToast('구독 알림 설정 실패', 'error', data.message || '상태 변경 실패', { replace: true });
+      const digits = key === 'min' || key === 'per' ? el.value.replaceAll(',', '') : el.value;
+      values[key] = /^\d+$/.test(digits) ? Number(digits) : NaN;
+      const error = document.getElementById(el.id + '-error');
+      const hint = donationInputError(type, key, values[key]);
+      error.textContent = hint;
+      error.hidden = !hint;
+      el.setAttribute('aria-invalid', String(!!hint));
+      el.classList.toggle('long', el.value.length >= 8);
+      el.classList.toggle('extra', el.value.length > 9);
+      if (hint) invalid = true;
     }
-  } catch (e) {
-    const mainEl = document.getElementById('toggle-sub-alert');
-    if (mainEl) mainEl.checked = !checked;
-    updateDonationDetailButtonsState();
-    showToast('오류 발생', 'error', e.message);
   }
+  if (type === 'video') {
+    const limits = [null, ['2,000', '200'], ['30,000', '5,000'], ['300,000', '10,000']][values.filter];
+    modal.querySelector('.all').hidden = !limits;
+    const criteria = modal.querySelector('.criteria');
+    if (limits) {
+      criteria.replaceChildren(
+        domEl('div', {}, '조회수', domEl('b', { text: limits[0] + '회 이상' })),
+        domEl('div', {}, '좋아요', domEl('b', { text: limits[1] + '개 이상' })));
+    } else criteria.textContent = '모든 유튜브 영상을 허용합니다.';
+  } else if (type === 'mission') {
+    const { min, rate } = values;
+    for (const bt of modal.querySelectorAll('[data-shift]')) {
+      bt.disabled = !!busy || (bt.dataset.shift === '-5' ? rate <= 10 : rate >= 90);
+    }
+    const example = modal.querySelector('.example');
+    if (invalid) example.textContent = '입력값을 확인하면 예시가 표시됩니다.';
+    else {
+      const base = Math.max(5000, Math.ceil(min / 1000) * 1000);
+      const amount = (base / 100) * rate;
+      example.replaceChildren(
+        domEl('p', { text: `예시 · ${base.toLocaleString('ko-KR')}치즈 후원 시` }),
+        domEl('p', {}, '응원금 ', domEl('b', { text: Math.max(1000, amount).toLocaleString('ko-KR') + '치즈' }),
+          amount < 1000 ? ' · 최소 금액 적용' : ` · ${rate}% 적용`));
+    }
+  } else if (type === 'sub') {
+    modal.querySelector('[data-key="volume"]').disabled = !!busy || !values.tts;
+    modal.querySelector('#dsetting-sub-tts-off').hidden = values.tts;
+  }
+
+  const changes = Object.entries(values).filter(([key, value]) =>
+    (type !== 'chat' || key === 'min') && value !== saved[key]);
+  editor.dirty = changes.length > 0;
+  editor.changes = invalid ? null : Object.fromEntries(changes);
+  const save = modal.querySelector('.save');
+  save.disabled = !!busy || invalid || !editor.dirty || !!errors.querySelector('[data-retry="draft"]');
+  save.textContent = busy === 'draft' ? '저장 중' : type === 'chat' ? '금액 저장' : '저장';
+  modal.querySelector('.restore').hidden = !editor.dirty;
+  for (const btn of modal.querySelectorAll('.restore, .x, .retry')) btn.disabled = !!busy;
+  const state = modal.querySelector('.state');
+  state.dataset.status = busy === 'draft' ? 'busy' : invalid ? 'error' : editor.notice ? 'ok' : '';
+  state.textContent = busy === 'draft' ? '저장 중…' : invalid ? '입력값 확인' : editor.notice ||
+    (editor.dirty ? type === 'chat' ? '금액 변경됨' : changes.length + '개 변경' : type === 'chat' ? '최소 1,000치즈' : '변경 없음');
 }
 
-async function saveSubscriptionSetting() {
-  if (!userChannelId) return;
-  const mainSubToggle = document.getElementById('toggle-sub-alert');
-  const alertActive = mainSubToggle ? !!mainSubToggle.checked : (cachedSubscriptionSetting?.alertActive !== false);
-  const rawAlertVol = document.getElementById('dsetting-sub-alert-vol')?.value;
-  const parsedAlertVol = Number(rawAlertVol);
-  const alertVol = (rawAlertVol !== undefined && rawAlertVol !== '' && Number.isFinite(parsedAlertVol)) ? parsedAlertVol : 70;
-  const ttsActive = !!document.getElementById('dsetting-sub-tts-active')?.checked;
-  const rawTtsVol = document.getElementById('dsetting-sub-tts-vol')?.value;
-  const parsedTtsVol = Number(rawTtsVol);
-  const ttsVol = (rawTtsVol !== undefined && rawTtsVol !== '' && Number.isFinite(parsedTtsVol)) ? parsedTtsVol : 70;
-
-  const payload = Object.assign({}, cachedSubscriptionSetting || {}, {
-    alertActive,
-    alertVolume: alertVol,
-    ttsActive,
-    ttsVolume: ttsVol
-  });
-
+async function saveDonationChanges(editor, key = 'draft', checked) {
+  if (!donationEditorCurrent(editor) || editor.busy || !editor.saved) return;
+  const { type, modal, errors, channel } = editor;
+  const instant = key !== 'draft';
+  if (!instant && (!editor.changes || !editor.dirty)) return;
+  const changes = instant ? { [key]: checked } : editor.changes;
+  const payload = {};
+  for (const [field, value] of Object.entries(changes)) {
+    const [, prop] = DONATION_TYPES[type].fields[field];
+    payload[prop] = field === 'exposure' ? (value ? 1000 : 0) : value;
+  }
+  const title = instant ? (key === 'exposure' ? '금액 표시' : '고액 봉투') :
+    { chat: '후원 금액', video: '영상 설정', mission: '미션 설정', sub: '구독 알림' }[type];
+  const banner = modal.querySelector('.banner');
+  const toggle = instant && modal.querySelector(`[data-key="${key}"]`);
+  const focus = document.activeElement;
+  if (modal.contains(focus)) modal.focus({ preventScroll: true });
+  editor.busy = key;
+  if (instant) {
+    toggle.checked = checked;
+    banner.hidden = false;
+    banner.textContent = '변경 중…';
+  }
+  renderDonationEditor(editor);
   try {
-    const res = await chzzkApi.saveDonationDetailSubscription(payload);
-    if (res.ok) {
-      cachedSubscriptionSetting = payload;
-      showToast('💾 구독 알림 설정 저장 완료', 'success', '구독 알림 및 TTS 음성 볼륨 규칙이 성공적으로 반영되었습니다.', { replace: true });
-    } else {
-      const data = await res.json().catch(() => ({}));
-      showToast('구독 알림 설정 저장 실패', 'error', data.message || '설정 저장 실패', { replace: true });
+    const save = { chat: chzzkApi.saveDonationDetailChat, video: chzzkApi.saveDonationDetailVideo,
+      mission: chzzkApi.saveDonationDetailMission, sub: chzzkApi.saveDonationDetailSubscription }[type];
+    const res = await save(payload, channel);
+    if (!donationEditorCurrent(editor)) return;
+    if (!res.ok) throw new Error('후원 설정 저장 실패');
+    Object.assign(editor.saved, changes);
+    donationFailure(errors, key);
+    if (instant) banner.textContent = title + (checked ? ' 켜짐' : ' 꺼짐');
+    else editor.notice = type === 'chat' ? '금액 저장됨' : '저장됨';
+  } catch {
+    if (!donationEditorCurrent(editor)) return;
+    if (instant) {
+      toggle.checked = editor.saved[key];
+      banner.hidden = true;
     }
-  } catch (e) {
-    showToast('오류 발생', 'error', e.message);
+    donationFailure(errors, key, '저장 실패 · ' + title, instant ? '이전 상태로 되돌렸습니다.' : '입력값을 유지했습니다.',
+      () => saveDonationChanges(editor, key, checked));
+  } finally {
+    editor.busy = false;
+    if (donationEditorCurrent(editor)) {
+      renderDonationEditor(editor);
+      if (document.activeElement === modal) {
+        const retry = errors.querySelector('[data-retry="' + key + '"]');
+        const fallback = modal.querySelector('[data-key]:enabled');
+        (retry || (focus.isConnected && !focus.disabled ? focus : fallback)).focus({ preventScroll: true });
+      }
+    }
   }
 }
 
 async function fetchDonationsAndChatMode(silent = false) {
+  const request = ++donationRevision;
   const revision = chatModeRevision;
-  try {
-    let loaded = false;
+  const channel = userChannelId;
+  const read = async request => {
+    const res = await request;
+    return res.ok ? res.json() : null;
+  };
+  const [chat, donations] = await Promise.allSettled([
+    read(chzzkApi.getChatMode()), read(chzzkApi.getDonations())
+  ]);
+  if (channel !== userChannelId || request !== donationRevision || donationSwitches.size) return;
+  if (chat.value && revision === chatModeRevision) applyChatModeUI(chat.value);
 
-    const [chatRes, donRes] = await Promise.all([
-      chzzkApi.getChatMode(),
-      chzzkApi.getDonations()
-    ]);
-
-    if (donRes.ok) {
-      const d = await donRes.json();
-      currentDonationState = {
-        chatDonationActive: !!d.chat,
-        videoDonationActive: !!d.video,
-        missionDonationActive: !!d.mission
-      };
-      const elChat = document.getElementById('toggle-chat-donation');
-      const elVid = document.getElementById('toggle-video-donation');
-      const elMis = document.getElementById('toggle-mission-donation');
-      const elSub = document.getElementById('toggle-sub-alert');
-      if (elChat) elChat.checked = currentDonationState.chatDonationActive;
-      if (elVid) elVid.checked = currentDonationState.videoDonationActive;
-      if (elMis) elMis.checked = currentDonationState.missionDonationActive;
-      if (elSub) elSub.checked = !!d.subscription;
-      if (cachedSubscriptionSetting) cachedSubscriptionSetting.alertActive = !!d.subscription;
-      loaded = true;
-    }
-
-    if (chatRes.ok) {
-      const chat = await chatRes.json();
-      if (revision === chatModeRevision) applyChatModeUI(chat);
-      loaded = true;
-    }
-
-    if (loaded) {
-      if (!silent) showToast('후원 및 실시간 채팅 설정을 불러왔습니다', 'success');
-    } else {
-      if (!silent) showToast('후원/채팅 설정 불러오기 실패', 'error', '네이버 로그인 쿠키 상태를 확인해 주세요.');
-    }
-    updateDonationDetailButtonsState();
-  } catch (e) {
-    if (!silent) showToast('통신 오류', 'error', e.message);
+  const d = donations.value;
+  const errors = document.getElementById('donation-menu-failures');
+  if (!d || Object.values(DONATION_TYPES).some(({ target }) => typeof d[target] !== 'boolean')) {
+    donationFailure(errors, 'load', '불러오기 실패', '후원 상태를 다시 확인해 주세요.', () => refreshDonationsAndRevenue());
+    return;
   }
+  donationFailure(errors, 'load');
+  for (const [type, { target }] of Object.entries(DONATION_TYPES)) {
+    const el = donationToggle(type);
+    el.checked = d[target];
+    el.disabled = false;
+    if (type !== 'sub') currentDonationState[type + 'DonationActive'] = d[target];
+  }
+  updateDonationDetailButtonsState();
+  if (!silent) showToast('후원 설정 갱신 완료', 'success');
 }
 
-async function updateDonationSetting(type, silent = false) {
-  const MAP = {
-    CHAT: { id: 'toggle-chat-donation', key: 'chatDonationActive', target: 'chat' },
-    VIDEO: { id: 'toggle-video-donation', key: 'videoDonationActive', target: 'video' },
-    MISSION: { id: 'toggle-mission-donation', key: 'missionDonationActive', target: 'mission' }
-  };
-
-  const cfg = MAP[type];
-  if (!cfg) return;
-
-  const el = document.getElementById(cfg.id);
-  const targetActive = el ? el.checked : false;
-
+async function updateDonationSetting(type, silent = false, retryValue) {
+  type = type.toLowerCase();
+  const config = DONATION_TYPES[type];
+  const el = donationToggle(type);
+  if (!config || !el || donationSwitches.has(type)) return;
+  const enabled = retryValue ?? el.checked;
+  const channel = userChannelId;
+  if (!channel) return;
+  const previous = type === 'sub' ? retryValue === undefined ? !enabled : el.checked : currentDonationState[type + 'DonationActive'];
+  const errors = document.getElementById('donation-menu-failures');
+  const switches = donationSwitches;
+  const valid = () => channel === userChannelId && switches === donationSwitches;
+  switches.add(type);
+  donationRevision++;
+  el.disabled = true;
+  updateDonationDetailButtonsState();
   try {
-    const res = await chzzkApi.toggleDonation(cfg.target, targetActive);
-
-    if (res.ok) {
-      const don = await res.json();
-      currentDonationState[cfg.key] = !!don[cfg.target];
-      if (el) el.checked = currentDonationState[cfg.key];
-      updateDonationDetailButtonsState();
-      if (!silent) showToast('🎉 후원 옵션 변경 성공!', 'success');
-    } else {
-      if (el) el.checked = currentDonationState[cfg.key];
-      updateDonationDetailButtonsState();
-      if (!silent) showToast('후원 옵션 변경 실패', 'error', '쿠키 로그인 상태를 확인하세요.');
+    if (type === 'sub' && enabled) {
+      const qualified = await checkChannelMonetization();
+      if (!valid()) return;
+      if (!qualified) {
+        el.checked = false;
+        donationFailure(errors, type);
+        showToast('구독 설정 잠김', 'warn', '구독 알림은 프로 또는 파트너 등급 전용 기능입니다.');
+        return;
+      }
     }
-  } catch (e) {
-    if (el) el.checked = currentDonationState[cfg.key];
-    updateDonationDetailButtonsState();
-    if (!silent) showToast('통신 오류', 'error', e.message);
+    const res = await chzzkApi.toggleDonation(config.target, enabled, channel);
+    if (!res.ok) throw new Error('후원 설정 저장 실패');
+    const don = await res.json();
+    if (!valid()) return;
+    const active = don[config.target];
+    if (typeof active !== 'boolean') throw new Error('후원 상태 확인 실패');
+    el.checked = active;
+    if (type !== 'sub') currentDonationState[type + 'DonationActive'] = active;
+    donationFailure(errors, type);
+    if (!silent) showToast(config.name + (active ? ' 켜짐' : ' 꺼짐'), 'success');
+  } catch {
+    if (!valid()) return;
+    el.checked = previous;
+    if (!silent) donationFailure(errors, type, '저장 실패 · ' + config.name, '이전 상태로 되돌렸습니다.',
+      () => valid() && updateDonationSetting(type, false, enabled));
+  } finally {
+    if (valid()) {
+      donationRevision++;
+      switches.delete(type);
+      el.disabled = false;
+      updateDonationDetailButtonsState();
+    }
   }
 }
 
@@ -3513,4 +3518,3 @@ window.addEventListener('resize', () => {
 if (document.fonts && document.fonts.ready) {
   document.fonts.ready.then(syncAllVisibleLiquidPills).catch(() => {});
 }
-

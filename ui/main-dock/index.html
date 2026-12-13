@@ -589,7 +589,7 @@
         </button>
       </div>
 
-      <!-- 후원 제어 4행 리스트 -->
+      <div id="donation-menu-failures" class="donation-feedback" hidden></div>
       <div id="donations-popover-content-settings" class="donation-list divide-y divide-[#1A2436]">
         <!-- 채팅 후원 -->
         <div class="donation-list-row">
@@ -653,7 +653,7 @@
           <div class="flex items-center gap-2 flex-shrink-0">
             <button type="button" id="btn-dsetting-sub" onclick="openDonationModal('sub')" class="donation-row-setting-btn" title="구독 알림 세부 설정">설정</button>
             <label class="toggle-switch">
-              <input type="checkbox" id="toggle-sub-alert" aria-label="구독 알림" onchange="toggleSubAlertFromMain(this.checked)">
+              <input type="checkbox" id="toggle-sub-alert" aria-label="구독 알림" onchange="updateDonationSetting('SUB')">
               <span class="toggle-slider"></span>
             </label>
           </div>
@@ -2152,240 +2152,215 @@ SOFTWARE.</div>
     </div>
   </div>
 
-  <!-- ===== [개별 모달 1] 💬 채팅 후원 세부 설정 ===== -->
-  <div id="modal-dsetting-chat" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-[9999] flex items-center justify-center p-2 hidden" onclick="if(event.target===this) closeDonationModal('chat')">
-    <div class="bg-[#0B0F15] border border-[#1E2738] rounded-xl max-w-md w-full flex flex-col shadow-2xl overflow-hidden" style="max-height: calc(100dvh / var(--chzzk-zoom, 1.2) - 16px)" onclick="event.stopPropagation()">
-      <div class="shrink-0 px-3.5 py-2.5 border-b border-[#1E2738] flex items-center justify-between bg-[#0D1219]">
-        <div class="flex items-center gap-2">
-          <span class="text-sm">💬</span>
-          <span class="text-xs font-bold text-slate-100">채팅 후원 세부 설정</span>
-        </div>
-        <button type="button" onclick="closeDonationModal('chat')" class="w-6 h-6 rounded-md hover:bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center text-sm font-bold">✕</button>
-      </div>
-      <div class="min-h-0 flex-1 overflow-y-auto p-3.5 space-y-3.5 text-xs text-slate-300">
-        <!-- 후원 조건 설정 (최소 후원 가능 금액) -->
-        <div class="p-2.5 rounded-lg bg-[#090D13] border border-[#1A2333] space-y-2">
-          <div class="font-bold text-slate-200">후원 조건 설정</div>
-          <div class="flex items-center gap-2">
-            <span class="text-[11px] text-slate-400">최소 후원 가능 금액</span>
-            <input type="text" inputmode="numeric" id="dsetting-chat-min-amount" oninput="formatAmountInput(this)" class="w-28 bg-[#161F2E] border border-[#1E2738] rounded px-2 py-1 text-right font-mono font-bold text-white focus:border-[#00FFA3] outline-none" placeholder="1,000" />
-            <span class="text-[11px] text-slate-300">이상</span>
-            <button type="button" onclick="saveChatDonationCondition()" class="ml-auto px-3 py-1 rounded bg-[#5C3BFF] hover:bg-[#6E50FF] text-white font-bold text-[11px] transition-colors cursor-pointer">저장</button>
+  <!-- 후원 세부 설정 -->
+  <div id="modal-dsetting-chat" class="donation-detail hidden" data-mode="chat">
+    <div class="frame" role="dialog" aria-modal="true" aria-label="채팅 후원 설정">
+      <header>
+        <h2><span class="mark" data-kind="chat" aria-hidden="true">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2Z" fill="#FFFFFF"/><circle cx="8" cy="11" r="1.25" fill="#22C55E"/><circle cx="12" cy="11" r="1.25" fill="#22C55E"/><circle cx="16" cy="11" r="1.25" fill="#22C55E"/></svg></span>채팅 후원 설정</h2>
+        <button type="button" class="x" aria-label="닫기">
+          <svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg>
+        </button>
+      </header>
+      <div class="failures" hidden></div>
+      <p class="loading" role="status">설정을 불러오는 중…</p>
+      <main hidden>
+        <section>
+          <h3>
+          <label for="dsetting-chat-min-amount">최소 후원 금액</label></h3>
+          <div class="chatvalue"><span class="field">
+            <input id="dsetting-chat-min-amount" data-key="min" type="text" inputmode="numeric" autocomplete="off" aria-label="최소 후원 금액" aria-describedby="dsetting-chat-min-amount-error"><i>치즈</i></span>
+            <button type="button" class="save">금액 저장</button>
           </div>
-          <div class="text-[10px] text-slate-400">• 설정한 금액부터 채팅 후원이 가능합니다. (최소 1,000 치즈)</div>
-        </div>
-        <!-- 기본 설정 -->
-        <div class="p-2.5 rounded-lg bg-[#090D13] border border-[#1A2333] space-y-3">
-          <div class="font-bold text-slate-200">기본 설정</div>
-          <div class="flex items-center justify-between pt-1 border-t border-[#1A2333]">
-            <div>
-              <div class="text-slate-200 font-medium">후원 노출 금액 설정</div>
-              <div class="text-[10px] text-slate-400">설정한 금액 이상 후원 시 채팅창에 후원 금액을 노출합니다.</div>
-            </div>
-            <label class="toggle-switch">
-              <input type="checkbox" id="dsetting-chat-exposure" aria-label="채팅 후원 노출" onchange="toggleChatExposure(this.checked)">
-              <span class="toggle-slider"></span>
+          <p id="dsetting-chat-min-amount-error" hidden class="err" role="alert"></p>
+          <div class="chatstatus"><span class="state" role="status"></span>
+            <button type="button" class="restore">되돌리기</button>
+          </div>
+        </section>
+        <section>
+          <div class="between">
+            <h3>후원 표시</h3><span class="auto">
+            <svg width="12" height="12" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="m13 2-9 12h7l-1 8 10-12h-8z"/></svg>즉시 반영</span>
+          </div>
+          <div class="item">
+            <label class="switch"><span>채팅창에 금액 표시</span>
+              <input type="checkbox" id="dsetting-chat-exposure" role="switch" data-key="exposure" aria-label="채팅창에 금액 표시"><span class="track"></span>
             </label>
+            <p class="note">1,000치즈 이상 후원하면 금액을 표시합니다.</p>
           </div>
-          <div class="flex items-center justify-between pt-2 border-t border-[#1A2333]">
-            <div>
-              <div class="text-slate-200 font-medium">고액 후원 봉투 허용</div>
-              <div class="text-[10px] text-slate-400">고액 후원 시 방송 화면에 특별한 봉투 애니메이션을 노출합니다.</div>
-            </div>
-            <label class="toggle-switch">
-              <input type="checkbox" id="dsetting-chat-envelope" aria-label="봉투 기능" onchange="toggleEnvelope(this.checked)">
-              <span class="toggle-slider"></span>
+          <div class="item">
+            <label class="switch"><span>고액 후원 봉투</span>
+              <input type="checkbox" id="dsetting-chat-envelope" role="switch" data-key="envelope" aria-label="고액 후원 봉투"><span class="track"></span>
             </label>
+            <p class="note">고액 후원 시 방송 화면에 봉투 애니메이션을 띄웁니다.</p>
           </div>
-        </div>
-      </div>
+        </section>
+        <div class="banner" hidden role="status"></div>
+      </main>
     </div>
   </div>
 
-  <!-- ===== [개별 모달 2] 🎬 영상 후원 세부 설정 ===== -->
-  <div id="modal-dsetting-video" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-[9999] flex items-center justify-center p-2 hidden" onclick="if(event.target===this) closeDonationModal('video')">
-    <div class="bg-[#0B0F15] border border-[#1E2738] rounded-xl max-w-md w-full flex flex-col shadow-2xl overflow-hidden" style="max-height: calc(100dvh / var(--chzzk-zoom, 1.2) - 16px)" onclick="event.stopPropagation()">
-      <div class="shrink-0 px-3.5 py-2.5 border-b border-[#1E2738] flex items-center justify-between bg-[#0D1219]">
-        <div class="flex items-center gap-2">
-          <span class="text-sm">🎬</span>
-          <span class="text-xs font-bold text-slate-100">영상 후원 세부 설정</span>
-        </div>
-        <button type="button" onclick="closeDonationModal('video')" class="w-6 h-6 rounded-md hover:bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center text-sm font-bold">✕</button>
-      </div>
-      <div class="min-h-0 flex-1 p-3.5 space-y-3 overflow-y-auto text-xs text-slate-300">
-        <!-- 재생 조건 설정 -->
-        <div class="p-2.5 rounded-lg bg-[#090D13] border border-[#1A2333] space-y-2.5">
-          <div class="font-bold text-slate-200">재생 조건 설정</div>
-          <div class="grid grid-cols-2 gap-2 text-[11px]">
-            <div>
-              <label class="text-slate-400 block mb-1">최소 후원 치즈</label>
-              <div class="flex items-center gap-1">
-                <input type="text" inputmode="numeric" id="dsetting-video-min-cheese" oninput="formatAmountInput(this)" class="w-full bg-[#161F2E] border border-[#1E2738] rounded px-2 py-1 text-right font-mono font-bold text-white focus:border-[#00FFA3] outline-none" placeholder="1,000" />
-                <span class="text-slate-400">치즈</span>
-              </div>
-            </div>
-            <div>
-              <label class="text-slate-400 block mb-1">1초당 결제 치즈</label>
-              <div class="flex items-center gap-1">
-                <input type="number" id="dsetting-video-sec-cheese" min="1" class="w-full bg-[#161F2E] border border-[#1E2738] rounded px-2 py-1 text-right font-mono font-bold text-white focus:border-[#00FFA3] outline-none" placeholder="30" />
-                <span class="text-slate-400">치즈</span>
-              </div>
-            </div>
+  <div id="modal-dsetting-video" class="donation-detail hidden" data-mode="video">
+    <div class="frame" role="dialog" aria-modal="true" aria-label="영상 후원 설정">
+      <header>
+        <h2><span class="mark" data-kind="video" aria-hidden="true">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="#FFFFFF"><path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4Z"/></svg></span>영상 후원 설정</h2>
+        <button type="button" class="x" aria-label="닫기">
+          <svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg>
+        </button>
+      </header>
+      <div class="failures" hidden></div>
+      <p class="loading" role="status">설정을 불러오는 중…</p>
+      <main hidden>
+        <section>
+          <h3>재생 조건</h3>
+          <label class="line" for="dsetting-video-min-cheese"><span>최소 후원 금액</span><span class="field">
+            <input id="dsetting-video-min-cheese" data-key="min" type="text" inputmode="numeric" autocomplete="off" aria-label="최소 후원 금액" aria-describedby="dsetting-video-min-cheese-error"><i>치즈</i></span>
+          </label>
+          <p id="dsetting-video-min-cheese-error" hidden class="err" role="alert"></p>
+          <label class="line" for="dsetting-video-sec-cheese"><span>1초당 결제 금액</span><span class="field">
+            <input id="dsetting-video-sec-cheese" data-key="per" type="text" inputmode="numeric" autocomplete="off" aria-label="1초당 결제 치즈" aria-describedby="dsetting-video-sec-cheese-error"><i>치즈</i></span>
+          </label>
+          <p id="dsetting-video-sec-cheese-error" hidden class="err" role="alert"></p>
+          <label class="line" for="dsetting-video-max-duration"><span>최대 재생 시간<small class="range-info">1~600초</small></span><span class="field">
+            <input id="dsetting-video-max-duration" data-key="duration" type="text" inputmode="numeric" autocomplete="off" aria-label="최대 재생 시간" aria-describedby="dsetting-video-max-duration-error"><i>초</i></span>
+          </label>
+          <p id="dsetting-video-max-duration-error" hidden class="err" role="alert"></p>
+        </section>
+        <section>
+          <label class="switch"><span>영상 자동 재생</span>
+            <input type="checkbox" id="dsetting-video-autoplay" role="switch" data-key="auto" aria-label="영상 자동 재생"><span class="track"></span>
+          </label>
+          <label class="switch"><span>영상 제목 표시</span>
+            <input type="checkbox" id="dsetting-video-title" role="switch" data-key="title" aria-label="영상 제목 표시"><span class="track"></span>
+          </label>
+        </section>
+        <section>
+          <h3 id="dsetting-video-filter-title">스팸 영상 필터</h3>
+          <div class="between scope-row"><span id="dsetting-video-platform" class="muted filter-scope">
+            <svg viewBox="0 0 18 14" width="14" height="11" aria-hidden="true" fill="currentColor"><path fill-rule="evenodd" d="M1 3.5Q1 1.5 3.5 1.5H14.5Q17 1.5 17 3.5V10.5Q17 12.5 14.5 12.5H3.5Q1 12.5 1 10.5ZM7 4.1V9.9L12 7Z"/></svg>유튜브 영상 기준</span><span class="all muted">모두 충족</span>
           </div>
-          <div class="pt-1">
-            <label class="text-[11px] text-slate-400 block mb-1">최대 재생 가능 시간</label>
-            <div class="flex items-center gap-2">
-              <input type="number" id="dsetting-video-max-duration" min="1" max="600" class="w-24 bg-[#161F2E] border border-[#1E2738] rounded px-2 py-1 text-right font-mono font-bold text-white focus:border-[#00FFA3] outline-none" placeholder="60" />
-              <span class="text-[11px] text-slate-300">초 (최대 600초)</span>
-            </div>
-          </div>
-        </div>
-        <!-- 기본 설정 -->
-        <div class="p-2.5 rounded-lg bg-[#090D13] border border-[#1A2333] space-y-2">
-          <div class="font-bold text-slate-200">기본 설정</div>
-          <div class="flex items-center justify-between text-[11px]">
-            <span class="text-slate-300">영상 자동 재생</span>
-            <label class="toggle-switch">
-              <input type="checkbox" id="dsetting-video-autoplay" aria-label="영상 자동 재생">
-              <span class="toggle-slider"></span>
+          <div id="dsetting-video-spam" class="parts" role="radiogroup" aria-labelledby="dsetting-video-filter-title" aria-describedby="dsetting-video-platform">
+            <label>
+              <input type="radio" name="donation-filter" data-key="filter" value="0"><span>
+              <svg width="12" height="12" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M4 12.5l5 5 11-11"/></svg>해제</span>
+            </label>
+            <label>
+              <input type="radio" name="donation-filter" data-key="filter" value="1"><span>
+              <svg width="12" height="12" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M4 12.5l5 5 11-11"/></svg>낮음</span>
+            </label>
+            <label>
+              <input type="radio" name="donation-filter" data-key="filter" value="2"><span>
+              <svg width="12" height="12" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M4 12.5l5 5 11-11"/></svg>중간</span>
+            </label>
+            <label>
+              <input type="radio" name="donation-filter" data-key="filter" value="3"><span>
+              <svg width="12" height="12" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M4 12.5l5 5 11-11"/></svg>높음</span>
             </label>
           </div>
-          <div class="flex items-center justify-between text-[11px] pt-1 border-t border-[#1A2333]">
-            <span class="text-slate-300">영상 제목 노출</span>
-            <label class="toggle-switch">
-              <input type="checkbox" id="dsetting-video-title" aria-label="영상 제목 표시">
-              <span class="toggle-slider"></span>
-            </label>
-          </div>
+          <div class="criteria" aria-live="polite"></div>
+        </section>
+      </main>
+      <footer hidden><span class="state" role="status"></span>
+        <div class="actions">
+          <button type="button" class="restore">되돌리기</button>
+          <button type="button" class="save">저장</button>
         </div>
-        <!-- 스팸 영상 필터 -->
-        <div class="p-2.5 rounded-lg bg-[#090D13] border border-[#1A2333] space-y-2">
-          <div class="flex items-center justify-between">
-            <div class="font-bold text-slate-200">스팸 영상 필터</div>
-            <span id="dsetting-spam-level-label" class="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-[#161F2E] text-[#00FFA3] border border-[#00FFA3]/30">0레벨</span>
-          </div>
-          <input type="range" id="dsetting-video-spam" min="0" max="3" value="0" oninput="updateSpamFilterUI(this.value)" class="w-full accent-[#00FFA3] cursor-pointer h-1.5 bg-[#1E2738] rounded-lg" />
-          <div class="flex justify-between text-[9px] text-slate-500 px-0.5 font-mono">
-            <span>0(해제)</span><span>1(낮음)</span><span>2(중간)</span><span>3(높음)</span>
-          </div>
-          <div class="p-1.5 rounded bg-[#161F2E]/60 border border-[#1E2738] text-[10px] text-slate-300">
-            <span id="dsetting-spam-desc-text" class="font-medium text-emerald-400">제한없음 (모든 유튜브 영상 가능)</span>
-          </div>
-        </div>
-      </div>
-      <div class="shrink-0 px-3.5 py-2.5 border-t border-[#1E2738] bg-[#0D1219] flex justify-end">
-        <button type="button" onclick="saveVideoDonationSetting()" class="px-4 py-1.5 rounded bg-[#5C3BFF] hover:bg-[#6E50FF] text-white font-bold text-xs transition-colors cursor-pointer">영상 후원 설정 저장</button>
-      </div>
+      </footer>
     </div>
   </div>
 
-  <!-- ===== [개별 모달 3] 🎯 미션 후원 세부 설정 ===== -->
-  <div id="modal-dsetting-mission" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-[9999] flex items-center justify-center p-2 hidden" onclick="if(event.target===this) closeDonationModal('mission')">
-    <div class="bg-[#0B0F15] border border-[#1E2738] rounded-xl max-w-md w-full flex flex-col shadow-2xl overflow-hidden" style="max-height: calc(100dvh / var(--chzzk-zoom, 1.2) - 16px)" onclick="event.stopPropagation()">
-      <div class="shrink-0 px-3.5 py-2.5 border-b border-[#1E2738] flex items-center justify-between bg-[#0D1219]">
-        <div class="flex items-center gap-2">
-          <span class="text-sm">🎯</span>
-          <span class="text-xs font-bold text-slate-100">미션 후원 세부 설정</span>
-        </div>
-        <button type="button" onclick="closeDonationModal('mission')" class="w-6 h-6 rounded-md hover:bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center text-sm font-bold">✕</button>
-      </div>
-      <div class="min-h-0 flex-1 overflow-y-auto p-3.5 space-y-3.5 text-xs text-slate-300">
-        <!-- 사용 여부 설정 -->
-        <div class="p-2.5 rounded-lg bg-[#090D13] border border-[#1A2333] space-y-1.5">
-          <div class="flex items-center justify-between">
-            <span class="font-bold text-slate-200">사용 여부 설정</span>
-            <label class="toggle-switch">
-              <input type="checkbox" id="dsetting-mission-active" aria-label="미션 후원 사용">
-              <span class="toggle-slider"></span>
+  <div id="modal-dsetting-mission" class="donation-detail hidden" data-mode="mission">
+    <div class="frame" role="dialog" aria-modal="true" aria-label="미션 후원 설정">
+      <header>
+        <h2><span class="mark" data-kind="mission" aria-hidden="true">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8.5" stroke="#FFFFFF" stroke-width="2"/><circle cx="12" cy="12" r="4.5" stroke="#FFFFFF" stroke-width="2"/><circle cx="12" cy="12" r="1.6" fill="#FFFFFF"/></svg></span>미션 후원 설정</h2>
+        <button type="button" class="x" aria-label="닫기">
+          <svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg>
+        </button>
+      </header>
+      <div class="failures" hidden></div>
+      <p class="loading" role="status">설정을 불러오는 중…</p>
+      <main hidden>
+        <section>
+          <label class="line" for="dsetting-mission-min-amount"><span>최소 후원 금액</span><span class="field">
+            <input id="dsetting-mission-min-amount" data-key="min" type="text" inputmode="numeric" autocomplete="off" aria-label="최소 후원 금액" aria-describedby="dsetting-mission-min-amount-error"><i>치즈</i></span>
+          </label>
+          <p id="dsetting-mission-min-amount-error" hidden class="err" role="alert"></p>
+        </section>
+        <section>
+          <h3>미션 실패 시 응원금</h3>
+          <div class="line">
+            <label for="dsetting-mission-fail-rate">전환 비율<small class="range-info">10~90%</small>
             </label>
-          </div>
-          <p class="text-[10.5px] text-slate-400">• 설정을 끄면 미션 후원을 받을 수 없습니다.</p>
-        </div>
-
-        <!-- 후원 조건 설정 -->
-        <div class="p-2.5 rounded-lg bg-[#090D13] border border-[#1A2333] space-y-2">
-          <div class="font-bold text-slate-200">후원 조건 설정</div>
-          <div class="flex items-center justify-between">
-            <span class="text-[11px] text-slate-400">최소 후원 가능 금액</span>
-            <div class="flex items-center gap-1">
-              <input type="text" inputmode="numeric" id="dsetting-mission-min-amount" oninput="formatAmountInput(this)" class="w-24 bg-[#161F2E] border border-[#1E2738] rounded px-2 py-0.5 text-right font-mono font-bold text-white focus:border-[#00FFA3] outline-none" placeholder="1,000" />
-              <span class="text-[11px] text-slate-300">이상</span>
+            <div class="step">
+              <button type="button" data-shift="-5" aria-label="비율 5%p 낮추기">
+                <svg width="14" height="14" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M5 12h14"/></svg>
+              </button>
+              <input id="dsetting-mission-fail-rate" inputmode="numeric" type="text" data-key="rate" aria-label="미션 실패 시 응원 전환 비율" aria-describedby="dsetting-mission-fail-rate-error"><i>%</i>
+              <button type="button" data-shift="5" aria-label="비율 5%p 올리기">
+                <svg width="14" height="14" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>
+              </button>
             </div>
           </div>
-          <div class="flex items-center justify-between pt-2 border-t border-[#1A2333]">
-            <span class="text-[11px] text-slate-400">미션 실패 시 응원 전환 비율</span>
-            <div class="flex items-center gap-1">
-              <input type="number" id="dsetting-mission-fail-rate" min="10" max="90" step="5" class="w-20 bg-[#161F2E] border border-[#1E2738] rounded px-2 py-0.5 text-right font-mono font-bold text-white focus:border-[#00FFA3] outline-none" placeholder="10" />
-              <span class="text-[11px] text-slate-300">%</span>
-            </div>
-          </div>
-          <div class="pt-1.5 border-t border-[#1A2333]/60 space-y-0.5 text-[10.5px] text-slate-400">
-            <p>• 미션에 실패할 경우 받을 수 있는 응원금입니다 (10%~90%).</p>
-            <p>• 응원금이 1,000치즈 미만일 경우 최소 금액인 1,000치즈를 받습니다.</p>
-          </div>
+          <p id="dsetting-mission-fail-rate-error" hidden class="err" role="alert"></p>
+          <div class="example" aria-live="polite"></div>
+        </section>
+        <section>
+          <label class="switch"><span>채팅창에 금액 표시</span>
+            <input type="checkbox" id="dsetting-mission-exposure" role="switch" data-key="show" aria-label="채팅창에 금액 표시"><span class="track"></span>
+          </label>
+          <p class="note">꺼도 후원 알림 오버레이와 스튜디오에서는 금액이 보입니다.</p>
+        </section>
+      </main>
+      <footer hidden><span class="state" role="status"></span>
+        <div class="actions">
+          <button type="button" class="restore">되돌리기</button>
+          <button type="button" class="save">저장</button>
         </div>
-
-        <!-- 기본 설정 -->
-        <div class="p-2.5 rounded-lg bg-[#090D13] border border-[#1A2333] space-y-1.5">
-          <div class="flex items-center justify-between text-[11px]">
-            <span class="font-bold text-slate-200">후원 금액 표시 여부 설정</span>
-            <label class="toggle-switch">
-              <input type="checkbox" id="dsetting-mission-exposure" aria-label="미션 노출">
-              <span class="toggle-slider"></span>
-            </label>
-          </div>
-          <div class="space-y-0.5 text-[10.5px] text-slate-400">
-            <p>• OFF 설정 시 채팅창 내에 표시되는 미션 후원내역에 금액이 표시되지 않습니다.</p>
-            <p>• 후원 알림 오버레이 및 스튜디오 내에서는 금액을 확인하실 수 있습니다.</p>
-          </div>
-        </div>
-      </div>
-      <div class="shrink-0 px-3.5 py-2.5 border-t border-[#1E2738] bg-[#0D1219] flex justify-end">
-        <button type="button" onclick="saveMissionDonationSetting()" class="px-4 py-1.5 rounded bg-[#5C3BFF] hover:bg-[#6E50FF] text-white font-bold text-xs transition-colors cursor-pointer">미션 후원 설정 저장</button>
-      </div>
+      </footer>
     </div>
   </div>
 
-  <!-- ===== [개별 모달 4] ⭐ 구독 알림 세부 설정 ===== -->
-  <div id="modal-dsetting-sub" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-[9999] flex items-center justify-center p-2 hidden" onclick="if(event.target===this) closeDonationModal('sub')">
-    <div class="bg-[#0B0F15] border border-[#1E2738] rounded-xl max-w-md w-full flex flex-col shadow-2xl overflow-hidden" style="max-height: calc(100dvh / var(--chzzk-zoom, 1.2) - 16px)" onclick="event.stopPropagation()">
-      <div class="shrink-0 px-3.5 py-2.5 border-b border-[#1E2738] flex items-center justify-between bg-[#0D1219]">
-        <div class="flex items-center gap-2">
-          <span class="text-sm">⭐</span>
-          <span class="text-xs font-bold text-slate-100">구독 알림 세부 설정</span>
-        </div>
-        <button type="button" onclick="closeDonationModal('sub')" class="w-6 h-6 rounded-md hover:bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center text-sm font-bold">✕</button>
-      </div>
-      <div class="min-h-0 flex-1 overflow-y-auto p-3.5 space-y-3.5 text-xs text-slate-300">
-        <!-- 알림 사운드 볼륨 -->
-        <div class="p-2.5 rounded-lg bg-[#090D13] border border-[#1A2333] space-y-2">
-          <div class="flex items-center justify-between">
-            <div class="font-bold text-slate-200">알림 효과음 볼륨</div>
-            <span id="dsetting-sub-alert-vol-label" class="font-mono text-[11px] font-bold text-[#00FFA3]">70%</span>
-          </div>
-          <input type="range" id="dsetting-sub-alert-vol" min="0" max="100" value="70" oninput="document.getElementById('dsetting-sub-alert-vol-label').textContent=this.value+'%'" class="w-full accent-[#00FFA3] cursor-pointer h-1.5 bg-[#1E2738] rounded-lg" />
-        </div>
-        <!-- TTS 설정 -->
-        <div class="p-2.5 rounded-lg bg-[#090D13] border border-[#1A2333] space-y-2.5">
-          <div class="flex items-center justify-between">
-            <div class="font-bold text-slate-200">TTS 음성 읽기</div>
-            <label class="toggle-switch">
-              <input type="checkbox" id="dsetting-sub-tts-active" aria-label="TTS 음성 읽기">
-              <span class="toggle-slider"></span>
+  <div id="modal-dsetting-sub" class="donation-detail hidden" data-mode="sub">
+    <div class="frame" role="dialog" aria-modal="true" aria-label="구독 알림 설정">
+      <header>
+        <h2><span class="mark" data-kind="sub" aria-hidden="true">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="#FFFFFF"><path d="M12 2.5 14.9 8.4l6.5.9-4.7 4.6 1.1 6.5L12 17.3l-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9L12 2.5Z"/></svg></span>구독 알림 설정</h2>
+        <button type="button" class="x" aria-label="닫기">
+          <svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg>
+        </button>
+      </header>
+      <div class="failures" hidden></div>
+      <p class="loading" role="status">설정을 불러오는 중…</p>
+      <main hidden>
+        <section>
+          <div class="audio">
+            <label for="dsetting-sub-alert-vol"><span class="subhead">알림 효과음</span>
+              <output id="dsetting-sub-alert-vol-label" for="dsetting-sub-alert-vol"></output>
             </label>
+            <input type="range" id="dsetting-sub-alert-vol" aria-label="알림 효과음" min="0" max="100" data-key="alarm">
           </div>
-          <div>
-            <div class="flex items-center justify-between mb-1">
-              <span class="text-[11px] text-slate-400">TTS 음량</span>
-              <span id="dsetting-sub-tts-vol-label" class="font-mono text-[11px] font-bold text-[#00FFA3]">70%</span>
-            </div>
-            <input type="range" id="dsetting-sub-tts-vol" min="0" max="100" value="70" oninput="document.getElementById('dsetting-sub-tts-vol-label').textContent=this.value+'%'" class="w-full accent-[#00FFA3] cursor-pointer h-1.5 bg-[#1E2738] rounded-lg" />
+        </section>
+        <section>
+          <label class="switch"><span><span class="subhead">TTS 음성 읽기</span></span>
+            <input type="checkbox" id="dsetting-sub-tts-active" role="switch" data-key="tts" aria-label="TTS 음성 읽기"><span class="track"></span>
+          </label>
+          <div class="audio">
+            <label for="dsetting-sub-tts-vol">음성 볼륨
+              <output id="dsetting-sub-tts-vol-label" for="dsetting-sub-tts-vol"></output>
+            </label>
+            <input type="range" id="dsetting-sub-tts-vol" aria-label="음성 볼륨" min="0" max="100" data-key="volume">
           </div>
+          <p class="note" id="dsetting-sub-tts-off" hidden>음성 읽기를 켜면 이전 볼륨으로 재생합니다.</p>
+        </section>
+      </main>
+      <footer hidden><span class="state" role="status"></span>
+        <div class="actions">
+          <button type="button" class="restore">되돌리기</button>
+          <button type="button" class="save">저장</button>
         </div>
-      </div>
-      <div class="shrink-0 px-3.5 py-2.5 border-t border-[#1E2738] bg-[#0D1219] flex justify-end">
-        <button type="button" onclick="saveSubscriptionSetting()" class="px-4 py-1.5 rounded bg-[#5C3BFF] hover:bg-[#6E50FF] text-white font-bold text-xs transition-colors cursor-pointer">구독 알림 설정 저장</button>
-      </div>
+      </footer>
     </div>
   </div>
 
