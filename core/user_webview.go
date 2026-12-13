@@ -74,6 +74,7 @@ const (
 )
 
 var (
+	procIsWindowVisible        = user32.NewProc("IsWindowVisible")
 	procGetWindowRect          = user32.NewProc("GetWindowRect")
 	procFindWindowW            = user32.NewProc("FindWindowW")
 	procGetSystemMetrics       = user32.NewProc("GetSystemMetrics")
@@ -421,6 +422,17 @@ func EnsureDockWindow(port int, version string, showInitially bool) uintptr {
 	}
 	LogInfo("[Dock Window] 시작 시 팝업 비활성화 상태 -> WebView2 지연 초기화(Lazy Init) 모드로 대기 (~240MB 메모리 절감)")
 	return 0
+}
+
+// DockWindowVisible reports whether a port restart should restore the current popup.
+func DockWindowVisible() bool {
+	dockHwndMu.Lock()
+	defer dockHwndMu.Unlock()
+	if dockHwnd == 0 {
+		return false
+	}
+	visible, _, _ := procIsWindowVisible.Call(dockHwnd)
+	return visible != 0
 }
 
 // ShowDockWindow: 독 윈도우를 화면에 복원 및 표시하고 맨 앞으로 가져옵니다. 미초기화 상태면 즉시 생성합니다.
