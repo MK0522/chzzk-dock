@@ -1004,24 +1004,6 @@ html[data-theme="light"] .mini-donation-group {
   background-color: #E2E8F0 !important;
   border-color: #CBD5E1 !important;
 }
-html[data-theme="light"] .url-accordion {
-  border-color: #CBD5E1 !important;
-}
-html[data-theme="light"] .url-accordion:hover {
-  border-color: #059669 !important;
-}
-html[data-theme="light"] .url-accordion-summary {
-  background-color: #F1F5F9 !important;
-  color: #0F172A !important;
-}
-html[data-theme="light"] .url-accordion-summary:hover {
-  background-color: #E2E8F0 !important;
-}
-html[data-theme="light"] .url-accordion-pill {
-  background-color: #ECFDF5 !important;
-  border-color: rgba(5, 150, 105, 0.42) !important;
-  color: #047857 !important;
-}
 html[data-theme="light"] .menu-drawer {
   background: #F8FAFC !important;
   border-left-color: #CBD5E1 !important;

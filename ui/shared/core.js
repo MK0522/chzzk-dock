@@ -50,6 +50,7 @@ async function handleSessionExpired() {
   }
   if (typeof liveCheckTimeout !== 'undefined') clearTimeout(liveCheckTimeout);
 
+  if (typeof closeAccountSourceUrls === 'function') closeAccountSourceUrls();
   if (typeof setBroadcastFormLocked === 'function') setBroadcastFormLocked(true);
 }
 
@@ -540,6 +541,7 @@ function toggleSidePanel(panelId, { onOpen, onClose } = {}) {
     const other = document.getElementById(id);
     if (other && other.classList.contains('open')) {
       other.classList.remove('open');
+      if (id === 'urls-panel' && typeof resetSourceUrls === 'function') resetSourceUrls();
       if (id === 'party-panel' && typeof closePartyPanel === 'function') closePartyPanel(other);
       if (id === 'remote-panel') {
         if (typeof closeRemoteVolumeDrawer === 'function') closeRemoteVolumeDrawer();

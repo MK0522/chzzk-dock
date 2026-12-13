@@ -3110,41 +3110,34 @@ function setSelectedChatGroup(val) {
 
 // ===== 방송 URL, 스트림 키 & 오버레이 패널 전환 =====
 let activeUrlsPanelTab = 'layers';
+let sourceUrlSession = null;
+let pendingStreamKey = null;
 
 function switchUrlsPanelTab(tab) {
   const layers = tab === 'layers';
   if (!layers && !checkLoginGuard('방송 URL 및 스트림 키 확인')) return;
   activeUrlsPanelTab = layers ? 'layers' : 'urls';
-  const titleTextEl = document.getElementById('urls-panel-title-text');
-  if (titleTextEl) titleTextEl.textContent = layers ? '오버레이 설정' : '소스 URL';
-  const urlsTabEl = document.getElementById('tab-content-urls');
-  if (urlsTabEl) urlsTabEl.hidden = layers;
+  document.getElementById('urls-panel').classList.toggle('source-url-page', !layers);
+  document.getElementById('urls-panel-title-text').textContent = layers ? '오버레이 설정' : '소스 URL';
+  document.getElementById('tab-content-urls').hidden = layers;
   const layersPanel = document.getElementById('tab-content-layers');
-  if (layersPanel) layersPanel.hidden = !layers;
-  const refreshBtn = document.getElementById('urls-panel-refresh');
-  if (refreshBtn) refreshBtn.hidden = layers;
-  if (layers) layersPanel?.querySelector('.overlay-manager')?.dispatchEvent(new Event('overlay-activated'));
-  else fetchStreamingInfo();
-}
-
-function populateLocalDockUrlInputs() {
-  const origin = window.location.origin;
-  const elMainDock = document.getElementById('field-main-dock-url');
-  if (elMainDock) elMainDock.value = `${origin}/`;
-  const elMini = document.getElementById('field-mini-dock-url');
-  if (elMini) elMini.value = `${origin}/mini`;
-  const elStats = document.getElementById('field-stats-dock-url');
-  if (elStats) elStats.value = `${origin}/stats`;
+  layersPanel.hidden = !layers;
+  document.getElementById('urls-panel-refresh').hidden = layers;
+  if (layers) {
+    resetSourceUrls();
+    layersPanel.querySelector('.overlay-manager')?.dispatchEvent(new Event('overlay-activated'));
+  } else if (!sourceUrlSession) {
+    fetchStreamingInfo();
+  }
 }
 
 function toggleUrlsPanel(initialTab = null) {
   toggleSidePanel('urls-panel', {
     onOpen: () => {
-      populateLocalDockUrlInputs();
       const hasLogin = userChannelId || (serverConfig.nid_aut && serverConfig.nid_ses);
-      const tab = initialTab || ((hasLogin && activeUrlsPanelTab === 'urls') ? 'urls' : 'layers');
-      switchUrlsPanelTab(tab);
-    }
+      switchUrlsPanelTab(initialTab || ((hasLogin && activeUrlsPanelTab === 'urls') ? 'urls' : 'layers'));
+    },
+    onClose: resetSourceUrls
   });
 }
 
@@ -3157,159 +3150,234 @@ function openOverlaySettingsPanel() {
   switchUrlsPanelTab('layers');
 }
 
-async function reissueStreamKey() {
-  if (typeof checkLoginGuard === 'function' && !checkLoginGuard('스트림 키 재발급')) return;
-  if (!userChannelId) await resolveChannelId();
-  if (!userChannelId) {
-    showToast('로그인 필요', 'warn', '채널 정보를 찾을 수 없습니다.');
-    return;
-  }
-
-  const ok = await showConfirmModal({
-    title: '스트림 키 재발급 안내',
-    message: '방송을 시작하려면 새로 발급된 스트림 키로 스트리밍 소프트웨어에 업데이트 해야 합니다.',
-    submessage: '스트림 키를 재발급하려면 재발급을 클릭해주세요.',
-    confirmText: '재발급',
-    cancelText: '취소',
-    danger: true,
-    icon: '🔑'
-  });
-
-  if (!ok) return;
-
-  try {
-    const res = await chzzkApi.reissueStreamKey();
-    if (res.ok) {
-      const data = await res.json();
-      const newKey = data?.streamKey;
-      const elKey = document.getElementById('field-stream-key');
-      if (elKey && newKey) {
-        elKey.value = newKey;
-      }
-      showToast('🔑 스트림 키 재발급 완료!', 'success', 'OBS 방송 설정에 새 스트림 키를 업데이트하세요.');
-    } else {
-      showToast('재발급 실패', 'error', '스트림 키를 재발급하지 못했습니다.');
-    }
-  } catch (e) {
-    showToast('통신 오류', 'error', e.message);
-  }
+function sourceUrlCurrent(session) {
+  return !!session && session === sourceUrlSession && !!userChannelId && session.channel === userChannelId;
 }
 
-function toggleFieldMask(fieldId, btn) {
-  const input = document.getElementById(fieldId);
+function setSourceVisibility(input, show) {
+  const eye = input.nextElementSibling;
+  input.type = show ? 'text' : 'password';
+  eye.title = show ? '숨기기' : '보기';
+  eye.setAttribute('aria-label', input.getAttribute('aria-label') + ' ' + eye.title);
+  eye.setAttribute('aria-pressed', String(show));
+}
+
+function maskSourceUrls(root = document) {
+  for (const input of root.querySelectorAll('.source-field input[type="text"]')) setSourceVisibility(input, false);
+}
+
+function initSourceUrlFields() {
+  const template = document.getElementById('source-field-actions');
+  for (const row of document.querySelectorAll('#tab-content-urls .source-field')) {
+    const input = row.querySelector('input');
+    row.append(template.content.cloneNode(true));
+    const eye = row.querySelector('.source-eye');
+    const copy = row.querySelector('.source-copy');
+    const label = input.getAttribute('aria-label');
+    eye.setAttribute('aria-controls', input.id);
+    setSourceVisibility(input, false);
+    eye.onclick = () => {
+      const reveal = input.type === 'password';
+      maskSourceUrls();
+      if (reveal && input.value && sourceUrlCurrent(sourceUrlSession)) setSourceVisibility(input, true);
+    };
+    copy.setAttribute('aria-label', label + ' 복사');
+    copy.onclick = () => copyFieldValue(input.id, label, copy);
+  }
+  for (const group of document.querySelectorAll('#tab-content-urls details')) {
+    group.addEventListener('toggle', () => { if (!group.open) maskSourceUrls(group); });
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) maskSourceUrls(); });
+  window.addEventListener('pagehide', () => maskSourceUrls());
+}
+
+function setSourceValue(input, value, placeholder = '값 없음') {
   if (!input) return;
-  if (input.type === 'password') {
-    input.type = 'text';
-    if (btn) btn.textContent = '🙈';
-  } else {
-    input.type = 'password';
-    if (btn) btn.textContent = '👁️';
+  input.value = typeof value === 'string' ? value : '';
+  input.placeholder = input.value ? '' : placeholder;
+  for (const button of input.parentElement?.querySelectorAll?.('button') || []) {
+    button.disabled = !input.value;
   }
 }
 
-const DONATION_TEST_LABELS = {
-  chat: '채팅 후원 테스트',
-  video: '영상 후원 테스트',
-  mission: '미션 후원 테스트',
-  party: '파티 후원 테스트'
-};
-
-async function sendDonationTestAlert(type, btn) {
-  if (typeof checkLoginGuard === 'function' && !checkLoginGuard('후원 테스트 알림 발송')) return;
-  const label = DONATION_TEST_LABELS[type] || '테스트 알림';
-  if (btn) btn.disabled = true;
-  try {
-    const res = await chzzkApi.sendDonationTest(type);
-    if (res.ok) {
-      showToast('🧪 테스트 알림 발송', 'success', `${label} 알림을 오버레이로 전송했습니다.`);
-    } else {
-      const errData = await res.json().catch(() => ({}));
-      showToast('테스트 알림 실패', 'error', errData?.error || '치지직 API에서 테스트 알림을 전송하지 못했습니다.');
-    }
-  } catch (e) {
-    showToast('통신 오류', 'error', e.message);
-  } finally {
-    if (btn) btn.disabled = false;
-  }
+function populateLocalDockUrlInputs() {
+  const origin = window.location.origin;
+  setSourceValue(document.getElementById('field-main-dock-url'), origin + '/');
+  setSourceValue(document.getElementById('field-mini-dock-url'), origin + '/mini');
+  setSourceValue(document.getElementById('field-stats-dock-url'), origin + '/stats');
 }
 
-function copyFieldValue(fieldId, label) {
-  const input = document.getElementById(fieldId);
-  if (!input || !input.value) {
-    showToast('복사 실패', 'warn', '복사할 값이 없습니다.');
-    return;
-  }
-  const copyFallback = () => {
-    if (input.type === 'hidden') {
-      const ta = document.createElement('textarea');
-      ta.value = input.value;
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      ta.remove();
-      return;
-    }
-    const prevType = input.type;
-    if (prevType === 'password') input.type = 'text';
-    input.select();
-    document.execCommand('copy');
-    if (prevType === 'password') input.type = prevType;
-  };
-  if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-    navigator.clipboard.writeText(input.value).then(() => {
-      showToast(`✅ ${label} 복사 완료!`, 'success');
-    }).catch(() => {
-      copyFallback();
-      showToast(`✅ ${label} 복사 완료!`, 'success');
-    });
-  } else {
-    copyFallback();
-    showToast(`✅ ${label} 복사 완료!`, 'success');
-  }
+function resetSourceUrls() {
+  if (!sourceUrlSession) return;
+  sourceUrlSession = null;
+  maskSourceUrls();
+  for (const input of document.querySelectorAll('.source-field input')) setSourceValue(input, '', '');
+  document.querySelectorAll('#tab-content-urls .source-done').forEach(clearSourceFeedback);
+}
+
+function closeAccountSourceUrls() {
+  if (!sourceUrlSession) return;
+  resetSourceUrls();
+  document.getElementById('urls-panel').classList.remove('open');
+  if (typeof updatePanelScrollLock === 'function') updatePanelScrollLock();
+}
+
+function setSourceActions(enabled) {
+  document.getElementById('source-reissue').disabled = !enabled;
+  for (const button of document.querySelectorAll('.source-tests button')) button.disabled = !enabled;
 }
 
 async function fetchStreamingInfo() {
-  if (!userChannelId) await resolveChannelId();
-  if (!userChannelId) {
+  if (activeUrlsPanelTab !== 'urls' || !document.getElementById('urls-panel').classList.contains('open')) return;
+  resetSourceUrls();
+  const session = sourceUrlSession = { channel: userChannelId };
+  const errorBox = document.getElementById('source-url-error');
+  errorBox.hidden = true;
+  setSourceActions(false);
+  const remoteFields = document.querySelectorAll('.source-field [data-source-key]');
+  for (const input of remoteFields) setSourceValue(input, '', '불러오는 중…');
+  if (!userChannelId) session.channel = await resolveChannelId();
+  if (session !== sourceUrlSession) return;
+  if (!sourceUrlCurrent(session)) {
+    for (const input of remoteFields) setSourceValue(input, '', '로그인 필요');
     showToast('로그인 필요', 'warn', '치지직 로그인 설정을 먼저 완료해 주세요.');
     return;
   }
-
+  populateLocalDockUrlInputs();
+  // 재발급 중 다시 열면 이전 키를 먼저 가져오지 않도록 요청 완료를 기다린다.
+  if (pendingStreamKey) await pendingStreamKey;
+  if (!sourceUrlCurrent(session)) return;
   try {
-    const urlsRes = await chzzkApi.getStreamingUrls();
-    const urlsData = urlsRes.ok ? await urlsRes.json() : null;
-
-    if (urlsData) {
-      const elKey = document.getElementById('field-stream-key');
-      if (elKey) elKey.value = urlsData.streamKey || '';
-
-      const elChat = document.getElementById('field-chat-url');
-      const elDon = document.getElementById('field-alert-donation');
-      const elVid = document.getElementById('field-alert-video');
-      const elMis = document.getElementById('field-alert-mission');
-      const elPartyAmount = document.getElementById('field-alert-party-amount');
-      const elPartyTicker = document.getElementById('field-alert-party-ticker');
-      const elGift = document.getElementById('field-alert-gift');
-      const elShop = document.getElementById('field-alert-shop');
-
-      if (elChat) elChat.value = urlsData.chatUrl || '';
-      if (elDon) elDon.value = urlsData.donationUrl || '';
-      if (elVid) elVid.value = urlsData.videoUrl || '';
-      if (elMis) elMis.value = urlsData.missionUrl || '';
-      if (elPartyAmount) elPartyAmount.value = urlsData.partyAmountUrl || '';
-      if (elPartyTicker) elPartyTicker.value = urlsData.partyTickerUrl || '';
-      if (elGift) elGift.value = urlsData.giftUrl || '';
-      if (elShop) elShop.value = urlsData.shopUrl || '';
-    }
-
-    populateLocalDockUrlInputs();
+    const res = await chzzkApi.getStreamingUrls();
+    const data = res.ok ? await res.json() : null;
+    if (!sourceUrlCurrent(session)) return;
+    if (!data || typeof data.streamKey !== 'string') throw new Error('missing source data');
+    for (const input of remoteFields) setSourceValue(input, data[input.dataset.sourceKey]);
+    setSourceActions(true);
     return true;
-  } catch (e) {
-    showToast('스트리밍 정보 조회 실패', 'error', e.message);
+  } catch {
+    if (!sourceUrlCurrent(session)) return;
+    for (const input of remoteFields) setSourceValue(input, '', '조회 실패');
+    errorBox.hidden = false;
+    return false;
   }
-  return false;
+}
+
+async function reissueStreamKey() {
+  const session = sourceUrlSession;
+  const button = document.getElementById('source-reissue');
+  if (!sourceUrlCurrent(session) || button.disabled || pendingStreamKey || !checkLoginGuard('스트림 키 재발급')) return;
+  maskSourceUrls();
+  const ok = await showConfirmModal({
+    title: '스트림 키를 재발급할까요?',
+    message: '기존 키는 더 이상 쓸 수 없습니다.',
+    submessage: '다음 방송 전 OBS 방송 설정에 새 키를 넣어 주세요.',
+    confirmText: '재발급',
+    cancelText: '취소',
+    danger: true,
+    icon: ''
+  });
+  if (!sourceUrlCurrent(session)) return;
+  button.focus();
+  if (!ok || pendingStreamKey) return;
+  pendingStreamKey = replaceStreamKey(session);
+  try { await pendingStreamKey; } finally { pendingStreamKey = null; }
+}
+
+async function replaceStreamKey(session) {
+  const input = document.getElementById('field-stream-key');
+  const button = document.getElementById('source-reissue');
+  maskSourceUrls();
+  button.disabled = true;
+  setSourceValue(input, '', '재발급 중…');
+  try {
+    const res = await chzzkApi.reissueStreamKey();
+    const data = res.ok ? await res.json() : null;
+    if (!sourceUrlCurrent(session)) return;
+    if (typeof data?.streamKey !== 'string' || !data.streamKey.trim()) throw new Error('missing key');
+    maskSourceUrls();
+    setSourceValue(input, data.streamKey);
+    button.disabled = false;
+    showToast('스트림 키 재발급 완료', 'success', 'OBS 방송 설정에 새 스트림 키를 업데이트하세요.');
+  } catch {
+    if (!sourceUrlCurrent(session)) return;
+    setSourceValue(input, '', '재확인 필요');
+    showToast('재발급 결과 확인 실패', 'error', '새로고침으로 현재 스트림 키를 확인하세요.');
+  }
+}
+
+function clearSourceFeedback(button) {
+  clearTimeout(button.feedbackTimer);
+  button.classList.remove('source-done');
+}
+
+function markSourceDone(button) {
+  clearSourceFeedback(button);
+  button.classList.add('source-done');
+  button.feedbackTimer = setTimeout(() => clearSourceFeedback(button), 1350);
+}
+
+async function sendDonationTestAlert(type, btn) {
+  const session = sourceUrlSession;
+  if (!sourceUrlCurrent(session) || btn.disabled || !checkLoginGuard('후원 테스트 알림 발송')) return;
+  clearSourceFeedback(btn);
+  btn.disabled = true;
+  try {
+    const res = await chzzkApi.sendDonationTest(type);
+    if (!sourceUrlCurrent(session)) return;
+    if (!res.ok) throw new Error('test failed');
+    markSourceDone(btn);
+    showToast('테스트 알림 발송', 'success', btn.getAttribute('aria-label') + ' 알림을 오버레이로 전송했습니다.');
+  } catch {
+    if (sourceUrlCurrent(session)) showToast('테스트 알림 실패', 'error', '오버레이로 알림을 보내지 못했습니다.');
+  } finally {
+    if (sourceUrlCurrent(session)) btn.disabled = false;
+  }
+}
+
+function copyWithSelection(value) {
+  const previous = document.activeElement;
+  const scratch = document.createElement('textarea');
+  scratch.readOnly = true;
+  scratch.value = value;
+  scratch.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none';
+  document.body.appendChild(scratch);
+  try {
+    scratch.select();
+    return document.execCommand('copy') === true;
+  } catch {
+    return false;
+  } finally {
+    scratch.value = '';
+    scratch.remove();
+    previous?.focus({ preventScroll: true });
+  }
+}
+
+async function copyFieldValue(fieldId, label, button) {
+  const input = document.getElementById(fieldId);
+  const value = input?.value;
+  const session = sourceUrlSession;
+  const current = () => input?.value === value && (!button || sourceUrlCurrent(session));
+  if (!value || !current()) {
+    showToast('복사 실패', 'warn', '복사할 값이 없습니다.');
+    return;
+  }
+  if (button) clearSourceFeedback(button);
+  let copied = false;
+  try {
+    await navigator.clipboard.writeText(value);
+    copied = true;
+  } catch {
+    if (current()) copied = copyWithSelection(value);
+  }
+  if (!current()) return;
+  if (!copied) {
+    showToast('복사 실패', 'error', '클립보드에 복사하지 못했습니다.');
+    return;
+  }
+  if (button) markSourceDone(button);
+  showToast(label + ' 복사 완료', 'success');
 }
 
 function openRevenueNoticeModal() {
@@ -3503,7 +3571,7 @@ function syncAllVisibleLiquidPills() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-  populateLocalDockUrlInputs();
+  initSourceUrlFields();
   requestAnimationFrame(syncAllVisibleLiquidPills);
 });
 

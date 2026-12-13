@@ -678,177 +678,75 @@
     <div id="tab-content-layers" role="tabpanel" aria-labelledby="urls-panel-title">
       {{OVERLAY_MANAGER}}
     </div>
-    <div id="tab-content-urls" class="space-y-2" role="tabpanel" aria-labelledby="urls-panel-title" hidden>
-      <!-- 안내 문구 -->
-      <div class="px-2 py-1 rounded bg-[#101620] border border-[#1E2738] text-[10px] text-slate-400 leading-snug">
-        OBS 소스에 추가할 URL입니다. 방송 노출 방지를 위해 <span class="text-[#00FFA3]">기본 마스킹</span>되어 있습니다.
+    <div id="tab-content-urls" role="tabpanel" aria-labelledby="urls-panel-title" hidden>
+      <template id="source-field-actions">
+        <button type="button" class="source-eye" aria-pressed="false" disabled>
+          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 3 18 18M9.8 4.25A10 10 0 0 1 12 4c7 0 11 8 11 8a20 20 0 0 1-3.08 4.25M6.7 5.5A21 21 0 0 0 1 12s4 8 11 8a10 10 0 0 0 5.4-1.55M10 10a3 3 0 0 0 4 4"/></svg>
+        </button>
+        <button type="button" class="source-copy" disabled>복사</button>
+      </template>
+      <div id="source-url-error" role="alert" hidden>
+        <span>주소를 불러오지 못했어요.</span>
+        <button type="button" onclick="fetchStreamingInfo()">다시 시도</button>
       </div>
-
-      <!-- [그룹 1] 🔑 방송 송출 스트림키 -->
-      <div class="section-card space-y-1 p-2">
-        <div class="flex items-center justify-between">
-          <span class="text-xs font-bold text-amber-300 flex items-center gap-1">
-            <span>🔑</span> 방송 송출 스트림키
-          </span>
-          <span class="text-[10px] text-slate-400">OBS 설정 ➡️ 방송</span>
+      <p class="source-hint"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10" width="15" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 4v3"/></svg>숨긴 상태에서도 복사할 수 있어요.</p>
+      <div class="source-key">
+        <div class="source-key-header">
+          <div><h3>스트림 키</h3><small>OBS 설정 › 방송</small></div>
+          <button type="button" id="source-reissue" aria-label="스트림 키 재발급" onclick="reissueStreamKey()" disabled>재발급</button>
         </div>
-        <div class="flex items-center gap-1">
-          <input type="password" id="field-stream-key" readonly class="chzzk-input text-[10px] py-1 px-2 font-mono flex-1 bg-[#090D13] select-all" placeholder="불러오는 중..." />
-          <button onclick="toggleFieldMask('field-stream-key', this)" class="px-1.5 py-0.5 bg-[#161F2E] border border-[#1E2738] hover:border-[#2A374E] rounded text-slate-300 text-xs cursor-pointer" title="보기/숨기기">👁️</button>
-          <button onclick="reissueStreamKey()" class="px-2 py-0.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 hover:text-amber-200 border border-amber-500/30 rounded text-[10px] font-bold cursor-pointer transition-all whitespace-nowrap" title="스트림 키 재발급">재발급</button>
-          <button onclick="copyFieldValue('field-stream-key', '스트림키')" class="px-2 py-0.5 bg-gradient-to-r from-emerald-600 to-teal-600 text-black font-bold text-[10px] rounded whitespace-nowrap cursor-pointer" title="복사">복사</button>
-        </div>
+        <div class="source-field"><input type="password" id="field-stream-key" data-source-key="streamKey" readonly autocomplete="off" spellcheck="false" aria-label="스트림 키"></div>
       </div>
-
-      <!-- [그룹 2] 📋 OBS 커스텀 독 URL (아코디언 접기) -->
-      <details class="url-accordion section-card !p-0 overflow-hidden border border-[#243248] hover:border-[#00FFA3]/60 transition-colors group">
-        <summary class="url-accordion-summary cursor-pointer select-none list-none px-2.5 py-2 bg-[#121926] hover:bg-[#172133] flex items-center justify-between text-xs font-bold text-[#00FFA3] transition-colors">
-          <span class="flex items-center gap-1">
-            <span>📋</span> <span>OBS 커스텀 독 URL</span>
-          </span>
-          <span class="url-accordion-pill px-1.5 py-0.5 rounded bg-[#00FFA3]/12 border border-[#00FFA3]/35 text-[#00FFA3] text-[9.5px] font-bold flex items-center gap-1">
-            <span>4개</span>
-            <span class="inline-block transition-transform duration-150 group-open:rotate-90">▸</span>
-          </span>
-        </summary>
-        <div class="p-2 border-t border-[#1E2738] space-y-2">
-          <div class="space-y-0.5">
-            <div class="text-[10px] text-slate-300 font-medium">🎛️ 메인 방송 제어 독 URL</div>
-            <div class="flex items-center gap-1">
-              <input type="password" id="field-main-dock-url" readonly class="chzzk-input text-[10px] py-0.5 px-2 font-mono flex-1 bg-[#090D13] select-all" />
-              <button type="button" onclick="toggleFieldMask('field-main-dock-url', this)" class="px-1.5 py-0.5 bg-[#161F2E] border border-[#1E2738] rounded text-slate-300 text-[10px] cursor-pointer" title="보기/숨기기">👁️</button>
-              <button type="button" onclick="copyFieldValue('field-main-dock-url', '메인 방송 제어 독 URL')" class="px-2 py-0.5 bg-[#161F2E] border border-[#1E2738] rounded text-slate-200 text-[10px] cursor-pointer">복사</button>
+      <div class="source-list">
+        <details>
+          <summary>OBS 커스텀 독 URL<span>4개 <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary>
+          <div class="source-list-body">
+            <label for="field-main-dock-url">메인 방송 제어 독</label>
+            <div class="source-field"><input type="password" id="field-main-dock-url" readonly autocomplete="off" spellcheck="false" aria-label="메인 방송 제어 독"></div>
+            <label for="field-mini-dock-url">미니 퀵 컨트롤러 독<small>36px</small></label>
+            <div class="source-field"><input type="password" id="field-mini-dock-url" readonly autocomplete="off" spellcheck="false" aria-label="미니 퀵 컨트롤러 독"></div>
+            <label for="field-stats-dock-url">실시간 방송 통계 독</label>
+            <div class="source-field"><input type="password" id="field-stats-dock-url" readonly autocomplete="off" spellcheck="false" aria-label="실시간 방송 통계 독"></div>
+            <label for="field-chat-url">공식 채팅창 독</label>
+            <div class="source-field"><input type="password" id="field-chat-url" data-source-key="chatUrl" readonly autocomplete="off" spellcheck="false" aria-label="공식 채팅창 독"></div>
+          </div>
+        </details>
+        <details>
+          <summary>후원 알림 URL<span>7개 <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary>
+          <div class="source-list-body">
+            <label for="field-alert-donation">채팅 후원 / 구독 알림</label>
+            <div class="source-field"><input type="password" id="field-alert-donation" data-source-key="donationUrl" readonly autocomplete="off" spellcheck="false" aria-label="채팅 후원 / 구독 알림"></div>
+            <label for="field-alert-video">영상 후원 알림</label>
+            <div class="source-field"><input type="password" id="field-alert-video" data-source-key="videoUrl" readonly autocomplete="off" spellcheck="false" aria-label="영상 후원 알림"></div>
+            <label for="field-alert-mission">미션 후원 알림</label>
+            <div class="source-field"><input type="password" id="field-alert-mission" data-source-key="missionUrl" readonly autocomplete="off" spellcheck="false" aria-label="미션 후원 알림"></div>
+            <label for="field-alert-party-amount">파티 누적 후원금 안내</label>
+            <div class="source-field"><input type="password" id="field-alert-party-amount" data-source-key="partyAmountUrl" readonly autocomplete="off" spellcheck="false" aria-label="파티 누적 후원금 안내"></div>
+            <label for="field-alert-party-ticker">파티 후원 실시간 티커</label>
+            <div class="source-field"><input type="password" id="field-alert-party-ticker" data-source-key="partyTickerUrl" readonly autocomplete="off" spellcheck="false" aria-label="파티 후원 실시간 티커"></div>
+            <label for="field-alert-gift">구독 선물 효과</label>
+            <div class="source-field"><input type="password" id="field-alert-gift" data-source-key="giftUrl" readonly autocomplete="off" spellcheck="false" aria-label="구독 선물 효과"></div>
+            <label for="field-alert-shop">상품 구매 알림</label>
+            <div class="source-field"><input type="password" id="field-alert-shop" data-source-key="shopUrl" readonly autocomplete="off" spellcheck="false" aria-label="상품 구매 알림"></div>
+          </div>
+        </details>
+        <details id="accordion-donation-test">
+          <summary>후원 테스트 알림<span>4종 <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary>
+          <div class="source-list-body">
+            <p class="source-warning" id="source-test-warning">
+              <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m10.45 4-8.2 14A1.8 1.8 0 0 0 4 20.7h16a1.8 1.8 0 0 0 1.75-2.7l-8.2-14a1.8 1.8 0 0 0-3.1 0Z"/><path d="M12 9v5m0 3v.1"/></svg>
+              <span>누르면 오버레이로 테스트 알림이 <strong>즉시 전송</strong>됩니다.</span>
+            </p>
+            <div class="source-tests">
+              <button type="button" onclick="sendDonationTestAlert('chat', this)" aria-label="채팅 후원 테스트" aria-describedby="source-test-warning" disabled>채팅 후원</button>
+              <button type="button" onclick="sendDonationTestAlert('video', this)" aria-label="영상 후원 테스트" aria-describedby="source-test-warning" disabled>영상 후원</button>
+              <button type="button" onclick="sendDonationTestAlert('mission', this)" aria-label="미션 후원 테스트" aria-describedby="source-test-warning" disabled>미션 후원</button>
+              <button type="button" onclick="sendDonationTestAlert('party', this)" aria-label="파티 후원 테스트" aria-describedby="source-test-warning" disabled>파티 후원</button>
             </div>
           </div>
-          <div class="space-y-0.5">
-            <div class="text-[10px] text-slate-300 font-medium">🕹️ 미니 퀵 컨트롤러 독 URL (36px 상시 거치)</div>
-            <div class="flex items-center gap-1">
-              <input type="password" id="field-mini-dock-url" readonly class="chzzk-input text-[10px] py-0.5 px-2 font-mono flex-1 bg-[#090D13] select-all" />
-              <button type="button" onclick="toggleFieldMask('field-mini-dock-url', this)" class="px-1.5 py-0.5 bg-[#161F2E] border border-[#1E2738] rounded text-slate-300 text-[10px] cursor-pointer" title="보기/숨기기">👁️</button>
-              <button type="button" onclick="copyFieldValue('field-mini-dock-url', '미니 퀵 컨트롤러 독 URL')" class="px-2 py-0.5 bg-[#161F2E] border border-[#1E2738] rounded text-slate-200 text-[10px] cursor-pointer">복사</button>
-            </div>
-          </div>
-          <div class="space-y-0.5">
-            <div class="text-[10px] text-slate-300 font-medium">📊 실시간 방송 통계 독 URL</div>
-            <div class="flex items-center gap-1">
-              <input type="password" id="field-stats-dock-url" readonly class="chzzk-input text-[10px] py-0.5 px-2 font-mono flex-1 bg-[#090D13] select-all" />
-              <button type="button" onclick="toggleFieldMask('field-stats-dock-url', this)" class="px-1.5 py-0.5 bg-[#161F2E] border border-[#1E2738] rounded text-slate-300 text-[10px] cursor-pointer" title="보기/숨기기">👁️</button>
-              <button type="button" onclick="copyFieldValue('field-stats-dock-url', '방송 통계 독 URL')" class="px-2 py-0.5 bg-[#161F2E] border border-[#1E2738] rounded text-slate-200 text-[10px] cursor-pointer">복사</button>
-            </div>
-          </div>
-          <div class="space-y-0.5">
-            <div class="text-[10px] text-slate-300 font-medium">💬 공식 채팅창 독 URL</div>
-            <div class="flex items-center gap-1">
-              <input type="password" id="field-chat-url" readonly class="chzzk-input text-[10px] py-0.5 px-2 font-mono flex-1 bg-[#090D13] select-all" placeholder="불러오는 중..." />
-              <button type="button" onclick="toggleFieldMask('field-chat-url', this)" class="px-1.5 py-0.5 bg-[#161F2E] border border-[#1E2738] rounded text-slate-300 text-[10px] cursor-pointer" title="보기/숨기기">👁️</button>
-              <button type="button" onclick="copyFieldValue('field-chat-url', '채팅창 URL')" class="px-2 py-0.5 bg-[#161F2E] border border-[#1E2738] rounded text-slate-200 text-[10px] cursor-pointer">복사</button>
-            </div>
-          </div>
-        </div>
-      </details>
-
-      <!-- [그룹 3] 🔔 후원 알림 URL (아코디언 접기) -->
-      <details class="url-accordion section-card !p-0 overflow-hidden border border-[#243248] hover:border-[#00FFA3]/60 transition-colors group">
-        <summary class="url-accordion-summary cursor-pointer select-none list-none px-2.5 py-2 bg-[#121926] hover:bg-[#172133] flex items-center justify-between text-xs font-bold text-slate-200 transition-colors">
-          <span class="flex items-center gap-1">
-            <span>🔔</span> <span>후원 알림 URL</span>
-          </span>
-          <span class="url-accordion-pill px-1.5 py-0.5 rounded bg-[#00FFA3]/12 border border-[#00FFA3]/35 text-[#00FFA3] text-[9.5px] font-bold flex items-center gap-1">
-            <span>7개</span>
-            <span class="inline-block transition-transform duration-150 group-open:rotate-90">▸</span>
-          </span>
-        </summary>
-        <div class="p-2 border-t border-[#1E2738] space-y-1.5">
-          <div class="space-y-0.5">
-            <div class="text-[10px] text-slate-300 font-medium">💬 채팅 후원 / 구독 알림</div>
-            <div class="flex items-center gap-1">
-              <input type="password" id="field-alert-donation" readonly class="chzzk-input text-[10px] py-0.5 px-2 font-mono flex-1 bg-[#090D13] select-all" />
-              <button type="button" onclick="toggleFieldMask('field-alert-donation', this)" class="px-1.5 py-0.5 bg-[#161F2E] border border-[#1E2738] rounded text-slate-300 text-[10px] cursor-pointer" title="보기/숨기기">👁️</button>
-              <button type="button" onclick="copyFieldValue('field-alert-donation', '채팅 후원 알림 URL')" class="px-2 py-0.5 bg-[#161F2E] border border-[#1E2738] rounded text-slate-200 text-[10px] cursor-pointer">복사</button>
-            </div>
-          </div>
-          <div class="space-y-0.5">
-            <div class="text-[10px] text-slate-300 font-medium">🎬 영상 후원 알림</div>
-            <div class="flex items-center gap-1">
-              <input type="password" id="field-alert-video" readonly class="chzzk-input text-[10px] py-0.5 px-2 font-mono flex-1 bg-[#090D13] select-all" />
-              <button type="button" onclick="toggleFieldMask('field-alert-video', this)" class="px-1.5 py-0.5 bg-[#161F2E] border border-[#1E2738] rounded text-slate-300 text-[10px] cursor-pointer" title="보기/숨기기">👁️</button>
-              <button type="button" onclick="copyFieldValue('field-alert-video', '영상 후원 알림 URL')" class="px-2 py-0.5 bg-[#161F2E] border border-[#1E2738] rounded text-slate-200 text-[10px] cursor-pointer">복사</button>
-            </div>
-          </div>
-          <div class="space-y-0.5">
-            <div class="text-[10px] text-slate-300 font-medium">🎯 미션 후원 알림</div>
-            <div class="flex items-center gap-1">
-              <input type="password" id="field-alert-mission" readonly class="chzzk-input text-[10px] py-0.5 px-2 font-mono flex-1 bg-[#090D13] select-all" />
-              <button type="button" onclick="toggleFieldMask('field-alert-mission', this)" class="px-1.5 py-0.5 bg-[#161F2E] border border-[#1E2738] rounded text-slate-300 text-[10px] cursor-pointer" title="보기/숨기기">👁️</button>
-              <button type="button" onclick="copyFieldValue('field-alert-mission', '미션 후원 알림 URL')" class="px-2 py-0.5 bg-[#161F2E] border border-[#1E2738] rounded text-slate-200 text-[10px] cursor-pointer">복사</button>
-            </div>
-          </div>
-          <div class="space-y-0.5">
-            <div class="text-[10px] text-slate-300 font-medium">🏆 파티 누적 후원금 안내</div>
-            <div class="flex items-center gap-1">
-              <input type="password" id="field-alert-party-amount" readonly class="chzzk-input text-[10px] py-0.5 px-2 font-mono flex-1 bg-[#090D13] select-all" />
-              <button type="button" onclick="toggleFieldMask('field-alert-party-amount', this)" class="px-1.5 py-0.5 bg-[#161F2E] border border-[#1E2738] rounded text-slate-300 text-[10px] cursor-pointer" title="보기/숨기기">👁️</button>
-              <button type="button" onclick="copyFieldValue('field-alert-party-amount', '파티 누적 후원금 URL')" class="px-2 py-0.5 bg-[#161F2E] border border-[#1E2738] rounded text-slate-200 text-[10px] cursor-pointer">복사</button>
-            </div>
-          </div>
-          <div class="space-y-0.5">
-            <div class="text-[10px] text-slate-300 font-medium">📊 파티 후원 실시간 티커</div>
-            <div class="flex items-center gap-1">
-              <input type="password" id="field-alert-party-ticker" readonly class="chzzk-input text-[10px] py-0.5 px-2 font-mono flex-1 bg-[#090D13] select-all" />
-              <button type="button" onclick="toggleFieldMask('field-alert-party-ticker', this)" class="px-1.5 py-0.5 bg-[#161F2E] border border-[#1E2738] rounded text-slate-300 text-[10px] cursor-pointer" title="보기/숨기기">👁️</button>
-              <button type="button" onclick="copyFieldValue('field-alert-party-ticker', '파티 후원 티커 URL')" class="px-2 py-0.5 bg-[#161F2E] border border-[#1E2738] rounded text-slate-200 text-[10px] cursor-pointer">복사</button>
-            </div>
-          </div>
-          <div class="space-y-0.5">
-            <div class="text-[10px] text-slate-300 font-medium">🎁 구독 선물 효과</div>
-            <div class="flex items-center gap-1">
-              <input type="password" id="field-alert-gift" readonly class="chzzk-input text-[10px] py-0.5 px-2 font-mono flex-1 bg-[#090D13] select-all" />
-              <button type="button" onclick="toggleFieldMask('field-alert-gift', this)" class="px-1.5 py-0.5 bg-[#161F2E] border border-[#1E2738] rounded text-slate-300 text-[10px] cursor-pointer" title="보기/숨기기">👁️</button>
-              <button type="button" onclick="copyFieldValue('field-alert-gift', '구독 선물 효과 URL')" class="px-2 py-0.5 bg-[#161F2E] border border-[#1E2738] rounded text-slate-200 text-[10px] cursor-pointer">복사</button>
-            </div>
-          </div>
-          <div class="space-y-0.5">
-            <div class="text-[10px] text-slate-300 font-medium">🛍️ 상품 구매 알림</div>
-            <div class="flex items-center gap-1">
-              <input type="password" id="field-alert-shop" readonly class="chzzk-input text-[10px] py-0.5 px-2 font-mono flex-1 bg-[#090D13] select-all" />
-              <button type="button" onclick="toggleFieldMask('field-alert-shop', this)" class="px-1.5 py-0.5 bg-[#161F2E] border border-[#1E2738] rounded text-slate-300 text-[10px] cursor-pointer" title="보기/숨기기">👁️</button>
-              <button type="button" onclick="copyFieldValue('field-alert-shop', '상품 구매 알림 URL')" class="px-2 py-0.5 bg-[#161F2E] border border-[#1E2738] rounded text-slate-200 text-[10px] cursor-pointer">복사</button>
-            </div>
-          </div>
-        </div>
-      </details>
-
-      <!-- [그룹 4] 🧪 후원 테스트 알림 (아코디언 접기) -->
-      <details id="accordion-donation-test" class="url-accordion section-card !p-0 overflow-hidden border border-[#243248] hover:border-[#00FFA3]/60 transition-colors group">
-        <summary class="url-accordion-summary cursor-pointer select-none list-none px-2.5 py-2 bg-[#121926] hover:bg-[#172133] flex items-center justify-between text-xs font-bold text-slate-200 transition-colors">
-          <span class="flex items-center gap-1">
-            <span>🧪</span> <span>후원 테스트 알림</span>
-          </span>
-          <span class="url-accordion-pill px-1.5 py-0.5 rounded bg-[#00FFA3]/12 border border-[#00FFA3]/35 text-[#00FFA3] text-[9.5px] font-bold flex items-center gap-1">
-            <span>4종</span>
-            <span class="inline-block transition-transform duration-150 group-open:rotate-90">▸</span>
-          </span>
-        </summary>
-        <div class="p-2 border-t border-[#1E2738] space-y-1.5">
-          <div class="text-[10px] text-slate-400 leading-snug">
-            클릭 시 치지직 후원 알림 오버레이 URL로 테스트 알림을 즉시 발송합니다.
-          </div>
-          <div class="grid grid-cols-2 gap-1.5">
-            <button type="button" onclick="sendDonationTestAlert('chat', this)" class="py-2 px-2 rounded-lg bg-[#131B29] hover:bg-[#00FFA3]/10 border border-[#243248] hover:border-[#00FFA3]/60 text-[11px] font-bold text-slate-200 hover:text-[#00FFA3] transition-all flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
-              <span>💬 채팅 후원 테스트</span>
-            </button>
-            <button type="button" onclick="sendDonationTestAlert('video', this)" class="py-2 px-2 rounded-lg bg-[#131B29] hover:bg-[#00FFA3]/10 border border-[#243248] hover:border-[#00FFA3]/60 text-[11px] font-bold text-slate-200 hover:text-[#00FFA3] transition-all flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
-              <span>🎬 영상 후원 테스트</span>
-            </button>
-            <button type="button" onclick="sendDonationTestAlert('mission', this)" class="py-2 px-2 rounded-lg bg-[#131B29] hover:bg-[#00FFA3]/10 border border-[#243248] hover:border-[#00FFA3]/60 text-[11px] font-bold text-slate-200 hover:text-[#00FFA3] transition-all flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
-              <span>🎯 미션 후원 테스트</span>
-            </button>
-            <button type="button" onclick="sendDonationTestAlert('party', this)" class="py-2 px-2 rounded-lg bg-[#131B29] hover:bg-[#00FFA3]/10 border border-[#243248] hover:border-[#00FFA3]/60 text-[11px] font-bold text-slate-200 hover:text-[#00FFA3] transition-all flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
-              <span>🎉 파티 후원 테스트</span>
-            </button>
-          </div>
-        </div>
-      </details>
+        </details>
+      </div>
     </div>
   </section>
 

@@ -25,7 +25,10 @@ function setAuthConnectedUI() {
 }
 
 function applyBootstrapState(content) {
-  if (userChannelId !== (content?.channelId || '')) window.remoteLive?.reset();
+  if (userChannelId !== (content?.channelId || '')) {
+    window.remoteLive?.reset();
+    if (typeof closeAccountSourceUrls === 'function') closeAccountSourceUrls();
+  }
   const elChannelName = document.getElementById('header-channel-name');
   const elLoginBox = document.getElementById('header-login-required-btn');
 
@@ -1081,6 +1084,7 @@ async function initConnection() {
     }
 
     async function refreshActiveSession() {
+      if (typeof closeAccountSourceUrls === 'function') closeAccountSourceUrls();
       window.remoteLive?.reset();
       clearAccountCaches();
       cachedSessions = null;
