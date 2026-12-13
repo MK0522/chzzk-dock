@@ -517,6 +517,66 @@ html[data-theme="light"] .party-btn-participating {
 /* ============================================================
    리모컨 공식 창 제목 버튼 & 인라인 필터 & 우측 엣지 볼륨 서랍
    ============================================================ */
+/* Remote controls and live notifications */
+#remote-panel { background:#101825; }
+.remote-tools,.remote-preference { display:flex; align-items:center; gap:6px; flex-shrink:0; }
+.remote-tools strong { font-size:15px; }
+#remote-alert-state { margin-right:auto; color:#1de9af; font-size:11px; }
+#remote-alert-state.paused { color:#ffc76c; }
+.remote-tools .remote-official-btn { font-size:11px; color:#bfd1e4; }
+#remote-liquid-tabs { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); flex-shrink:0; border-radius:10px; }
+#remote-liquid-tabs .liquid-tab-btn { font-size:12px; padding:6px 0; }
+#remote-liquid-tabs .liquid-pill { border-radius:7px; box-shadow:none; }
+#remote-panel .remote-filter-chip { min-height:26px; }
+#remote-panel .remote-feed-card { border-color:#243044; }
+#remote-panel .remote-feed-card button { min-height:27px; font-size:11px; padding-inline:10px; border-radius:6px; }
+#remote-panel .remote-feed-card .break-words { font-size:12px; background:transparent; padding:2px 0; }
+#remote-panel .remote-controls button { background:#1b2637; border:1px solid #324156; color:#e2edff; border-radius:8px; font-size:11px; }
+#remote-panel #btn-remote-skip { color:#00efae; border-color:#126a57; background:#0b342e; }
+#remote-panel #btn-remote-pause-alert[aria-pressed=true] { color:#ffc76c; border-color:#946836; background:#352718; }
+#remote-panel button:active,.gift button:active { scale:.96; }
+.remote-empty { padding:38px 5px; text-align:center; color:#b9c8dc; font-size:12px; }
+.remote-empty button { display:block; color:#00efae; background:#12332d; padding:7px 16px; margin:12px auto; border-radius:7px; }
+html[data-theme=light] #remote-alert-state { color:#047354; }
+html[data-theme=light] #remote-alert-state.paused { color:#934600; }
+html[data-theme=light] #remote-panel .remote-controls button,
+html[data-theme=light] #remote-panel .remote-feed-card button:not(:disabled) { background:#fff!important; color:#334155!important; border-color:#c7d2df!important; }
+html[data-theme=light] #remote-panel .remote-controls #btn-remote-skip,
+html[data-theme=light] #remote-panel .remote-controls #btn-remote-skip span,
+html[data-theme=light] .remote-empty button { background:#d9f7ed!important; color:#006849!important; border-color:#82cfb8!important; }
+html[data-theme=light] #remote-panel #btn-remote-pause-alert[aria-pressed=true] { background:#fff2d9!important; border-color:#e8b668!important; color:#864400!important; }
+html[data-theme=light] .remote-empty { color:#425169; }
+html[data-theme=light] #remote-panel .remote-feed-card:not([data-custom-colored]) { background:#fff!important; border-color:#d9e1eb!important; }
+html[data-theme=light] #remote-panel .remote-feed-card .break-words { background:transparent!important; color:#344359!important; }
+.remote-preference { justify-content:space-between; font-size:12px; font-weight:600; cursor:pointer; }
+.remote-preference small { display:block; font-size:11px; opacity:.8; margin-top:4px; font-weight:400; }
+#donation-banner{position:fixed;inset:10px 10px auto;z-index:10001;display:grid;gap:6px}
+
+.remote-gift{display:flex;align-items:center;gap:6px;padding:11px 9px 11px 13px;border-radius:12px;border:1px solid #247764;background:#102622;color:#e9fff8;font-size:12px;box-shadow:0 6px 22px #0003;animation:giftIn .18s ease-out}
+
+.remote-gift>div{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.remote-gift b{color:#00eba9;margin-left:8px}
+.remote-gift p{font-size:11px;margin-top:4px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.remote-gift button{background:#00e8a5;border-radius:7px;font-size:11px;color:#05281f;font-weight:bold;padding:8px;white-space:nowrap}
+.remote-gift button:last-child{background:transparent;color:inherit;font-size:17px;padding:4px}
+
+html[data-theme=light] .remote-gift{color:#132d27;background:#f5fffb;border-color:#69bfa9;box-shadow:0 5px 20px #13423620}
+html[data-theme=light] .remote-gift b{color:#00664b}
+html[data-theme=light] .remote-gift button:first-of-type{background:#007457;color:white}
+
+.remote-fresh{position:relative}
+.remote-fresh:after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;opacity:0;box-shadow:inset 0 0 0 2px #00dd99,inset 0 0 13px #00dd9926;animation:remoteEdgeGlow .74s ease-in-out var(--pulse-delay,0ms) 3}
+
+html[data-theme=light] .remote-fresh:after{box-shadow:inset 0 0 0 2px #008965,inset 0 0 12px #00a87c24}
+
+@keyframes giftIn{from{opacity:0;transform:translateY(-8px)}}
+@keyframes remoteEdgeGlow{0%,100%{opacity:0}
+35%,58%{opacity:1}}
+@media(prefers-reduced-motion:reduce){.remote-fresh:after{animation:none;opacity:1}
+.remote-gift{animation:none}}
+
+
 .remote-official-btn {
   display: inline-flex;
   align-items: center;

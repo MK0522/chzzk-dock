@@ -110,6 +110,7 @@
           if (typeof syncChatModeFromDock === 'function') syncChatModeFromDock(chat);
         },
         {
+          onRemoteFeed: data => window.receiveRemoteFeed?.(data),
           onCategoryFavorites: (favorites) => {
             categoryFavoritesList = favorites;
             updateCategoryFavoriteToggleUI();
@@ -448,6 +449,8 @@
     function applySavedDockControls(data) {
       if (typeof data.font_scale === 'number') setFontScale(data.font_scale, false);
       for (const [field, id] of Object.entries({
+        donation_banner: 'toggle-donation-banner',
+        remote_card_pulse: 'toggle-remote-card-pulse',
         show_viewer_count: 'toggle-show-viewer-count',
         popup_on_start: 'toggle-popup-on-start',
         notify_on_shutdown: 'toggle-shutdown-notify',
@@ -459,6 +462,7 @@
         const control = document.getElementById(id);
         if (control && typeof data[field] === 'boolean') control.checked = data[field];
       }
+      if (data.donation_banner === false) document.getElementById('donation-banner')?.replaceChildren();
       if (typeof data.show_viewer_count === 'boolean') {
         showViewerCountState = data.show_viewer_count;
         if (typeof updateLiveStatusUI === 'function') updateLiveStatusUI(isCurrentlyLive, currentViewerCount);

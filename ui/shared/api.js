@@ -254,7 +254,18 @@ function connectDockEvents(onTheme, onChatMode, extraHandlers = {}) {
   }
   function connect() {
     if (stopped) return null;
-    const es = new EventSource('/events/theme');
+    const es = new EventSource(extraHandlers.onRemoteFeed ? '/events/theme?remote=1' : '/events/theme');
+    if (extraHandlers.onRemoteFeed) {
+      es.addEventListener('remote-feed', e => {
+        if (current !== es || stopped) return;
+        let data;
+        try { data = JSON.parse(e.data); } catch (_) { return; }
+        extraHandlers.onRemoteFeed(data);
+      });
+      es.addEventListener('error', () => {
+        if (current === es) extraHandlers.onRemoteFeed({ kind: 'disconnected' });
+      });
+    }
     current = es;
     es.addEventListener('error', () => {
       // CONNECTING은 브라우저가 재접속한다. CLOSED이면 설치 중 연결이 영구 종료된 경우다.

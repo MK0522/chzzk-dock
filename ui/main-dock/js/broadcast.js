@@ -25,6 +25,7 @@ function setAuthConnectedUI() {
 }
 
 function applyBootstrapState(content) {
+  if (userChannelId !== (content?.channelId || '')) window.remoteLive?.reset();
   const elChannelName = document.getElementById('header-channel-name');
   const elLoginBox = document.getElementById('header-login-required-btn');
 
@@ -1077,6 +1078,7 @@ async function initConnection() {
     }
 
     async function refreshActiveSession() {
+      window.remoteLive?.reset();
       clearAccountCaches();
       cachedSessions = null;
       serverConfig = {};
