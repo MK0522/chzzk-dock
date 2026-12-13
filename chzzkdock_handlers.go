@@ -156,17 +156,20 @@ func fetchChatModeFromChzzk(channelId string) (*CleanChatMode, error) {
 
 	var raw struct {
 		Content struct {
-			ChatEmojiMode   bool `json:"chatEmojiMode"`
-			ChatSlowModeSec int  `json:"chatSlowModeSec"`
+			ChatEmojiMode   *bool `json:"chatEmojiMode"`
+			ChatSlowModeSec *int  `json:"chatSlowModeSec"`
 		} `json:"content"`
 	}
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return nil, fmt.Errorf("채팅 설정 파싱 실패: %w", err)
 	}
 
+	if raw.Content.ChatEmojiMode == nil || raw.Content.ChatSlowModeSec == nil {
+		return nil, fmt.Errorf("채팅 설정 응답에 상태가 없습니다")
+	}
 	return &CleanChatMode{
-		EmojiOnly: raw.Content.ChatEmojiMode,
-		SlowSec:   raw.Content.ChatSlowModeSec,
+		EmojiOnly: *raw.Content.ChatEmojiMode,
+		SlowSec:   *raw.Content.ChatSlowModeSec,
 	}, nil
 }
 
@@ -261,7 +264,7 @@ func updateSubscriptionAlertOnChzzk(channelId string, active bool) error {
 
 // handleChzzkChatModeGet: GET /chzzkdock/chat-mode (일괄 조회)
 func handleChzzkChatModeGet(w http.ResponseWriter, r *http.Request) {
-	cid, ok := requireChannelID(w, r)
+	cid, ok := requireDonationChannel(w, r)
 	if !ok {
 		return
 	}
@@ -275,7 +278,7 @@ func handleChzzkChatModeGet(w http.ResponseWriter, r *http.Request) {
 
 // handleChzzkChatEmojiPut: PUT /chzzkdock/chat-mode/emoji (이모티콘 전용 모드 명시적 변경)
 func handleChzzkChatEmojiPut(w http.ResponseWriter, r *http.Request) {
-	cid, ok := requireChannelID(w, r)
+	cid, ok := requireDonationChannel(w, r)
 	if !ok {
 		return
 	}
@@ -294,7 +297,7 @@ func handleChzzkChatEmojiPut(w http.ResponseWriter, r *http.Request) {
 
 // handleChzzkChatSlowPut: PUT /chzzkdock/chat-mode/slow (저속 모드 딜레이 시간 명시적 변경)
 func handleChzzkChatSlowPut(w http.ResponseWriter, r *http.Request) {
-	cid, ok := requireChannelID(w, r)
+	cid, ok := requireDonationChannel(w, r)
 	if !ok {
 		return
 	}
@@ -313,11 +316,19 @@ func handleChzzkChatSlowPut(w http.ResponseWriter, r *http.Request) {
 
 func respondUpdatedChatMode(w http.ResponseWriter, cid string) {
 	mode, err := fetchChatModeFromChzzk(cid)
-	if err == nil && cid == GetCachedActiveChannelId() {
-		if data, err := json.Marshal(mode); err == nil {
-			broadcastDockEvent("chat-mode", string(data))
-		}
+	if err != nil {
+		respondErr(w, http.StatusBadGateway, "채팅 모드 변경 결과 확인 실패")
+		return
 	}
+	if cid != GetCachedActiveChannelId() {
+		respondErr(w, http.StatusConflict, "계정이 변경되었습니다. 다시 확인해 주세요.")
+		return
+	}
+	data, _ := json.Marshal(struct {
+		ChannelID string `json:"channelId"`
+		*CleanChatMode
+	}{cid, mode})
+	broadcastDockEvent("chat-mode", string(data))
 	respondOK(w, mode)
 }
 
@@ -953,50 +964,121 @@ func handleChzzkSessionBootstrap(w http.ResponseWriter, r *http.Request) {
 	respondOK(w, resp)
 }
 
-// handleChzzkChatRuleGet: GET /chzzkdock/chat-rule (채팅 참여 권한 규칙 조회)
-func handleChzzkChatRuleGet(w http.ResponseWriter, r *http.Request) {
-	cid, ok := requireChannelID(w, r)
-	if !ok {
-		return
-	}
-	path := fmt.Sprintf("/manage/v1/channels/%s/live-setting/chat", cid)
-	status, data, err := callChzzkCtx(r.Context(), "GET", path, nil, true)
-	if err != nil || status != http.StatusOK {
-		respondErr(w, http.StatusBadGateway, "채팅 규칙 조회 실패")
-		return
-	}
-	var raw struct {
-		Content CleanChatRule `json:"content"`
-	}
-	_ = json.Unmarshal(data, &raw)
-	respondOK(w, raw.Content)
+type chatRulePatch struct {
+	ChatAvailableGroup            *string `json:"chatAvailableGroup"`
+	MinFollowerMinute             *int    `json:"minFollowerMinute"`
+	AllowSubscriberInFollowerMode *bool   `json:"allowSubscriberInFollowerMode"`
 }
 
-// handleChzzkChatRulePut: PUT /chzzkdock/chat-rule (채팅 참여 권한 규칙 즉시 변경)
-func handleChzzkChatRulePut(w http.ResponseWriter, r *http.Request) {
-	cid, ok := requireChannelID(w, r)
+func readChatRule(ctx context.Context, request core.PartyRequest, path string) (CleanChatRule, map[string]json.RawMessage, error) {
+	status, data, err := request(ctx, http.MethodGet, path, nil, "")
+	var raw struct {
+		Content json.RawMessage `json:"content"`
+	}
+	var live map[string]json.RawMessage
+	var rule chatRulePatch
+	if err != nil || status != http.StatusOK || json.Unmarshal(data, &raw) != nil ||
+		json.Unmarshal(raw.Content, &rule) != nil || json.Unmarshal(raw.Content, &live) != nil ||
+		rule.ChatAvailableGroup == nil || rule.MinFollowerMinute == nil || rule.AllowSubscriberInFollowerMode == nil {
+		return CleanChatRule{}, nil, fmt.Errorf("채팅 규칙 조회 실패")
+	}
+	return CleanChatRule{
+		ChatAvailableGroup:            *rule.ChatAvailableGroup,
+		MinFollowerMinute:             *rule.MinFollowerMinute,
+		AllowSubscriberInFollowerMode: *rule.AllowSubscriberInFollowerMode,
+	}, live, nil
+}
+
+func handleChzzkChatRuleGet(w http.ResponseWriter, r *http.Request) {
+	cid, ok := requireDonationChannel(w, r)
 	if !ok {
 		return
 	}
-	var req CleanChatRule
-	if !bindJSON(w, r, &req) {
+	request, current := partySession(cid)
+	path := fmt.Sprintf("/manage/v1/channels/%s/live-setting/chat", cid)
+	rule, _, err := readChatRule(r.Context(), request, path)
+	if err != nil {
+		respondErr(w, http.StatusBadGateway, err.Error())
 		return
 	}
+	if !current() {
+		respondErr(w, http.StatusConflict, "계정이 변경되었습니다. 다시 확인해 주세요.")
+		return
+	}
+	respondOK(w, rule)
+}
+
+// 여러 독이 동시에 서로 다른 항목을 바꿔도 앞서 저장한 값 위에 적용한다.
+var chatRuleMu sync.Mutex
+
+func handleChzzkChatRulePut(w http.ResponseWriter, r *http.Request) {
+	var patch chatRulePatch
+	if !bindJSON(w, r, &patch) {
+		return
+	}
+	if patch.ChatAvailableGroup == nil && patch.MinFollowerMinute == nil && patch.AllowSubscriberInFollowerMode == nil {
+		respondErr(w, http.StatusBadRequest, "변경할 채팅 설정이 없습니다.")
+		return
+	}
+	chatRuleMu.Lock()
+	defer chatRuleMu.Unlock()
+	cid, ok := requireDonationChannel(w, r)
+	if !ok {
+		return
+	}
+	request, current := partySession(cid)
 	path := fmt.Sprintf("/manage/v1/channels/%s/live-setting/chat", cid)
-	body, _ := json.Marshal(req)
-	status, data, err := callChzzkCtx(r.Context(), "PUT", path, body, true)
+	_, live, err := readChatRule(r.Context(), request, path)
+	if err != nil {
+		respondErr(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	if patch.ChatAvailableGroup != nil {
+		switch *patch.ChatAvailableGroup {
+		case "ALL", "FOLLOWER", "MANAGER":
+			live["chatAvailableGroup"], _ = json.Marshal(*patch.ChatAvailableGroup)
+		default:
+			respondErr(w, http.StatusBadRequest, "채팅 참여 권한을 확인해 주세요.")
+			return
+		}
+	}
+	if patch.MinFollowerMinute != nil {
+		switch *patch.MinFollowerMinute {
+		case 0, 5, 10, 30, 60:
+			live["minFollowerMinute"], _ = json.Marshal(*patch.MinFollowerMinute)
+		default:
+			respondErr(w, http.StatusBadRequest, "팔로우 기간을 확인해 주세요.")
+			return
+		}
+	}
+	if patch.AllowSubscriberInFollowerMode != nil {
+		live["allowSubscriberInFollowerMode"], _ = json.Marshal(*patch.AllowSubscriberInFollowerMode)
+	}
+	if !current() {
+		respondErr(w, http.StatusConflict, "계정이 변경되었습니다. 다시 확인해 주세요.")
+		return
+	}
+	body, _ := json.Marshal(live)
+	status, _, err := request(r.Context(), http.MethodPut, path, bytes.NewReader(body), "application/json")
 	if err != nil || status != http.StatusOK {
 		respondErr(w, http.StatusBadGateway, "채팅 규칙 변경 실패")
 		return
 	}
-	var raw struct {
-		Content CleanChatRule `json:"content"`
+	rule, _, err := readChatRule(r.Context(), request, path)
+	if err != nil {
+		respondErr(w, http.StatusBadGateway, "채팅 규칙 변경 결과 확인 실패")
+		return
 	}
-	if err := json.Unmarshal(data, &raw); err == nil && raw.Content.ChatAvailableGroup != "" {
-		respondOK(w, raw.Content)
-	} else {
-		respondOK(w, req)
+	if !current() {
+		respondErr(w, http.StatusConflict, "계정이 변경되었습니다. 다시 확인해 주세요.")
+		return
 	}
+	event, _ := json.Marshal(struct {
+		ChannelID string `json:"channelId"`
+		CleanChatRule
+	}{cid, rule})
+	broadcastDockEvent("chat-rule", string(event))
+	respondOK(w, rule)
 }
 
 // handleChzzkBroadcastGet: GET /chzzkdock/broadcast (방송 기본 설정 원본 조회)

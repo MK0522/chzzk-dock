@@ -107,9 +107,10 @@
       connectDockEvents(
         (mode) => setThemeMode(mode, false),
         (chat) => {
-          if (typeof syncChatModeFromDock === 'function') syncChatModeFromDock(chat);
+          window.chatSettings?.sync('mode', chat);
         },
         {
+          onChatRule: data => window.chatSettings?.sync('rule', data),
           onRemoteFeed: data => window.receiveRemoteFeed?.(data),
           onCategoryFavorites: (favorites) => {
             categoryFavoritesList = favorites;

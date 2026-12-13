@@ -63,12 +63,14 @@ function donationHeaders(channelId) {
  */
 const chzzkApi = {
   // --- [1. 실시간 채팅 모드] (단일 토글 / 셀렉트 분리) ---
-  getChatMode: () => apiFetch('/chzzkdock/chat-mode'),
-  setEmojiMode: (enabled) => apiFetch('/chzzkdock/chat-mode/emoji', {
+  getChatMode: (channelId) => apiFetch('/chzzkdock/chat-mode', { headers: donationHeaders(channelId) }),
+  setEmojiMode: (enabled, channelId) => apiFetch('/chzzkdock/chat-mode/emoji', {
+    headers: donationHeaders(channelId),
     method: 'PUT',
     body: JSON.stringify({ enabled: !!enabled })
   }),
-  setSlowMode: (slowSec) => apiFetch('/chzzkdock/chat-mode/slow', {
+  setSlowMode: (slowSec, channelId) => apiFetch('/chzzkdock/chat-mode/slow', {
+    headers: donationHeaders(channelId),
     method: 'PUT',
     body: JSON.stringify({ slowSec: Number(slowSec) || 0 })
   }),
@@ -136,8 +138,9 @@ const chzzkApi = {
     },
     body: JSON.stringify(payload)
   }),
-  getChatRule: () => apiFetch('/chzzkdock/chat-rule'),
-  saveChatRule: (payload) => apiFetch('/chzzkdock/chat-rule', {
+  getChatRule: (channelId) => apiFetch('/chzzkdock/chat-rule', { headers: donationHeaders(channelId) }),
+  saveChatRule: (payload, channelId) => apiFetch('/chzzkdock/chat-rule', {
+    headers: donationHeaders(channelId),
     method: 'PUT',
     body: JSON.stringify(payload)
   }),
@@ -296,9 +299,18 @@ function connectDockEvents(onTheme, onChatMode, extraHandlers = {}) {
     });
     if (typeof onChatMode === 'function') {
       es.addEventListener('chat-mode', (e) => {
+        if (stopped || es !== current) return;
         let mode;
         try { mode = JSON.parse(e.data); } catch (_) { return; }
         if (typeof mode?.emojiOnly === 'boolean' && Number.isInteger(mode.slowSec)) onChatMode(mode);
+      });
+    }
+    if (typeof extraHandlers?.onChatRule === 'function') {
+      es.addEventListener('chat-rule', (e) => {
+        if (stopped || es !== current) return;
+        let rule;
+        try { rule = JSON.parse(e.data); } catch { return; }
+        extraHandlers.onChatRule(rule);
       });
     }
     if (typeof extraHandlers?.onAppSettings === 'function') {

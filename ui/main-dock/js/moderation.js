@@ -9,11 +9,6 @@ var currentDonationState = {
   missionDonationActive: false
 };
 
-var currentChatModeState = {
-  chatEmojiMode: false,
-  chatSlowModeSec: 0
-};
-
 var cachedNewsFeeds = [];
 var currentPartyInfo = null;
 var isRemoteAlertPaused = false;
@@ -74,7 +69,7 @@ const POPOVER_REGISTRY = [
   {
     id: 'popover-chatmode',
     triggerIds: ['menu-item-chatmode', 'menu-drawer', 'menu-left-popover'],
-    onClose: () => closeMenuLeftPopoverEntry('popover-chatmode')
+    onClose: () => window.chatSettings?.close()
   },
   {
     id: 'popover-donations',
@@ -121,8 +116,7 @@ document.addEventListener('click', (e) => {
 
 // ===== 우측 슬라이드 도구 메뉴 서랍 & 좌측 플로팅 팝오버 제어 =====
 const MENU_POPOVER_TRIGGERS = {
-  'popover-donations': 'menu-item-donations',
-  'popover-chatmode': 'menu-item-chatmode'
+  'popover-donations': 'menu-item-donations'
 };
 
 function closeMenuLeftPopoverEntry(id) {
@@ -138,6 +132,7 @@ function closeMenuLeftPopoverEntry(id) {
 }
 
 function closeMenuLeftPopovers(exceptId = '') {
+  if (exceptId !== 'popover-chatmode') window.chatSettings?.close();
   Object.entries(MENU_POPOVER_TRIGGERS).forEach(([id, triggerId]) => {
     const triggerEl = document.getElementById(triggerId);
     if (id === exceptId) return;
@@ -177,6 +172,7 @@ function openMenuDrawer() {
 }
 
 function openMenuLeftPopover(popoverId) {
+  if (popoverId === 'popover-chatmode') return window.chatSettings?.open();
   closeAllPopovers(popoverId);
   closeMenuLeftPopovers(popoverId);
 
@@ -230,7 +226,7 @@ function openMenuFeature(feature) {
     return;
   }
   if (feature === 'chatmode') {
-    toggleChatModePopover();
+    window.chatSettings.open();
     return;
   }
   closeMenuDrawer();
@@ -242,18 +238,6 @@ function openMenuFeature(feature) {
     if (typeof toggleUrlsPanel === 'function') toggleUrlsPanel('urls');
   } else if (feature === 'settings') {
     if (typeof toggleSettings === 'function') toggleSettings();
-  }
-}
-
-function toggleChatModePopover() {
-  if (typeof checkLoginGuard === 'function' && !checkLoginGuard('실시간 채팅 모드')) return;
-  const popover = document.getElementById('popover-chatmode');
-  if (!popover) return;
-  if (popover.classList.contains('hidden')) {
-    openMenuLeftPopover('popover-chatmode');
-    fetchChatSettingsOnly();
-  } else {
-    closeMenuLeftPopovers();
   }
 }
 
@@ -273,78 +257,11 @@ async function refreshDonationsAndRevenue(silent = false) {
   const icon = document.getElementById('donations-popover-refresh-icon');
   if (icon) icon.classList.add('animate-spin');
   try {
-    await fetchDonationsAndChatMode(silent);
+    await fetchDonationSwitches(silent);
   } finally {
     if (icon) setTimeout(() => icon.classList.remove('animate-spin'), 350);
   }
 }
-
-let chatModeRevision = 0;
-
-function syncChatModeFromDock(chat) {
-  chatModeRevision++;
-  applyChatModeUI(chat);
-}
-
-function applyChatModeUI(chat) {
-  currentChatModeState = {
-    chatEmojiMode: !!chat.emojiOnly,
-    chatSlowModeSec: Number(chat.slowSec) || 0
-  };
-  const elEmoji = document.getElementById('toggle-emoji-mode');
-  const elSlow = document.getElementById('select-slow-mode');
-  const elSlowStatus = document.getElementById('slow-mode-status');
-  if (elEmoji) elEmoji.checked = currentChatModeState.chatEmojiMode;
-  if (elSlow) elSlow.value = String(currentChatModeState.chatSlowModeSec);
-  if (elSlowStatus) {
-    if (currentChatModeState.chatSlowModeSec > 0) {
-      elSlowStatus.textContent = formatSlowSec(currentChatModeState.chatSlowModeSec);
-      elSlowStatus.className = 'text-[10px] text-[#00FFA3] font-bold font-mono';
-    } else {
-      elSlowStatus.textContent = 'OFF';
-      elSlowStatus.className = 'text-[10px] text-slate-400 font-mono font-semibold';
-    }
-  }
-}
-
-async function fetchChatSettingsOnly() {
-  const revision = chatModeRevision;
-  const icon = document.getElementById('chatmode-refresh-icon');
-  if (icon) icon.classList.add('animate-spin');
-  try {
-    const [modeRes, ruleRes] = await Promise.all([
-      chzzkApi.getChatMode(),
-      chzzkApi.getChatRule().catch(() => null)
-    ]);
-    if (modeRes && modeRes.ok) {
-      const chat = await modeRes.json();
-      if (revision === chatModeRevision) applyChatModeUI(chat);
-    }
-    if (ruleRes && ruleRes.ok) {
-      const ruleData = await ruleRes.json();
-      const chatContent = ruleData.content || ruleData;
-      if (chatContent) {
-        if (chatContent.chatAvailableGroup && typeof setSelectedChatGroup === 'function') {
-          setSelectedChatGroup(chatContent.chatAvailableGroup);
-        }
-        const elMin = document.getElementById('min-follower-minute');
-        if (elMin && chatContent.minFollowerMinute !== undefined) {
-          elMin.value = chatContent.minFollowerMinute;
-        }
-        const elSubEx = document.getElementById('toggle-sub-exception');
-        if (elSubEx && chatContent.allowSubscriberInFollowerMode !== undefined) {
-          elSubEx.checked = chatContent.allowSubscriberInFollowerMode;
-        }
-      }
-    }
-  } catch (e) {
-    console.warn('채팅 모드 조회 오류:', e);
-  } finally {
-    if (icon) setTimeout(() => icon.classList.remove('animate-spin'), 350);
-  }
-}
-
-
 
 // ===== 외부 브라우저 및 웹뷰 창 제어 =====
 async function openExternalUrl(url, label = '페이지') {
@@ -2756,7 +2673,7 @@ async function closeDonationModal(type) {
   editor.modal.classList.add('hidden');
   donationEditor = null;
   document.getElementById('btn-dsetting-' + type)?.focus();
-  fetchDonationsAndChatMode(true);
+  fetchDonationSwitches(true);
 }
 
 function formatDonationAmount(el) {
@@ -2909,21 +2826,15 @@ async function saveDonationChanges(editor, key = 'draft', checked) {
   }
 }
 
-async function fetchDonationsAndChatMode(silent = false) {
+async function fetchDonationSwitches(silent = false) {
   const request = ++donationRevision;
-  const revision = chatModeRevision;
   const channel = userChannelId;
-  const read = async request => {
-    const res = await request;
-    return res.ok ? res.json() : null;
-  };
-  const [chat, donations] = await Promise.allSettled([
-    read(chzzkApi.getChatMode()), read(chzzkApi.getDonations())
-  ]);
+  let d;
+  try {
+    const res = await chzzkApi.getDonations();
+    if (res.ok) d = await res.json();
+  } catch { /* 아래에서 실패 상태와 재시도를 표시한다. */ }
   if (channel !== userChannelId || request !== donationRevision || donationSwitches.size) return;
-  if (chat.value && revision === chatModeRevision) applyChatModeUI(chat.value);
-
-  const d = donations.value;
   const errors = document.getElementById('donation-menu-failures');
   if (!d || Object.values(DONATION_TYPES).some(({ target }) => typeof d[target] !== 'boolean')) {
     donationFailure(errors, 'load', '불러오기 실패', '후원 상태를 다시 확인해 주세요.', () => refreshDonationsAndRevenue());
@@ -2990,119 +2901,6 @@ async function updateDonationSetting(type, silent = false, retryValue) {
       updateDonationDetailButtonsState();
     }
   }
-}
-
-function formatSlowSec(sec) {
-  if (sec >= 60) return `${sec / 60}분`;
-  return `${sec}초`;
-}
-
-async function updateChatEmojiMode(enabled) {
-  const el = document.getElementById('toggle-emoji-mode');
-  try {
-    const res = await chzzkApi.setEmojiMode(enabled);
-    if (res.ok) {
-      const chat = await res.json();
-      currentChatModeState.chatEmojiMode = !!chat.emojiOnly;
-      if (el) el.checked = currentChatModeState.chatEmojiMode;
-      showToast(currentChatModeState.chatEmojiMode ? '😀 이모티콘 전용 모드 ON' : '💬 일반 채팅 모드로 전환', 'success');
-    } else {
-      if (el) el.checked = currentChatModeState.chatEmojiMode;
-      showToast('이모티콘 모드 변경 실패', 'error', '쿠키 로그인 상태를 확인하세요.');
-    }
-  } catch (e) {
-    if (el) el.checked = currentChatModeState.chatEmojiMode;
-    showToast('통신 오류', 'error', e.message);
-  }
-}
-
-async function updateChatSlowMode(sec) {
-  const el = document.getElementById('select-slow-mode');
-  const elStatus = document.getElementById('slow-mode-status');
-  try {
-    const res = await chzzkApi.setSlowMode(sec);
-    if (res.ok) {
-      const chat = await res.json();
-      currentChatModeState.chatSlowModeSec = Number(chat.slowSec) || 0;
-      if (el) el.value = String(currentChatModeState.chatSlowModeSec);
-      if (elStatus) {
-        if (currentChatModeState.chatSlowModeSec > 0) {
-          elStatus.textContent = formatSlowSec(currentChatModeState.chatSlowModeSec);
-          elStatus.className = 'text-[10px] text-[#00FFA3] font-bold font-mono';
-          showToast(`⏱️ 저속 모드 (${formatSlowSec(currentChatModeState.chatSlowModeSec)}) 설정 완료`, 'success');
-        } else {
-          elStatus.textContent = 'OFF';
-          elStatus.className = 'text-[10px] text-slate-400 font-mono font-semibold';
-          showToast('⏱️ 저속 모드 해제 완료', 'success');
-        }
-      }
-    } else {
-      if (el) el.value = String(currentChatModeState.chatSlowModeSec);
-      showToast('저속 모드 변경 실패', 'error', '쿠키 로그인 상태를 확인하세요.');
-    }
-  } catch (e) {
-    if (el) el.value = String(currentChatModeState.chatSlowModeSec);
-    showToast('통신 오류', 'error', e.message);
-  }
-}
-
-async function applyChatRuleInstant() {
-  const group = getSelectedChatGroup();
-  const minMin = group === 'FOLLOWER' ? (parseInt(document.getElementById('min-follower-minute')?.value) || 0) : 0;
-  const subEx = !!document.getElementById('toggle-sub-exception')?.checked;
-
-  const payloadChat = {
-    chatAvailableGroup: group,
-    minFollowerMinute: minMin,
-    allowSubscriberInFollowerMode: subEx
-  };
-
-  try {
-    const res = await chzzkApi.saveChatRule(payloadChat);
-    if (res.ok) {
-      const groupNames = { ALL: '모두', FOLLOWER: '팔로워 전용', MANAGER: '운영자 전용' };
-      let msg = `채팅 권한: ${groupNames[group] || group}`;
-      if (group === 'FOLLOWER') {
-        msg += minMin > 0 ? ` (${minMin}분 이상)` : ' (제한 없음)';
-      }
-      showToast(msg, 'success');
-    } else {
-      let chatErrorMsg = '채팅 권한 변경에 실패했습니다.';
-      try {
-        const errChat = await res.json();
-        if (errChat && errChat.message) chatErrorMsg = errChat.message;
-      } catch (e) {}
-      showToast('채팅 권한 변경 실패', 'error', chatErrorMsg);
-    }
-  } catch (err) {
-    showToast('채팅 권한 변경 오류', 'error', err.message);
-  }
-}
-
-function onChatGroupChange(val, skipApi = false) {
-  const opts = document.getElementById('follower-options');
-  if (opts) {
-    opts.style.display = val === 'FOLLOWER' ? 'flex' : 'none';
-  }
-  if (!skipApi) {
-    applyChatRuleInstant();
-  }
-}
-
-function getSelectedChatGroup() {
-  const selected = document.querySelector('input[name="chatAvailableGroup"]:checked');
-  return selected ? selected.value : 'ALL';
-}
-
-function setSelectedChatGroup(val) {
-  const el = document.querySelector(`input[name="chatAvailableGroup"][value="${val}"]`);
-  if (el) {
-    el.checked = true;
-  } else {
-    const defaultEl = document.querySelector('input[name="chatAvailableGroup"][value="ALL"]');
-    if (defaultEl) defaultEl.checked = true;
-  }
-  onChatGroupChange(val, true);
 }
 
 // ===== 방송 URL, 스트림 키 & 오버레이 패널 전환 =====

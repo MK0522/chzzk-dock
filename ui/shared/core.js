@@ -26,6 +26,7 @@ async function handleSessionExpired() {
   } catch (e) {}
 
   userChannelId = "";
+  window.chatSettings?.reset();
   if (typeof resetDonationAccountState === 'function') resetDonationAccountState();
   currentChannelName = "";
   currentChannelAvatarUrl = "";
@@ -472,6 +473,10 @@ function closeTopmostOverlayOnEsc() {
     return true;
   }
 
+  if (isShown('popover-chatmode') && window.chatSettings) {
+    window.chatSettings.close(true);
+    return true;
+  }
   const popoverIds = ['channel-popover-menu', 'popover-chatmode', 'popover-donations', 'popover-replay-menu'];
   if (popoverIds.some(isShown)) {
     if (typeof closeAllPopovers === 'function') {
