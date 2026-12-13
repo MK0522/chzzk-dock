@@ -923,6 +923,7 @@
       <div id="party-step-active" class="hidden divide-y divide-[#1A2436]">
         <div class="flex items-center justify-between gap-2 pb-2">
           <span class="font-bold text-white truncate">파티 설정</span>
+          <span id="party-phase" hidden></span>
         </div>
 
         <!-- 방장 전용: 파티명 변경 & 초대 링크 관리 -->
@@ -959,22 +960,28 @@
           <div id="party-donation-live-review" hidden></div>
         </section>
 
-        <!-- 참여자 목록 -->
-        <div class="py-2">
-          <div class="party-roster-header">
-            <h3 class="party-roster-heading">파티원 목록 <span><span id="party-member-count">1</span>명</span></h3>
-            <div id="party-donation-actions" class="hidden">
-              <button type="button" id="party-draft-trigger" disabled aria-haspopup="dialog">파티후원</button>
-              <span id="party-draft-ready" class="party-draft-visually-hidden">후원 참여가 가능한 파티입니다.</span>
+        <div id="party-roster" class="py-2">
+          <button type="button" id="party-stack" hidden aria-expanded="false" aria-controls="party-roster-list" onclick="togglePartyRoster()">
+            파티원 <span id="party-stack-faces" aria-hidden="true"></span><span id="party-stack-count"></span>
+            <span class="party-stack-arrow" aria-hidden="true"></span>
+            <span class="party-stack-tip" aria-hidden="true">클릭해서 파티원 보기</span>
+          </button>
+          <div id="party-roster-list">
+            <div class="party-roster-header">
+              <h3 class="party-roster-heading">파티원 목록 <span><span id="party-member-count">1</span>명</span></h3>
+              <button type="button" id="party-roster-close" aria-label="목록 닫기" onclick="closePartyRoster(true)">×</button>
             </div>
+            <div id="party-member-list" class="party-member-list bg-[#080B12] rounded-lg border border-[#1E2738] p-1.5 space-y-1"></div>
+            <p id="party-remove-unavailable" class="party-remove-note" hidden>일부 게스트의 정보를 불러오지 못했습니다. 새로고침한 뒤 다시 확인해 주세요.</p>
           </div>
-          <div id="party-member-list" class="party-member-list bg-[#080B12] rounded-lg border border-[#1E2738] p-1.5 space-y-1"></div>
-          <p id="party-remove-unavailable" class="party-remove-note" hidden>일부 게스트의 정보를 불러오지 못했습니다. 새로고침한 뒤 다시 확인해 주세요.</p>
         </div>
-
 
         <div class="party-end-actions pt-2 flex gap-2">
           <button type="button" id="btn-party-start" class="hidden party-start-button w-full" disabled onclick="startPartySubmit()" aria-describedby="party-start-unavailable">파티 시작하기</button>
+          <div id="party-donation-actions" class="hidden">
+            <button type="button" id="party-draft-trigger" disabled aria-haspopup="dialog">파티 후원 설정</button>
+            <span id="party-draft-ready" class="party-draft-visually-hidden">후원 참여가 가능한 파티입니다.</span>
+          </div>
           <button type="button" id="btn-party-exit" class="w-full py-1.5 rounded-xl bg-rose-950/60 hover:bg-rose-900/70 border border-rose-700/60 text-rose-300 text-[11.5px] font-bold cursor-pointer transition-colors">
             파티 종료
           </button>
@@ -998,9 +1005,10 @@
           <h4 id="party-draft-step-1" tabindex="-1">참여자 구성</h4>
           <div class="party-draft-eligibility"><p id="party-draft-eligible-note" role="status"></p><button id="party-draft-eligible-retry" type="button" class="party-secondary-button" hidden>다시 확인</button></div>
           <div id="party-draft-team-controls" class="party-mode-choice" role="group" aria-label="파티 유형">
-            <label><input type="radio" id="party-draft-kind-individual" name="party-draft-kind" value="individual" data-party-kind checked><span>개인 파티</span></label>
-            <label><input type="radio" id="party-draft-kind-team" name="party-draft-kind" value="team" data-party-kind disabled><span>팀 파티</span></label>
+            <label><input type="radio" id="party-draft-kind-individual" name="party-draft-kind" value="individual" data-party-kind checked><span>개인</span></label>
+            <label><input type="radio" id="party-draft-kind-team" name="party-draft-kind" value="team" data-party-kind disabled><span>팀</span></label>
           </div>
+          <strong id="party-draft-pool" hidden></strong>
           <ul id="party-draft-members" class="party-draft-members" aria-label="후원 참여자"></ul>
           <p id="party-draft-team-hint" hidden>참여자를 팀으로 끌거나 선택해 이동하세요.</p>
           <div id="party-draft-member-move" class="party-member-move" role="group" aria-label="선택한 멤버 이동" hidden></div>
@@ -1011,14 +1019,13 @@
             <button type="button" id="party-draft-team-add" class="party-secondary-button" aria-describedby="party-draft-team-limit"><span aria-hidden="true">+</span> 팀 추가</button>
           </div>
           <aside class="party-draft-roster-notice" aria-label="후원 참여 안내">
-            <strong>게스트가 모두 파티에 들어왔는지 확인해 주세요.</strong>
             <p>파티 후원에는 수익 창출이 가능한 멤버만 참여할 수 있어요.</p>
           </aside>
         </section>
         <section id="party-draft-page-2" data-party-page="2" aria-labelledby="party-draft-step-2" hidden>
           <h4 id="party-draft-step-2" tabindex="-1">분배 방식</h4>
           <div class="party-draft-fee">
-            <span id="party-draft-fee-label">수고비 설정</span>
+            <span id="party-draft-fee-label">호스트 수고비</span>
             <span class="party-fee-help">
               <button type="button" id="party-draft-fee-help" aria-label="수고비 설명" aria-expanded="false" aria-controls="party-draft-fee-tooltip" aria-describedby="party-draft-fee-tooltip">?</button>
               <span id="party-draft-fee-tooltip" class="party-draft-tooltip" role="tooltip">호스트에게 수고비 10%가 먼저 정산됩니다.</span>
@@ -1033,16 +1040,16 @@
           </div>
           <div class="party-draft-tabs" role="tablist" aria-label="분배 방식">
             <button type="button" id="party-draft-tab-winner" role="tab" aria-selected="false" tabindex="-1" aria-controls="party-draft-mode-winner" data-party-mode="winner">몰아주기</button>
-            <button type="button" id="party-draft-tab-equal" role="tab" aria-selected="true" aria-controls="party-draft-mode-equal" data-party-mode="equal">똑같이 나누기</button>
-            <button type="button" id="party-draft-tab-custom" role="tab" aria-selected="false" aria-controls="party-draft-mode-custom" tabindex="-1" data-party-mode="custom">자유롭게 나누기</button>
+            <button type="button" id="party-draft-tab-equal" role="tab" aria-selected="true" aria-controls="party-draft-mode-equal" data-party-mode="equal">균등 분배</button>
+            <button type="button" id="party-draft-tab-custom" role="tab" aria-selected="false" aria-controls="party-draft-mode-custom" tabindex="-1" data-party-mode="custom">자유 분배</button>
           </div>
           <div id="party-draft-mode-winner" class="party-draft-mode" role="tabpanel" aria-labelledby="party-draft-tab-winner" tabindex="0" hidden>
             <p>1등에게 전부 배분합니다. 1등은 후원이 끝난 뒤 정합니다.</p>
             <div class="party-rank-header" aria-hidden="true"><span></span><span>칭호</span><span>획득 비율</span></div>
             <div class="party-rank-row">
-              <span class="party-rank-order">1</span>
+              <span class="party-rank-order">1등</span>
               <div class="party-rank-title-field">
-                <input type="text" maxlength="10" id="party-draft-winner-title" placeholder="자유롭게 입력하세요." aria-label="1등 칭호 (선택)">
+                <input type="text" maxlength="10" id="party-draft-winner-title" required placeholder="칭호 입력 (필수)" aria-label="1등 칭호">
                 <span id="party-draft-winner-title-count" class="party-rank-title-count" aria-hidden="true">0/10</span>
               </div>
               <div class="party-rank-share"><input type="text" value="100" readonly aria-label="1등 획득 비율 100퍼센트"><span aria-hidden="true">%</span></div>
@@ -1053,7 +1060,7 @@
             <ul id="party-draft-equal-shares" class="party-draft-equal-shares" aria-label="후원 참여자"></ul>
           </div>
           <div id="party-draft-mode-custom" class="party-draft-mode" role="tabpanel" aria-labelledby="party-draft-tab-custom" tabindex="0" hidden>
-            <p>비율을 직접 입력하거나 ‘비율 랜덤 채우기’를 누르세요. 받는 사람이나 팀은 후원이 끝난 뒤 정합니다.</p>
+            <p>마지막 비율은 자동으로 계산돼요. 후원 종료 후 수령자를 정해요.</p>
             <div class="party-rank-header" aria-hidden="true"><span></span><span>칭호</span><span>획득 비율</span></div>
             <div id="party-draft-rates"></div>
             <button type="button" id="party-draft-random" class="party-secondary-button">
@@ -1061,22 +1068,24 @@
               비율 랜덤 채우기
             </button>
           </div>
+          <div id="party-draft-band" class="party-band" aria-hidden="true"></div>
         </section>
         <section id="party-draft-page-3" data-party-page="3" aria-labelledby="party-draft-step-3" hidden>
           <h4 id="party-draft-step-3" tabindex="-1">후원 기준</h4>
           <label class="party-amount-row" for="party-draft-minimum">
-            <span>후원 금액</span>
+            <span>최소 후원 금액</span>
             <input type="text" id="party-draft-minimum" inputmode="numeric" autocomplete="off" spellcheck="false">
             <span>치즈 <strong class="party-amount-emphasis">이상</strong></span>
           </label>
           <label class="party-amount-row" for="party-draft-message">
-            <span>메시지 후원 금액</span>
+            <span>메시지 포함 최소 금액</span>
             <input type="text" id="party-draft-message" inputmode="numeric" autocomplete="off" spellcheck="false">
             <span>치즈 <strong class="party-amount-emphasis">이상</strong></span>
           </label>
+          <label class="party-link-amount"><input type="checkbox" id="party-draft-linked" checked>최소 후원 금액과 동일하게 설정</label>
+          <p id="party-draft-link-note"></p>
           <div class="party-draft-amount-notes">
-            <p>이 조건은 모든 게스트의 방송에 동일하게 적용됩니다.</p>
-            <p>후원자가 메시지를 추가하면 모든 파티 후원 참여자의 후원 알림 오버레이에도 메시지가 나옵니다.</p>
+            <p>모든 참여자의 방송에 같은 기준이 적용돼요. 메시지는 참여자 모두의 후원 알림에 표시돼요.</p>
           </div>
         </section>
         <section id="party-draft-page-4" data-party-page="4" aria-labelledby="party-draft-step-4" hidden>
@@ -1084,11 +1093,13 @@
           <dl class="party-draft-review">
             <div><dt>참여자</dt><dd id="party-draft-review-members"></dd></div>
             <div><dt>분배 방식</dt><dd id="party-draft-review-split"></dd></div>
-            <div><dt>수고비 설정</dt><dd id="party-draft-review-fee"></dd></div>
-            <div><dt>후원 금액</dt><dd id="party-draft-review-minimum"></dd></div>
+            <div><dt>호스트 수고비</dt><dd id="party-draft-review-fee"></dd></div>
+            <div><dt>최소 후원 금액</dt><dd id="party-draft-review-minimum"></dd></div>
             <div><dt>메시지 후원 금액</dt><dd id="party-draft-review-message"></dd></div>
           </dl>
-          <p id="party-draft-submit-note">시작하면 참여자의 방송에서 이 설정으로 파티 후원을 받을 수 있어요.</p>
+          <div id="party-draft-review-band" class="party-band" aria-hidden="true"></div>
+          <p id="party-draft-review-ranks"></p>
+          <p id="party-draft-submit-note">후원을 시작하면 분배 설정을 변경할 수 없어요.</p>
         </section>
       </div>
       <div class="party-draft-bottom">

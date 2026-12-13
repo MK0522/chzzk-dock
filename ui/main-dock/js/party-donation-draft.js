@@ -56,43 +56,61 @@ const syncPartyDonationDraft = (() => {
     return remainder >= 0 ? remainder : null;
   }
 
-  function issue(draft, stage) {
+  function issue(draft, stage, invalid = null) {
     if (!draft) return '';
+    const problems = new Set();
+    function mark(selector, message) {
+      problems.add(message);
+      if (invalid) invalid.push(...editor.querySelectorAll(selector));
+    }
+    if (stage === 1 && draft.eligibility === 'error') return '참여 가능 여부를 다시 확인해 주세요.';
     if (stage === 1 && draft.eligibility !== 'ready') return '참여 가능 목록을 확인해 주세요.';
+    if (stage === 1 && !draft.members.length) return '참여 가능한 인원이 없습니다.';
     if (stage === 1 && (!draft.members.some(member => member.host) || draft.members.length < 2)) {
       return '참여 가능한 호스트와 게스트가 최소 1명씩 필요합니다.';
     }
-    if (stage === 1) {
-      if (draft.kind === 'team') {
-        const count = teamCount(draft);
-        if (count < 2 || count > teamLimit(draft)) return '참여자 수에 맞게 팀을 나눠 주세요.';
-        const names = draft.names.map(name => name.trim());
-        if (names.some(name => !name)) return '팀 이름을 모두 입력해 주세요.';
-        if (new Set(names).size !== count) return '팀마다 서로 다른 이름을 입력해 주세요.';
-        const groups = draft.members.map(member => draft.assignments.get(member.id));
-        if (groups.some(index => !Number.isInteger(index) || index < 0 || index >= count)) return '모든 참여자를 팀에 배정해 주세요.';
-        if (new Set(groups).size !== count) return '각 팀에 참여자가 1명 이상 있어야 합니다.';
-      }
+    if (stage === 1 && draft.kind === 'team') {
+      const count = teamCount(draft);
+      if (count < 2 || count > teamLimit(draft)) return '참여자 수에 맞게 팀을 나눠 주세요.';
+      const names = draft.names.map(name => name.trim());
+      const groups = draft.members.map(member => teamOf(draft, member));
+      if (groups.some(i => !Number.isInteger(i) || i < 0 || i >= count)) mark('#party-draft-members', '미배정 멤버를 팀으로 옮겨 주세요.');
+      names.forEach((name, i) => {
+        if (!name || names.indexOf(name) !== names.lastIndexOf(name)) mark('#party-draft-team-name-' + i, '팀마다 서로 다른 이름을 입력해 주세요.');
+        if (!groups.includes(i)) mark('#party-draft-teams > :nth-child(' + (i + 1) + ') .party-team-lane', '빈 팀에 한 명 이상 배정해 주세요.');
+      });
     }
-    if (stage === 2) {
-      if (draft.split === 'custom' && lastShare(draft) === null) {
-        return '비율은 소수 첫째 자리까지 입력하고, 앞 순위의 합은 100% 이하여야 합니다.';
+    if (stage === 2 && draft.split === 'winner' && !draft.winnerTitle.trim()) mark('#party-draft-winner-title', '1등 칭호를 입력해 주세요.');
+    if (stage === 2 && draft.split === 'custom') {
+      const total = recipientCount(draft);
+      if (total < 2) return '참여자 구성을 다시 확인해 주세요.';
+      const excess = lastShare(draft) === null && Array.from({ length: total - 1 }, (_, i) => tenths(draft.rates[i])).every(v => v !== null);
+      for (let i = 0; i < total; i++) {
+        const row = '#party-draft-rates > :nth-child(' + (i + 1) + ') ';
+        if (!draft.titles[i]?.trim()) mark(row + '.party-rank-title-field input', '빈칸에 순위별 칭호를 입력해 주세요.');
+        if (i < total - 1 && (excess || tenths(draft.rates[i]) === null)) {
+          mark(row + '.party-rank-share input', excess ? '입력한 비율의 합이 100%를 넘어요.' : '0~100% 사이로 소수 첫째 자리까지 입력해 주세요.');
+        }
       }
     }
     if (stage === 3) {
       const minimum = amount(draft.minimum);
       const message = amount(draft.message);
-      if (minimum === null || minimum < 1000 || minimum > 3000000) return '후원 금액은 1,000~3,000,000치즈로 입력해 주세요.';
-      if (message === null || message < minimum || message > 3000000) return '메시지 후원 금액은 후원 금액 이상, 3,000,000치즈 이하여야 합니다.';
+      if (minimum === null || minimum < 1000 || minimum > 3000000) mark('#party-draft-minimum', '최소 후원 금액은 1,000~3,000,000치즈로 입력해 주세요.');
+      if (!draft.linked && (message === null || message < 1000 || message < minimum || message > 3000000)) {
+        mark('#party-draft-message', '메시지 금액은 최소 후원 금액 이상, 3,000,000치즈 이하로 입력해 주세요.');
+      }
     }
-    return '';
+    return [...problems].join(' ');
   }
 
   function updateNavigation(notice = '') {
+    const invalid = [];
+    let warning = '';
     let previousWarning = '';
     for (const indicator of indicators) {
       const stage = Number(indicator.dataset.partyStep);
-      const problem = issue(current, stage);
+      const problem = issue(current, stage, stage === step && attempted.has(stage) ? invalid : null);
       const pending = stage === 1 && current?.eligibility === 'loading';
       if (!problem) attempted.delete(stage);
       const marked = attempted.has(stage) && !!problem && !pending;
@@ -102,6 +120,7 @@ const syncPartyDonationDraft = (() => {
       indicator.classList.toggle('is-complete', stage < step && !problem);
       indicator.querySelector('.party-stage-warning').hidden = !marked;
       if (marked) {
+        if (stage === step) warning = problem;
         indicator.title = problem;
         indicator.setAttribute('aria-describedby', message.id);
         if (!previousWarning && stage !== step) previousWarning = labels[stage] + ': ' + problem;
@@ -110,12 +129,21 @@ const syncPartyDonationDraft = (() => {
         indicator.removeAttribute('aria-describedby');
       }
     }
-    const warning = issue(current, step);
+    for (const el of editor.querySelectorAll('[aria-invalid="true"]')) {
+      el.removeAttribute('aria-invalid');
+      el.removeAttribute('aria-errormessage');
+    }
+    for (const el of invalid) {
+      el.setAttribute('aria-invalid', 'true');
+      if (el.tagName === 'UL') el.tabIndex = -1;
+      el.setAttribute('aria-errormessage', node('feedback').id);
+    }
+    node('feedback').classList.toggle('is-error', Boolean(warning));
     node('feedback').textContent = notice || warning || previousWarning;
     const confirming = step === 4 && !node('start-confirm').hidden;
     node('start-confirm').parentElement.classList.toggle('is-confirming', confirming);
     node('back').hidden = confirming;
-    node('back').disabled = step === 1;
+    node('back').textContent = step === 1 ? '닫기' : '이전';
     node('next').hidden = step === 4;
     node('submit').hidden = step !== 4 || confirming;
     node('submit').disabled = !canSubmit();
@@ -125,10 +153,19 @@ const syncPartyDonationDraft = (() => {
     node('start-accept').disabled = !canSubmit();
   }
 
-  function attemptBefore(target) {
+  function navigate(target) {
+    if (!editor.open || !current || starting) return;
     for (let stage = 1; stage < target; stage++) {
-      if (issue(current, stage)) attempted.add(stage);
+      if (!issue(current, stage)) continue;
+      attempted.add(stage);
+      if (stage === step) updateNavigation();
+      else showStep(stage, false);
+      const first = editor.querySelector('[aria-invalid="true"]') || node('feedback');
+      first.focus({ preventScroll: true });
+      first.scrollIntoView({ block: 'nearest' });
+      return;
     }
+    showStep(target);
   }
 
   function showStep(value, focus = true, notice = '') {
@@ -144,7 +181,7 @@ const syncPartyDonationDraft = (() => {
     if (step === 2 && current) showMode(current.split);
     if (step === 4 && current) drawReview(current);
     updateNavigation(notice);
-    if (focus) node('step-' + step)?.focus();
+    if (focus) node('step-' + step)?.focus({ preventScroll: true });
   }
 
   function teamName(draft, lane) {
@@ -170,7 +207,7 @@ const syncPartyDonationDraft = (() => {
   }
 
   function moveMember(draft, memberId, lane, focus) {
-    if (current !== draft || draft.eligibility !== 'ready' || draft.kind !== 'team' ||
+    if (!draft || current !== draft || draft.eligibility !== 'ready' || draft.kind !== 'team' ||
         !Number.isInteger(lane) || lane < -1 || lane >= teamCount(draft)) return;
     const member = draft.members.find(item => item.id === memberId);
     if (!member) return;
@@ -216,7 +253,7 @@ const syncPartyDonationDraft = (() => {
     );
   }
 
-  function drawPill(draft, member, readOnly = false) {
+  function memberAvatar(draft, member) {
     const rosterMember = draft.rosterById.get(member.id);
     const matching = rosterMember && rosterMember.partyMemberNo === member.memberNo;
     const photo = matching && typeof safeHttpUrl === 'function' ? safeHttpUrl(rosterMember.channelImageUrl || '') : '';
@@ -231,6 +268,12 @@ const syncPartyDonationDraft = (() => {
     }) : fallback();
     const live = matching && rosterMember.live === true && avatar.tagName === 'IMG';
     if (live) avatar.classList.add('party-avatar-live');
+    return avatar;
+  }
+
+  function drawPill(draft, member, readOnly = false) {
+    const avatar = memberAvatar(draft, member);
+    const live = draft.rosterById.get(member.id)?.live === true;
     const liveLabel = domEl('span', { className: 'party-draft-visually-hidden', dataset: { partyAvatarStatus: member.id }, text: '방송 중' });
     liveLabel.hidden = !live;
     const children = [avatar, liveLabel, domEl('span', { className: 'party-pill-name', text: member.name }),
@@ -276,6 +319,9 @@ const syncPartyDonationDraft = (() => {
   }
 
   function bindLane(zone, getDraft, lane) {
+    zone.addEventListener('click', event => {
+      if (moveMemberId && !event.target.closest('button')) moveMember(getDraft(), moveMemberId, lane, true);
+    });
     zone.addEventListener('dragover', event => {
       const draft = getDraft();
       if (!draft || current !== draft || !dragMemberId || draft.kind !== 'team' ||
@@ -304,9 +350,14 @@ const syncPartyDonationDraft = (() => {
     const teamMode = draft.kind === 'team';
     const participants = teamMode ? draft.members.filter(member => teamOf(draft, member) === -1) : draft.members;
     const list = node('members');
+    node('pool').hidden = !teamMode;
+    node('pool').textContent = '미배정 ' + participants.length + '명';
     list.classList.toggle('party-drop-zone', teamMode);
     list.setAttribute('aria-label', '후원 참여자 목록');
-    list.replaceChildren(...participants.map(member => domEl('li', {}, drawPill(draft, member))));
+    list.replaceChildren(...participants.map(member => domEl('li', {}, drawPill(draft, member),
+      teamMode ? null : domEl('span', { className: 'party-member-live-label', dataset: { partyLiveText: member.id },
+        text: draft.rosterById.get(member.id)?.live ? '방송 중' : '' }))));
+
     if (teamMode && draft.eligibility === 'ready' && !participants.length) {
       list.appendChild(domEl('li', { className: 'party-drop-hint', text: '여기에 놓으면 팀에서 뺄 수 있어요.' }));
     }
@@ -314,18 +365,21 @@ const syncPartyDonationDraft = (() => {
     const note = node('eligible-note');
     const retry = node('eligible-retry');
     const count = draft.members.length;
-    const name = draft.partyName;
-    if (eligibilityFresh(draft) && draft.rosterSize !== null && draft.rosterSize >= count) {
+    if (draft.eligibility === 'error') {
+      note.textContent = '현재 표시할 참여 가능 인원이 없습니다.';
+    } else if (draft.eligibility === 'ready' && !count) {
+      note.textContent = '참여 가능한 인원이 없습니다.';
+    } else if (eligibilityFresh(draft) && draft.rosterSize !== null && draft.rosterSize >= count) {
       const countText = count < draft.rosterSize ? count + '/' + draft.rosterSize + '명' : count + '명';
       note.replaceChildren(...[
-        name ? domEl('strong', { className: 'party-roster-highlight', text: name + ' ' }) : null,
         domEl('span', { text: '후원 참여 가능 ' }),
         domEl('strong', { className: 'party-roster-highlight party-roster-count', text: countText,
           attrs: { 'aria-label': count < draft.rosterSize ? '전체 ' + draft.rosterSize + '명 중 ' + count + '명' : countText } })
       ].filter(Boolean));
     } else note.textContent = draft.eligibility === 'loading' ? '치지직에서 참여 가능 여부 확인 중' :
-      draft.eligibility === 'error' ? '참여 가능 목록을 불러오지 못했습니다.' : '참여 가능 인원을 확인하는 중이에요.';
-    retry.hidden = draft.eligibility !== 'error';
+      '참여 가능 인원을 확인하는 중이에요.';
+    retry.title = draft.eligibility === 'error' ? '목록 조회에 실패했습니다. 다시 확인해 주세요.' : '';
+    retry.hidden = draft.eligibility === 'loading';
   }
 
   function announce(message) {
@@ -360,24 +414,16 @@ const syncPartyDonationDraft = (() => {
   function removeTeam(draft, removed) {
     if (current !== draft || draft.eligibility !== 'ready' || !Number.isInteger(removed) ||
         removed < 0 || removed >= teamCount(draft)) return;
+    if (teamCount(draft) <= 2) return;
     const name = teamName(draft, removed);
     draft.names.splice(removed, 1);
-    if (draft.names.length < 2) {
-      draft.names = [];
-      draft.kind = 'individual';
-      draft.assignments.clear();
-      refreshTeams(draft);
-      announce('팀을 삭제하고 개인 방식으로 돌아갔어요.');
-      node('kind-individual').focus();
-      return;
-    }
     for (const [id, lane] of draft.assignments) {
       if (lane === removed) draft.assignments.delete(id);
       else if (lane > removed) draft.assignments.set(id, lane - 1);
     }
     refreshTeams(draft);
     announce(name + '을 삭제했습니다. 이 팀의 참여자는 목록으로 돌아갔습니다.');
-    node('team-remove-' + Math.min(removed, draft.names.length - 1))?.focus();
+    node('team-name-' + Math.min(removed, draft.names.length - 1))?.focus();
   }
 
   function drawTeams(draft) {
@@ -393,14 +439,13 @@ const syncPartyDonationDraft = (() => {
       bindLane(lane, () => draft, index);
       const placeholder = (index + 1) + '팀 이름';
       const fieldId = 'party-draft-team-name-' + index;
-      const counter = domEl('span', { id: fieldId + '-count', className: 'party-team-count', text: draft.names[index].length + '/10' });
+      const counter = domEl('span', { id: fieldId + '-count', className: 'party-team-count', text: laneMembers.length + '명' });
       const input = domEl('input', {
         id: fieldId, type: 'text', maxLength: 10, value: draft.names[index],
         attrs: { placeholder, 'aria-label': placeholder, 'aria-describedby': fieldId + '-count' },
         on: { input: () => {
           if (current !== draft) return;
           draft.names[index] = input.value.slice(0, 10);
-          counter.textContent = draft.names[index].length + '/10';
           clear.hidden = !input.value;
           lane.setAttribute('aria-label', teamName(draft, index));
           renderMoveChoices(draft);
@@ -421,7 +466,7 @@ const syncPartyDonationDraft = (() => {
       return domEl('div', { className: 'party-team-row' },
         domEl('div', { className: 'party-team-name-field' }, input, counter, clear),
         lane,
-        domEl('button', {
+        count <= 2 ? null : domEl('button', {
           id: 'party-draft-team-remove-' + index, type: 'button', className: 'party-team-remove', text: '팀 삭제',
           attrs: { 'aria-label': (index + 1) + '팀 삭제', title: '팀 삭제' },
           on: { click: () => removeTeam(draft, index) }
@@ -443,7 +488,7 @@ const syncPartyDonationDraft = (() => {
         return;
       }
       draft.kind = kind;
-      if (kind === 'team' && draft.names.length < 2) draft.names = ['', ''];
+      if (kind === 'team' && draft.names.length < 2) draft.names = ['민트팀', '퍼플팀'];
       refreshTeams(draft);
       announce(kind === 'team' ? '팀 파티로 변경했어요.' : '개인 파티로 변경했어요.');
     });
@@ -452,7 +497,7 @@ const syncPartyDonationDraft = (() => {
   node('team-add').addEventListener('click', () => {
     const draft = current;
     if (!editor.open || !draft || !teamCount(draft) || teamCount(draft) >= teamLimit(draft)) return;
-    draft.names.push('');
+    draft.names.push((draft.names.length + 1) + '팀');
     refreshTeams(draft);
     announce('팀을 추가했습니다.');
     node('team-name-' + (draft.names.length - 1))?.focus();
@@ -461,6 +506,7 @@ const syncPartyDonationDraft = (() => {
     const remaining = lastShare(draft);
     const last = node('last-share');
     if (last) last.value = remaining === null ? '' : String(remaining / 10);
+    drawBand(draft, node('band'));
     updateNavigation();
   }
 
@@ -472,11 +518,12 @@ const syncPartyDonationDraft = (() => {
       const value = draft.titles[index] ?? '';
       const countLabel = domEl('span', { className: 'party-rank-title-count', text: value.length + '/10', attrs: { 'aria-hidden': 'true' } });
       const title = domEl('input', { type: 'text', maxLength: 10, value,
-        attrs: { placeholder: '자유롭게 입력하세요.', 'aria-label': (index + 1) + '등 칭호 (선택)' },
+        attrs: { required: '', placeholder: '칭호 입력 (필수)', 'aria-label': (index + 1) + '등 칭호' },
         on: { input: () => {
           if (current !== draft) return;
           draft.titles[index] = title.value;
           countLabel.textContent = title.value.length + '/10';
+          updateNavigation();
         } }
       });
       const rate = domEl('input', { type: 'number', id: last ? 'party-draft-last-share' : undefined,
@@ -490,30 +537,60 @@ const syncPartyDonationDraft = (() => {
         } }
       });
       return domEl('div', { className: 'party-rank-row' },
-        domEl('span', { className: 'party-rank-order', text: index + 1 }),
+        domEl('span', { className: 'party-rank-order', text: (index + 1) + '등' }),
         domEl('div', { className: 'party-rank-title-field' }, title, countLabel),
         domEl('div', { className: 'party-rank-share' }, rate, domEl('span', { text: '%', attrs: { 'aria-hidden': 'true' } })));
     }));
     updateLastShare(draft);
   }
 
+  function equalPercent(draft) {
+    const count = recipientCount(draft);
+    if (!count) return '';
+    return (1000 % count ? '약 ' : '') + (100 / count).toLocaleString('ko-KR', { maximumFractionDigits: 1 }) + '%';
+  }
+
+  function drawBand(draft, band) {
+    const count = recipientCount(draft);
+    const remaining = draft.split === 'custom' ? lastShare(draft) : null;
+    const weights = draft.split === 'winner' ? [1000] : draft.split === 'equal' ?
+      Array(count).fill(1) : remaining === null ? [] :
+        Array.from({ length: count }, (_, i) => i === count - 1 ? remaining : tenths(draft.rates[i]));
+    band.replaceChildren(...weights.map(weight => {
+      const segment = domEl('span');
+      segment.style.flexGrow = String(weight);
+      return segment;
+    }));
+    band.hidden = !weights.length;
+  }
+
+  function avatarStack(draft, members) {
+    const faces = members.slice(0, 5).map(member => memberAvatar(draft, member));
+    if (members.length > 5) faces.push(domEl('span', { text: '+' + (members.length - 5) }));
+    return domEl('span', { className: 'party-preview-stack', attrs: { 'aria-hidden': 'true' } }, ...faces);
+  }
+
   function drawEqualShares(draft) {
     const note = node('equal-note');
     const list = node('equal-shares');
-    const teamMode = draft.kind === 'team';
-    const count = draft.members.length;
-    if (!eligibilityFresh(draft) || count < 1) {
+    const teams = draft.kind === 'team';
+    if (!eligibilityFresh(draft) || !recipientCount(draft)) {
       note.textContent = '치지직에서 확인한 참여자만 표시합니다.';
       list.replaceChildren();
       return;
     }
-    const share = (100 / count).toLocaleString('ko-KR', { maximumFractionDigits: 1 });
-    const percentage = (1000 % count === 0 ? '' : '약 ') + share + '%';
-    const pool = draft.fee === '10' ? '수고비를 뺀 금액' : '전체 후원금';
-    note.textContent = teamMode ? '인원 기준 참고용 비율입니다. 실제 분배는 팀 단위입니다.' :
-      pool + '을 참여자에게 똑같이 나눕니다.';
-    list.replaceChildren(...draft.members.map(member => domEl('li', {},
-      drawPill(draft, member, true),
+    const percentage = equalPercent(draft);
+    note.textContent = (draft.fee === '10' ? '수고비를 제외한 금액을 ' : '전체 후원금을 ') +
+      (teams ? '팀별로 똑같이 나눠요. 아래는 팀별 비율이에요.' : '참여자에게 똑같이 나눠요.');
+    list.setAttribute('aria-label', teams ? '팀별 분배 비율' : '참여자별 분배 비율');
+    const entries = teams ? draft.names.map((_, index) => {
+      const members = draft.members.filter(member => teamOf(draft, member) === index);
+      return domEl('span', { className: 'party-share-team' },
+        domEl('b', { text: teamName(draft, index) }),
+        members.some(m => m.id === draft.channel) ? domEl('span', { className: 'party-pill-me', text: '내 팀' }) : null,
+        avatarStack(draft, members));
+    }) : draft.members.map(member => drawPill(draft, member, true));
+    list.replaceChildren(...entries.map(entry => domEl('li', {}, entry,
       domEl('strong', { className: 'party-draft-equal-percent', text: percentage }))));
   }
 
@@ -530,6 +607,7 @@ const syncPartyDonationDraft = (() => {
     if (mode === 'custom') drawRates(current);
     else {
       if (mode === 'equal') drawEqualShares(current);
+      drawBand(current, node('band'));
       updateNavigation();
     }
   }
@@ -559,9 +637,31 @@ const syncPartyDonationDraft = (() => {
     input.setSelectionRange(input.value.length, input.value.length);
   }
 
+  function syncAmounts(draft) {
+    node('linked').checked = draft.linked;
+    node('message').disabled = draft.linked;
+    if (draft.linked) {
+      draft.message = draft.minimum;
+      node('message').value = grouped(draft.message);
+    }
+    node('link-note').textContent = draft.linked ? '최소 후원 금액을 바꾸면 메시지 금액도 함께 바뀌어요.' : '메시지 금액은 최소 후원 금액 이상으로 설정해 주세요.';
+  }
+
+  node('linked').addEventListener('change', () => {
+    if (!editor.open || !current) return;
+    current.linked = node('linked').checked;
+    syncAmounts(current);
+    updateNavigation();
+  });
+
   function drawReview(draft) {
     const count = teamCount(draft);
-    node('review-members').textContent = draft.members.length + '명 · ' + (count ? count + '팀' : '개인');
+    node('review-members').replaceChildren(avatarStack(draft, draft.members), draft.members.length + '명 · ' + (count ? count + '팀' : '개인'));
+    drawBand(draft, node('review-band'));
+    const labels = draft.split === 'equal' ? (count ? draft.names : draft.members.map(m => m.name))
+      .map(name => name + ' ' + equalPercent(draft)) : donationSettings(draft).partyDonationDistributionInfoList
+      .map(rank => rank.rankName + ' ' + rank.rate / 10 + '%');
+    node('review-ranks').textContent = labels.join(' · ');
     node('review-split').textContent = tabs.find(tab => tab.dataset.partyMode === draft.split)?.textContent.trim() || '';
     node('review-fee').textContent = draft.fee + '%';
     node('review-minimum').textContent = grouped(draft.minimum) + '치즈 이상';
@@ -573,12 +673,14 @@ const syncPartyDonationDraft = (() => {
       const key = { 'winner-title': 'winnerTitle' }[field] || field;
       node(field).value = field === 'minimum' || field === 'message' ? grouped(draft[key]) : draft[key];
     }
+    syncAmounts(draft);
     drawFee(draft);
     node('winner-title-count').textContent = draft.winnerTitle.length + '/10';
     node('step-4').textContent = draft.partyName.trim() || '이름 없는 파티';
     drawMembers(draft);
     drawTeams(draft);
     showMode(draft.split);
+    if (step === 4) drawReview(draft);
   }
 
   for (const field of ['minimum', 'message', 'winner-title']) {
@@ -590,6 +692,7 @@ const syncPartyDonationDraft = (() => {
         const left = digits(input.value.slice(0, input.selectionStart ?? input.value.length)).length;
         current[key] = digits(input.value);
         placeAmount(input, current[key], left);
+        if (current.linked) syncAmounts(current);
       } else {
         current[key] = input.value;
         node('winner-title-count').textContent = input.value.length + '/10';
@@ -612,6 +715,7 @@ const syncPartyDonationDraft = (() => {
       event.preventDefault();
       current[field] = raw.slice(0, remove) + raw.slice(remove + 1);
       placeAmount(input, current[field], back ? left - 1 : left);
+      if (current.linked) syncAmounts(current);
       updateNavigation();
     });
   }
@@ -720,7 +824,10 @@ const syncPartyDonationDraft = (() => {
             syncTeamControls(draft);
             if (draft.split === 'equal') drawEqualShares(draft);
             updateNavigation();
-          } else draw(draft);
+          } else {
+            if (step !== 1) showStep(1, false, '참여자 구성을 다시 확인해 주세요.');
+            draw(draft);
+          }
         }
       }
       if (eligibilityRequest === request) eligibilityRequest = null;
@@ -737,7 +844,7 @@ const syncPartyDonationDraft = (() => {
       }
     }
   });
-  node('eligible-retry').addEventListener('click', () => void loadEligibility());
+  node('eligible-retry').addEventListener('click', () => void loadEligibility(true));
 
   tabs.forEach((tab, index) => {
     tab.addEventListener('click', () => showMode(tab.dataset.partyMode));
@@ -770,8 +877,8 @@ const syncPartyDonationDraft = (() => {
     showStep(1, false);
     draw(current);
     editor.showModal();
-    node('step-1').focus();
-    if (!eligibilityFresh(current)) void loadEligibility();
+    node('step-1').focus({ preventScroll: true });
+    void loadEligibility(true);
   });
   node('close').addEventListener('click', () => editor.close());
   editor.addEventListener('close', () => {
@@ -786,23 +893,13 @@ const syncPartyDonationDraft = (() => {
     if (!feeHelp.parentElement.contains(event.target)) feeHelp.setAttribute('aria-expanded', 'false');
   });
   for (const indicator of indicators) {
-    indicator.addEventListener('click', () => {
-      if (!editor.open || !current) return;
-      const target = Number(indicator.dataset.partyStep);
-      if (target > step) attemptBefore(target);
-      showStep(target);
-    });
+    indicator.addEventListener('click', () => navigate(Number(indicator.dataset.partyStep)));
   }
-  node('back').addEventListener('click', () => { if (editor.open && step > 1) showStep(step - 1); });
-  node('next').addEventListener('click', () => {
-    if (!editor.open || !current || step >= 4) return;
-    attemptBefore(step + 1);
-    const problem = issue(current, step);
-    if (problem) {
-      updateNavigation();
-      node('feedback').focus();
-    } else showStep(step + 1);
+  node('back').addEventListener('click', () => {
+    if (step === 1) editor.close();
+    else showStep(step - 1);
   });
+  node('next').addEventListener('click', () => { if (step < 4) navigate(step + 1); });
 
   function canSubmit() {
     return !starting && step === 4 && current && ![1, 2, 3].some(stage => issue(current, stage)) &&
@@ -816,9 +913,9 @@ const syncPartyDonationDraft = (() => {
       partyMemberNos: draft.members.filter(member => draft.assignments.get(member.id) === index).map(member => member.memberNo)
     })) : [];
     const ranks = draft.split === 'winner'
-      ? [{ rank: 1, rankName: draft.winnerTitle.trim() || '1등', rate: 1000 }]
+      ? [{ rank: 1, rankName: draft.winnerTitle.trim(), rate: 1000 }]
       : draft.split === 'custom' ? Array.from({ length: rankCount }, (_, index) => ({
-        rank: index + 1, rankName: draft.titles[index]?.trim() || (index + 1) + '등',
+        rank: index + 1, rankName: (draft.titles[index] || '').trim(),
         rate: index === rankCount - 1 ? lastShare(draft) : tenths(draft.rates[index])
       })) : [];
     return {
@@ -897,7 +994,7 @@ const syncPartyDonationDraft = (() => {
         key, channel, partyNo: party.partyNo, rosterKey, rosterById: new Map(), rosterSize,
         members: [], eligibility: 'unknown', generation: broadcastLoadSequence, checkedAt: 0, lastAttemptAt: 0, partyName: title, kind: 'individual',
         names: [], assignments: new Map(),
-        fee: '10', split: 'equal', winnerTitle: '', titles: [], rates: [], minimum: '1000', message: '1000'
+        fee: '10', split: 'equal', winnerTitle: '1등', linked: true, titles: [], rates: [], minimum: '1000', message: '1000'
       };
       drafts.set(key, draft);
     } else {
