@@ -147,7 +147,7 @@ const chzzkApi = {
     method: 'POST',
     body: JSON.stringify({ type })
   }),
-  getRevenueSummary: (yearMonth) => apiFetch(`/chzzkdock/revenue/summary?yearMonth=${encodeURIComponent(yearMonth)}`, { skipSessionCheck: true }),
+  getRevenueSummary: (yearMonth, channelId) => apiFetch(`/chzzkdock/revenue/summary?yearMonth=${encodeURIComponent(yearMonth)}`, { headers: donationHeaders(channelId), cache: 'no-store', skipSessionCheck: true }),
   getDropsCampaigns: () => apiFetch('/chzzkdock/drops/campaigns'),
   matchDropsCampaign: (campaignNo) => apiFetch(`/chzzkdock/drops/match?campaignNo=${encodeURIComponent(campaignNo)}`),
   getWatchParties: () => apiFetch('/chzzkdock/watch-parties'),
@@ -155,7 +155,7 @@ const chzzkApi = {
   getCategoryStats: (items) => apiFetch(`/chzzkdock/categories/stats?items=${encodeURIComponent(items)}`),
   searchCategories: (keyword, size = 50) => apiFetch(`/chzzkdock/categories/search?keyword=${encodeURIComponent(keyword)}&size=${encodeURIComponent(size)}`),
   getAdTimeline: () => apiFetch('/chzzkdock/ad-timeline'),
-  getMyPage: () => apiFetch('/chzzkdock/mypage'),
+  getMyPage: (channelId) => apiFetch('/chzzkdock/mypage', { headers: donationHeaders(channelId), cache: 'no-store' }),
 
   // --- [5. 리모컨 & 파티 관리] ---
   getRemoteState: () => apiFetch('/chzzkdock/remote/state'),

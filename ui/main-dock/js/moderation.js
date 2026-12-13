@@ -14,9 +14,6 @@ var currentChatModeState = {
   chatSlowModeSec: 0
 };
 
-var currentRevenueDate = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-var revenuePrivacyState = { total: true, settlement: true, count: true };
-var revenueCache = {};
 var cachedNewsFeeds = [];
 var currentPartyInfo = null;
 var isRemoteAlertPaused = false;
@@ -3380,12 +3377,12 @@ async function copyFieldValue(fieldId, label, button) {
   showToast(label + ' 복사 완료', 'success');
 }
 
-function openRevenueNoticeModal() {
+function openRevenueNoticeModal(onClose) {
   showBetaNoticeModal('revenue', {
-    icon: '🚧',
-    title: '기능 준비 중 안내',
-    message: '후원 수익 요약 기능은 현재 개발 및 연동 테스트 진행 중인 베타 기능입니다.',
-    submessage: 'ℹ️ 정확한 후원 수익 집계 및 정산 내역은 치지직 스튜디오 공식 웹사이트의 정산 관리 메뉴에서 확인해 주시기 바랍니다.'
+    variant: 'mypage-revenue',
+    title: '후원 수익 요약 베타',
+    message: '최종 정산액은 치지직 스튜디오의 정산 관리에서 확인하세요.',
+    onClose
   });
 }
 
@@ -3396,166 +3393,6 @@ function openRemoteNoticeModal() {
     message: '리모컨 패널은 현재 개발 및 연동 테스트 진행 중인 베타 기능입니다.',
     submessage: 'ℹ️ 일부 기능(후원 관리·음량 조절 등)이 정상 동작하지 않을 경우 상단의 "치지직 리모컨 ↗" 버튼으로 공식 리모컨 창을 이용해 주세요.'
   });
-}
-
-function getFormattedYM(date) {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  return `${y}${m}`;
-}
-
-function updateRevenueDisplayDate() {
-  const disp = document.getElementById('revenue-month-display');
-  if (disp) {
-    const y = currentRevenueDate.getFullYear();
-    const m = currentRevenueDate.getMonth() + 1;
-    disp.textContent = `${y}년 ${m}월`;
-  }
-}
-
-function changeRevenueMonth(delta) {
-  currentRevenueDate.setDate(1);
-  currentRevenueDate.setMonth(currentRevenueDate.getMonth() + delta);
-  updateRevenueDisplayDate();
-  fetchRevenueSummary();
-}
-
-function syncMasterRevenuePrivacyLabel() {
-  const anyPrivate = revenuePrivacyState.total || revenuePrivacyState.settlement || revenuePrivacyState.count;
-  const labelEl = document.getElementById('label-toggle-rev-all');
-  if (labelEl) labelEl.textContent = anyPrivate ? '전체 표시' : '전체 가림';
-}
-
-function toggleRevenueFieldPrivacy(field) {
-  if (field !== 'total' && field !== 'settlement' && field !== 'count') return;
-  revenuePrivacyState[field] = !revenuePrivacyState[field];
-  const isPrivate = revenuePrivacyState[field];
-  const elMap = {
-    total: 'revenue-total-amount',
-    settlement: 'revenue-settlement-amount',
-    count: 'revenue-donation-count'
-  };
-  const elAmount = document.getElementById(elMap[field]);
-  if (elAmount) elAmount.classList.toggle('blur-[5px]', isPrivate);
-  syncMasterRevenuePrivacyLabel();
-}
-
-function toggleAllRevenuePrivacy() {
-  const shouldReveal = revenuePrivacyState.total || revenuePrivacyState.settlement || revenuePrivacyState.count;
-  const nextPrivate = !shouldReveal;
-  ['total', 'settlement', 'count'].forEach(field => {
-    revenuePrivacyState[field] = nextPrivate;
-  });
-  document.getElementById('revenue-total-amount')?.classList.toggle('blur-[5px]', nextPrivate);
-  document.getElementById('revenue-settlement-amount')?.classList.toggle('blur-[5px]', nextPrivate);
-  document.getElementById('revenue-donation-count')?.classList.toggle('blur-[5px]', nextPrivate);
-  syncMasterRevenuePrivacyLabel();
-}
-
-let revenueFetchSeq = 0;
-async function fetchRevenueSummary() {
-  if (!userChannelId) await resolveChannelId();
-  if (!userChannelId) return;
-
-  const seq = ++revenueFetchSeq;
-  const ym = getFormattedYM(currentRevenueDate);
-  updateRevenueDisplayDate();
-
-  const spinner = document.getElementById('revenue-loading-spinner');
-  if (spinner) spinner.style.display = 'inline-block';
-
-  if (revenueCache[ym]) {
-    renderRevenueData(revenueCache[ym]);
-    if (spinner) spinner.style.display = 'none';
-    return;
-  }
-
-  try {
-    const res = await chzzkApi.getRevenueSummary(ym);
-    if (seq !== revenueFetchSeq) return;
-    if (res.ok) {
-      const data = await res.json();
-      if (seq !== revenueFetchSeq) return;
-      const content = data.content || data;
-      revenueCache[ym] = content;
-      renderRevenueData(content);
-    } else if (res.status === 403) {
-      renderRevenueError('수익 창출 계약(프로/파트너) 이후 확인 가능합니다.');
-    } else {
-      renderRevenueError('해당 월 수익 데이터를 불러올 수 없습니다.');
-    }
-  } catch (e) {
-    if (seq !== revenueFetchSeq) return;
-    renderRevenueError(e.message);
-  } finally {
-    if (seq === revenueFetchSeq && spinner) spinner.style.display = 'none';
-  }
-}
-
-function renderRevenueData(content) {
-  const summaryList = content?.summaryList || [];
-  const item = summaryList.length > 0 ? summaryList[0] : null;
-
-  const elTotal = document.getElementById('revenue-total-amount');
-  const elSettlement = document.getElementById('revenue-settlement-amount');
-  const elCount = document.getElementById('revenue-donation-count');
-  const elStatus = document.getElementById('revenue-settlement-status');
-  const elPaidDate = document.getElementById('revenue-paid-date');
-
-  if (!item) {
-    if (elTotal) elTotal.textContent = '₩ 0';
-    if (elSettlement) elSettlement.textContent = '₩ 0';
-    if (elCount) elCount.textContent = '0건';
-    if (elStatus) {
-      elStatus.textContent = '내역 없음';
-      elStatus.className = 'px-2 py-0.5 rounded text-[10px] font-bold bg-[#161F2E] text-slate-400';
-    }
-    if (elPaidDate) elPaidDate.textContent = '-';
-    return;
-  }
-
-  const total = (item.totalRevenue || 0).toLocaleString();
-  const settlement = (item.totalSettlement || 0).toLocaleString();
-  const count = (item.donationCount || 0).toLocaleString();
-
-  if (elTotal) elTotal.textContent = `₩ ${total}`;
-  if (elSettlement) elSettlement.textContent = `₩ ${settlement}`;
-  if (elCount) elCount.textContent = `${count}건`;
-
-  const statusMap = {
-    NONE: { label: '미정산 (NONE)', class: 'bg-[#161F2E] text-slate-400' },
-    WAITING: { label: '정산 대기 중', class: 'bg-amber-950/80 text-amber-300 border border-amber-800/50' },
-    IN_PROGRESS: { label: '정산 진행 중', class: 'bg-blue-950/80 text-blue-300 border border-blue-800/50' },
-    SETTLED: { label: '정산 완료', class: 'bg-emerald-950/80 text-[#00FFA3] border border-emerald-800/50' }
-  };
-
-  const st = statusMap[item.settlementStatus] || { label: item.settlementStatus || 'NONE', class: 'bg-[#161F2E] text-slate-400' };
-  if (elStatus) {
-    elStatus.textContent = st.label;
-    elStatus.className = `px-2 py-0.5 rounded text-[10px] font-bold ${st.class}`;
-  }
-
-  if (elPaidDate) {
-    if (Array.isArray(item.paidSettlementDate)) {
-      elPaidDate.textContent = `${item.paidSettlementDate[0]}년 ${item.paidSettlementDate[1]}월`;
-    } else if (item.paidSettlementDate) {
-      elPaidDate.textContent = String(item.paidSettlementDate);
-    } else {
-      elPaidDate.textContent = '-';
-    }
-  }
-}
-
-function renderRevenueError(msg) {
-  const elTotal = document.getElementById('revenue-total-amount');
-  const elSettlement = document.getElementById('revenue-settlement-amount');
-  const elStatus = document.getElementById('revenue-settlement-status');
-  if (elTotal) elTotal.textContent = '-';
-  if (elSettlement) elSettlement.textContent = '-';
-  if (elStatus) {
-    elStatus.textContent = msg;
-    elStatus.className = 'px-2 py-0.5 rounded text-[10px] font-medium bg-red-950/80 text-red-300 border border-red-800/50';
-  }
 }
 
 // 초기 로드 시 로컬 독 URL 사전 바인딩 및 물방울 탭 알약 초기화
