@@ -47,7 +47,7 @@ window.chatSettings = (() => {
     message.hidden = !detail;
     message.querySelector('span').textContent = detail;
     retry.onclick = action;
-    if (detail) {
+    if (detail && !document.getElementById('chat-mode-pane').hidden) {
       panel.scrollTop = 0;
       retry.focus({preventScroll: true});
     }
@@ -59,7 +59,7 @@ window.chatSettings = (() => {
   function lock(session, busy) {
     session.busy = busy;
     fields.disabled = busy || !session.ready;
-    reload.disabled = busy;
+    if (!document.getElementById('chat-mode-pane').hidden) reload.disabled = busy;
     panel.setAttribute('aria-busy', String(busy));
   }
 
@@ -192,6 +192,7 @@ window.chatSettings = (() => {
     panel.classList.toggle('quick-switch', !document.getElementById('popover-donations')?.classList.contains('hidden'));
     closeAllPopovers(panel.id);
     active = { channel: userChannelId, ready: false };
+    window.chatPolicy.open(active.channel);
     render(active);
     panel.classList.remove('hidden');
     document.getElementById('menu-item-chatmode')?.classList.add('is-popover-active');
@@ -204,6 +205,14 @@ window.chatSettings = (() => {
 
   function close(restoreFocus = false) {
     if (!active) return;
+    if (restoreFocus && window.chatPolicy.dirty()) {
+      const session = active;
+      window.chatPolicy.confirmDiscard().then(ok => {
+        if (ok && current(session)) close(true);
+      });
+      return;
+    }
+    window.chatPolicy.close();
     active = null;
     clearTimeout(noticeTimer);
     retry.onclick = null;
@@ -216,12 +225,16 @@ window.chatSettings = (() => {
 
   function reset() {
     close();
+    window.chatPolicy.reset();
     saving = null;
     render({});
   }
 
   closeButton.onclick = () => close(true);
   panel.oncancel = event => { event.preventDefault(); close(true); };
-  reload.onclick = refresh;
+  reload.onclick = () => {
+    if (document.getElementById('chat-mode-pane').hidden) window.chatPolicy.reload();
+    else refresh();
+  };
   return {open, close, reset, sync};
 })();
