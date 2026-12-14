@@ -37,6 +37,12 @@
     trigger.textContent = select.selectedOptions[0]?.textContent || '사용 안 함 (일반 방송)';
     trigger.disabled = select.disabled;
     const fragment = document.createDocumentFragment();
+    const scrollTop = document.getElementById('watch-party-programs')?.scrollTop || 0;
+    const programs = document.createElement('div');
+    programs.id = 'watch-party-programs';
+    programs.className = 'watch-party-programs';
+    programs.setAttribute('role','group');
+    programs.setAttribute('aria-label','같이보기 콘텐츠');
     for (const option of select.options) {
       const party = availableWatchParties.find(item => String(item.watchPartyNo) === option.value);
       const row = document.createElement('button');
@@ -45,25 +51,36 @@
       row.disabled = option.disabled;
       const title = document.createElement('span'); title.className = 'watch-party-title';
       title.textContent = party?.watchPartyTitle || option.textContent; row.append(title);
-      const badges = document.createElement('span'); badges.className = 'watch-party-badges';
-      if (party?.contentType === 'LIVE') badge(badges,party.selectable ? '라이브' : '라이브 예정',party.selectable ? 'live' : 'scheduled');
-      if (party?.watchPartyType === 'RS') badge(badges,'같이보기+','plus');
-      if (party?.membershipBenefitType === 'MEMBER_ONLY') badge(badges,'네이버 멤버십','memberOnly');
-      if (party?.membershipBenefitType === 'MEMBER_PREFERRED') badge(badges,'네이버 멤버십','memberPreferred');
-      if (party?.drm) badge(badges,'DRM','drm');
-      if (party?.paidProductInfo) badge(badges,'프라임','prime');
-      row.append(badges);
+      if (option.value === '') {
+        row.classList.add('watch-party-normal');
+        const hint = document.createElement('span');
+        hint.className = 'watch-party-normal-hint';
+        hint.textContent = option.selected ? '선택됨' : '같이보기 끄기';
+        row.append(hint);
+        fragment.append(row);
+      } else {
+        const badges = document.createElement('span'); badges.className = 'watch-party-badges';
+        if (party?.contentType === 'LIVE') badge(badges,party.selectable ? '라이브' : '라이브 예정',party.selectable ? 'live' : 'scheduled');
+        if (party?.watchPartyType === 'RS') badge(badges,'같이보기+','plus');
+        if (party?.membershipBenefitType === 'MEMBER_ONLY') badge(badges,'네이버 멤버십','memberOnly');
+        if (party?.membershipBenefitType === 'MEMBER_PREFERRED') badge(badges,'네이버 멤버십','memberPreferred');
+        if (party?.drm) badge(badges,'DRM','drm');
+        if (party?.paidProductInfo) badge(badges,'프라임','prime');
+        row.append(badges);
+        programs.append(row);
+      }
       row.addEventListener('pointerenter',() => window.setWatchPartyListHover(option.value));
       row.addEventListener('focus',() => window.setWatchPartyListHover(option.value));
       row.addEventListener('click',() => { select.value = option.value; select.dispatchEvent(new Event('change',{bubbles:true})); window.setWatchPartyListOpen(false); trigger.focus(); });
-      fragment.append(row);
     }
+    if (programs.childElementCount) fragment.append(programs);
     list.replaceChildren(fragment);
+    if (scrollTop) programs.scrollTop = scrollTop;
     window.setWatchPartyListHover(list.dataset.hover || '');
   }
   window.setWatchPartyListHover = value => {
     list.dataset.hover = value;
-    for (const row of list.children) row.classList.toggle('is-hover', row.dataset.value === value && value !== '');
+    for (const row of list.querySelectorAll('.watch-party-option')) row.classList.toggle('is-hover', row.dataset.value === value && value !== '');
   };
   window.setWatchPartyListOpen = open => {
     if (open && select.disabled) return;
