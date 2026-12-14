@@ -140,17 +140,14 @@ const syncPartyDonationDraft = (() => {
     }
     node('feedback').classList.toggle('is-error', Boolean(warning));
     node('feedback').textContent = notice || warning || previousWarning;
-    const confirming = step === 4 && !node('start-confirm').hidden;
-    node('start-confirm').parentElement.classList.toggle('is-confirming', confirming);
-    node('back').hidden = confirming;
+    const confirming = false;
+    node('back').hidden = false;
+    node('back').disabled = starting;
     node('back').textContent = step === 1 ? '닫기' : '이전';
     node('next').hidden = step === 4;
     node('submit').hidden = step !== 4 || confirming;
     node('submit').disabled = !canSubmit();
-    node('start-cancel').hidden = !confirming;
-    node('start-cancel').disabled = starting;
-    node('start-accept').hidden = !confirming;
-    node('start-accept').disabled = !canSubmit();
+    node('submit').textContent = starting ? '시작 중...' : '파티 후원 시작하기';
   }
 
   function navigate(target) {
@@ -170,7 +167,6 @@ const syncPartyDonationDraft = (() => {
 
   function showStep(value, focus = true, notice = '') {
     step = value;
-    node('start-confirm').hidden = true;
     node('fee-help').setAttribute('aria-expanded', 'false');
     stages.forEach(stage => { stage.hidden = Number(stage.dataset.partyPage) !== step; });
     editor.querySelector('.party-donation-draft-body').scrollTop = 0;
@@ -760,6 +756,13 @@ const syncPartyDonationDraft = (() => {
     paintTrigger();
   }
 
+  function memberFingerprint(members) {
+    return (Array.isArray(members) ? members : [])
+      .map(member => `${member.id}:${member.memberNo}:${member.host ? 1 : 0}`)
+      .sort()
+      .join('|');
+  }
+
   async function loadEligibility(keepSnapshot = false) {
     if (!current || !partyPageVisible()) return;
     const draft = current;
@@ -774,7 +777,7 @@ const syncPartyDonationDraft = (() => {
       partyViewCurrent(draft.channel, generation) && draft.rosterKey === rosterKey;
     eligibilityRequest = request;
     const preserve = keepSnapshot === true && draft.eligibility === 'ready';
-    const before = preserve ? JSON.stringify(draft.members) : '';
+    const before = preserve ? memberFingerprint(draft.members) : '';
     if (!preserve) draft.eligibility = 'loading';
     draft.generation = generation;
     draft.lastAttemptAt = Date.now();
@@ -820,12 +823,12 @@ const syncPartyDonationDraft = (() => {
       if (active()) {
         paintTrigger();
         if (editor.open && (draft.eligibility === 'ready' || draft.eligibility === 'error')) {
-          if (preserve && draft.eligibility === 'ready' && before === JSON.stringify(draft.members)) {
+          if (preserve && draft.eligibility === 'ready' && before === memberFingerprint(draft.members)) {
             syncTeamControls(draft);
             if (draft.split === 'equal') drawEqualShares(draft);
             updateNavigation();
           } else {
-            if (step !== 1) showStep(1, false, '참여자 구성을 다시 확인해 주세요.');
+            if (step !== 1) showStep(1, false, '후원 가능 참여자가 바뀌어 참여자 단계로 돌아갔습니다.');
             draw(draft);
           }
         }
@@ -933,20 +936,8 @@ const syncPartyDonationDraft = (() => {
     if (editor.open) updateNavigation();
   });
 
-  node('submit').addEventListener('click', () => {
+  node('submit').addEventListener('click', async () => {
     if (!editor.open || !canSubmit()) return;
-    node('start-confirm').hidden = false;
-    updateNavigation();
-    node('start-cancel').focus({ preventScroll: true });
-  });
-  node('start-cancel').addEventListener('click', () => {
-    if (starting) return;
-    node('start-confirm').hidden = true;
-    updateNavigation();
-    node('submit').focus();
-  });
-  node('start-accept').addEventListener('click', async () => {
-    if (node('start-confirm').hidden || !editor.open || !canSubmit()) return;
     const draft = current;
     const settings = donationSettings(draft);
     starting = true;
@@ -955,10 +946,7 @@ const syncPartyDonationDraft = (() => {
       const success = await nativePartyDonation.start(draft, settings);
       if (current !== draft || !editor.open) return;
       if (success) editor.close();
-      else {
-        node('start-confirm').hidden = true;
-        updateNavigation('요청 결과를 확인하지 못했습니다. 파티 후원 상태부터 확인해 주세요.');
-      }
+      else updateNavigation('요청 결과를 확인하지 못했습니다. 파티 후원 상태부터 확인해 주세요.');
     } finally {
       starting = false;
       if (editor.open && current === draft) updateNavigation('후원 상태를 확인한 뒤 다시 시도해 주세요.');
@@ -994,7 +982,7 @@ const syncPartyDonationDraft = (() => {
         key, channel, partyNo: party.partyNo, rosterKey, rosterById: new Map(), rosterSize,
         members: [], eligibility: 'unknown', generation: broadcastLoadSequence, checkedAt: 0, lastAttemptAt: 0, partyName: title, kind: 'individual',
         names: [], assignments: new Map(),
-        fee: '10', split: 'equal', winnerTitle: '1등', linked: true, titles: [], rates: [], minimum: '1000', message: '1000'
+        fee: '0', split: 'equal', winnerTitle: '1등', linked: true, titles: [], rates: [], minimum: '1000', message: '1000'
       };
       drafts.set(key, draft);
     } else {
@@ -1017,7 +1005,9 @@ const syncPartyDonationDraft = (() => {
       draft.generation = broadcastLoadSequence;
       draft.lastAttemptAt = 0;
       draft.members = [];
-      if (editor.open) showStep(1, true);
+      if (editor.open) {
+        showStep(1, true);
+      }
     }
     if (reset || (editor.open && draft.eligibility === 'unknown') ||
         (!editor.open && (manual || Date.now() - draft.lastAttemptAt >= eligibilityTTL))) void loadEligibility();

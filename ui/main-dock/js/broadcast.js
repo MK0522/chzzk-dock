@@ -722,6 +722,9 @@ async function initConnection() {
         isCurrentlyLive = isLive;
         currentViewerCount = viewerCount;
         updateLiveStatusUI(isLive, viewerCount);
+        if (userChannelId && !document.hidden && typeof refreshPartyStatus === 'function' && (typeof partyPageVisible !== 'function' || !partyPageVisible())) {
+          void refreshPartyStatus(false, false, true);
+        }
       } catch (e) {
         console.warn('[CHZZK Dock] 라이브 상태 확인 오류:', e);
       } finally {

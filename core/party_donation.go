@@ -307,7 +307,7 @@ func (scope *PartyDonationScope) Start(settings PartyDonationStart) (partyDonati
 		return partyDonationStatus{}, &PartyDonationError{PartyDonationConflict, err.Error()}
 	}
 	before, err := scope.status(false)
-	if err != nil || before.State != partyDonationOff || before.StartLocked {
+	if err != nil || (before.State != partyDonationOff && before.State != partyDonationConfirmed) || before.StartLocked {
 		return partyDonationStatus{}, &PartyDonationError{PartyDonationConflict, "현재 후원 상태에서는 시작할 수 없습니다. 상태를 확인해 주세요."}
 	}
 	eligible, err := scope.eligible(party)
@@ -326,10 +326,12 @@ func (scope *PartyDonationScope) Start(settings PartyDonationStart) (partyDonati
 	}
 	if scope.call(http.MethodPost, scope.donationPath("start"), &settings, &started) != nil ||
 		started.PartyNo != scope.partyNo || started.SettingNo <= 0 || started.SettingNo == before.SettingNo {
+		LogWarn("[Party] 파티 후원 시작 응답 불명확 (channel=%s, partyNo=%d)", scope.channel, scope.partyNo)
 		return partyDonationStatus{}, &PartyDonationError{PartyDonationUpstream, "시작 여부를 확인하지 못했습니다. 다시 누르기 전에 후원 상태를 확인해 주세요."}
 	}
 	after, err := scope.status(true)
 	if err != nil || !after.running() || after.SettingNo != started.SettingNo {
+		LogWarn("[Party] 파티 후원 시작 후 상태 확인 실패 (channel=%s, partyNo=%d, settingNo=%d)", scope.channel, scope.partyNo, started.SettingNo)
 		return partyDonationStatus{}, &PartyDonationError{PartyDonationUpstream, "시작 응답을 받았지만 진행 상태를 확인하지 못했습니다."}
 	}
 	if _, err := scope.activeHost(); err != nil || !scope.current() {
@@ -337,6 +339,7 @@ func (scope *PartyDonationScope) Start(settings PartyDonationStart) (partyDonati
 	}
 	clearConfirmedPartyDonationStart(scope.channel, scope.partyNo)
 	after.StartLocked = partyDonationDispatched("start", scope.channel, scope.partyNo, 0)
+	LogInfo("[Party] 파티 후원 시작 완료 (channel=%s, partyNo=%d, settingNo=%d, mode=%s)", scope.channel, scope.partyNo, after.SettingNo, after.Mode)
 	return after, nil
 }
 
@@ -363,15 +366,18 @@ func (scope *PartyDonationScope) Finish(settingNo int64) (partyDonationStatus, *
 	if scope.call(http.MethodPost, scope.donationPath("finish"), map[string]int64{"partyDonationSettingNo": settingNo}, &finished) != nil ||
 		finished.SettingNo != settingNo ||
 		(finished.Previous != partyDonationEmpty && finished.Previous != partyDonationRunning) {
+		LogWarn("[Party] 파티 후원 종료 응답 불명확 (channel=%s, partyNo=%d, settingNo=%d)", scope.channel, scope.partyNo, settingNo)
 		return partyDonationStatus{}, &PartyDonationError{PartyDonationUpstream, "후원 종료 결과를 확인하지 못했습니다. 다시 누르기 전에 상태를 확인해 주세요."}
 	}
 	after, err := scope.status(false)
 	if err != nil || finished.Previous == partyDonationEmpty && after.State != partyDonationOff ||
 		finished.Previous == partyDonationRunning && (after.State != partyDonationReview || after.SettingNo != settingNo) {
+		LogWarn("[Party] 파티 후원 종료 후 상태 전환 실패 (channel=%s, partyNo=%d, settingNo=%d)", scope.channel, scope.partyNo, settingNo)
 		return partyDonationStatus{}, &PartyDonationError{PartyDonationUpstream, "종료 응답을 받았지만 후원 상태 전환을 확인하지 못했습니다."}
 	}
 	if _, err := scope.activeHost(); err != nil || !scope.current() {
 		return partyDonationStatus{}, &PartyDonationError{PartyDonationConflict, "같은 파티의 후원 종료를 확인할 수 없습니다."}
 	}
+	LogInfo("[Party] 파티 후원 종료 완료 (channel=%s, partyNo=%d, settingNo=%d, nextState=%s)", scope.channel, scope.partyNo, settingNo, after.State)
 	return after, nil
 }

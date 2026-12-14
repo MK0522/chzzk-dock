@@ -2518,7 +2518,13 @@ func handleChzzkRemotePartyStartPut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	runPartyMutation(w, r, cid, func(ctx context.Context, call partyCall, current func() bool) (int, string) {
-		return startWaitingParty(ctx, cid, req.PartyNo, call, current)
+		status, message := startWaitingParty(ctx, cid, req.PartyNo, call, current)
+		if status == http.StatusOK {
+			core.LogInfo("[Party] 파티 시작 완료 (channel=%s, partyNo=%d)", cid, req.PartyNo)
+		} else {
+			core.LogWarn("[Party] 파티 시작 거부/실패 (channel=%s, partyNo=%d, status=%d, msg=%s)", cid, req.PartyNo, status, message)
+		}
+		return status, message
 	})
 }
 
@@ -2660,6 +2666,7 @@ func handleChzzkRemotePartyExcludePost(w http.ResponseWriter, r *http.Request) {
 			return http.StatusBadGateway, "제외 결과를 확인하지 못했습니다. 멤버 목록을 확인해 주세요."
 		}
 		if code < 200 || code >= 300 {
+			core.LogWarn("[Party] 게스트 제외 실패 (channel=%s, partyNo=%d, memberNo=%d, status=%d)", cid, req.PartyNo, req.MemberNo, code)
 			return http.StatusBadGateway, extractChzzkMessage(body, "치지직에서 게스트를 제외하지 못했습니다.")
 		}
 		after := readParty(ctx, call, path)
@@ -2675,6 +2682,7 @@ func handleChzzkRemotePartyExcludePost(w http.ResponseWriter, r *http.Request) {
 				return http.StatusBadGateway, "게스트가 멤버 목록에 남아 있습니다."
 			}
 		}
+		core.LogInfo("[Party] 게스트 제외 완료 (channel=%s, partyNo=%d, memberNo=%d)", cid, req.PartyNo, req.MemberNo)
 		return http.StatusOK, ""
 	})
 }
@@ -2822,46 +2830,82 @@ func handleChzzkRemotePartyLeavePost(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleChzzkRemotePartyEndPost(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		ChannelID string `json:"channelId"`
+		PartyNo   int64  `json:"partyNo"`
+		Status    string `json:"status"`
+	}
+	if !bindJSON(w, r, &req) {
+		return
+	}
+	st := strings.ToUpper(strings.TrimSpace(req.Status))
+	if req.PartyNo <= 0 || st == "" || !channelIdRegex.MatchString(req.ChannelID) {
+		respondErr(w, http.StatusBadRequest, "종료할 파티 정보를 확인할 수 없습니다.")
+		return
+	}
 	cid, ok := requireChannelID(w, r)
 	if !ok {
 		return
 	}
-	var req struct {
-		Status string `json:"status"`
+	if cid != req.ChannelID {
+		respondErr(w, http.StatusConflict, "선택한 계정이 바뀌었습니다.")
+		return
 	}
-	if r.Body != nil {
-		_ = json.NewDecoder(r.Body).Decode(&req)
+	release, ok := core.BeginPartyMutation(cid)
+	if !ok {
+		respondErr(w, http.StatusConflict, "다른 파티 요청을 처리 중입니다.")
+		return
+	}
+	defer release()
+
+	ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
+	defer cancel()
+	request, current := partySession(cid)
+	call := func(ctx context.Context, method, path string) (int, []byte, error) {
+		return request(ctx, method, path, nil, "")
+	}
+	if !current() {
+		respondErr(w, http.StatusConflict, "선택한 계정이 바뀌었습니다.")
+		return
+	}
+	before := readParty(ctx, call, fmt.Sprintf("/manage/v1/channels/%s/party", cid))
+	if !current() || before == nil || !before.HostedBy(cid, req.PartyNo) ||
+		!strings.EqualFold(strings.TrimSpace(before.Content.Info.Status), st) {
+		core.LogWarn("[Party] 파티 종료 대상 검증 실패 (channel=%s, partyNo=%d, reqStatus=%s)", cid, req.PartyNo, st)
+		respondErr(w, http.StatusConflict, "종료할 파티 상태가 바뀌었습니다. 새로고침 후 다시 시도해 주세요.")
+		return
 	}
 
-	st := strings.ToUpper(strings.TrimSpace(req.Status))
 	if st == "WAITING" {
 		renewPath := fmt.Sprintf("/manage/v1/channels/%s/party/renew", cid)
-		if _, _, ok := callChzzkCheckedCtx(r.Context(), w, "POST", renewPath, []byte("{}"), "파티 종료 실패"); !ok {
+		status, data, callErr := request(ctx, http.MethodPost, renewPath, strings.NewReader("{}"), "application/json")
+		if callErr != nil || status != http.StatusOK {
+			core.LogWarn("[Party] 대기 파티 취소 실패 (channel=%s, partyNo=%d, status=%d, err=%v)", cid, req.PartyNo, status, callErr)
+			if callErr != nil {
+				respondErr(w, http.StatusBadGateway, "파티 종료 실패")
+				return
+			}
+			respondErr(w, status, extractChzzkMessage(data, "파티 종료 실패"))
 			return
 		}
+		core.LogInfo("[Party] 대기 파티 취소 완료 (channel=%s, partyNo=%d, method=renew)", cid, req.PartyNo)
 		respondOK(w, map[string]any{"status": "ok", "method": "renew"})
 		return
 	}
 
 	finishPath := fmt.Sprintf("/manage/v1/channels/%s/party/finish", cid)
-	status, data, callErr := callChzzkCtx(r.Context(), "PUT", finishPath, []byte("{}"), true)
+	status, data, callErr := request(ctx, http.MethodPut, finishPath, strings.NewReader("{}"), "application/json")
 	if callErr != nil {
+		core.LogWarn("[Party] 진행 중 파티 종료 통신 실패 (channel=%s, partyNo=%d, err=%v)", cid, req.PartyNo, callErr)
 		respondErr(w, http.StatusBadGateway, "파티 종료 실패")
 		return
 	}
 	if status == http.StatusOK {
+		core.LogInfo("[Party] 진행 중 파티 종료 완료 (channel=%s, partyNo=%d, method=finish)", cid, req.PartyNo)
 		respondOK(w, map[string]any{"status": "ok", "method": "finish"})
 		return
 	}
-	if status == http.StatusBadRequest || status == http.StatusNotFound || status == http.StatusConflict {
-		renewPath := fmt.Sprintf("/manage/v1/channels/%s/party/renew", cid)
-		if _, _, ok := callChzzkCheckedCtx(r.Context(), w, "POST", renewPath, []byte("{}"), extractChzzkMessage(data, "파티 종료 실패")); !ok {
-			return
-		}
-		respondOK(w, map[string]any{"status": "ok", "method": "renew"})
-		return
-	}
-
+	core.LogWarn("[Party] 진행 중 파티 종료 실패 (channel=%s, partyNo=%d, status=%d)", cid, req.PartyNo, status)
 	respondErr(w, status, extractChzzkMessage(data, "파티 종료 실패"))
 }
 

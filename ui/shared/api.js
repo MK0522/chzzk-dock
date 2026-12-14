@@ -247,9 +247,9 @@ const chzzkApi = {
     method: 'POST',
     body: JSON.stringify({ partyNo })
   }),
-  endParty: (status = '') => apiFetch('/chzzkdock/remote/party/end', {
+  endParty: (channelId = '', partyNo = 0, status = '') => apiFetch('/chzzkdock/remote/party/end', {
     method: 'POST',
-    body: JSON.stringify({ status })
+    body: JSON.stringify({ channelId, partyNo, status })
   }),
   openChannelLive: (channelId) => apiFetch('/chzzkdock/open-channel', {
     method: 'POST',

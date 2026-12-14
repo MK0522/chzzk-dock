@@ -852,7 +852,7 @@
             <label for="input-party-edit-name" class="block text-[10.5px] text-slate-400 font-semibold">파티명</label>
             <div class="flex gap-1">
               <input type="text" id="input-party-edit-name" maxlength="60" placeholder="파티명" class="chzzk-input flex-1 text-xs" autocomplete="off" />
-              <button type="button" id="btn-party-rename" onclick="renamePartySubmit()" class="px-2.5 rounded-md bg-[#161F2E] hover:bg-[#202B3D] border border-[#243044] text-slate-200 text-[11px] font-bold flex-shrink-0 cursor-pointer">
+              <button type="button" id="btn-party-rename" onclick="renamePartySubmit()" class="party-reissue-button px-2.5 flex-shrink-0">
                 변경
               </button>
             </div>
@@ -862,23 +862,16 @@
             <div class="flex gap-1">
               <input type="password" id="field-party-invite-url" readonly class="chzzk-input flex-1 font-mono text-[10px] select-all" placeholder="초대 링크 불러오는 중..." />
               <button type="button" id="btn-party-invite-mask" onclick="togglePartyInviteLinkVisibility()" class="party-reissue-button" title="초대 링크 보기">보기</button>
-              <button type="button" onclick="copyFieldValue('field-party-invite-url', '초대 링크')" class="px-2 rounded-md bg-[#161F2E] border border-[#243044] text-slate-200 text-[10.5px] font-bold flex-shrink-0 cursor-pointer">복사</button>
+              <button type="button" onclick="copyFieldValue('field-party-invite-url', '초대 링크')" class="party-reissue-button flex-shrink-0">복사</button>
               <button type="button" id="btn-party-reissue-token" onclick="reissuePartyInviteToken()" class="party-reissue-button" title="새 초대 링크 발급">재발급</button>
             </div>
           </div>
         </div>
 
-        <section id="party-donation-live" class="party-donation-live" aria-label="파티 후원" hidden>
-          <div class="party-donation-live-strip">
-            <p id="party-donation-live-state" role="status"></p>
-            <div id="party-donation-live-total" class="party-donation-live-total" hidden>
-              <span class="party-draft-visually-hidden">총 후원금</span>
-              <strong id="party-donation-live-value"></strong> <span id="party-donation-live-unit">치즈</span>
-            </div>
-            <button id="party-donation-live-finish" type="button" class="quiet-button party-donation-end" hidden>후원 종료</button>
-          </div>
-          <div id="party-donation-live-review" hidden></div>
-        </section>
+        <div id="party-donation-title-box" class="party-donation-title-box" hidden>
+          <span class="party-donation-title-label">후원 진행 중인 파티</span>
+          <strong id="party-donation-title-text" class="party-donation-title-text"></strong>
+        </div>
 
         <div id="party-roster" class="py-2">
           <button type="button" id="party-stack" hidden aria-expanded="false" aria-controls="party-roster-list" onclick="togglePartyRoster()">
@@ -895,6 +888,18 @@
             <p id="party-remove-unavailable" class="party-remove-note" hidden>일부 게스트의 정보를 불러오지 못했습니다. 새로고침한 뒤 다시 확인해 주세요.</p>
           </div>
         </div>
+
+        <section id="party-donation-live" class="party-donation-live" aria-label="파티 후원" hidden>
+          <div class="party-donation-live-strip" hidden>
+            <p id="party-donation-live-state" role="status"></p>
+            <div id="party-donation-live-total" class="party-donation-live-total" hidden>
+              <span class="party-draft-visually-hidden">총 후원금</span>
+              <strong id="party-donation-live-value"></strong> <span id="party-donation-live-unit">치즈</span>
+            </div>
+            <button id="party-donation-live-finish" type="button" class="quiet-button party-donation-end" hidden>후원 종료</button>
+          </div>
+          <div id="party-donation-live-review" hidden></div>
+        </section>
 
         <div class="party-end-actions pt-2 flex gap-2">
           <button type="button" id="btn-party-start" class="hidden party-start-button w-full" disabled onclick="startPartySubmit()" aria-describedby="party-start-unavailable">파티 시작하기</button>
@@ -952,10 +957,10 @@
             </span>
             <span class="party-fee-switch">
               <label class="toggle-switch">
-                <input type="checkbox" id="party-draft-fee" role="switch" checked aria-labelledby="party-draft-fee-label" aria-describedby="party-draft-fee-tooltip">
+                <input type="checkbox" id="party-draft-fee" role="switch" aria-labelledby="party-draft-fee-label" aria-describedby="party-draft-fee-tooltip">
                 <span class="toggle-slider" aria-hidden="true"></span>
               </label>
-              <span id="party-draft-fee-state" aria-hidden="true">On</span> <strong id="party-draft-fee-rate" aria-hidden="true">10%</strong>
+              <span id="party-draft-fee-state" aria-hidden="true">Off</span> <strong id="party-draft-fee-rate" aria-hidden="true" hidden>10%</strong>
             </span>
           </div>
           <div class="party-draft-tabs" role="tablist" aria-label="분배 방식">
@@ -997,9 +1002,13 @@
             <input type="text" id="party-draft-minimum" inputmode="numeric" autocomplete="off" spellcheck="false">
             <span>치즈 <strong class="party-amount-emphasis">이상</strong></span>
           </label>
-          <label class="party-amount-row" for="party-draft-message">
+          <label class="party-amount-row party-amount-row--message" for="party-draft-message">
             <span>메시지 포함 최소 금액</span>
-            <input type="text" id="party-draft-message" inputmode="numeric" autocomplete="off" spellcheck="false">
+            <span class="party-amount-lock-badge" aria-hidden="true">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+              <span>최소 금액 연동</span>
+            </span>
+            <input type="text" id="party-draft-message" inputmode="numeric" autocomplete="off" spellcheck="false" aria-describedby="party-draft-link-note">
             <span>치즈 <strong class="party-amount-emphasis">이상</strong></span>
           </label>
           <label class="party-link-amount"><input type="checkbox" id="party-draft-linked" checked>최소 후원 금액과 동일하게 설정</label>
@@ -1024,13 +1033,38 @@
       </div>
       <div class="party-draft-bottom">
         <p id="party-draft-feedback" role="status" tabindex="-1"></p>
-        <p id="party-draft-start-confirm" hidden>지금 파티 후원을 시작할까요?</p>
         <div class="party-draft-nav">
           <button type="button" id="party-draft-back" class="party-secondary-button">이전</button>
           <button type="button" id="party-draft-next" class="quiet-button party-draft-primary">다음</button>
           <button type="button" id="party-draft-submit" class="quiet-button party-draft-primary" disabled hidden aria-describedby="party-draft-submit-note">파티 후원 시작하기</button>
-          <button type="button" hidden id="party-draft-start-cancel" class="quiet-button" aria-describedby="party-draft-start-confirm">수정하기</button>
-          <button type="button" hidden id="party-draft-start-accept" class="quiet-button party-draft-primary" aria-describedby="party-draft-start-confirm">시작</button>
+        </div>
+      </div>
+    </dialog>
+    <dialog id="party-donation-distribute-modal" class="party-donation-draft party-dist-modal" aria-labelledby="party-dist-title">
+      <header class="party-draft-header">
+        <h3 id="party-dist-title" tabindex="-1">파티 후원 분배</h3>
+        <button type="button" id="party-dist-close" class="party-icon-button" aria-label="분배 창 닫기">×</button>
+      </header>
+      <div class="party-dist-summary-bar" id="party-dist-summary-bar"></div>
+      <div class="party-donation-draft-body party-dist-body" id="party-dist-body"></div>
+      <footer class="party-draft-bottom party-dist-footer" id="party-dist-footer"></footer>
+      <div id="party-dist-confirm-overlay" class="party-dist-confirm-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="party-dist-confirm-title">
+        <div class="unified-notice-dialog party-dist-confirm-card">
+          <div class="unified-notice-header flex items-center justify-between border-b border-[#1E2738] pb-2">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="text-sm flex-shrink-0">✅</span>
+              <span id="party-dist-confirm-title" class="text-xs font-bold text-white truncate">파티 후원 분배 확정</span>
+            </div>
+            <button type="button" id="party-dist-confirm-x" aria-label="닫기" class="unified-notice-close w-5 h-5 rounded-md hover:bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center text-xs font-bold cursor-pointer flex-shrink-0">✕</button>
+          </div>
+          <div class="unified-notice-body text-xs text-slate-300 leading-snug space-y-1">
+            <p class="text-[11px] text-slate-200">파티 후원 결과를 이대로 확정할까요?</p>
+            <p id="party-dist-confirm-sub" class="text-[10px] text-slate-400"></p>
+          </div>
+          <div class="unified-notice-footer flex items-center justify-end gap-1.5 pt-2 border-t border-[#1E2738]">
+            <button type="button" id="party-dist-confirm-cancel" class="unified-notice-cancel-btn px-3 py-1.5 rounded-lg bg-[#1C1C26] hover:bg-[#282837] text-zinc-300 text-xs font-medium transition-colors cursor-pointer">취소</button>
+            <button type="button" id="party-dist-confirm-ok" class="px-3.5 py-1.5 rounded-lg bg-[#00FFA3] hover:bg-[#00E591] text-black text-xs font-bold transition-all cursor-pointer">확정하기</button>
+          </div>
         </div>
       </div>
     </dialog>
