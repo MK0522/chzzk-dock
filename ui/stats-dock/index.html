@@ -14,6 +14,7 @@
   <script src="/ui/shared/api.js"></script>
   <style>
     body {
+      container-type: inline-size;
       background-color: var(--dock-bg);
       color: var(--dock-text);
       user-select: none;
@@ -84,6 +85,60 @@
       0%, 100% { opacity: 1; transform: scale(1); filter: drop-shadow(0 0 4px currentColor); }
       50% { opacity: 0.25; transform: scale(0.8); filter: drop-shadow(0 0 0px currentColor); }
     }
+    header, header > div, .stats-detail-header { flex-wrap: wrap; row-gap: 5px; }
+    header { position: relative; }
+    header > div:last-child, .stats-detail-header > div:last-child { margin-left: auto; }
+    #stats-connection-wrap { position: static; }
+    #stats-conn-help-popover { width: min(360px, 100%); overflow-wrap: anywhere; }
+    #stats-diag-obs, #stats-diag-port, #stats-diag-state { min-width: 0; white-space: normal; overflow-wrap: anywhere; word-break: keep-all; }
+    #stats-main > section:first-child > div > div { flex-wrap: wrap; column-gap: 5px; }
+    #stats-main > section:first-child > div > div > span:first-child,
+    #badge-stream-status, #badge-record-status { white-space: nowrap; }
+    @container (max-width: 840px) {
+      #stats-main > section:first-child { grid-template-columns: minmax(0, 1fr); padding: 8px; gap: 8px; }
+      #stats-main > section:first-child > div { min-width: 0; padding-inline: 0; }
+      #stats-main > section:first-child > div + div {
+        padding-top: 8px;
+        border-left: 0;
+        border-top: 1px solid var(--dock-border);
+      }
+      #stats-main > section:first-child div.mono-num { text-align: right; margin-left: auto; }
+      #box-disk-bar { height: auto; flex-direction: column-reverse; align-items: stretch; }
+      #bar-disk-used { height: 5px; }
+      #box-disk-bar > div:last-child { position: static; flex-wrap: wrap; padding-inline: 4px; column-gap: 3px; }
+      #box-disk-bar span { white-space: nowrap; filter: none; }
+      #label-disk-free { margin-left: auto; }
+    }
+    @container (max-width: 630px) {
+      .stats-detail-header { padding-inline: 8px; gap: 4px; }
+      .stats-table, .stats-table tbody { display: block; min-width: 0; }
+      .stats-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      .stats-table tbody tr:not(.hidden) {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        gap: 4px;
+        padding: 8px;
+      }
+      .stats-table td { grid-column: 1 / -1; text-align: right; padding: 0; }
+      .stats-table td:first-child { grid-column: 1; width: auto; }
+      .stats-table td:nth-child(3) { grid-column: 2; grid-row: 1; align-self: center; }
+      .stats-table td[data-label]::before {
+        content: attr(data-label);
+        float: left;
+        margin-right: 6px;
+        font: 11px/16px sans-serif;
+        color: var(--dock-sub);
+      }
+    }
+    @container (max-width: 255px) {
+      #stats-title-badge { padding-inline: 5px; }
+      #stats-title-badge svg { display: none; }
+      #btn-reset-stats { padding-inline: 4px; }
+      .stats-detail-toggle-btn { padding-inline: 5px; gap: 3px; }
+      .stats-detail-header { padding: 6px; }
+      .stats-table tbody tr:not(.hidden) { padding-block: 6px; gap: 3px; }
+      #row-stream-detail td:nth-child(2)::before { float: none; display: block; text-align: left; }
+    }
   </style>
 </head>
 <body class="p-2.5 sm:p-3 bg-obsBg text-obsText antialiased text-xs flex flex-col justify-start">
@@ -101,7 +156,7 @@
       </div>
       <div id="stats-connection-wrap" class="relative inline-flex items-center">
         <span id="stats-connection" role="status" class="text-[10px] text-obsMuted inline-flex items-center gap-1">OBS 연결 중...</span>
-        <div id="stats-conn-help-popover" role="tooltip" style="width: min(360px, calc(100vw - 24px)); min-width: 260px;" class="hidden absolute left-0 top-full mt-1.5 z-50 rounded-lg border border-obsBorder bg-obsCard p-3 shadow-xl text-[11px] leading-relaxed text-obsText">
+        <div id="stats-conn-help-popover" role="tooltip" class="hidden absolute left-0 top-full mt-1.5 z-50 rounded-lg border border-obsBorder bg-obsCard p-3 shadow-xl text-[11px] leading-relaxed text-obsText">
           <div class="flex items-center justify-between gap-2 pb-1.5 mb-2 border-b border-obsBorderSubtle">
             <span id="stats-diag-title" class="font-bold text-rose-400">OBS 연결 진단 중...</span>
             <span class="text-[9.5px] text-obsMuted shrink-0">클릭 고정</span>
@@ -283,7 +338,7 @@
                   <span>방송</span>
                 </span>
               </td>
-              <td class="py-2.5 px-3.5 mono-num text-obsMuted" title="네트워크 손실 프레임 (손실 / 전체)">
+              <td class="py-2.5 px-3.5 mono-num text-obsMuted" title="네트워크 손실 프레임 (손실 / 전체)" data-label="네트워크 손실">
                 <span id="badge-net-loss" class="hidden"></span>
                 <span id="val-net-drop" class="text-obsAccent font-semibold">—</span>
                 <span class="text-obsMuted"> / </span>
@@ -293,10 +348,10 @@
               <td class="py-2.5 px-3.5 mono-num text-right font-medium" title="방송 누적 시간">
                 <span id="stream-time" class="text-obsAccent/90 font-semibold">—</span>
               </td>
-              <td class="py-2.5 px-3.5 mono-num text-right font-medium" title="데이터 출력 합계">
+              <td class="py-2.5 px-3.5 mono-num text-right font-medium" title="데이터 출력 합계" data-label="데이터 출력 합계">
                 <span id="stream-data" class="text-white font-semibold">—</span> <span id="stream-unit" class="text-[11px] font-normal text-obsMuted">MB</span>
               </td>
-              <td class="py-2.5 px-3.5 mono-num text-right font-bold" title="실시간 방송 비트레이트">
+              <td class="py-2.5 px-3.5 mono-num text-right font-bold" title="실시간 방송 비트레이트" data-label="비트레이트">
                 <span id="val-stream-bitrate" class="text-white">—</span> <span id="label-stream-bitrate-unit" class="text-[11px] font-normal text-obsMuted">kb/s</span>
               </td>
             </tr>
@@ -309,17 +364,17 @@
                   <span>녹화</span>
                 </span>
               </td>
-              <td class="py-2.5 px-3.5 mono-num text-obsMuted/60 cursor-help" title="인코딩/렌더링 지연 손실 참조">
+              <td class="py-2.5 px-3.5 mono-num text-obsMuted/60 cursor-help" title="인코딩/렌더링 지연 손실 참조" data-label="네트워크 손실">
                 -
               </td>
               <td class="py-2.5 px-3.5 mono-num text-right font-medium" title="녹화 누적 시간">
                 <span id="val-record-time" class="text-rose-400/90 font-semibold">—</span>
               </td>
-              <td class="py-2.5 px-3.5 mono-num text-right font-medium" title="녹화 파일 용량">
+              <td class="py-2.5 px-3.5 mono-num text-right font-medium" title="녹화 파일 용량" data-label="녹화 파일 용량">
                 <span id="rec-data" class="text-white font-semibold">—</span> <span id="rec-unit" class="text-[11px] font-normal text-obsMuted/70">MB</span>
               </td>
               <!-- 녹화 실시간 비트레이트 -->
-              <td class="py-2.5 px-3.5 mono-num text-right font-bold" title="실시간 녹화 비트레이트">
+              <td class="py-2.5 px-3.5 mono-num text-right font-bold" title="실시간 녹화 비트레이트" data-label="비트레이트">
                 <span id="val-record-bitrate" class="text-white">—</span> <span id="label-rec-bitrate-unit" class="text-[11px] font-normal text-obsMuted">kb/s</span>
               </td>
             </tr>

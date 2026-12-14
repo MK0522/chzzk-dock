@@ -80,7 +80,9 @@
       pointer-events: none;
       opacity: 0;
       transition: opacity 0.2s ease, transform 0.2s ease;
-      white-space: nowrap;
+      width: max-content;
+      max-width: calc(100% - 12px);
+      overflow-wrap: anywhere;
       box-shadow: 0 4px 12px rgba(0,0,0,0.5);
     }
     #mini-toast.show {
@@ -101,7 +103,9 @@
       flex-direction: column;
       gap: 4px;
       transition: border-color 0.25s ease, box-shadow 0.25s ease;
-      min-width: max-content;
+      min-width: 0;
+      flex: none;
+      margin-block: auto;
     }
     .mini-frame.state-idle {
       border-color: rgba(148, 163, 184, 0.22);
@@ -154,6 +158,36 @@
       border-radius: 7px;
       background: #0C1018;
       border: 1px solid #1E2738;
+    }
+    body { container-type: inline-size; }
+    body.justify-center { justify-content: flex-start; padding-block: 1px 6px; overflow-y: auto; }
+    #mini-controls-rows :is(label, button) { transition-property: color, border-color, background-color; }
+    @container (max-width: 405px) {
+      .mini-frame { padding: 1px 4px 4px; }
+      #mini-controls-rows { gap: 2px; }
+      #mini-controls-rows > div:first-child { gap: 3px; justify-content: space-between; }
+      #mini-controls-rows > div:first-child > div:not([title]) { display: none; }
+      #mini-controls-rows > div:first-child > button:first-child { width: 22px; height: 22px; }
+      #mini-controls-rows label, #mini-controls-rows div[title] { padding: 0 3px; }
+      .mini-select { height: 20px; padding-inline: 3px 12px; background-position: right 2px center; }
+      .mini-btn { height: 22px; padding-inline: 4px; gap: 2px; }
+      .mini-donation-group {
+        display: grid;
+        grid-template-columns: auto repeat(2, minmax(0, 1fr));
+        width: 100%;
+        padding: 1px 3px;
+        gap: 2px 4px;
+      }
+      .mini-donation-group > span { grid-row: span 2; align-self: stretch; display: flex; align-items: center; }
+      .mini-donation-group .toggle-switch { margin-left: auto; }
+    }
+    @container (max-width: 306px) {
+      #mini-controls-rows label > span:first-child, #mini-controls-rows div[title] > span:first-child { display: none; }
+      #mini-controls-rows label, #mini-controls-rows div[title] { padding-inline: 2px; gap: 2px; }
+    }
+    @container (max-width: 250px) {
+      .mini-btn { width: 22px; justify-content: center; }
+      .mini-btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     }
   </style>
 </head>
