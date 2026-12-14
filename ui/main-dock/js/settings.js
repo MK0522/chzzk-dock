@@ -483,22 +483,29 @@
       document.getElementById('custom-watchdog-container')?.classList.toggle('hidden', value !== 'custom');
     }
 
+    const savedToggleIds = {
+      show_viewer_count: 'toggle-show-viewer-count',
+      popup_on_start: 'toggle-popup-on-start',
+      notify_on_shutdown: 'toggle-shutdown-notify',
+      enable_gpu: 'toggle-enable-gpu',
+      external_browser_guard: 'toggle-external-browser',
+      enable_beta_updates: 'toggle-beta-updates',
+      auto_check_update: 'toggle-auto-check-update'
+    };
+
     function applySavedDockControls(data) {
       if (typeof data.font_scale === 'number') setFontScale(data.font_scale, false);
       for (const [field, id] of Object.entries({
+        ...savedToggleIds,
         donation_banner: 'toggle-donation-banner',
         remote_card_pulse: 'toggle-remote-card-pulse',
-        split_stream_options: 'toggle-split-stream-options',
-        show_viewer_count: 'toggle-show-viewer-count',
-        popup_on_start: 'toggle-popup-on-start',
-        notify_on_shutdown: 'toggle-shutdown-notify',
-        enable_gpu: 'toggle-enable-gpu',
-        external_browser_guard: 'toggle-external-browser',
-        enable_beta_updates: 'toggle-beta-updates',
-        auto_check_update: 'toggle-auto-check-update'
+        split_stream_options: 'toggle-split-stream-options'
       })) {
         const control = document.getElementById(id);
-        if (control && typeof data[field] === 'boolean') control.checked = data[field];
+        if (control && typeof data[field] === 'boolean') {
+          control.checked = data[field];
+          if (savedToggleIds[field]) control.defaultChecked = data[field];
+        }
       }
       if (data.donation_banner === false) document.getElementById('donation-banner')?.replaceChildren();
       if (typeof data.split_stream_options === 'boolean') setStreamOptionsLayout(data.split_stream_options);
@@ -520,23 +527,47 @@
     }
 
     async function saveAppSettingField(field, value, successMsg = '') {
+      const toggle = savedToggleIds[field] && document.getElementById(savedToggleIds[field]);
+      if (toggle?.disabled) return false;
+      if (toggle) toggle.disabled = true;
       try {
-        const res = await apiFetch('/app-settings', {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ [field]: value })
-        });
-        const data = await res.json();
-        if (res.ok && data.code === 200) {
-          if (successMsg) showToast('설정 저장 완료', 'success', successMsg);
-          return true;
-        } else {
-          showToast('설정 저장 실패', 'error', data.message || '설정 저장에 실패했습니다.');
+        let saved = value;
+        try {
+          const res = await apiFetch('/app-settings', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ [field]: value })
+          });
+          const data = await res.json().catch(() => null);
+          if (!res.ok || (data?.code !== undefined && data.code !== 200)) {
+            showToast('설정 저장 실패', 'error', data?.message || '설정 저장에 실패했습니다.');
+            return false;
+          }
+          if (data?.code !== 200) throw new Error('설정 저장 응답을 확인하지 못했습니다.');
+          if (toggle && typeof data.settings?.[field] === 'boolean') saved = data.settings[field];
+        } catch (err) {
+          if (!toggle) throw err;
+          // 응답만 유실됐을 수 있어 이 스위치의 저장값만 다시 확인한다.
+          const res = await apiFetch('/app-settings', { cache: 'no-store' });
+          const data = res.ok && await res.json();
+          if (data?.code !== 200 || typeof data[field] !== 'boolean') throw err;
+          saved = data[field];
+        }
+        if (toggle) applySavedDockControls({ [field]: saved });
+        if (saved !== value) {
+          showToast('설정 저장 실패', 'error', '변경 사항이 저장되지 않았습니다.');
           return false;
         }
-      } catch (e) {
-        showToast('통신 오류', 'error', e.message);
+        if (successMsg) showToast('설정 저장 완료', 'success', successMsg);
+        return true;
+      } catch (err) {
+        showToast('통신 오류', 'error', toggle ? '저장 여부를 확인하지 못했습니다. 설정을 다시 열어 확인해 주세요.' : err.message);
         return false;
+      } finally {
+        if (toggle) {
+          toggle.checked = toggle.defaultChecked;
+          toggle.disabled = false;
+        }
       }
     }
 
@@ -570,10 +601,8 @@
       input.disabled = false;
     }
 
-    async function saveShowViewerCountSetting(checked) {
-      showViewerCountState = checked;
-      if (typeof updateLiveStatusUI === 'function') updateLiveStatusUI(isCurrentlyLive, currentViewerCount);
-      await saveAppSettingField('show_viewer_count', checked, checked ? '메인 UI에 시청자 수가 표시됩니다.' : '메인 UI에서 시청자 수가 숨겨집니다.');
+    function saveShowViewerCountSetting(checked) {
+      return saveAppSettingField('show_viewer_count', checked, checked ? '메인 UI에 시청자 수가 표시됩니다.' : '메인 UI에서 시청자 수가 숨겨집니다.');
     }
 
     async function saveBetaUpdatesSetting(checked) {
@@ -1623,6 +1652,7 @@
     let isUpdateInProgress = false;
     let isPollingUpdateStatus = false;
     let updateRestartWaitStart = 0;
+    let updateStatusLostAt = 0;
     const UPDATE_RESTART_TIMEOUT_MS = 90000;
 
 
@@ -1700,19 +1730,16 @@
     }
 
 
-    function skipCurrentUpdateVersion() {
-      if (cachedUpdateInfo?.latest_version) {
-        saveAppSettingField('skip_update_version', cachedUpdateInfo.latest_version).catch(() => {});
-      }
-      closeUpdateModal();
-      showToast('업데이트 건너뛰기', 'info', `${cachedUpdateInfo?.latest_version || ''} 버전 알림을 건너뜁니다.`);
+    async function skipCurrentUpdateVersion() {
+      const version = cachedUpdateInfo?.latest_version;
+      if (!version || !await saveAppSettingField('skip_update_version', version)) return;
+      if (!isUpdateInProgress && version === cachedUpdateInfo?.latest_version) closeUpdateModal();
+      showToast('업데이트 건너뛰기', 'info', version + ' 버전 알림을 건너뜁니다.');
     }
 
-    function disableAutoCheckUpdateFromModal() {
-      saveAppSettingField('auto_check_update', false).catch(() => {});
-      const toggleAuto = document.getElementById('toggle-auto-check-update');
-      if (toggleAuto) toggleAuto.checked = false;
-      closeUpdateModal();
+    async function disableAutoCheckUpdateFromModal() {
+      if (!await saveAppSettingField('auto_check_update', false)) return;
+      if (!isUpdateInProgress) closeUpdateModal();
       showToast('자동 업데이트 확인 정지', 'info', '앞으로 자동 확인을 건너뜁니다. 설정에서 언제든 다시 켤 수 있습니다.');
     }
 
@@ -1725,6 +1752,7 @@
       isUpdateInProgress = false;
       isPollingUpdateStatus = false;
       updateRestartWaitStart = 0;
+      updateStatusLostAt = 0;
     }
 
 
@@ -1859,53 +1887,64 @@
         status: p.percent >= 100 ? '무결성 검증 및 설치 준비 중...' : cachedUpdateInfo.latest_version + ' 다운로드 중…',
         pulse: true,
         size,
-        speed
+        speed,
+        noticeHtml: null
       });
     }
 
+
+    function handleUpdateStatusUnavailable() {
+      if (updateRestartWaitStart) return handleUpdateRestartWait();
+      if (!updateStatusLostAt) updateStatusLostAt = Date.now();
+      const expired = Date.now() - updateStatusLostAt > UPDATE_RESTART_TIMEOUT_MS;
+      setUpdateProgressUI({
+        status: expired ? '진행률 확인 시간 초과' : '진행률 연결 확인 중…',
+        tone: 'amber',
+        pulse: !expired,
+        speed: expired ? '연결 확인 필요' : '다시 연결 중…',
+        noticeTone: 'amber',
+        noticeHtml: expired ? '진행 상태를 확인하지 못했습니다. 독을 새로고침하고 앱 버전을 확인해 주세요.' : null,
+        cancelText: expired ? '닫기' : undefined
+      });
+      if (expired) {
+        resetUpdaterState();
+        showToast('진행률 확인 시간 초과', 'warn', '독을 새로고침하고 앱 버전을 확인해 주세요.');
+      }
+    }
 
     async function pollUpdateStatusOnce() {
       if (isPollingUpdateStatus || !isUpdateInProgress) return;
       isPollingUpdateStatus = true;
       try {
-        const pRes = await apiFetch('/update-status', { timeout: 2000 });
-        if (!pRes.ok) {
-          handleUpdateRestartWait();
-          return;
-        }
-        const pData = await pRes.json();
-        const p = pData.progress;
-        if (!p) return;
-
+        const res = await apiFetch('/update-status', { timeout: 2000 });
+        if (!res.ok) return handleUpdateStatusUnavailable();
+        const data = await res.json();
+        const p = data?.progress;
+        if (!p || (data.code !== undefined && data.code !== 200)) return handleUpdateStatusUnavailable();
         if (p.error) {
           resetUpdateModalToPrompt(p.error);
           showToast('업데이트 실패', 'error', p.error);
           return;
         }
 
-        // 실행 중인 업데이트에서는 old server가 반드시 active=true 또는 done=true를 반환함.
-        // active=false && done=false && error=""는 새 서버 프로세스가 기동한 상태이므로 목표 버전 일치 여부를 확인 후 새로고침.
-        if (!p.active && !p.done) {
-          const normVer = (v) => String(v || '').trim().replace(/^v/i, '');
-          const currentVer = normVer(pData.version);
-          const targetVer = normVer(cachedUpdateInfo?.latest_version);
-          if (!targetVer || !currentVer || currentVer === targetVer) {
-            completeUpdateAndReload(pData.version || cachedUpdateInfo?.latest_version || '');
-            return;
-          }
-          handleUpdateRestartWait();
+        if (p.done === true) return handleUpdateRestartWait();
+        if (p.active === true && Number.isFinite(p.percent) && p.percent >= 0 && p.percent <= 100) {
+          updateRestartWaitStart = 0;
+          updateStatusLostAt = 0;
+          renderDownloadProgress(p);
           return;
         }
 
-        if (p.done) {
-          handleUpdateRestartWait();
+        // 재시작 중 done 응답을 놓쳐도 새 서버의 목표 버전이 확인되면 완료로 처리한다.
+        const normVer = v => String(v || '').trim().replace(/^v/i, '');
+        const target = normVer(cachedUpdateInfo?.latest_version);
+        if (p.active === false && p.done === false && target && normVer(data.version) === target) {
+          completeUpdateAndReload(data.version);
           return;
         }
-
-        updateRestartWaitStart = 0;
-        renderDownloadProgress(p);
-      } catch (e) {
-        handleUpdateRestartWait();
+        handleUpdateStatusUnavailable();
+      } catch (err) {
+        handleUpdateStatusUnavailable();
       } finally {
         isPollingUpdateStatus = false;
       }
