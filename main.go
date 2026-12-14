@@ -94,7 +94,8 @@ var (
 	webviewLock         sync.Mutex
 	trayInstance        *core.PureWinTrayIcon
 	httpClient = &http.Client{
-		Timeout: 10 * time.Second,
+		Timeout:       10 * time.Second,
+		CheckRedirect: checkChzzkRedirect,
 		Transport: &http.Transport{
 			MaxIdleConns:        64,
 			MaxIdleConnsPerHost: 16,
