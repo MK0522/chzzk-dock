@@ -296,17 +296,20 @@
       </div>
 
       <div class="broadcast-card-actions">
-        <button type="button" id="btn-toggle-thumb-view" onclick="toggleBroadcastThumbView(true)" data-empty="true" aria-controls="broadcast-card-thumbnail" title="썸네일 등록">
-          <span class="thumbnail-summary-box">
-            <img id="thumbnail-summary-img" class="hidden" alt="" onerror="this.classList.add('hidden')" />
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g id="thumbnail-add-icon"><path d="M13 5H5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-4M3 16l4-4 3.5 3.5 3-3L18 18M18 3v8m-4-4h8"/><circle cx="8" cy="9" r="1" fill="currentColor" stroke="none"/></g></svg>
-          </span>
-          <span class="thumbnail-caption">
-            <b>썸네일 <span id="dot-dirty-thumbnail" class="dot-dirty" style="display:none;" title="썸네일 변경됨"></span></b>
-            <small id="thumbnail-summary-state">미등록</small>
-          </span>
-          <svg width="13" height="13" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
-        </button>
+        <div id="thumbnail-toolbar-wrap">
+          <button type="button" id="btn-thumbnail" onclick="editThumbnail()" oncontextmenu="event.preventDefault(); event.stopPropagation(); pasteThumbnailFromClipboard()" data-empty="true" aria-describedby="thumbnail-tip">
+            <span class="thumbnail-summary-box">
+              <img id="thumbnail-summary-img" class="hidden" alt="" onerror="this.classList.add('hidden')" />
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g><path d="M13 5H5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-4M3 16l4-4 3.5 3.5 3-3L18 18M18 3v8m-4-4h8"/><circle cx="8" cy="9" r="1" fill="currentColor" stroke="none"/></g></svg>
+            </span>
+            <span class="thumbnail-caption">
+              <b>썸네일 <span id="dot-dirty-thumbnail" class="dot-dirty" style="display:none;" title="썸네일 변경됨"></span></b>
+              <small id="thumbnail-summary-state">미등록</small>
+            </span>
+            <span id="thumbnail-tip" role="tooltip">우클릭 또는 Ctrl+V로 이미지 붙여넣기</span>
+          </button>
+          <button type="button" id="btn-remove-thumb" onclick="deleteCurrentThumbnail()" aria-label="썸네일 삭제" hidden>삭제</button>
+        </div>
         <button type="button" id="channel-party-chip" onclick="togglePartyPanel()" class="hidden party-avatar-stack-chip flex-shrink-0" title="파티 참여자 보기"></button>
         <button type="button" id="btn-open-donation-board" onclick="openDonationBoardModal()" class="shrink-0 px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-[#5C3BFF]/20 text-[#A594FF] border border-[#5C3BFF]/40 hover:bg-[#5C3BFF]/30 transition-all flex items-center gap-1 cursor-pointer" style="display:none;" title="응원 전광판 문구 설정">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" class="flex-shrink-0" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="13" rx="3" fill="#1E293B" stroke="#64748B" stroke-width="1.4"/><rect x="5" y="7.5" width="14" height="2.4" rx="1.2" fill="#00FFA3"/><rect x="5" y="11.8" width="9.5" height="2.2" rx="1.1" fill="#38BDF8"/><rect x="9" y="18.5" width="6" height="2" rx="1" fill="#94A3B8"/></svg>
@@ -320,26 +323,6 @@
         </div>
 
       </div>
-      </div>
-
-      <!-- 썸네일 편집 -->
-      <div id="broadcast-card-thumbnail" class="hidden space-y-2.5">
-        <div class="flex items-center justify-between h-6">
-          <b>방송 썸네일</b>
-          <button type="button" id="btn-close-thumb-view" onclick="toggleBroadcastThumbView(false)" aria-label="기본 설정으로 돌아가기" title="기본 설정으로 돌아가기" class="w-6 h-6 rounded-md bg-chzzk-card border border-chzzk-border flex items-center justify-center hover:border-chzzk-muted transition-colors cursor-pointer">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#5A6577" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-          </button>
-        </div>
-        <div id="thumbnail-toolbar-wrap" class="relative w-full">
-          <button id="btn-thumbnail" type="button" onclick="openThumbnailModal()" class="relative w-full aspect-video rounded-lg border overflow-hidden flex items-center justify-center transition-all cursor-pointer" aria-label="썸네일 이미지 선택" title="썸네일 등록">
-            <img id="thumbnail-btn-img" alt="방송 썸네일" class="hidden w-full h-full object-cover" />
-            <svg id="thumbnail-empty-state" width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#thumbnail-add-icon"/></svg>
-          </button>
-        </div>
-        <div class="thumbnail-edit-actions">
-          <button type="button" id="btn-remove-thumb" onclick="deleteCurrentThumbnail()" disabled>삭제</button>
-          <button type="button" id="btn-change-thumb" onclick="openThumbnailModal()">등록</button>
-        </div>
       </div>
 
       <!-- 기존 상태 연동용 숨김 입력 요소 유지 -->
@@ -1833,56 +1816,24 @@ SOFTWARE.</div>
 
   <!-- 썸네일 편집 -->
   <div id="modal-thumbnail" class="fixed inset-0 bg-black/40 z-[9990] flex items-center justify-center p-2 hidden" onclick="if(event.target===this) closeThumbnailModal()">
-    <div class="bg-[#151D28] border-2 border-[#2E3F58] rounded-xl max-w-sm w-full flex flex-col overflow-hidden shadow-[0_16px_50px_rgba(0,0,0,0.85)]" style="max-height: calc(100dvh / var(--chzzk-zoom, 1.2) - 16px)" onclick="event.stopPropagation()">
-      <div class="shrink-0 flex items-center justify-between border-b border-[#243044] px-3.5 py-2.5">
-        <div class="flex items-center gap-1.5">
-          <span class="text-sm">🖼️</span>
-          <span class="text-xs font-bold text-white">방송 썸네일 관리</span>
-        </div>
-        <button type="button" onclick="closeThumbnailModal()" class="w-6 h-6 rounded hover:bg-white/5 text-slate-400 hover:text-white flex items-center justify-center text-xs font-bold cursor-pointer">
-          ✕
-        </button>
+    <div class="thumbnail-editor" role="dialog" aria-modal="true" aria-labelledby="thumbnail-editor-title">
+      <div class="thumbnail-editor-header">
+        <h2 id="thumbnail-editor-title">썸네일 크기 조절</h2>
+        <select id="thumb-crop-ratio" aria-label="썸네일 비율" onchange="setCropAspectRatio(this.value)">
+          <option value="16:9">16:9</option>
+          <option value="1:1">1:1</option>
+          <option value="free">자유</option>
+        </select>
+        <button type="button" onclick="closeThumbnailModal()" aria-label="닫기">✕</button>
       </div>
 
       <input type="file" id="thumbnail-file-input" class="hidden"
              accept=".png,.pjp,.jfif,.jpe,.pjpeg,.jpeg,.jpg,.gif,.bmp,.webp,image/*"
              onchange="handleThumbnailFileSelect(event)" />
 
-      <div class="min-h-0 flex-1 overflow-y-auto p-3.5 space-y-3">
-      <div class="flex items-center justify-between gap-1">
-        <div class="flex items-center gap-1 bg-[#090D13] p-0.5 rounded-lg border border-[#243044]">
-          <button type="button" id="btn-crop-ratio-16-9" onclick="setCropAspectRatio('16:9')" class="px-2 py-0.5 rounded text-[10.5px] font-bold bg-[#1A2436] text-[#00FFA3] border border-[#00FFA3]/40 cursor-pointer transition-all">
-            16:9
-          </button>
-          <button type="button" id="btn-crop-ratio-1-1" onclick="setCropAspectRatio('1:1')" class="px-2 py-0.5 rounded text-[10.5px] font-medium text-slate-400 hover:text-white cursor-pointer transition-all border border-transparent">
-            1:1
-          </button>
-          <button type="button" id="btn-crop-ratio-free" onclick="setCropAspectRatio('free')" class="px-2 py-0.5 rounded text-[10.5px] font-medium text-slate-400 hover:text-white cursor-pointer transition-all border border-transparent">
-            자유
-          </button>
-        </div>
-
-        <div class="flex items-center gap-1">
-          <button type="button" onclick="triggerThumbnailFileInput()" class="px-2 py-0.5 rounded bg-[#161F2E] hover:bg-[#1E2738] border border-[#243044] hover:border-[#00FFA3]/50 text-slate-200 hover:text-white text-[10.5px] font-medium cursor-pointer transition-colors flex items-center gap-1" title="새 이미지 파일 선택">
-            <span>📁</span> <span>변경</span>
-          </button>
-          <button type="button" onclick="pasteThumbnailFromClipboard()" class="px-2 py-0.5 rounded bg-[#161F2E] hover:bg-[#1E2738] border border-[#243044] hover:border-[#00FFA3]/50 text-slate-200 hover:text-white text-[10.5px] font-medium cursor-pointer transition-colors flex items-center gap-1" title="클립보드 이미지 붙여넣기 (Ctrl+V)">
-            <span>📋</span> <span>붙여넣기</span>
-          </button>
-          <button type="button" id="btn-thumbnail-delete" onclick="deleteCurrentThumbnail()" class="px-2 py-0.5 rounded bg-[#1F1418] hover:bg-rose-950/60 border border-rose-900/40 hover:border-rose-500/60 text-rose-300 text-[10.5px] font-medium cursor-pointer transition-colors hidden flex items-center gap-1" title="썸네일 제거 (방송 화면으로 복원)">
-            <span>🗑️</span> <span>삭제</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- 크롭 스테이지: 단일 원본 이미지 + 박스 섀도우 마스크 오버레이 -->
-      <div class="w-full flex flex-col items-center justify-center bg-[#080A0D] rounded-lg p-2 border border-[#243044] gap-1.5">
-        <div id="thumb-stage-container" class="relative w-full h-[220px] rounded overflow-hidden bg-[#0A0D14] select-none block">
-          <div id="thumb-empty-placeholder" onclick="triggerThumbnailFileInput()" class="flex flex-col items-center justify-center gap-1.5 p-4 text-center cursor-pointer hover:bg-[#161F2E]/40 transition-colors w-full h-full">
-            <span class="text-2xl text-slate-500">➕</span>
-            <div class="text-xs font-semibold text-slate-200">썸네일 이미지 등록</div>
-            <div class="text-[10px] text-slate-400">1280x720 권장 (클릭 선택 또는 Ctrl+V 붙여넣기)</div>
-          </div>
+      <div class="thumbnail-editor-body">
+        <div id="thumb-stage-container" class="relative overflow-hidden select-none">
+          <button type="button" id="thumb-empty-placeholder" onclick="triggerThumbnailFileInput()" class="w-full h-full">이미지 선택</button>
 
           <!-- 단 하나의 원본 이미지 (Fill 맞춤 및 상하/좌우 이동) -->
           <img id="thumb-crop-img" src="" alt="크롭 대상" class="absolute left-0 top-0 pointer-events-none select-none max-w-none max-h-none origin-top-left hidden will-change-transform z-0" style="left:0px; top:0px;" />
@@ -1906,27 +1857,19 @@ SOFTWARE.</div>
           </div>
         </div>
 
-        <div id="thumb-crop-controls" class="flex items-center justify-between w-full px-1 text-[10.5px] text-slate-300">
-          <div class="flex items-center gap-1.5">
-            <span class="text-xs">🔍</span>
-            <span class="text-[10px] text-slate-400">줌:</span>
-            <input id="thumb-crop-zoom" type="range" min="1" max="3" step="0.05" value="1" oninput="onCropZoomSliderChange(this.value)" class="w-24 sm:w-32 accent-[#00FFA3] cursor-pointer" />
-            <span id="thumb-crop-zoom-label" class="font-mono text-[9.5px] text-[#00FFA3] w-8">1.0x</span>
-          </div>
-          <button type="button" onclick="resetCropFillPosition()" class="px-2 py-0.5 rounded bg-[#161F2E] hover:bg-[#1E2738] border border-[#243044] hover:border-[#00FFA3]/50 text-slate-300 hover:text-white text-[10px] cursor-pointer transition-colors" title="가운데 정렬 및 기본 배율로 복원">
-            중앙 정렬
-          </button>
+        <div id="thumb-crop-controls">
+          <label for="thumb-crop-zoom">확대</label>
+          <input id="thumb-crop-zoom" type="range" min="1" max="3" step="0.05" value="1" oninput="onCropZoomSliderChange(this.value)" />
+          <output id="thumb-crop-zoom-label" for="thumb-crop-zoom">1.0x</output>
+          <button type="button" onclick="resetCropFillPosition()" title="가운데 정렬 및 기본 배율로 복원">중앙 정렬</button>
         </div>
       </div>
-      </div>
 
-      <div class="shrink-0 flex items-center justify-end gap-1.5 px-3.5 py-2.5 border-t border-[#243044]">
-        <button type="button" onclick="closeThumbnailModal()" class="px-3 py-1.5 rounded bg-[#1B2535] hover:bg-[#253247] text-slate-300 text-xs font-medium cursor-pointer transition-colors">
-          취소
-        </button>
-        <button type="button" id="btn-apply-crop" onclick="confirmThumbnailCrop()" class="px-3 py-1.5 rounded bg-emerald-500 hover:bg-emerald-400 text-[#080A0D] text-xs font-bold cursor-pointer transition-colors flex items-center gap-1">
+      <div class="thumbnail-editor-footer">
+        <button type="button" onclick="closeThumbnailModal()">취소</button>
+        <button type="button" id="btn-apply-crop" onclick="confirmThumbnailCrop()">
           <svg id="thumb-upload-spinner" class="animate-spin -ml-0.5 mr-1 h-3.5 w-3.5 text-black hidden" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
-          <span id="thumb-apply-text">적용</span>
+          <span id="thumb-apply-text">편집 완료</span>
         </button>
       </div>
 

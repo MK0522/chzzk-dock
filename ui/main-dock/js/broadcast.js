@@ -209,44 +209,29 @@ async function initConnection() {
     }
 
     function setThumbnailSummary(hasThumb, dirty) {
-      const summary = document.getElementById('btn-toggle-thumb-view');
+      const summary = document.getElementById('btn-thumbnail');
       const state = document.getElementById('thumbnail-summary-state');
       if (!summary || !state) return;
       state.textContent = dirty ? (hasThumb ? '변경 예정' : '삭제 예정') : (hasThumb ? '등록됨' : '미등록');
       summary.setAttribute('data-empty', String(!hasThumb && !dirty));
-      summary.title = hasThumb ? '썸네일 관리' : '썸네일 등록';
     }
 
     function updateThumbnailToolbarButton() {
       const btn = document.getElementById('btn-thumbnail');
       const summaryImg = document.getElementById('thumbnail-summary-img');
-      const emptyEl = document.getElementById('thumbnail-empty-state');
-      const change = document.getElementById('btn-change-thumb');
       const remove = document.getElementById('btn-remove-thumb');
       if (!btn) return;
 
       const thumbUrl = safeHttpUrl(currentLiveSetting.defaultThumbnailImageUrl || '');
       const hasThumb = !!thumbUrl;
-      for (const img of [document.getElementById('thumbnail-btn-img'), summaryImg]) {
-        if (!img) continue;
-        if (!hasThumb) img.removeAttribute('src');
-        else if (img.src !== thumbUrl) img.src = thumbUrl;
-        img.classList.toggle('hidden', !hasThumb);
+      if (summaryImg) {
+        if (!hasThumb) summaryImg.removeAttribute('src');
+        else if (summaryImg.src !== thumbUrl) summaryImg.src = thumbUrl;
+        summaryImg.classList.toggle('hidden', !hasThumb);
       }
-      if (emptyEl) emptyEl.classList.toggle('hidden', hasThumb);
-      if (change) change.textContent = hasThumb ? '변경' : '등록';
-      if (remove) remove.disabled = !hasThumb;
+      if (remove) remove.hidden = !hasThumb;
+      btn.classList.toggle('text-[#00FFA3]', hasThumb);
       setThumbnailSummary(hasThumb, savedBroadcastBaseline && (currentLiveSetting.defaultThumbnailImageUrl || '') !== savedBroadcastBaseline.thumbnail);
-
-      if (hasThumb) {
-        btn.classList.remove('bg-[#121721]', 'bg-[#090D13]', 'border-dashed', 'border-[#243044]', 'text-slate-200');
-        btn.classList.add('bg-[#00FFA3]/10', 'border-[#00FFA3]/60', 'text-[#00FFA3]');
-        btn.title = '방송 썸네일 관리 (등록됨 · 클릭해 변경/삭제)';
-      } else {
-        btn.classList.remove('bg-[#00FFA3]/10', 'border-[#00FFA3]/60', 'text-[#00FFA3]');
-        btn.classList.add('bg-[#090D13]', 'border-dashed', 'border-[#243044]', 'text-slate-200');
-        btn.title = '방송 썸네일 관리 (없음 · 클릭해 등록)';
-      }
     }
 
     const DROPS_CACHE_TTL_MS = 5000;
@@ -614,17 +599,6 @@ async function initConnection() {
       const menu = document.getElementById('popover-replay-menu');
       if (menu) menu.classList.add('hidden');
       if (btn) btn.setAttribute('aria-expanded', 'false');
-    }
-
-    function toggleBroadcastThumbView(show) {
-      const mainView = document.getElementById('broadcast-card-main');
-      const thumbView = document.getElementById('broadcast-card-thumbnail');
-      if (!mainView || !thumbView) return;
-      const openThumb = (typeof show === 'boolean') ? show : thumbView.classList.contains('hidden');
-      if (openThumb && typeof closeAllPopovers === 'function') closeAllPopovers();
-      mainView.classList.toggle('hidden', openThumb);
-      thumbView.classList.toggle('hidden', !openThumb);
-      document.getElementById(openThumb ? 'btn-close-thumb-view' : 'btn-toggle-thumb-view')?.focus();
     }
 
     function selectReplayPublishType(val) {

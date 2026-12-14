@@ -653,22 +653,32 @@
     let activeCropDrag = null; // null | 'pan' | 'nw' | 'ne' | 'sw' | 'se' | 'n' | 's' | 'w' | 'e'
     let cropDragStart = { mouseX: 0, mouseY: 0, panX: 0, panY: 0, boxW: 0, boxH: 0 };
 
+    let thumbnailRequest = 0;
+
+    function editThumbnail() {
+      if (safeHttpUrl(currentLiveSetting.defaultThumbnailImageUrl || '')) openThumbnailModal();
+      else triggerThumbnailFileInput();
+    }
+
     async function openThumbnailModal() {
       if (!checkLoginGuard('방송 썸네일 관리')) return;
 
       const modal = document.getElementById('modal-thumbnail');
       if (!modal) return;
 
+      const request = ++thumbnailRequest;
       const loadThumbToCrop = (url) => {
+        const isCurrent = () => request === thumbnailRequest && initialChannel === userChannelId &&
+          (url || '') === (currentLiveSetting.defaultThumbnailImageUrl || '');
         const safeUrl = safeHttpUrl(url);
         if (safeUrl) {
           const img = new Image();
           img.crossOrigin = 'anonymous';
           img.onload = () => {
-            startThumbnailCrop(img);
+            if (isCurrent()) startThumbnailCrop(img);
           };
           img.onerror = () => {
-            resetThumbnailModalToEmpty();
+            if (isCurrent()) resetThumbnailModalToEmpty();
           };
           img.src = safeUrl;
         } else {
@@ -687,7 +697,7 @@
         if (res.ok) {
           const data = await res.json();
           const content = data ? (data.content || data) : null;
-          if (content && initialChannel === userChannelId && initialThumb === (currentLiveSetting.defaultThumbnailImageUrl || '') && !currentCropObjectUrl) {
+          if (content && request === thumbnailRequest && initialChannel === userChannelId && initialThumb === (currentLiveSetting.defaultThumbnailImageUrl || '') && !currentCropObjectUrl) {
             const latestThumb = content.defaultThumbnailImageUrl || null;
             if (latestThumb !== currentLiveSetting.defaultThumbnailImageUrl) {
               currentLiveSetting.defaultThumbnailImageUrl = latestThumb;
@@ -722,22 +732,22 @@
       currentBaseScale = 1.0;
       const box = document.getElementById('thumb-crop-box');
       const emptyEl = document.getElementById('thumb-empty-placeholder');
-      const delBtn = document.getElementById('btn-thumbnail-delete');
       const controls = document.getElementById('thumb-crop-controls');
 
       if (box) box.style.display = 'none';
       if (emptyEl) emptyEl.classList.remove('hidden');
-      if (delBtn) delBtn.classList.toggle('hidden', !(currentLiveSetting && currentLiveSetting.defaultThumbnailImageUrl));
       if (controls) controls.classList.add('opacity-40', 'pointer-events-none');
     }
 
     function closeThumbnailModal() {
+      thumbnailRequest++;
       const modal = document.getElementById('modal-thumbnail');
       if (modal) modal.classList.add('hidden');
       releaseThumbnailCropResources();
     }
 
     function triggerThumbnailFileInput() {
+      if (!checkLoginGuard('썸네일 등록')) return;
       const input = document.getElementById('thumbnail-file-input');
       if (input) {
         input.value = '';
@@ -746,6 +756,7 @@
     }
 
     function deleteCurrentThumbnail() {
+      thumbnailRequest++;
       currentLiveSetting.defaultThumbnailImageUrl = null;
       resetThumbnailModalToEmpty();
       updateThumbnailToolbarButton();
@@ -772,14 +783,17 @@
       }
 
       releaseThumbnailCropResources();
+      const request = ++thumbnailRequest;
+      const channel = userChannelId;
       const objectUrl = URL.createObjectURL(file);
       currentCropObjectUrl = objectUrl;
       const img = new Image();
       img.onload = () => {
-        if (currentCropObjectUrl !== objectUrl) {
+        if (request !== thumbnailRequest || channel !== userChannelId || currentCropObjectUrl !== objectUrl) {
           URL.revokeObjectURL(objectUrl);
           return;
         }
+        document.getElementById('modal-thumbnail').classList.remove('hidden');
         startThumbnailCrop(img);
       };
       img.onerror = () => {
@@ -797,17 +811,21 @@
     }
 
     async function pasteThumbnailFromClipboard() {
+      if (!checkLoginGuard('썸네일 붙여넣기')) return;
+      const request = thumbnailRequest;
+      const channel = userChannelId;
+      const paste = blob => {
+        if (!blob.type.startsWith('image/')) return;
+        if (request === thumbnailRequest && channel === userChannelId) loadThumbnailFile(blob);
+      };
       try {
         const res = await chzzkApi.getClipboardImage();
         if (res.ok) {
           const blob = await res.blob();
-          if (blob && blob.size > 0) {
-            loadThumbnailFile(blob);
+          if (blob?.size) {
+            paste(blob);
             return;
           }
-        } else if (res.status === 404) {
-          showToast('이미지 없음', 'warn', '클립보드에 복사된 이미지가 없습니다.');
-          return;
         }
       } catch (_) {}
 
@@ -818,11 +836,10 @@
             const imgType = item.types.find(t => t.startsWith('image/'));
             if (imgType) {
               const blob = await item.getType(imgType);
-              loadThumbnailFile(blob);
+              paste(blob);
               return;
             }
           }
-          showToast('이미지 없음', 'warn', '클립보드에 복사된 이미지가 없습니다.');
           return;
         } catch (_) {}
       }
@@ -831,13 +848,19 @@
 
     document.addEventListener('paste', (e) => {
       const modal = document.getElementById('modal-thumbnail');
-      if (!modal || modal.classList.contains('hidden')) return;
+      if (!modal || e.defaultPrevented || e.target?.closest?.('input, textarea, [contenteditable="true"]')) return;
+      if (modal.classList.contains('hidden')) {
+        const button = document.getElementById('btn-thumbnail');
+        if (!button?.getClientRects().length || button.closest('[inert]') ||
+            document.querySelector('.settings-panel.open, [id^="modal-"]:not(.hidden), dialog[open]')) return;
+      }
       const items = e.clipboardData?.items;
       if (!items) return;
       for (const item of items) {
         if (item.type && item.type.startsWith('image/')) {
           const file = item.getAsFile();
           if (file) {
+            if (!checkLoginGuard('썸네일 붙여넣기')) return;
             e.preventDefault();
             loadThumbnailFile(file);
             return;
@@ -852,11 +875,9 @@
       const emptyEl = document.getElementById('thumb-empty-placeholder');
       const cropImg = document.getElementById('thumb-crop-img');
       const box = document.getElementById('thumb-crop-box');
-      const delBtn = document.getElementById('btn-thumbnail-delete');
       const controls = document.getElementById('thumb-crop-controls');
 
       if (emptyEl) emptyEl.classList.add('hidden');
-      if (delBtn) delBtn.classList.remove('hidden');
       if (controls) controls.classList.remove('opacity-40', 'pointer-events-none');
 
       if (cropImg && box) {
@@ -962,22 +983,16 @@
 
     function setCropAspectRatio(ratio) {
       cropAspectRatio = ratio;
-      const btn169 = document.getElementById('btn-crop-ratio-16-9');
-      const btn11 = document.getElementById('btn-crop-ratio-1-1');
-      const btnFree = document.getElementById('btn-crop-ratio-free');
+      const select = document.getElementById('thumb-crop-ratio');
+      if (select) select.value = ratio;
       const box = document.getElementById('thumb-crop-box');
       const stage = document.getElementById('thumb-stage-container');
-
-      const activeCls = 'px-2 py-0.5 rounded text-[10.5px] font-bold bg-[#1A2436] text-[#00FFA3] border border-[#00FFA3]/40 cursor-pointer transition-all';
-      const inactiveCls = 'px-2 py-0.5 rounded text-[10.5px] font-medium text-slate-400 hover:text-white cursor-pointer transition-all border border-transparent';
-
-      if (btn169) btn169.className = (ratio === '16:9') ? activeCls : inactiveCls;
-      if (btn11) btn11.className = (ratio === '1:1') ? activeCls : inactiveCls;
-      if (btnFree) btnFree.className = (ratio === 'free') ? activeCls : inactiveCls;
 
       const stageW = (stage && stage.clientWidth) ? stage.clientWidth : 320;
       const stageH = (stage && stage.clientHeight) ? stage.clientHeight : 220;
 
+      const natW = currentCropImage?.naturalWidth || 16;
+      const natH = currentCropImage?.naturalHeight || 9;
       if (ratio === '16:9') {
         let targetW = Math.min(320, stageW - 12);
         let targetH = Math.round(targetW * 9 / 16);
@@ -992,21 +1007,11 @@
         cropBoxW = side;
         cropBoxH = side;
       } else {
-        // 자유 비율: 원본 이미지의 자연 비율(Aspect Ratio)을 초기 크기로 유지
-        const natW = (currentCropImage && currentCropImage.naturalWidth) || 16;
-        const natH = (currentCropImage && currentCropImage.naturalHeight) || 9;
-        let targetW = Math.min(280, stageW - 20);
-        let targetH = Math.round(targetW * natH / natW);
-        if (targetH > stageH - 20) {
-          targetH = stageH - 20;
-          targetW = Math.round(targetH * natW / natH);
-        }
-        cropBoxW = Math.max(60, targetW);
-        cropBoxH = Math.max(60, targetH);
+        // 네 가장자리에 조절 핸들이 보일 여백만 남긴다.
+        const fit = Math.min(Math.max(1, stageW - 8) / natW, Math.max(1, stageH - 8) / natH);
+        cropBoxW = natW * fit;
+        cropBoxH = natH * fit;
       }
-
-      const natW = (currentCropImage && currentCropImage.naturalWidth) || 1;
-      const natH = (currentCropImage && currentCropImage.naturalHeight) || 1;
       currentBaseScale = Math.max(cropBoxW / natW, cropBoxH / natH);
 
       // 자유 모드에서만 리사이즈 핸들 노출
@@ -1038,16 +1043,16 @@
         const stageH = (stage && stage.clientHeight) ? stage.clientHeight : 220;
         const info = getCropScaleInfo();
         const minSize = 60;
-        const maxW = Math.max(minSize, Math.min(info.renderedW, stageW - 8));
-        const maxH = Math.max(minSize, Math.min(info.renderedH, stageH - 8));
+        const maxW = Math.max(1, Math.min(info.renderedW, stageW - 8));
+        const maxH = Math.max(1, Math.min(info.renderedH, stageH - 8));
 
         let newW = cropDragStart.boxW;
         let newH = cropDragStart.boxH;
 
-        if (activeCropDrag.includes('e')) newW = Math.max(minSize, Math.min(maxW, cropDragStart.boxW + dx));
-        if (activeCropDrag.includes('w')) newW = Math.max(minSize, Math.min(maxW, cropDragStart.boxW - dx));
-        if (activeCropDrag.includes('s')) newH = Math.max(minSize, Math.min(maxH, cropDragStart.boxH + dy));
-        if (activeCropDrag.includes('n')) newH = Math.max(minSize, Math.min(maxH, cropDragStart.boxH - dy));
+        if (activeCropDrag.includes('e')) newW = Math.min(maxW, Math.max(minSize, cropDragStart.boxW + dx));
+        if (activeCropDrag.includes('w')) newW = Math.min(maxW, Math.max(minSize, cropDragStart.boxW - dx));
+        if (activeCropDrag.includes('s')) newH = Math.min(maxH, Math.max(minSize, cropDragStart.boxH + dy));
+        if (activeCropDrag.includes('n')) newH = Math.min(maxH, Math.max(minSize, cropDragStart.boxH - dy));
 
         cropBoxW = Math.round(newW);
         cropBoxH = Math.round(newH);
@@ -1128,6 +1133,8 @@
       }
 
       const info = getCropScaleInfo();
+      const request = thumbnailRequest;
+      const channel = userChannelId;
       const btnApply = document.getElementById('btn-apply-crop');
       const spinner = document.getElementById('thumb-upload-spinner');
       const textSpan = document.getElementById('thumb-apply-text');
@@ -1143,10 +1150,10 @@
         const scale = info.currentScale;
 
         // 화면에 보이는 박스 기준 원본 이미지 소스 사각형 계산
-        const srcX = Math.max(0, Math.min(natW, Math.round(-cropPanX / scale)));
-        const srcY = Math.max(0, Math.min(natH, Math.round(-cropPanY / scale)));
-        const srcW = Math.min(natW - srcX, Math.round(cropBoxW / scale));
-        const srcH = Math.min(natH - srcY, Math.round(cropBoxH / scale));
+        const srcX = Math.max(0, Math.min(natW - 1, Math.round(-cropPanX / scale)));
+        const srcY = Math.max(0, Math.min(natH - 1, Math.round(-cropPanY / scale)));
+        const srcW = Math.max(1, Math.min(natW - srcX, Math.round(cropBoxW / scale)));
+        const srcH = Math.max(1, Math.min(natH - srcY, Math.round(cropBoxH / scale)));
 
         let outW = 1280;
         let outH = 720;
@@ -1157,8 +1164,9 @@
           outH = 1080;
           outFileName = 'thumbnail_1080x1080.jpg';
         } else if (cropAspectRatio === 'free') {
-          outW = Math.min(1920, Math.max(640, Math.round(srcW)));
-          outH = Math.round(outW * (srcH / srcW));
+          const scaleToFit = Math.min(Math.max(1, 640 / srcW), 1920 / Math.max(srcW, srcH));
+          outW = Math.max(1, Math.round(srcW * scaleToFit));
+          outH = Math.max(1, Math.round(srcH * scaleToFit));
           outFileName = 'thumbnail_custom.jpg';
         }
 
@@ -1177,12 +1185,14 @@
         const formData = new FormData();
         formData.append('file', blob, outFileName);
 
+        if (request !== thumbnailRequest || channel !== userChannelId) return;
         const uploadRes = await apiFetch('/upload-thumbnail', {
           method: 'POST',
           body: formData
         });
 
         const uploadData = await uploadRes.json();
+        if (request !== thumbnailRequest || channel !== userChannelId) return;
         if (!uploadRes.ok || uploadData.code !== 200 || !uploadData.imageUrl) {
           throw new Error(uploadData.message || '썸네일 업로드에 실패했습니다.');
         }
@@ -1198,7 +1208,7 @@
       } finally {
         if (btnApply) btnApply.disabled = false;
         if (spinner) spinner.classList.add('hidden');
-        if (textSpan) textSpan.textContent = prevText || '적용';
+        if (textSpan) textSpan.textContent = prevText || '편집 완료';
       }
     }
 

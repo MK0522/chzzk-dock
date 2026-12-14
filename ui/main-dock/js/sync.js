@@ -101,7 +101,6 @@
     state.tagInput = isTagInputOpen;
     state.categoryOpen = el('category-dropdown')?.style.display === 'block';
     state.categoryError = visible('category-error-msg');
-    state.thumbnailView = !el('broadcast-card-thumbnail')?.classList.contains('hidden');
     state.overlay = window.captureOverlayEditorView?.() || null;
     if (broadcastSettingsLoaded) {
       const changes = broadcastChangesSince(savedBroadcastBaseline);
@@ -249,7 +248,6 @@
     window.setWatchPartyListOpen?.(!!state.watchPartyOpen);
     window.setWatchPartyListHover?.(state.watchPartyHover || '');
     if (Boolean(state.channelMenu) !== visible('channel-popover-menu')) toggleChannelMenu();
-    toggleBroadcastThumbView(Boolean(state.thumbnailView));
     const dropdown = el('category-dropdown');
     if (dropdown) {
       if (state.categoryOpen) {
