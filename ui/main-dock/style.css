@@ -179,12 +179,12 @@ html[data-theme="light"] #preset-load-list::-webkit-scrollbar-track { background
 }
 
 /* 불러오기와 적용은 편집 중에도 같은 위치에 둔다. */
-.broadcast-submit, .thumbnail-edit-actions {
+.broadcast-submit {
   display: grid;
   grid-template-columns: minmax(78px,1fr) minmax(0,1.6fr);
   gap: 6px;
 }
-.broadcast-submit button, .thumbnail-edit-actions button {
+.broadcast-submit button {
   display: inline-flex;
   justify-content: center;
   align-items: center;
@@ -201,20 +201,19 @@ html[data-theme="light"] #preset-load-list::-webkit-scrollbar-track { background
   cursor: pointer;
   transition: background .15s, border-color .15s;
 }
-.broadcast-submit button:hover, .thumbnail-edit-actions button:hover { background: var(--dock-hover); }
-.broadcast-submit button:disabled, .thumbnail-edit-actions button:disabled { opacity: .56; cursor: not-allowed; }
-#btn-save, #btn-change-thumb {
+.broadcast-submit button:hover { background: var(--dock-hover); }
+.broadcast-submit button:disabled { opacity: .56; cursor: not-allowed; }
+#btn-save {
   color: var(--dock-accent);
   background: color-mix(in srgb, var(--dock-accent) 10%, var(--dock-canvas));
   border-color: color-mix(in srgb, var(--dock-accent) 36%, var(--dock-line));
 }
-#btn-save:not(:disabled):hover, #btn-change-thumb:hover {
+#btn-save:not(:disabled):hover {
   background: color-mix(in srgb, var(--dock-accent) 17%, var(--dock-canvas));
   border-color: var(--dock-accent);
 }
 #btn-save.is-dirty { background: var(--dock-accent); color: var(--dock-action-ink); }
 #btn-save.is-dirty:not(:disabled):hover { background: color-mix(in srgb, var(--dock-accent) 93%, var(--dock-action-ink)); }
-#btn-remove-thumb:not(:disabled) { color: var(--dock-error); }
 @container main-dock (max-width: 225px) {
   .broadcast-submit button { font-size: 12px; gap: 3px; }
   #btn-save:has(#save-spinner:not([style*="none"])) > svg:first-child { display: none; }
@@ -236,6 +235,64 @@ html[data-theme="light"] #preset-load-list::-webkit-scrollbar-track { background
   vertical-align: middle;
   flex-shrink: 0;
 }
+
+.thumbnail-editor {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 384px);
+  max-height: calc(100dvh / var(--chzzk-zoom, 1.2) - 16px);
+  background: var(--dock-panel);
+  color: var(--dock-ink);
+  border: 1px solid var(--dock-line);
+  border-radius: 12px;
+  box-shadow: 0 16px 50px #0006;
+}
+.thumbnail-editor-header, .thumbnail-editor-footer, #thumb-crop-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.thumbnail-editor-header, .thumbnail-editor-footer { padding: 10px; flex: none; }
+.thumbnail-editor-header { border-bottom: 1px solid var(--dock-line); }
+.thumbnail-editor-header h2 { font-size: 13px; font-weight: 700; }
+.thumbnail-editor button, #thumb-crop-ratio, #thumb-crop-zoom { cursor: pointer; }
+#thumb-crop-ratio, #thumb-crop-controls button {
+  padding: 4px;
+  border: 1px solid var(--dock-line);
+  border-radius: 5px;
+  background: var(--dock-canvas);
+}
+#thumb-crop-ratio { font-size: 11px; font-weight: 700; color: var(--dock-accent); }
+.thumbnail-editor-header button { margin-left: auto; color: var(--dock-muted); padding: 4px; }
+.thumbnail-editor-body {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px;
+  margin: 10px;
+  border-radius: 8px;
+  border: 1px solid var(--dock-line);
+  background: var(--dock-canvas);
+}
+#thumb-stage-container { height: clamp(145px, 43dvh, 252px); border-radius: 4px; background: #0003; }
+#thumb-crop-controls { margin-top: 6px; font-size: 10.5px; white-space: nowrap; gap: 4px; }
+#thumb-crop-zoom { flex: 1; min-width: 0; width: 0; accent-color: var(--dock-mint); }
+#thumb-crop-zoom-label { min-width: 3em; font-variant-numeric: tabular-nums; color: var(--dock-mint); }
+.thumbnail-editor-footer { border-top: 1px solid var(--dock-line); }
+.thumbnail-editor-footer button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  gap: 4px;
+  min-height: 34px;
+  border-radius: 7px;
+  font-size: 12px;
+  background: var(--dock-hover);
+}
+#btn-apply-crop { background: var(--dock-mint); color: #062118; font-weight: 700; }
+html[data-theme="light"] #btn-apply-crop { color: white; }
+.thumbnail-editor button:hover { filter: brightness(1.12); }
+#btn-apply-crop:disabled { cursor: wait; opacity: .65; }
 
 /* 썸네일 크롭 박스 리사이즈 핸들 */
 .crop-handle {
@@ -2284,7 +2341,7 @@ html[data-theme="light"] .header-login-box:hover {
   padding-top: 10px;
   border-top: 1px solid var(--dock-line);
 }
-#btn-toggle-thumb-view {
+#btn-thumbnail {
   display: inline-flex;
   gap: 6px;
   align-items: center;
@@ -2311,29 +2368,51 @@ html[data-theme="light"] .header-login-box:hover {
 .thumbnail-caption { display: grid; gap: 1px; line-height: 1.3; }
 .thumbnail-caption b { font-size: 12.5px; color: var(--dock-ink); }
 .thumbnail-caption small { font-size: 11px; }
-#btn-toggle-thumb-view:is(:hover,:focus-visible) .thumbnail-summary-box {
+#btn-thumbnail:is(:hover,:focus-visible) .thumbnail-summary-box {
   background: var(--dock-hover);
   color: var(--dock-ink);
   border-color: var(--dock-ink);
 }
-#btn-toggle-thumb-view[data-empty="true"]:is(:hover,:focus-visible) small { font-size: 0; }
-#btn-toggle-thumb-view[data-empty="true"]:is(:hover,:focus-visible) small::after { content: "등록"; font-size: 11px; color: var(--dock-accent); }
-#broadcast-card-thumbnail #btn-thumbnail {
-  aspect-ratio: 16/9;
-  background: var(--dock-panel) !important;
-  color: var(--dock-muted) !important;
-  border-color: var(--dock-muted);
+#btn-thumbnail[data-empty="true"]:is(:hover,:focus-visible) small { font-size: 0; }
+#btn-thumbnail[data-empty="true"]:is(:hover,:focus-visible) small::after { content: "등록하기"; font-size: 11px; color: var(--dock-accent); }
+#thumbnail-toolbar-wrap { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
+#btn-thumbnail { position: relative; }
+.thumbnail-caption { min-width: 44px; }
+#btn-remove-thumb {
+  color: var(--dock-error);
+  padding: 6px;
+  border: 1px solid var(--dock-line);
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
 }
-#broadcast-card-thumbnail #btn-thumbnail:hover {
-  color: var(--dock-ink) !important;
-  background: var(--dock-hover) !important;
+#btn-remove-thumb:hover { background: var(--dock-hover); border-color: currentColor; }
+#thumbnail-tip {
+  word-break: keep-all;
+  display: none;
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 20;
+  width: max-content;
+  max-width: 90cqw;
+  padding: 7px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--dock-line);
+  background: var(--dock-canvas);
+  color: var(--dock-ink);
+  box-shadow: 0 3px 10px #0003;
+  font-size: 11px;
+  line-height: 1.6;
+  pointer-events: none;
 }
-#thumbnail-btn-img { position: absolute; inset: 0; }
+#btn-thumbnail:is(:hover,:focus-visible) #thumbnail-tip { display: block; }
 #channel-party-chip { background: var(--dock-panel); border-color: var(--dock-line); }
 #channel-party-chip:hover { background: var(--dock-hover); border-color: var(--dock-muted); }
 #btn-open-donation-board { min-height: 26px; margin-left: auto; }
 @container main-dock (max-width: 246px) {
-  #btn-toggle-thumb-view { gap: 4px; }
+  #btn-thumbnail { gap: 4px; }
   .thumbnail-summary-box { width: 55px; }
   #channel-party-chip .party-avatar-stack-item { width: 18px; height: 18px; }
   #channel-party-chip .party-avatar-stack-extra { min-width: 18px; height: 18px; padding-inline: 4px; }
