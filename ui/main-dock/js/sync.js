@@ -24,7 +24,6 @@
   let sequence = 0;
   let timer = null;
   let lastState = '';
-  let confirmOwner = null;
   let sending = Promise.resolve();
   let localInteraction = false;
   let pendingScroll = null;
@@ -104,7 +103,7 @@
       state.draft = {...draft, tagList:[...currentTags], party:activeWatchParty, dropsSupported:isDropsSupported, dropsAvailable:currentDropsCampaignNo};
     }
     for (const control of document.querySelectorAll('input[id],select[id],textarea[id]')) {
-      if (control.closest('#party-donation-draft, #popover-chatmode')) continue;
+      if (control.closest('#party-donation-draft, #party-donation-live, #party-donation-distribute-modal, #popover-chatmode')) continue;
       if (control.id.startsWith('dsetting-') || savedSettingsControls.has(control.id)) continue;
       if (control.type === 'file' || control.type === 'password' || control.readOnly || /cookie|stream.?key|nid_|password|token|invite/i.test(control.id)) continue;
       state.controls[control.id] = {value:control.value, checked:control.checked};
@@ -113,19 +112,6 @@
       const range = area.scrollHeight - area.clientHeight;
       if (range > 0 && area.scrollTop > 0) state.scrolls[area.id] = Math.round(area.scrollTop / range * 10000) / 10000;
     }
-    if (visible('modal-custom-confirm')) {
-      if (!confirmOwner) confirmOwner = source;
-      state.confirm = {
-        owner:confirmOwner,
-        title:el('confirm-modal-title')?.textContent || '',
-        message:el('confirm-modal-message')?.textContent || '',
-        submessage:el('confirm-modal-submessage')?.textContent || '',
-        icon:el('confirm-modal-icon')?.textContent || '',
-        checkboxLabel:el('confirm-modal-checkbox')?.parentElement.textContent.trim() || '',
-        checkboxChecked:!!el('confirm-modal-checkbox')?.checked,
-        buttons:Array.from(el('confirm-modal-buttons')?.children || []).map(button => ({text:button.textContent, className:button.className})),
-      };
-    } else confirmOwner = null;
     return state;
   }
 
@@ -193,7 +179,7 @@
     for (const [id, value] of Object.entries(state.controls || {})) {
       if (id.startsWith('dsetting-') || savedSettingsControls.has(id)) continue;
       const control = el(id);
-      if (!control || control.closest('#popover-chatmode') || !['INPUT','SELECT','TEXTAREA'].includes(control.tagName) || control.type === 'file' || control.type === 'password' || control.readOnly) continue;
+      if (!control || control.closest('#party-donation-draft, #party-donation-live, #party-donation-distribute-modal, #popover-chatmode') || !['INPUT','SELECT','TEXTAREA'].includes(control.tagName) || control.type === 'file' || control.type === 'password' || control.readOnly) continue;
       control.value = value.value;
       if (typeof value.checked === 'boolean') control.checked = value.checked;
     }
@@ -216,18 +202,6 @@
         else await renderFavoritesDropdown();
       } else dropdown.style.display = 'none';
     }
-    if (state.confirm) {
-      confirmOwner = state.confirm.owner;
-      if (confirmOwner !== source) {
-        showNoticeModal({title:state.confirm.title, message:state.confirm.message, submessage:state.confirm.submessage,
-          icon:state.confirm.icon, checkboxLabel:state.confirm.checkboxLabel, checkboxChecked:state.confirm.checkboxChecked,
-          buttons:state.confirm.buttons.map((button,index) => ({...button,onClick:() => post({owner:confirmOwner,confirm:index})}))});
-      }
-    } else if (confirmOwner) {
-      window.__resolveConfirmModal(false);
-      confirmOwner = null;
-    }
-    if (state.confirm && el('confirm-modal-checkbox')) el('confirm-modal-checkbox').checked = state.confirm.checkboxChecked;
     for (const area of document.querySelectorAll('[id]')) {
       if (area.scrollTop > 0 && !(area.id in (state.scrolls || {}))) area.scrollTop = 0;
     }
@@ -243,10 +217,7 @@
     sequence = message.sequence;
     if (message.source === source) return;
     if (message.scroll) { applyScroll(message.scroll); return; }
-    if (message.confirm !== undefined) {
-      if (message.owner === source) el('confirm-modal-buttons')?.children[message.confirm]?.click();
-      return;
-    }
+    if (message.confirm !== undefined) return;
     if (applying) { queued = message; return; }
     applying = true;
     clearTimeout(timer);

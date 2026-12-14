@@ -275,6 +275,11 @@ function showNoticeModal({
   variant = ''
 } = {}) {
   const modal = document.getElementById('modal-custom-confirm');
+  if (confirmModalResolver) {
+    const prevResolver = confirmModalResolver;
+    confirmModalResolver = null;
+    prevResolver(false);
+  }
   const previousClose = confirmModalCloseHandler;
   confirmModalCloseHandler = typeof onClose === 'function' ? onClose : null;
   if (previousClose) previousClose();
@@ -374,7 +379,6 @@ function showBetaNoticeModal(betaKey, options = {}) {
  */
 function showConfirmModal({ title = '확인', message = '', submessage = '', confirmText = '확인', cancelText = '취소', danger = false, icon = '⚠️' } = {}) {
   return new Promise((resolve) => {
-    confirmModalResolver = resolve;
     showNoticeModal({
       title,
       message,
@@ -395,8 +399,9 @@ function showConfirmModal({ title = '확인', message = '', submessage = '', con
         }
       ]
     });
+    confirmModalResolver = resolve;
     const cancelBtn = document.getElementById('confirm-modal-buttons')?.firstElementChild;
-    if (cancelBtn) cancelBtn.focus();
+    if (cancelBtn && typeof cancelBtn.focus === 'function') cancelBtn.focus();
   });
 }
 
