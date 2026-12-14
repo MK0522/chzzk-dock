@@ -872,10 +872,13 @@ async function initConnection() {
         if (typeof BroadcastChannel === 'function') {
           telemetryChannel = new BroadcastChannel('chzzk_obs_telemetry');
           telemetryChannel.onmessage = (e) => {
-            if (!e || !e.data) return;
+            const sample = e?.data;
+            // 끊김 알림은 마지막 수신 시각을 갱신하거나 자체 조회를 늦추지 않는다.
+            if (sample?.connected !== true || typeof sample.streaming !== 'boolean') return;
+            if (sample.streaming && !sample.time) return;
             updateStreamElapsedBadge({
-              streaming: !!e.data.streaming,
-              time: e.data.time || '00:00:00',
+              streaming: sample.streaming,
+              time: sample.time || '00:00:00',
               lastBroadcastAt: Date.now()
             });
           };
