@@ -428,6 +428,14 @@ func CloseOverlayLayer(id string) {
 	}
 }
 
+func ReloadOverlayLayer(id string) bool {
+	if hwnd := overlayWindow(id); hwnd != 0 {
+		ok, _, _ := procPostMessageW.Call(hwnd, overlayReloadMessage, 0, 0)
+		return ok != 0
+	}
+	return false
+}
+
 func RestartOverlayLayer(id string) {
 	if hwnd := overlayWindow(id); hwnd != 0 {
 		procPostMessageW.Call(hwnd, overlayRestartMessage, 0, 0)

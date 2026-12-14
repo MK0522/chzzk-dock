@@ -914,7 +914,11 @@ func handleChatWebview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	channelId := resolveChannelIdFromRequest(r)
-	core.LogInfo("[Chat] /chat-webview 요청 수신 (channelId: %s, toggle: %v)", channelId, toggle)
+	if channelId == "" {
+		respondErr(w, http.StatusConflict, "로그인 상태와 선택한 채널을 확인해 주세요.")
+		return
+	}
+	core.LogInfo("[Chat] /chat-webview 요청 수신 (toggle: %v)", toggle)
 	if !toggle && core.BringChatWindowToFront() {
 		respondOK(w, map[string]any{
 			"status":  "started",

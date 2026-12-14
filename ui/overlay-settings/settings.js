@@ -12,6 +12,7 @@
   const globalCaptureIcon = manager.querySelector('#global-capture-icon');
   const globalCaptureLabel = manager.querySelector('#global-capture-label');
   const addBtn = manager.querySelector('#add');
+  const reloadBtn = manager.querySelector('#overlay-reload');
   const addMenu = manager.querySelector('#overlay-add-menu');
   const addChzzkBtn = addMenu?.querySelector('[data-add-type="chzzk"]');
   const addChzzkPill = addMenu?.querySelector('#add-chzzk-pill');
@@ -224,6 +225,7 @@
   function syncSelection() {
     const index = layers.findIndex(layer => layer.id === selected);
     const layer = layers[index];
+    reloadBtn.disabled = !layer || layer.id === 'ad-hud' || !running[layer.id];
     document.querySelector('#remove').disabled = !layer;
     document.querySelector('#up').disabled = index < 1;
     document.querySelector('#down').disabled = !layer || index >= layers.length - 1;
@@ -287,6 +289,10 @@
       if (editing === id) closeEditor();
     });
   });
+  reloadBtn.addEventListener('click', () => perform(async () => {
+    await request('/action', 'POST', { id: selected, action: 'reload' });
+    announce('소스 새로고침을 요청했습니다.');
+  }));
   for (const [selector, offset] of [['#up', -1], ['#down', 1]]) {
     document.querySelector(selector).addEventListener('click', () => move(layers.findIndex(layer => layer.id === selected), offset));
   }

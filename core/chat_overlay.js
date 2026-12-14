@@ -101,14 +101,16 @@
       const isWelcome = value.includes('채팅방에 오신 것을 환영합니다') && value.length < 60;
       const isFilter = value.startsWith('쾌적한 시청 환경을 위해 일부 메시지는 필터링 됩니다') && value.length < 120;
       const isDrops = value.includes('드롭스 캠페인이 진행 중인 방송입니다') && value.length < 100;
-      if (!systemNotice.test(value) && !isWelcome && !isFilter && !isDrops) continue;
+      const exact = systemNotice.test(value);
+      if (!exact && !isWelcome && !isFilter && !isDrops) continue;
       const element = text.parentElement;
-      if (!element || element.closest('script, style, textarea, button, [class*="_chatting_message_"], [class*="chatting_message_text"]')) continue;
+      if (!element || element.closest('script, style, textarea, button, [class*="_chatting_message_"], [class*="chatting_message_text"], [class*="_container_120bf_"]')) continue;
       const card = element.closest('[class*="_container_ik55w_"], [class*="_filter_ik55w_"], [class*="_welcome_ik55w_"]');
-      if (card && !card.querySelector('[class*="_chatting_message_"], [role="log"]')) {
+      if (card && !card.querySelector('[class*="_chatting_message_"], [class*="_container_120bf_"], [role="log"]')) {
         card.setAttribute('data-chzzk-system-notice', '');
         continue;
       }
+      if (!exact) continue;
       const parent = element.parentElement;
       const combined = parent?.textContent.trim().replace(/\s+/g, ' ');
       const filterCard = parent && combined?.startsWith('쾌적한 시청 환경을 위해 일부 메시지는 필터링 됩니다')
@@ -116,7 +118,7 @@
         && combined.length < 120 && parent.children.length <= 3 && !parent.querySelector('input, textarea, button, [role="log"], [class*="_chatting_message_"]');
       const target = filterCard ? parent : element;
       const targetText = target.textContent.trim().replace(/\s+/g, ' ');
-      if (targetText === value || (filterCard && target === parent) || isWelcome || isDrops) target.setAttribute('data-chzzk-system-notice', '');
+      if (filterCard || targetText === value) target.setAttribute('data-chzzk-system-notice', '');
     }
   }
   const noticeObserver = new MutationObserver(records => {
@@ -125,7 +127,12 @@
       if (record.target?.id === 'chzzk-dock-bottom-tools' || record.target?.closest?.('#chzzk-dock-bottom-tools')) continue;
       if (record.type === 'childList' && record.addedNodes.length > 0 && record.removedNodes.length === 0 && Array.from(record.addedNodes).every(n => n.id === 'chzzk-dock-bottom-tools')) continue;
       uiDirty = true;
-      if (record.type === 'characterData') markSystemNotices(record.target);
+      const changed = record.type === 'characterData' ? record.target.parentElement : record.target;
+      const notice = changed?.closest('[data-chzzk-system-notice]');
+      if (notice) {
+        notice.removeAttribute('data-chzzk-system-notice');
+        markSystemNotices(notice);
+      } else if (record.type === 'characterData') markSystemNotices(record.target);
       else for (const node of record.addedNodes) markSystemNotices(node);
     }
     if (chzzkChat && uiDirty) {
