@@ -1694,8 +1694,9 @@ function updatePartyToolbarButtonUI(data) {
     if (active && typeof chip.replaceChildren === 'function') {
       const visibleMembers = members.slice(0, 4);
       const nodes = visibleMembers.map(m => createPartyAvatarNode(m, 'party-avatar-stack-item'));
-      if (members.length > 4) {
-        nodes.push(domEl('span', { className: 'party-avatar-stack-extra', text: `+${members.length - 4}` }));
+      const total = Math.max(members.length, count);
+      if (total > 4) {
+        nodes.push(domEl('span', { className: 'party-avatar-stack-extra', text: `+${total - 4}` }));
       }
       if (nodes.length === 0) {
         nodes.push(domEl('span', { className: 'px-1.5 text-[9.5px] font-extrabold text-[#00FFA3]', text: `${count}명` }));
@@ -1773,26 +1774,14 @@ function togglePartyRoster() {
   if (closePartyRoster()) return;
   const button = document.getElementById('party-stack');
   const list = document.getElementById('party-roster-list');
-  const viewport = button.closest('.party-page-content').getBoundingClientRect();
-  const rect = button.getBoundingClientRect();
-  const scale = rect.width / button.offsetWidth || 1;
-  const above = rect.top - viewport.top;
-  const below = viewport.bottom - rect.bottom;
-  list.classList.toggle('below', above < below);
-  list.style.maxHeight = Math.max(92, Math.max(above, below) / scale - 8) + 'px';
+  if (!button || !list) return;
+  list.classList.remove('below');
+  list.style.maxHeight = '';
   list.hidden = false;
   button.setAttribute('aria-expanded', 'true');
   list.scrollTop = 0;
   list.scrollIntoView({ block: 'nearest' });
-  document.getElementById('party-roster-close').focus({ preventScroll: true });
 }
-
-document.addEventListener('pointerdown', event => {
-  if (!event.target.closest?.('#party-roster')) closePartyRoster();
-});
-document.addEventListener('focusin', event => {
-  if (!event.target.closest?.('#party-roster')) closePartyRoster();
-});
 
 function updatePartyRoster(data, status, members, count, changed) {
   const stack = document.getElementById('party-stack');
@@ -2035,6 +2024,7 @@ function schedulePartyPolling() {
 document.addEventListener?.('visibilitychange', () => {
   if (document.hidden) stopPartyPolling();
   else if (partyPageVisible()) void refreshPartyStatus();
+  else if (userChannelId) void refreshPartyStatus(false, false, true);
 });
 
 async function refreshPartyStatus(showFeedback = false, afterCurrent = false, polling = false) {
@@ -2427,7 +2417,7 @@ async function endPartySubmit(status) {
       return;
     }
 
-    const res = await chzzkApi.endParty(status);
+    const res = await chzzkApi.endParty(channel, partyNo, status);
     if (!stillCurrent()) return;
     if (res.ok) {
       showToast(label + ' 완료', 'info');

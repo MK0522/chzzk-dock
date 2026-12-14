@@ -1625,6 +1625,8 @@ func openPartyDonationScope(w http.ResponseWriter, r *http.Request, channel stri
 		return nil, nil, false
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 24*time.Second)
+	rc := http.NewResponseController(w)
+	_ = rc.SetWriteDeadline(time.Now().Add(30 * time.Second))
 	request, current := partySession(cid)
 	return core.NewPartyDonationScope(ctx, cid, partyNo, current, channelIdRegex.MatchString, request), cancel, true
 }

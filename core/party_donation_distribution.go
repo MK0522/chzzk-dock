@@ -336,6 +336,7 @@ func (scope *PartyDonationScope) Confirm(req PartyDonationDistributionRequest) (
 		return map[string]any{}, &PartyDonationError{PartyDonationConflict, "이미 요청했거나 요청 기록을 저장할 수 없어 분배를 확정할 수 없습니다."}
 	}
 	if err := scope.call(http.MethodPost, route, payload, nil); err != nil {
+		LogWarn("[Party] 파티 후원 분배 확정 응답 불명확 (channel=%s, partyNo=%d, settingNo=%d)", scope.channel, scope.partyNo, req.SettingNo)
 		return map[string]any{}, &PartyDonationError{PartyDonationUpstream, "분배 확정 결과를 확인하지 못했습니다. 상태를 먼저 확인해 주세요."}
 	}
 	timer := time.NewTimer(time.Second)
@@ -347,11 +348,13 @@ func (scope *PartyDonationScope) Confirm(req PartyDonationDistributionRequest) (
 	}
 	after, err := scope.status(false)
 	if err != nil || after.State != partyDonationConfirmed || after.SettingNo != req.SettingNo {
+		LogWarn("[Party] 파티 후원 분배 확정 후 상태 확인 실패 (channel=%s, partyNo=%d, settingNo=%d)", scope.channel, scope.partyNo, req.SettingNo)
 		return map[string]any{}, &PartyDonationError{PartyDonationUpstream, "확정 요청을 보냈지만 치지직의 확정 상태를 확인하지 못했습니다."}
 	}
 	result, err := scope.finalResult(req.SettingNo)
 	if err != nil || !scope.current() {
 		return map[string]any{}, &PartyDonationError{PartyDonationUpstream, "확정 결과가 아직 준비되지 않았습니다. 결과를 먼저 다시 확인해 주세요."}
 	}
+	LogInfo("[Party] 파티 후원 분배 확정 완료 (channel=%s, partyNo=%d, settingNo=%d)", scope.channel, scope.partyNo, req.SettingNo)
 	return map[string]any{"status": after, "result": result}, nil
 }
