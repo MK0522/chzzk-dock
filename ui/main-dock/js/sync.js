@@ -9,6 +9,11 @@
     'toggle-shutdown-notify', 'toggle-enable-gpu', 'toggle-external-browser', 'toggle-beta-updates',
     'toggle-auto-check-update', 'toggle-donation-banner', 'toggle-remote-card-pulse', 'toggle-split-stream-options'
   ]);
+  // 방송 값은 아래의 변경분으로만 공유한다. 일반 UI 스냅샷에 같은 입력을 중복 저장하지 않는다.
+  const broadcastControls = new Set([
+    'live-title', 'category-id', 'category-type', 'category-search', 'select-watch-party',
+    'toggle-adult', 'toggle-clip', 'toggle-overseas', 'toggle-paid-promotion', 'input-board-message'
+  ]);
   const modals = {
     'modal-preset-load': [() => openPresetLoadModal(), () => closePresetLoadModal()],
     'modal-thumbnail': [() => openThumbnailModal(), () => closeThumbnailModal()],
@@ -99,12 +104,12 @@
     state.thumbnailView = !el('broadcast-card-thumbnail')?.classList.contains('hidden');
     state.overlay = window.captureOverlayEditorView?.() || null;
     if (broadcastSettingsLoaded) {
-      const draft = captureCurrentBroadcastState();
-      state.draft = {...draft, tagList:[...currentTags], party:activeWatchParty, dropsSupported:isDropsSupported, dropsAvailable:currentDropsCampaignNo};
+      const changes = broadcastChangesSince(savedBroadcastBaseline);
+      if (changes) state.draft = captureDraft(changes);
     }
     for (const control of document.querySelectorAll('input[id],select[id],textarea[id]')) {
       if (control.closest('#party-donation-draft, #party-donation-live, #party-donation-distribute-modal, #popover-chatmode')) continue;
-      if (control.id.startsWith('dsetting-') || savedSettingsControls.has(control.id)) continue;
+      if (control.id.startsWith('dsetting-') || savedSettingsControls.has(control.id) || broadcastControls.has(control.id)) continue;
       if (control.type === 'file' || control.type === 'password' || control.readOnly || /cookie|stream.?key|nid_|password|token|invite/i.test(control.id)) continue;
       state.controls[control.id] = {value:control.value, checked:control.checked};
     }
@@ -115,6 +120,62 @@
     return state;
   }
 
+  function captureDraft(changes) {
+    const draft = {changes};
+    if (changes.tags) draft.tagList = [...currentTags];
+    if (changes.title) draft.title = el('live-title').value;
+    if (changes.categoryId) {
+      draft.confirmedValue = el('category-search').dataset.confirmedValue;
+      draft.dropsSupported = isDropsSupported;
+      draft.dropsAvailable = currentDropsCampaignNo;
+    }
+    return draft;
+  }
+
+  function applyDraft(draft) {
+    const d = {};
+    let conflict = false;
+    const current = captureCurrentBroadcastState();
+    for (const [field, {base, value, undo}] of Object.entries(draft.changes)) {
+      if (undo !== undefined && current[field] !== undo) continue;
+      if (savedBroadcastBaseline[field] === base) d[field] = value;
+      else if (savedBroadcastBaseline[field] !== value) conflict = true;
+    }
+    if (d.watchPartyNo !== undefined && current.watchPartyNo !== d.watchPartyNo) {
+      const party = availableWatchParties.find(p => String(p.watchPartyNo) === d.watchPartyNo && p.selectable !== false);
+      if (!d.watchPartyNo || party) {
+        el('select-watch-party').value = d.watchPartyNo;
+        if (party) applyWatchPartyLock(party, false);
+        else releaseWatchPartyLock(false);
+      }
+    }
+    const category = d.categoryId !== undefined && d.categoryType !== undefined && d.categoryValue !== undefined && d.dropsCampaignNo !== undefined;
+    applyBroadcastFieldsToForm({
+      defaultLiveTitle: d.title !== undefined ? draft.title : undefined,
+      category: category ? {categoryId:d.categoryId, categoryType:d.categoryType, categoryValue:d.categoryValue} : undefined,
+      tags: d.tags !== undefined ? draft.tagList : undefined,
+      adult:d.adult, clipActive:d.clipActive, paidPromotion:d.paidPromotion, replayPublishType:d.replayPublishType,
+      krOnlyViewing:d.overseas === undefined ? undefined : !d.overseas
+    }, {clearMissingTags:false});
+    if (d.thumbnail !== undefined) {
+      currentLiveSetting.defaultThumbnailImageUrl = d.thumbnail || null;
+      updateThumbnailToolbarButton();
+    }
+    if (d.boardMessage !== undefined) {
+      const board = el('input-board-message');
+      if (board) board.value = d.boardMessage;
+      onBoardMessageInput(d.boardMessage);
+    }
+    if (category) {
+      el('category-search').dataset.confirmedValue = draft.confirmedValue || '';
+      currentDropsCampaignNo = draft.dropsAvailable;
+      isDropsActive = !!d.dropsCampaignNo;
+      isDropsSupported = !!draft.dropsSupported;
+      updateDropsBadgeUI();
+    }
+    if (conflict) showToast('최신 방송 설정 유지', 'warn', '서버에서도 바뀐 항목은 이전 편집값으로 덮어쓰지 않았습니다.');
+  }
+
   function schedule() {
     if (applying || !localInteraction) return;
     clearTimeout(timer);
@@ -122,6 +183,15 @@
       const state = capture();
       const serialized = JSON.stringify(state);
       if (serialized === lastState) return;
+      // 다른 독에서 같은 편집을 보고 있다면 직접 원복한 항목도 한 번만 전달한다.
+      const previous = lastState && JSON.parse(lastState);
+      if (broadcastSettingsLoaded && previous?.channel === state.channel && previous.draft?.changes) {
+        const changes = {...state.draft?.changes};
+        for (const [key, {base, value}] of Object.entries(previous.draft.changes)) {
+          if (!changes[key] && base === savedBroadcastBaseline[key]) changes[key] = {base, value:base, undo:value};
+        }
+        if (Object.keys(changes).length) state.draft = captureDraft(changes);
+      }
       lastState = serialized;
       post({state});
     }, 80);
@@ -157,27 +227,13 @@
     for (const box of document.querySelectorAll('[id^="rename-box-"]')) box.classList.toggle('hidden', !state.presetRenames?.includes(box.id));
     document.querySelectorAll('details:not(#party-donation-draft details)').forEach((detail,index) => { detail.open = !!state.details?.[index]; });
     if (state.overlay) await window.applyOverlayEditorView?.(state.overlay);
-    if (state.draft && broadcastSettingsLoaded) {
-      const d = state.draft;
-      if (el('select-watch-party')?.value !== d.watchPartyNo) {
-        if (el('select-watch-party')) el('select-watch-party').value = d.watchPartyNo;
-        if (d.party && d.watchPartyNo) applyWatchPartyLock(d.party, false);
-        else releaseWatchPartyLock(false);
-      }
-      applyBroadcastFieldsToForm({defaultLiveTitle:d.title, category:{categoryId:d.categoryId, categoryType:d.categoryType, categoryValue:d.categoryValue}, tags:d.tagList, adult:d.adult, clipActive:d.clipActive, krOnlyViewing:!d.overseas, paidPromotion:d.paidPromotion, replayPublishType:d.replayPublishType});
-      currentLiveSetting.defaultThumbnailImageUrl = d.thumbnail || null;
-      currentDonationBoardMessage = d.boardMessage;
-      currentDropsCampaignNo = d.dropsAvailable;
-      isDropsActive = !!d.dropsCampaignNo;
-      isDropsSupported = !!d.dropsSupported;
-      updateThumbnailToolbarButton();
-      updateDropsBadgeUI();
-    }
+    if (state.channel !== userChannelId) return;
+    if (state.draft?.changes && broadcastSettingsLoaded) applyDraft(state.draft);
     if (Boolean(state.tagInput) !== isTagInputOpen) {
       if (state.tagInput) openTagInput(); else closeTagInput();
     }
     for (const [id, value] of Object.entries(state.controls || {})) {
-      if (id.startsWith('dsetting-') || savedSettingsControls.has(id)) continue;
+      if (id.startsWith('dsetting-') || savedSettingsControls.has(id) || broadcastControls.has(id)) continue;
       const control = el(id);
       if (!control || control.closest('#party-donation-draft, #party-donation-live, #party-donation-distribute-modal, #popover-chatmode') || !['INPUT','SELECT','TEXTAREA'].includes(control.tagName) || control.type === 'file' || control.type === 'password' || control.readOnly) continue;
       control.value = value.value;
@@ -213,7 +269,7 @@
 
   window.applyDockUI = async message => {
     if (!message || message.sequence <= sequence) return;
-    if (message.state?.draft && !broadcastSettingsLoaded) return;
+    if (message.state?.channel && (!broadcastSettingsLoaded || message.state.channel !== userChannelId)) return;
     sequence = message.sequence;
     if (message.source === source) return;
     if (message.scroll) { applyScroll(message.scroll); return; }
