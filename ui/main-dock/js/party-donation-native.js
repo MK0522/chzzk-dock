@@ -96,13 +96,13 @@ const nativePartyDonation = (() => {
     const distNeeded = state === 'DISTRIBUTION_REQUIRED';
     const lockHostControls = running || distNeeded;
     const hostControls = document.getElementById('party-host-controls');
-    const titleBox = document.getElementById('party-donation-title-box');
-    const titleText = document.getElementById('party-donation-title-text');
-    const titleLabel = titleBox?.querySelector('.party-donation-title-label');
-    if (titleLabel) titleLabel.textContent = distNeeded ? '분배 대기 중인 파티' : '후원 진행 중인 파티';
-    if (hostControls) hostControls.hidden = lockHostControls;
-    if (titleBox) titleBox.hidden = !lockHostControls;
-    if (titleText) titleText.textContent = (typeof currentPartyInfo !== 'undefined' && currentPartyInfo?.partyName) ? currentPartyInfo.partyName : '이름 없는 파티';
+    if (hostControls) {
+      if (lockHostControls && !hostControls.hidden) {
+        setPartyNameEditing(false, false);
+        resetPartyInviteMask();
+      }
+      hostControls.hidden = lockHostControls;
+    }
 
     const hasBannerError = !!s.error || (value?.startLocked && state === 'OFF') || (value?.finishLocked && running);
     area.hidden = !running && !distNeeded && !s.busy && !hasBannerError;

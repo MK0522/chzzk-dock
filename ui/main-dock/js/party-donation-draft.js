@@ -366,7 +366,7 @@ const syncPartyDonationDraft = (() => {
     } else if (draft.eligibility === 'ready' && !count) {
       note.textContent = '참여 가능한 인원이 없습니다.';
     } else if (eligibilityFresh(draft) && draft.rosterSize !== null && draft.rosterSize >= count) {
-      const countText = count < draft.rosterSize ? count + '/' + draft.rosterSize + '명' : count + '명';
+      const countText = eligibleCountText(draft);
       note.replaceChildren(...[
         domEl('span', { text: '후원 참여 가능 ' }),
         domEl('strong', { className: 'party-roster-highlight party-roster-count', text: countText,
@@ -728,18 +728,25 @@ const syncPartyDonationDraft = (() => {
       Date.now() - draft.checkedAt < eligibilityTTL;
   }
 
+  function eligibleCountText(draft) {
+    const count = draft.members.length;
+    return count < draft.rosterSize ? count + '/' + draft.rosterSize + '명' : count + '명';
+  }
+
   function paintTrigger() {
     clearTimeout(glowExpiry);
     glowExpiry = null;
     const draft = current;
     const trigger = node('trigger');
-    const valid = draft && partyPageVisible() && !trigger.disabled && eligibilityFresh(draft) &&
+    const fresh = draft && partyPageVisible() && eligibilityFresh(draft);
+    node('count').textContent = fresh && draft.rosterSize !== null && draft.rosterSize >= draft.members.length
+      ? eligibleCountText(draft) + ' 가능' : draft?.eligibility === 'loading' ? '확인 중' : '';
+    const valid = fresh && !trigger.disabled &&
       draft.members.some(member => member.host) && new Set(draft.members.map(member => member.id)).size >= 2;
     trigger.classList.toggle('is-eligible', Boolean(valid));
-    if (valid) {
-      trigger.setAttribute('aria-describedby', 'party-draft-ready');
-      glowExpiry = setTimeout(paintTrigger, Math.max(1, draft.checkedAt + eligibilityTTL - Date.now()));
-    } else trigger.removeAttribute('aria-describedby');
+    if (valid) trigger.setAttribute('aria-describedby', 'party-draft-ready');
+    else trigger.removeAttribute('aria-describedby');
+    if (fresh) glowExpiry = setTimeout(paintTrigger, Math.max(1, draft.checkedAt + eligibilityTTL - Date.now()));
   }
 
   function cancelEligibility() {

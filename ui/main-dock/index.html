@@ -31,7 +31,38 @@
 
     <!-- Header -->
     <div id="main-header-row" class="relative flex items-center justify-between gap-2 pb-1 border-b border-chzzk-border/40">
+      <div class="dock-header-tools">
+        <button type="button" id="btn-menu-drawer" onclick="toggleMenuDrawer()" aria-controls="menu-drawer" aria-expanded="false" class="h-9 w-9 flex items-center justify-center rounded-lg bg-[#121721] border border-[#1E2738] hover:border-[#00FFA3]/50 text-slate-200 hover:text-[#00FFA3] transition-all flex-shrink-0 cursor-pointer shadow-sm" title="기능 · 방송 메뉴 열기" aria-label="메뉴 열기">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+        </button>
+        <button type="button" id="header-btn-chat" onclick="openChatWebview()" aria-pressed="false" class="h-9 w-9 flex items-center justify-center rounded-lg bg-[#121721] border border-[#1E2738] hover:border-[#00FFA3]/50 text-slate-300 hover:text-[#00FFA3] transition-all flex-shrink-0 cursor-pointer shadow-sm" title="치지직 실시간 채팅창 열기/닫기" aria-label="실시간 채팅창 열기 또는 닫기">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 11.5a8.5 8.5 0 0 1-12 7.75L3 21l1.6-5.25A8.5 8.5 0 1 1 20.5 11.5Z"/><path d="M8.5 11.5h.1m3.4 0h.1m3.4 0h.1"/></svg>
+        </button>
+        <button id="header-btn-theme" onclick="toggleThemeMode()" class="h-9 w-9 flex items-center justify-center rounded-lg bg-[#121721] border border-[#1E2738] hover:border-[#00FFA3]/50 text-slate-300 hover:text-[#00FFA3] transition-all flex-shrink-0 cursor-pointer shadow-sm" title="다크 / 라이트 모드 전환" aria-label="화면 테마 전환">
+          <span id="header-theme-icon" class="inline-flex items-center justify-center">
+            <svg class="theme-icon-moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+            <svg class="theme-icon-sun hidden" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          </span>
+        </button>
+      </div>
       <div id="header-identity" class="flex items-center gap-1.5 min-w-0">
+        <div class="dock-channel-details">
+          <button id="header-login-required-btn" type="button" onclick="startWebviewLogin()" style="display:none;" class="header-login-box items-center gap-1.5 h-8 px-2.5 rounded-lg text-[11.5px] font-bold whitespace-nowrap cursor-pointer transition-all" title="클릭하여 네이버 로그인">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <span>로그인 필요</span>
+          </button>
+          <button id="header-channel-name" onclick="toggleChannelMenu()" class="h-9 font-extrabold transition-all truncate max-w-full min-w-0 cursor-pointer select-none items-center gap-1" style="display:none;" title="클릭하여 채널 전환 및 관리">
+            <span id="header-channel-text" class="truncate min-w-0"></span>
+            <svg class="w-3.5 h-3.5 flex-shrink-0 opacity-85" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+          <div class="dock-channel-status">
+              <span id="stream-elapsed-badge" class="hidden text-[11px] font-mono font-medium text-slate-400 tabular-nums leading-none" title="현재 OBS 방송 경과 시간">00:00:00</span>
+            <span id="header-viewer-count" class="hidden text-[11.5px] text-[#00FFA3] font-bold items-center gap-1 ml-1 flex-shrink-0 cursor-default" title="실시간 시청자 수 (10초 주기 실시간 반영)">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              <span id="viewer-count-val" class="tabular-nums">0</span>
+            </span>
+          </div>
+        </div>
         <!-- 채널 마이페이지 모달 트리거 아바타 (라이브 시 2px 레드 테두리 + 하단 LIVE 배지, 오프라인 시 테두리 없음) -->
         <div class="relative flex-shrink-0">
           <button id="header-live-icon" type="button" aria-haspopup="dialog" aria-controls="mypage-modal-card" aria-label="마이페이지 열기" onclick="openMyPageModal()" class="w-9 h-9 rounded-full overflow-hidden flex items-center justify-center cursor-pointer transition-all p-0 bg-[#161F2E]" title="내 채널 마이페이지 보기">
@@ -40,66 +71,33 @@
           </button>
           <span id="header-live-badge" class="hidden pointer-events-none absolute -bottom-1 left-1/2 -translate-x-1/2 px-1 rounded-full bg-[#FF4D6A] border border-[#080A0D] text-white text-[7.5px] font-extrabold tracking-wide leading-[11px] shadow-sm">LIVE</span>
         </div>
-        <!-- 채널 전환 드롭다운 칩 / 미로그인 시 로그인 필요 박스 -->
-        <div class="relative min-w-0 max-w-[195px]">
-          <button id="header-login-required-btn" type="button" onclick="startWebviewLogin()" style="display:none;" class="header-login-box items-center gap-1.5 h-8 px-2.5 rounded-lg text-[11.5px] font-bold whitespace-nowrap cursor-pointer transition-all" title="클릭하여 네이버 로그인">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-            <span>로그인 필요</span>
-          </button>
-          <button id="header-channel-name" onclick="toggleChannelMenu()" class="h-9 font-extrabold transition-all truncate max-w-full min-w-0 cursor-pointer select-none items-center gap-1" style="display:none;" title="클릭하여 채널 전환 및 관리">
-            <span id="header-channel-text" class="truncate min-w-0"></span>
-            <svg class="w-3.5 h-3.5 text-[#00FFA3] flex-shrink-0 opacity-85" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
-          </button>
-          <!-- 채널 팝오버 메뉴 -->
-          <div id="channel-popover-menu" class="absolute left-0 top-full mt-1.5 w-64 bg-[#121721] border border-[#2E3F58] rounded-xl shadow-[0_16px_36px_rgba(0,0,0,0.95)] z-50 p-2 space-y-1.5 hidden">
-            <div class="flex items-center justify-between px-1 pb-1 border-b border-[#1E2738]">
-              <span class="text-[10px] font-bold text-slate-400">채널 선택</span>
-            </div>
-            <div id="channel-list-items" class="space-y-1 max-h-52 overflow-y-auto pr-0.5">
-              <!-- 채널 항목 렌더링 -->
-            </div>
-            <div class="pt-1 border-t border-[#1E2738]">
-              <button onclick="startWebviewLogin(); toggleChannelMenu();" class="w-full py-1.5 px-2 rounded-lg bg-[#161F2E] hover:bg-[#202C3F] border border-[#26374D] hover:border-[#00FFA3]/50 text-[11px] font-bold text-slate-200 hover:text-[#00FFA3] transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-sm">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" class="flex-shrink-0" aria-hidden="true"><circle cx="9.5" cy="7.5" r="3.6" fill="#38BDF8"/><path d="M2.5 20a7 7 0 0 1 14 0" fill="#0284C7"/><circle cx="18.2" cy="15.2" r="4.2" fill="#10B981"/><path d="M18.2 13.2v4M16.2 15.2h4" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round"/></svg>
-                <span>새 계정 연동</span>
-              </button>
-            </div>
-          </div>
-        </div>
-        <!-- 실시간 시청자 수 (테두리/박스 제거, 깔끔한 숫자 배치) -->
-        <span id="header-viewer-count" class="hidden text-[11.5px] text-[#00FFA3] font-bold items-center gap-1 ml-1 flex-shrink-0 cursor-default" title="실시간 시청자 수 (10초 주기 실시간 반영)">
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-          <span id="viewer-count-val" class="tabular-nums">0</span>
-        </span>
       </div>
-      <div class="flex items-center gap-1.5 flex-shrink-0">
-        <!-- 실시간 채팅창 독립 창 열기 버튼 (SVG) -->
-        <button type="button" id="header-btn-chat" onclick="openChatWebview()" aria-pressed="false" class="h-9 w-9 flex items-center justify-center rounded-lg bg-[#121721] border border-[#1E2738] hover:border-[#00FFA3]/50 text-slate-300 hover:text-[#00FFA3] transition-all flex-shrink-0 cursor-pointer shadow-sm" title="치지직 실시간 채팅창 열기/닫기" aria-label="실시간 채팅창 열기 또는 닫기">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5Z" fill="#10B981"/><line x1="8" y1="10.5" x2="16" y2="10.5" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/><line x1="8" y1="14" x2="13.5" y2="14" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/></svg>
-        </button>
-        <!-- 원클릭 다크 / 라이트 테마 전환 버튼 (SVG) -->
-        <button id="header-btn-theme" onclick="toggleThemeMode()" class="h-9 w-9 flex items-center justify-center rounded-lg bg-[#121721] border border-[#1E2738] hover:border-[#00FFA3]/50 text-slate-300 hover:text-[#00FFA3] transition-all flex-shrink-0 cursor-pointer shadow-sm" title="다크 / 라이트 모드 전환" aria-label="화면 테마 전환">
-          <span id="header-theme-icon" class="inline-flex items-center justify-center">
-            <svg class="theme-icon-moon" width="17" height="17" viewBox="0 0 24 24" fill="#FACC15" stroke="#FACC15" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
-            <svg class="theme-icon-sun hidden" width="17" height="17" viewBox="0 0 24 24" fill="#EF4444" stroke="#EF4444" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
-          </span>
-        </button>
-        <!-- 우측 도구 메뉴 서랍 트리거 버튼 (SVG 햄버거) -->
-        <button type="button" id="btn-menu-drawer" onclick="toggleMenuDrawer()" aria-controls="menu-drawer" aria-expanded="false" class="h-9 w-9 flex items-center justify-center rounded-lg bg-[#121721] border border-[#1E2738] hover:border-[#00FFA3]/50 text-slate-200 hover:text-[#00FFA3] transition-all flex-shrink-0 cursor-pointer shadow-sm" title="기능 · 방송 메뉴 열기" aria-label="메뉴 열기">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
-        </button>
+      <!-- 채널 팝오버 메뉴 -->
+      <div id="channel-popover-menu" class="absolute right-0 top-full mt-1.5 w-64 bg-[#121721] border border-[#2E3F58] rounded-xl shadow-[0_16px_36px_rgba(0,0,0,0.95)] z-50 p-2 space-y-1.5 hidden">
+        <div class="flex items-center justify-between px-1 pb-1 border-b border-[#1E2738]">
+          <span class="text-[10px] font-bold text-slate-400">채널 선택</span>
+        </div>
+        <div id="channel-list-items" class="space-y-1 max-h-52 overflow-y-auto pr-0.5">
+          <!-- 채널 항목 렌더링 -->
+        </div>
+        <div class="pt-1 border-t border-[#1E2738]">
+          <button onclick="startWebviewLogin(); toggleChannelMenu();" class="w-full py-1.5 px-2 rounded-lg bg-[#161F2E] hover:bg-[#202C3F] border border-[#26374D] hover:border-[#00FFA3]/50 text-[11px] font-bold text-slate-200 hover:text-[#00FFA3] transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-sm">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" class="flex-shrink-0" aria-hidden="true"><circle cx="9.5" cy="7.5" r="3.6" fill="#38BDF8"/><path d="M2.5 20a7 7 0 0 1 14 0" fill="#0284C7"/><circle cx="18.2" cy="15.2" r="4.2" fill="#10B981"/><path d="M18.2 13.2v4M16.2 15.2h4" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round"/></svg>
+            <span>새 계정 연동</span>
+          </button>
+        </div>
       </div>
     </div>
 
-    <!-- ===== 통합 방송 설정 카드 (단일 블록) ===== -->
-    <div id="card-broadcast" class="section-card !p-3.5 space-y-4 shadow-lg border border-[#1E2738] animate-slide-up" style="animation-delay: 0.08s">
-      <div id="broadcast-card-main" class="space-y-4">
+    <!-- 방송 정보 -->
+    <div id="card-broadcast" class="animate-slide-up">
+      <div id="broadcast-card-main">
 
       <!-- 방송 제목 및 세부 옵션 -->
       <div id="stream-title" class="space-y-2">
         <div class="flex justify-between items-center gap-2 min-h-[26px]">
           <div class="flex items-center gap-1.5 min-w-0">
-            <label class="text-[15px] font-bold text-slate-100 uppercase tracking-wider leading-none flex items-center gap-1 flex-shrink-0">
+            <label for="live-title" class="text-[15px] font-bold text-slate-100 uppercase tracking-wider leading-none flex items-center gap-1 flex-shrink-0">
               <span>방송 제목</span>
               <span id="dot-dirty-title" class="dot-dirty" style="display:none;" title="방송 제목 변경됨"></span>
             </label>
@@ -109,7 +107,6 @@
           </div>
 
           <div id="stream-title-tools" class="flex items-center gap-2 flex-shrink-0">
-            <span id="stream-elapsed-badge" class="hidden text-[11px] font-mono font-medium text-slate-400 tabular-nums leading-none" title="현재 OBS 방송 경과 시간">00:00:00</span>
 
             <!-- 5종 방송 옵션 세그먼트 박스 (가장 좌측: 다시보기 팝오버) -->
             <div id="stream-option-buttons" class="stream-opt-group stream-opt-inline" role="group" aria-label="방송 세부 옵션">
@@ -203,11 +200,11 @@
       </div>
 
       <!-- 2열 그리드: 카테고리 (좌) & 같이보기 (우) -->
-      <div class="grid grid-cols-2 gap-2 items-start">
+      <div class="broadcast-pickers">
         <!-- 열 1: 카테고리 -->
         <div class="space-y-2 relative" id="category-wrapper">
           <div class="flex items-center justify-between h-5">
-            <label class="text-[15px] font-bold text-slate-100 uppercase tracking-wider leading-none flex items-center gap-1">
+            <label for="category-search" class="text-[15px] font-bold text-slate-100 uppercase tracking-wider leading-none flex items-center gap-1">
               카테고리
               <span id="dot-dirty-category" class="dot-dirty" style="display:none;" title="카테고리 변경됨"></span>
             </label>
@@ -250,7 +247,7 @@
             </div>
           </div>
           <div class="relative">
-            <input id="category-search" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" style="font-size: 13.5px; padding: 8px 52px 8px 11px; min-height: 37px;" class="chzzk-input transition-colors" placeholder="카테고리 검색..." />
+            <input id="category-search" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" class="chzzk-input transition-colors" placeholder="카테고리 검색..." />
             <input id="category-id" type="hidden" />
             <input id="category-type" type="hidden" />
             <button id="category-favorite-toggle" type="button" onclick="toggleCurrentCategoryFavorite(event)" class="absolute right-7 top-1/2 -translate-y-1/2 cursor-pointer" style="display:none;" title="즐겨찾기 등록/해제" aria-label="즐겨찾기 등록/해제">
@@ -265,7 +262,7 @@
         <div class="space-y-2 relative" id="watch-party-wrapper">
           <div class="flex items-center justify-between h-5">
             <div class="flex items-center gap-1 leading-none">
-              <label class="text-[15px] font-bold text-slate-100 uppercase tracking-wider leading-none flex items-center gap-1">
+              <label for="watch-party-trigger" class="text-[15px] font-bold text-slate-100 uppercase tracking-wider leading-none flex items-center gap-1">
                 같이보기
                 <span id="dot-dirty-watch-party" class="dot-dirty" style="display:none;" title="같이보기 변경됨"></span>
               </label>
@@ -273,39 +270,28 @@
                 <svg id="wp-reload-icon" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
               </button>
             </div>
-            <span id="watch-party-badge" class="text-[9.5px] px-1.5 py-0.5 rounded font-medium text-slate-400 bg-slate-800/80 border border-slate-700/50 leading-none">일반 방송</span>
+            <span id="watch-party-badge" hidden></span>
           </div>
           <div class="relative">
-            <select id="select-watch-party" style="font-size: 12px; padding: 0 24px 0 8px; min-height: 37px;" class="chzzk-select text-xs watch-party-native" tabindex="-1" aria-hidden="true">
-              <option value="">사용 안 함 (일반 방송)</option>
+            <select id="select-watch-party" class="chzzk-select text-xs watch-party-native" tabindex="-1" aria-hidden="true">
+              <option value="">일반 방송</option>
             </select>
-            <button type="button" id="watch-party-trigger" class="chzzk-select watch-party-trigger" aria-haspopup="listbox" aria-expanded="false" aria-controls="watch-party-list">사용 안 함 (일반 방송)</button>
+            <button type="button" id="watch-party-trigger" class="chzzk-select watch-party-trigger" aria-haspopup="listbox" aria-expanded="false" aria-controls="watch-party-list">일반 방송</button>
             <div id="watch-party-list" class="watch-party-list hidden" role="listbox" aria-label="같이보기 목록"></div>
           </div>
           <p id="watch-party-viewer-notice" class="watch-party-viewer-notice" hidden><strong>시청 안내</strong> 네이버플러스 멤버십 회원 또는 치지직 치트키 이용자는 영상 시청이 가능해요. 그 외 시청자는 라디오 모드로만 이용할 수 있어요.</p>
         </div>
       </div>
 
-      <!-- 태그 (기존 다시보기 위치) + 우측 썸네일 카드 플립 버튼 -->
+      <!-- 태그 -->
       <div class="space-y-2 min-w-0">
         <div class="broadcast-tags-heading flex items-center justify-between h-5 gap-2">
           <div class="flex items-center gap-1.5">
-            <label class="text-[15px] font-bold text-slate-100 uppercase tracking-wider leading-none flex items-center gap-1">
+            <label for="tag-inline-input" class="text-[15px] font-bold text-slate-100 uppercase tracking-wider leading-none flex items-center gap-1">
               <span>태그</span>
               <span id="dot-dirty-tags" class="dot-dirty" style="display:none;" title="태그 변경됨"></span>
             </label>
             <span id="tag-count-label" class="text-[11px] text-slate-400 font-medium leading-none tabular-nums">0/5</span>
-          </div>
-          <div class="broadcast-card-actions">
-        <button type="button" id="btn-open-donation-board" onclick="openDonationBoardModal()" class="shrink-0 px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-[#5C3BFF]/20 text-[#A594FF] border border-[#5C3BFF]/40 hover:bg-[#5C3BFF]/30 transition-all flex items-center gap-1 cursor-pointer" style="display:none;" title="응원 전광판 문구 설정">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" class="flex-shrink-0" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="13" rx="3" fill="#1E293B" stroke="#64748B" stroke-width="1.4"/><rect x="5" y="7.5" width="14" height="2.4" rx="1.2" fill="#00FFA3"/><rect x="5" y="11.8" width="9.5" height="2.2" rx="1.1" fill="#38BDF8"/><rect x="9" y="18.5" width="6" height="2" rx="1" fill="#94A3B8"/></svg>
-          <span>전광판 설정</span>
-        </button>
-          <button type="button" id="btn-toggle-thumb-view" onclick="toggleBroadcastThumbView(true)" class="card-flip-btn" title="썸네일 설정 화면으로 전환">
-            <span>썸네일</span>
-            <span id="dot-dirty-thumbnail" class="dot-dirty" style="display:none;" title="썸네일 변경됨"></span>
-            <span>▸</span>
-          </button>
           </div>
         </div>
         <div class="flex items-start justify-between gap-2 min-w-0">
@@ -326,11 +312,27 @@
             <!-- 태그 추가 열기 버튼 -->
             <button id="btn-open-tag" type="button" onclick="openTagInput()" class="tag-add-chip" title="새 태그 추가">+</button>
           </div>
-          <!-- 파티 참여 중일 때 썸네일 버튼 아래쪽에 표시되는 아바타 스택 -->
-          <button type="button" id="channel-party-chip" onclick="togglePartyPanel()" class="hidden party-avatar-stack-chip flex-shrink-0" title="파티 참여자 보기"></button>
         </div>
       </div>
 
+      <div class="broadcast-card-actions">
+        <button type="button" id="btn-toggle-thumb-view" onclick="toggleBroadcastThumbView(true)" data-empty="true" aria-controls="broadcast-card-thumbnail" title="썸네일 등록">
+          <span class="thumbnail-summary-box">
+            <img id="thumbnail-summary-img" class="hidden" alt="" onerror="this.classList.add('hidden')" />
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g id="thumbnail-add-icon"><path d="M13 5H5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-4M3 16l4-4 3.5 3.5 3-3L18 18M18 3v8m-4-4h8"/><circle cx="8" cy="9" r="1" fill="currentColor" stroke="none"/></g></svg>
+          </span>
+          <span class="thumbnail-caption">
+            <b>썸네일 <span id="dot-dirty-thumbnail" class="dot-dirty" style="display:none;" title="썸네일 변경됨"></span></b>
+            <small id="thumbnail-summary-state">미등록</small>
+          </span>
+          <svg width="13" height="13" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+        </button>
+        <button type="button" id="channel-party-chip" onclick="togglePartyPanel()" class="hidden party-avatar-stack-chip flex-shrink-0" title="파티 참여자 보기"></button>
+        <button type="button" id="btn-open-donation-board" onclick="openDonationBoardModal()" class="shrink-0 px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-[#5C3BFF]/20 text-[#A594FF] border border-[#5C3BFF]/40 hover:bg-[#5C3BFF]/30 transition-all flex items-center gap-1 cursor-pointer" style="display:none;" title="응원 전광판 문구 설정">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" class="flex-shrink-0" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="13" rx="3" fill="#1E293B" stroke="#64748B" stroke-width="1.4"/><rect x="5" y="7.5" width="14" height="2.4" rx="1.2" fill="#00FFA3"/><rect x="5" y="11.8" width="9.5" height="2.2" rx="1.1" fill="#38BDF8"/><rect x="9" y="18.5" width="6" height="2" rx="1" fill="#94A3B8"/></svg>
+          <span>전광판 설정</span>
+        </button>
+      </div>
       <!-- 같이보기 방송 고정 안내 알림 (활성화 시 노출) -->
       <div id="watch-party-notice" class="text-[10px] text-amber-300/90 bg-amber-500/10 border border-amber-500/20 rounded px-1.5 py-1 flex items-start justify-between gap-1.5" style="display:none;">
         <div class="flex items-start gap-1.5 min-w-0 flex-1">
@@ -341,29 +343,23 @@
       </div>
       </div>
 
-      <!-- 카드 플립: 썸네일 편집 전용 화면 (16:9 풀폭 + 프로그램 아이콘 + 상단 삭제 + X 복귀) -->
+      <!-- 썸네일 편집 -->
       <div id="broadcast-card-thumbnail" class="hidden space-y-2.5">
         <div class="flex items-center justify-between h-6">
-          <div class="flex items-center gap-2">
-            <label class="text-[15px] font-bold text-slate-100 uppercase tracking-wider leading-none">방송 썸네일</label>
-            <button type="button" onclick="deleteCurrentThumbnail()" class="thumb-header-del-btn" title="등록된 썸네일 삭제">삭제</button>
-          </div>
+          <b>방송 썸네일</b>
           <button type="button" id="btn-close-thumb-view" onclick="toggleBroadcastThumbView(false)" aria-label="기본 설정으로 돌아가기" title="기본 설정으로 돌아가기" class="w-6 h-6 rounded-md bg-chzzk-card border border-chzzk-border flex items-center justify-center hover:border-chzzk-muted transition-colors cursor-pointer">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#5A6577" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
           </button>
         </div>
         <div id="thumbnail-toolbar-wrap" class="relative w-full" data-has-thumb="false">
-          <div id="btn-thumbnail" role="button" tabindex="0" onclick="openThumbnailModal()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openThumbnailModal();}" class="relative w-full aspect-video rounded-lg bg-[#090D13] hover:bg-[#121721] border border-dashed border-[#243044] hover:border-[#00FFA3]/50 text-slate-200 hover:text-white overflow-hidden flex items-center justify-center transition-all cursor-pointer group" title="방송 썸네일 관리 (없음 · 클릭해 등록)">
-            <img id="thumbnail-btn-img" src="" alt="방송 썸네일" class="hidden w-full h-full object-cover" />
-            <span id="thumbnail-empty-state" class="flex flex-col items-center justify-center gap-1.5 text-[11px] font-semibold text-slate-400 group-hover:text-[#00FFA3] transition-colors pointer-events-none">
-              <img src="/app-icon.png" alt="CHZZK Dock" class="w-8 h-8 rounded-lg opacity-80" />
-              <span class="leading-none">이미지 선택</span>
-            </span>
-            <div id="thumbnail-hover-edit" class="hidden absolute inset-0 bg-[#080B10]/70 items-center justify-center gap-1.5 opacity-0 transition-opacity">
-              <button type="button" onclick="event.stopPropagation(); openThumbnailModal()" class="thumb-hover-btn-edit">변경</button>
-              <button type="button" onclick="event.stopPropagation(); deleteCurrentThumbnail()" class="thumb-hover-btn-del">삭제</button>
-            </div>
-          </div>
+          <button id="btn-thumbnail" type="button" onclick="openThumbnailModal()" class="relative w-full aspect-video rounded-lg border overflow-hidden flex items-center justify-center transition-all cursor-pointer" aria-label="썸네일 이미지 선택" title="썸네일 등록">
+            <img id="thumbnail-btn-img" alt="방송 썸네일" class="hidden w-full h-full object-cover" />
+            <svg id="thumbnail-empty-state" width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#thumbnail-add-icon"/></svg>
+          </button>
+        </div>
+        <div class="thumbnail-edit-actions">
+          <button type="button" id="btn-remove-thumb" onclick="deleteCurrentThumbnail()" disabled>삭제</button>
+          <button type="button" id="btn-change-thumb" onclick="openThumbnailModal()">등록</button>
         </div>
       </div>
 
@@ -380,111 +376,90 @@
 
     </div>
 
-    <!-- ===== Load & Save & Preset Action (UI 하단 종료점) ===== -->
-    <div class="flex items-center gap-1.5 animate-slide-up pt-0.5 pb-0" style="animation-delay: 0.1s">
-      <button id="btn-load-settings" onclick="if (checkLoginGuard('방송 설정 불러오기')) loadCurrentSettings()" class="h-[38px] px-3 rounded-lg bg-[#161F2E] border border-[#1E2738] hover:border-[#00FFA3]/50 text-slate-300 hover:text-[#00FFA3] transition-all text-[12.5px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer flex-shrink-0" title="치지직 현재 방송 설정 다시 불러오기 (수정 취소/동기화)">
-        <svg id="load-spinner" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
+    <!-- 방송 설정 불러오기 및 적용 -->
+    <div class="broadcast-submit animate-slide-up">
+      <button id="btn-load-settings" onclick="if (checkLoginGuard('방송 설정 불러오기')) loadCurrentSettings()" title="치지직 현재 방송 설정 다시 불러오기 (수정 취소/동기화)">
+        <svg id="load-spinner" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
         <span>불러오기</span>
       </button>
-      <button id="btn-save" class="save-btn flex-1 !w-auto !h-[38px] !py-0 text-[15px] font-bold" onclick="saveAll()">
+      <button id="btn-save" class="save-btn" onclick="saveAll()">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4 10-10"/></svg>
         <span id="save-text">적용</span>
         <svg id="save-spinner" class="animate-spin ml-1.5 inline-block" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="display:none;"><circle cx="12" cy="12" r="10" stroke-opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" stroke-linecap="round"/></svg>
       </button>
     </div>
   </div>
 
-  <!-- ===== 우측 슬라이드 도구 메뉴 서랍 ===== -->
+  <!-- 도구 메뉴 -->
   <div id="menu-drawer-backdrop" class="menu-drawer-backdrop" onclick="closeMenuDrawer()" aria-hidden="true"></div>
-  <aside id="menu-drawer" class="menu-drawer" aria-label="도구 메뉴" aria-hidden="true">
-    <div class="flex items-center justify-between pb-2 border-b border-[#1E2738] flex-shrink-0">
-      <span id="menu-drawer-title" class="text-[15px] font-extrabold text-white tracking-wide">메뉴</span>
-      <div class="flex items-center gap-1.5 flex-shrink-0">
-        <button type="button" id="drawer-btn-theme" onclick="toggleThemeMode()" class="h-9 w-9 flex items-center justify-center rounded-lg bg-[#121721] border border-[#1E2738] hover:border-[#00FFA3]/50 text-slate-300 hover:text-[#00FFA3] transition-all flex-shrink-0 cursor-pointer shadow-sm" title="다크 / 라이트 모드 전환" aria-label="화면 테마 전환">
-          <span id="drawer-theme-icon" class="inline-flex items-center justify-center">
-            <svg class="theme-icon-moon" width="17" height="17" viewBox="0 0 24 24" fill="#FACC15" stroke="#FACC15" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
-            <svg class="theme-icon-sun hidden" width="17" height="17" viewBox="0 0 24 24" fill="#EF4444" stroke="#EF4444" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
-          </span>
-        </button>
-        <button type="button" id="btn-close-menu-drawer" onclick="closeMenuDrawer()" aria-label="메뉴 닫기" title="닫기" class="h-9 w-9 flex items-center justify-center rounded-lg bg-[#121721] border border-[#1E2738] hover:border-[#00FFA3]/50 text-slate-200 hover:text-[#00FFA3] transition-all flex-shrink-0 cursor-pointer shadow-sm">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-        </button>
-      </div>
+  <aside id="menu-drawer" class="menu-drawer" aria-label="도구 메뉴" aria-hidden="true" inert>
+    <div class="menu-drawer-heading">
+      <button type="button" id="btn-close-menu-drawer" onclick="closeMenuDrawer()" aria-label="메뉴 닫기" title="메뉴 닫기">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        <span id="menu-drawer-title">메뉴</span>
+      </button>
+      <button type="button" id="drawer-btn-theme" onclick="toggleThemeMode()" aria-label="화면 테마 전환" title="다크 / 라이트 모드 전환">
+        <span id="drawer-theme-icon" aria-hidden="true">
+          <svg class="theme-icon-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 0 1 11.2 3a9 9 0 1 0 9.8 9.8Z"/></svg>
+          <svg class="theme-icon-sun hidden" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></svg>
+        </span>
+      </button>
     </div>
-
-    <div id="menu-drawer-main" class="flex-1 flex flex-col min-h-0 gap-2">
-      <div class="flex-1 overflow-y-auto space-y-1.5 pr-0.5">
-        <div class="text-[10px] font-extrabold text-slate-500 tracking-wider px-1 pt-1">기능</div>
-        <button type="button" id="menu-item-remote" onclick="openMenuFeature('remote')" class="menu-drawer-item" title="치지직 리모컨 패널 열기">
-          <span class="menu-drawer-icon" aria-hidden="true">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><rect x="5" y="2" width="14" height="20" rx="2.5" fill="#7C3AED"/><rect x="7.5" y="5" width="9" height="7" rx="1.2" fill="#C4B5FD"/><circle cx="12" cy="17.2" r="1.7" fill="#FFFFFF"/></svg>
-          </span>
-          <span class="menu-drawer-label">리모컨</span>
+    <nav id="menu-drawer-main" aria-label="도구 목록">
+      <div class="menu-drawer-group">
+        <h3>방송 관리</h3>
+        <button type="button" id="menu-item-chatmode" class="menu-drawer-item" onclick="openMenuFeature('chatmode')" title="실시간 채팅 설정" aria-controls="popover-chatmode" aria-haspopup="dialog" aria-expanded="false">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-5.5 3V6A2 2 0 0 1 5 4ZM8 9h8M8 13h5"/></svg>
+          <span>채팅 설정</span>
         </button>
-        <button type="button" id="menu-item-urls" onclick="openMenuFeature('urls')" class="menu-drawer-item" title="오버레이 설정 열기">
-          <span class="menu-drawer-icon" aria-hidden="true">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="m12 3 10 5-10 5L2 8z" fill="#00FFA3" fill-opacity="0.85"/><path d="m2 12 10 5 10-5" stroke="#38BDF8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="m2 16.5 10 5 10-5" stroke="#A78BFA" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </span>
-          <span class="menu-drawer-label">오버레이</span>
+        <button type="button" id="menu-item-donations" class="menu-drawer-item" onclick="openMenuFeature('donations')" title="후원 제어" aria-controls="menu-left-popover" aria-haspopup="dialog" aria-expanded="false">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 7a5.1 5.1 0 0 1 8.5 5.5L12 20l-8.5-7.5A5.1 5.1 0 0 1 12 7Zm0 3v5m-2.5-2.5h5"/></svg>
+          <span>후원 제어</span>
         </button>
-        <button type="button" id="menu-item-studio-urls" onclick="openMenuFeature('studio-urls')" class="menu-drawer-item" title="소스 URL 및 스트림키 열기">
-          <span class="menu-drawer-icon" aria-hidden="true">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M10.5 13.5a4.5 4.5 0 0 0 6.36 0l2.83-2.83a4.5 4.5 0 0 0-6.36-6.36l-1.59 1.59" stroke="#38BDF8" stroke-width="2.3" stroke-linecap="round"/><path d="M13.5 10.5a4.5 4.5 0 0 0-6.36 0l-2.83 2.83a4.5 4.5 0 0 0 6.36 6.36l1.59-1.59" stroke="#00FFA3" stroke-width="2.3" stroke-linecap="round"/></svg>
-          </span>
-          <span class="menu-drawer-label">소스 URL</span>
-        </button>
-
-        <div class="text-[10px] font-extrabold text-slate-500 tracking-wider px-1 pt-2">방송관리</div>
-        <button type="button" id="btn-party-panel" onclick="openMenuFeature('party')" class="menu-drawer-item" title="파티">
-          <span class="menu-drawer-icon" aria-hidden="true">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><circle cx="9" cy="7.5" r="3.5" fill="#06B6D4"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0" fill="#0891B2"/><circle cx="17.5" cy="8.5" r="2.5" fill="#34D399"/><path d="M16.5 14.2a4.5 4.5 0 0 1 5 4.8" stroke="#34D399" stroke-width="2.2" stroke-linecap="round"/></svg>
-          </span>
-          <span id="party-btn-text" class="menu-drawer-label">파티</span>
-          <span id="party-btn-count-badge" class="hidden absolute right-2.5 text-[9.5px] px-1.5 py-0.5 rounded-full bg-[#00FFA3]/15 border border-[#00FFA3]/40 text-[#00FFA3] font-mono font-extrabold leading-none">0명</span>
-        </button>
-        <button type="button" id="menu-item-donations" onclick="openMenuFeature('donations')" class="menu-drawer-item" title="후원 제어 및 수익 요약">
-          <span class="menu-drawer-icon" aria-hidden="true">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
-              <path d="M3 10.5L17.2 4.5C19.6 5.9 21 7.9 21.5 10.2L3 11.2V10.5Z" fill="#FFE066"/>
-              <path d="M3 11L21.5 10.2V18.8C21.5 19.5 21 20 20.3 20H4.2C3.5 20 3 19.5 3 18.8V11Z" fill="#FBBF24"/>
-              <path d="M18.2 10.3L21.5 10.2V18.8C21.5 19.5 21 20 20.3 20H18.2V10.3Z" fill="#F59E0B"/>
-              <circle cx="15" cy="7.6" r="1.35" fill="#EA580C"/>
-              <circle cx="7.5" cy="14.5" r="2.1" fill="#EA580C"/>
-              <circle cx="13.5" cy="14" r="1.45" fill="#D97706"/>
-              <circle cx="16.8" cy="17.2" r="1.5" fill="#D97706"/>
-              <circle cx="11.2" cy="17.8" r="1.15" fill="#EA580C"/>
-            </svg>
-          </span>
-          <span class="menu-drawer-label">후원</span>
-        </button>
-        <button type="button" id="menu-item-chatmode" aria-controls="popover-chatmode" aria-haspopup="dialog" onclick="openMenuFeature('chatmode')" class="menu-drawer-item" title="실시간 채팅 제어">
-          <span class="menu-drawer-icon" aria-hidden="true">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" fill="#2563EB"/><path d="m9 12 2 2 4-4" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </span>
-          <span class="menu-drawer-label">채팅 설정</span>
+        <button type="button" id="btn-party-panel" class="menu-drawer-item" onclick="openMenuFeature('party')" title="파티 만들기 또는 참가">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4a3.3 3.3 0 1 0 .01 6.6A3.3 3.3 0 0 0 9 4ZM3 20v-1a6 5 0 0 1 12 0v1m1-15a3.2 3.2 0 0 1 .2 6.2M17 14a5 5 0 0 1 4 5v1"/></svg>
+          <span>파티</span>
+          <span class="menu-party-status">진행 중</span>
         </button>
       </div>
-
-      <div class="pt-2 border-t border-[#1E2738] flex-shrink-0">
-        <button type="button" id="btn-settings" onclick="openMenuFeature('settings')" class="menu-drawer-item" title="설정">
-          <span class="menu-drawer-icon" aria-hidden="true">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" fill="#94A3B8"/><path d="M12 2a10 10 0 0 1 8.66 5L12 12V2Z" fill="#E2E8F0" fill-opacity="0.55"/><circle cx="12" cy="12" r="5" fill="#475569"/><circle cx="12" cy="12" r="2.6" fill="#F8FAFC"/></svg>
-          </span>
-          <span class="menu-drawer-label">설정</span>
+      <div class="menu-drawer-group">
+        <h3>OBS 도구</h3>
+        <button type="button" id="menu-item-remote" class="menu-drawer-item" onclick="openMenuFeature('remote')" title="치지직 리모컨 열기">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM10 7h4m-4 4v5l4-2.5Z"/></svg>
+          <span>리모컨</span>
+        </button>
+        <button type="button" id="menu-item-urls" class="menu-drawer-item" onclick="openMenuFeature('urls')" title="오버레이 설정 열기">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3 22 8 12 13 2 8 12 3ZM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>
+          <span>오버레이</span>
+        </button>
+        <button type="button" id="menu-item-studio-urls" class="menu-drawer-item" onclick="openMenuFeature('studio-urls')" title="소스 URL 및 스트림 키 열기">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2m3 4a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2"/></svg>
+          <span>소스 URL</span>
         </button>
       </div>
-    </div>
+      <div class="menu-drawer-group">
+        <button type="button" id="menu-item-mypage" class="menu-drawer-item" onclick="openMenuFeature('mypage')" title="내 채널 마이페이지 열기" aria-controls="mypage-modal-card" aria-haspopup="dialog">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM9 10a3 3 0 1 0 6 0 3 3 0 0 0-6 0ZM6 18a6 4 0 0 1 12 0"/></svg>
+          <span>마이페이지</span>
+        </button>
+        <button type="button" id="btn-settings" class="menu-drawer-item" onclick="openMenuFeature('settings')" title="설정 열기">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 6h2m4 0h8M5 12h8m4 0h2M5 18h2m4 0h8M7 6a2 2 0 1 0 4 0 2 2 0 0 0-4 0Zm6 6a2 2 0 1 0 4 0 2 2 0 0 0-4 0Zm-6 6a2 2 0 1 0 4 0 2 2 0 0 0-4 0Z"/></svg>
+          <span>설정</span>
+        </button>
+      </div>
+    </nav>
   </aside>
 
   <dialog id="popover-chatmode" class="hidden" aria-labelledby="chat-settings-title">
-    <div class="chat-head">
-      <div><h2 id="chat-settings-title">채팅 설정</h2><span id="chat-settings-status" role="status"></span></div>
-      <div>
-        <button type="button" id="chat-settings-refresh" aria-label="채팅 설정 새로고침" title="채팅 설정 새로고침"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24"><path d="M20 5v5h-5M4 19v-5h5M20 10a8.3 8.3 0 0 0-15.4-2M4 14a8.3 8.3 0 0 0 15.4 2"/></svg></button>
-        <button type="button" id="chat-settings-close" class="w-6 h-6 rounded-md bg-chzzk-card border border-chzzk-border flex items-center justify-center hover:border-chzzk-muted transition-colors flex-shrink-0 cursor-pointer" title="채팅 설정 닫기 · 메뉴로 돌아가기 (Esc)" aria-label="메뉴로 돌아가기" autofocus>
-          <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#5A6577" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-        </button>
-      </div>
-    </div>
+    <header class="quick-panel-head">
+      <h2 id="chat-settings-title">채팅 설정</h2>
+      <button type="button" id="chat-settings-refresh" aria-label="채팅 설정 새로고침" title="채팅 설정 새로고침">
+        <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 5v5h-5M4 19v-5h5M20 10a8.3 8.3 0 0 0-15.4-2M4 14a8.3 8.3 0 0 0 15.4 2"/></svg>
+      </button>
+      <button type="button" id="chat-settings-close" class="quick-panel-close" title="채팅 설정 닫기 · 메뉴로 돌아가기 (Esc)" aria-label="메뉴로 돌아가기" autofocus>
+        <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"><path d="m6 6 12 12M6 18 18 6"/></svg>
+      </button>
+    </header>
     <div class="policy-tabs" role="tablist" aria-label="채팅 설정">
       <button id="chat-mode-tab" role="tab" aria-controls="chat-mode-pane" aria-selected="true">채팅 모드</button>
       <button id="chat-rules-tab" role="tab" aria-controls="chat-rules-pane" aria-selected="false" tabindex="-1">규칙</button>
@@ -494,42 +469,50 @@
       <div id="chat-settings-error" role="alert" hidden>
         <span></span><button type="button">다시 시도</button>
       </div>
+      <div class="chat-summary" hidden>
+        <div class="quick-heading"><strong></strong><small></small></div>
+        <p></p>
+      </div>
       <fieldset disabled>
-        <div class="chat-title" id="chat-group-title">채팅 참여 권한</div>
-        <div class="chat-groups" role="radiogroup" aria-labelledby="chat-group-title">
-            <label><input type="radio" name="chatAvailableGroup" value="ALL" class="sr-only"><span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24"><circle cx="9" cy="7.5" r="3.5"/><path d="M2 20v-1a6 6 0 0 1 6-5h2a6 6 0 0 1 6 5v1M16 4a3.5 3.5 0 0 1 0 7m1 3a6 6 0 0 1 5 6"/></svg>모두</span></label>
-            <label><input type="radio" name="chatAvailableGroup" value="FOLLOWER" class="sr-only"><span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24"><path d="M12 20.2 3.5 12A5.5 5.5 0 0 1 12 5.1 5.5 5.5 0 0 1 20.5 12Z"/></svg>팔로워</span></label>
-            <label><input type="radio" name="chatAvailableGroup" value="MANAGER" class="sr-only"><span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24"><path d="M12 2 3.8 5.5v5.2c0 5.8 4.4 9.5 8.2 11.3 3.8-1.8 8.2-5.5 8.2-11.3V5.5Z"/><path d="m8.2 11.8 2.5 2.5 5.1-5"/></svg>운영자</span></label>
+        <div class="chat-card">
+          <div class="quick-heading"><h3 id="chat-group-title">채팅 참여 권한</h3><span id="chat-settings-status" role="status"></span></div>
+          <div class="chat-groups" role="radiogroup" aria-labelledby="chat-group-title">
+            <label><input type="radio" name="chatAvailableGroup" value="ALL" class="sr-only"><span>모두</span></label>
+            <label><input type="radio" name="chatAvailableGroup" value="FOLLOWER" class="sr-only"><span>팔로워</span></label>
+            <label><input type="radio" name="chatAvailableGroup" value="MANAGER" class="sr-only"><span>운영자</span></label>
+          </div>
+          <div id="follower-options" hidden>
+            <label class="chat-duration">최소 팔로우
+              <span><select id="min-follower-minute" aria-label="최소 팔로우 기간">
+                <option value="0">제한 없음</option>
+                <option value="5">5분 이상</option>
+                <option value="10">10분 이상</option>
+                <option value="30">30분 이상</option>
+                <option value="60">1시간 이상</option>
+              </select><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span>
+            </label>
+            <label class="chat-switch">
+              <span>구독자 예외<small>팔로우 기간과 관계없이 참여</small></span>
+              <span class="toggle-switch"><input type="checkbox" role="switch" id="toggle-sub-exception" aria-label="구독자 예외"><span class="toggle-slider"></span></span>
+            </label>
+          </div>
         </div>
-        <div id="follower-options" hidden>
-          <label class="chat-duration">최소 팔로우
-            <span><select id="min-follower-minute" aria-label="최소 팔로우 기간">
-              <option value="0">제한 없음</option>
-              <option value="5">5분 이상</option>
-              <option value="10">10분 이상</option>
-              <option value="30">30분 이상</option>
-              <option value="60">1시간 이상</option>
-            </select><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span>
-          </label>
-          <label class="chat-switch">
-            <span>구독자 예외<small>팔로우 기간과 관계없이 참여</small></span>
-            <span class="toggle-switch"><input type="checkbox" role="switch" id="toggle-sub-exception" aria-label="구독자 예외"><span class="toggle-slider"></span></span>
-          </label>
-        </div>
-        <label class="chat-switch chat-emoji" title="켜면 이모티콘만 전송할 수 있습니다">
+        <label class="chat-switch chat-emoji chat-card" title="켜면 이모티콘만 전송할 수 있습니다">
           <span class="chat-title"><span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M7.8 14a4.8 4.8 0 0 0 8.4 0M9 9h.01M15 9h.01"/></svg></span>이모티콘 전용</span>
           <span><b id="chat-emoji-status" aria-hidden="true"></b><span class="toggle-switch"><input type="checkbox" id="toggle-emoji-mode" role="switch" aria-label="이모티콘 전용"><span class="toggle-slider"></span></span></span>
         </label>
-        <div class="chat-speed-head"><span class="chat-title" id="chat-slow-title"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="8.25"/><path d="M12 10v4l2.5 1.5M9 2h6m-3 0v3m6.2 3 2-2"/></svg>저속 모드</span><small>같은 사람의 전송 간격</small></div>
-        <div class="chat-speeds" role="radiogroup" aria-labelledby="chat-slow-title">
-            <label><input type="radio" name="chatSlowSec" value="0" class="sr-only"><span>끄기</span></label>
-            <label><input type="radio" name="chatSlowSec" value="3" class="sr-only"><span>3초</span></label>
-            <label><input type="radio" name="chatSlowSec" value="5" class="sr-only"><span>5초</span></label>
-            <label><input type="radio" name="chatSlowSec" value="10" class="sr-only"><span>10초</span></label>
-            <label><input type="radio" name="chatSlowSec" value="30" class="sr-only"><span>30초</span></label>
-            <label><input type="radio" name="chatSlowSec" value="60" class="sr-only"><span>1분</span></label>
-            <label><input type="radio" name="chatSlowSec" value="120" class="sr-only"><span>2분</span></label>
-            <label><input type="radio" name="chatSlowSec" value="300" class="sr-only"><span>5분</span></label>
+        <div class="chat-card">
+          <div class="chat-speed-head"><span class="chat-title" id="chat-slow-title"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="8.25"/><path d="M12 10v4l2.5 1.5M9 2h6m-3 0v3m6.2 3 2-2"/></svg>저속 모드</span><small>같은 사람의 전송 간격</small></div>
+          <div class="chat-speeds" role="radiogroup" aria-labelledby="chat-slow-title">
+              <label><input type="radio" name="chatSlowSec" value="0" class="sr-only"><span>끄기</span></label>
+              <label><input type="radio" name="chatSlowSec" value="3" class="sr-only"><span>3초</span></label>
+              <label><input type="radio" name="chatSlowSec" value="5" class="sr-only"><span>5초</span></label>
+              <label><input type="radio" name="chatSlowSec" value="10" class="sr-only"><span>10초</span></label>
+              <label><input type="radio" name="chatSlowSec" value="30" class="sr-only"><span>30초</span></label>
+              <label><input type="radio" name="chatSlowSec" value="60" class="sr-only"><span>1분</span></label>
+              <label><input type="radio" name="chatSlowSec" value="120" class="sr-only"><span>2분</span></label>
+              <label><input type="radio" name="chatSlowSec" value="300" class="sr-only"><span>5분</span></label>
+          </div>
         </div>
       </fieldset>
     </div>
@@ -571,91 +554,76 @@
     </section>
   </dialog>
 
-  <div id="menu-left-popover" class="menu-left-popover hidden" role="dialog" aria-label="도구 세부 설정">
-    <!-- [팝오버 3] 후원 제어 (1행 리스트 UI) -->
-    <div id="popover-donations" class="hidden space-y-1.5">
-      <div class="quick-donation-header">
-        <div class="flex items-center gap-1.5 min-w-0">
-          <span class="text-xs font-bold text-slate-100">후원 제어</span>
-          <span class="text-[10px] text-slate-400 font-normal truncate">즉시 반영</span>
-        </div>
-        <button type="button" onclick="refreshDonationsAndRevenue()" class="icon-refresh-btn" title="후원 설정 새로고침" aria-label="후원 설정 새로고침">
-          <svg id="donations-popover-refresh-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
+  <svg width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute">
+    <defs>
+      <g id="donation-symbol-chat"><path d="M5.4 17.8a4.3 4.3 0 0 1-2.9-4V7.8A4.3 4.3 0 0 1 6.8 3.5h10.4a4.3 4.3 0 0 1 4.3 4.3v6A4.2 4.2 0 0 1 17.3 18H11l-5.6 3Z" fill="currentColor" fill-opacity=".09"/><path d="m11.9 14.5-3.1-2.9a2.2 2.2 0 0 1 3.1-3.1 2.2 2.2 0 0 1 3.2 3.1Z" fill="currentColor" stroke-width=".9"/></g>
+      <g id="donation-symbol-video"><rect x="2.5" y="4.5" width="19" height="14" rx="3.5" fill="currentColor" fill-opacity=".09"/><path d="m10 8.8 5.4 2.8-5.4 2.9Z" fill="currentColor" stroke-width=".9"/><path d="M7.5 21h9"/></g>
+      <g id="donation-symbol-mission"><path d="M20.7 11a8.7 8.7 0 1 1-7.6-7.5M16.4 12.3a4.5 4.5 0 1 1-4.6-4.5"/><path d="M12 12.3l5-5M16.7 7.5l.1-2.8L20 1.6l.1 2.6 2.5.1-3.2 3.2Z" fill="currentColor" fill-opacity=".09"/><circle cx="12" cy="12.3" r="1.25" fill="currentColor" stroke-width=".9"/></g>
+      <g id="donation-symbol-sub"><path d="M6.6 8.6h-2A1.6 1.6 0 0 0 3 10.2v7.3a2.4 2.4 0 0 0 2.4 2.4h13.2a2.4 2.4 0 0 0 2.4-2.4v-7.3a1.6 1.6 0 0 0-1.6-1.6h-2M3.2 14.7h3.5m10.6 0h3.5" fill="currentColor" fill-opacity=".09"/><path d="m12 2.4 2.1 4.2 4.7.7-3.4 3.3.8 4.7L12 13.1l-4.2 2.2.8-4.7-3.4-3.3 4.7-.7Z" fill="currentColor" stroke-width=".9"/></g>
+    </defs>
+  </svg>
+  <div id="menu-left-popover" class="menu-left-popover hidden" role="dialog" aria-labelledby="donation-settings-title">
+    <div id="popover-donations" class="hidden">
+      <header class="quick-panel-head">
+        <h2 id="donation-settings-title">후원 제어</h2>
+        <button type="button" onclick="refreshDonationsAndRevenue()" title="후원 설정 새로고침" aria-label="후원 설정 새로고침">
+          <svg id="donations-popover-refresh-icon" aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 5v5h-5M4 19v-5h5M20 10a8.3 8.3 0 0 0-15.4-2M4 14a8.3 8.3 0 0 0 15.4 2"/></svg>
         </button>
-        <button type="button" id="close-quick-donation" onclick="closeQuickDonation()" title="메뉴로 돌아가기 (Esc)" aria-label="후원 제어 닫기">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M6 18 18 6"/></svg>
+        <button type="button" id="close-quick-donation" class="quick-panel-close" onclick="closeQuickDonation()" title="후원 제어 닫기 · 메뉴로 돌아가기 (Esc)" aria-label="메뉴로 돌아가기">
+          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"><path d="m6 6 12 12M6 18 18 6"/></svg>
         </button>
-      </div>
-
+      </header>
+      <div class="quick-heading"><h3>받을 후원과 알림</h3><small>스위치는 즉시 반영</small></div>
       <div id="donation-menu-failures" class="donation-feedback" hidden></div>
-      <div id="donations-popover-content-settings" class="donation-list divide-y divide-[#1A2436]">
-        <!-- 채팅 후원 -->
+      <div id="donations-popover-content-settings" class="donation-list">
         <div class="donation-list-row">
-          <div class="flex items-center gap-2.5 min-w-0">
-            <span class="donation-row-badge" data-kind="chat" aria-hidden="true">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2Z" fill="#FFFFFF"/><circle cx="8" cy="11" r="1.25" fill="#22C55E"/><circle cx="12" cy="11" r="1.25" fill="#22C55E"/><circle cx="16" cy="11" r="1.25" fill="#22C55E"/></svg>
-            </span>
-            <span class="donation-row-title truncate">채팅 후원</span>
-          </div>
-          <div class="flex items-center gap-2 flex-shrink-0">
-            <button type="button" id="btn-dsetting-chat" onclick="openDonationModal('chat')" class="donation-row-setting-btn" title="채팅 후원 세부 설정">설정</button>
-            <label class="toggle-switch">
-              <input type="checkbox" id="toggle-chat-donation" aria-label="채팅 후원" onchange="updateDonationSetting('CHAT')">
-              <span class="toggle-slider"></span>
-            </label>
-          </div>
+          <button type="button" id="btn-dsetting-chat" onclick="openDonationModal('chat')" class="donation-row-setting-btn" aria-label="채팅 후원 세부 설정" aria-describedby="donation-summary-chat" disabled>
+            <span class="donation-icon" data-kind="chat" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#donation-symbol-chat"/></svg></span>
+            <span><strong>채팅 후원</strong><small id="donation-summary-chat" data-hint="최소 금액 · 후원 표시">확인 중</small></span>
+            <svg class="donation-next" width="14" height="14" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg>
+          </button>
+          <label class="toggle-switch">
+            <input type="checkbox" role="switch" id="toggle-chat-donation" aria-label="채팅 후원" onchange="updateDonationSetting('CHAT')" disabled>
+            <span class="toggle-slider"></span>
+          </label>
         </div>
-
-        <!-- 영상 후원 -->
         <div class="donation-list-row">
-          <div class="flex items-center gap-2.5 min-w-0">
-            <span class="donation-row-badge" data-kind="video" aria-hidden="true">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="#FFFFFF"><path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4Z"/></svg>
-            </span>
-            <span class="donation-row-title truncate">영상 후원</span>
-          </div>
-          <div class="flex items-center gap-2 flex-shrink-0">
-            <button type="button" id="btn-dsetting-video" onclick="openDonationModal('video')" class="donation-row-setting-btn" title="영상 후원 세부 설정">설정</button>
-            <label class="toggle-switch">
-              <input type="checkbox" id="toggle-video-donation" aria-label="영상 후원" onchange="updateDonationSetting('VIDEO')">
-              <span class="toggle-slider"></span>
-            </label>
-          </div>
+          <button type="button" id="btn-dsetting-video" onclick="openDonationModal('video')" class="donation-row-setting-btn" aria-label="영상 후원 세부 설정" aria-describedby="donation-summary-video" disabled>
+            <span class="donation-icon" data-kind="video" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#donation-symbol-video"/></svg></span>
+            <span><strong>영상 후원</strong><small id="donation-summary-video" data-hint="재생 조건 · 영상 필터">확인 중</small></span>
+            <svg class="donation-next" width="14" height="14" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg>
+          </button>
+          <label class="toggle-switch">
+            <input type="checkbox" role="switch" id="toggle-video-donation" aria-label="영상 후원" onchange="updateDonationSetting('VIDEO')" disabled>
+            <span class="toggle-slider"></span>
+          </label>
         </div>
-
-        <!-- 미션 후원 -->
         <div class="donation-list-row">
-          <div class="flex items-center gap-2.5 min-w-0">
-            <span class="donation-row-badge" data-kind="mission" aria-hidden="true">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8.5" stroke="#FFFFFF" stroke-width="2"/><circle cx="12" cy="12" r="4.5" stroke="#FFFFFF" stroke-width="2"/><circle cx="12" cy="12" r="1.6" fill="#FFFFFF"/></svg>
-            </span>
-            <span class="donation-row-title truncate">미션 후원</span>
-          </div>
-          <div class="flex items-center gap-2 flex-shrink-0">
-            <button type="button" id="btn-dsetting-mission" onclick="openDonationModal('mission')" class="donation-row-setting-btn" title="미션 후원 세부 설정">설정</button>
-            <label class="toggle-switch">
-              <input type="checkbox" id="toggle-mission-donation" aria-label="미션 후원" onchange="updateDonationSetting('MISSION')">
-              <span class="toggle-slider"></span>
-            </label>
-          </div>
+          <button type="button" id="btn-dsetting-mission" onclick="openDonationModal('mission')" class="donation-row-setting-btn" aria-label="미션 후원 세부 설정" aria-describedby="donation-summary-mission" disabled>
+            <span class="donation-icon" data-kind="mission" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#donation-symbol-mission"/></svg></span>
+            <span><strong>미션 후원</strong><small id="donation-summary-mission" data-hint="실패 시 응원금 비율">확인 중</small></span>
+            <svg class="donation-next" width="14" height="14" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg>
+          </button>
+          <label class="toggle-switch">
+            <input type="checkbox" role="switch" id="toggle-mission-donation" aria-label="미션 후원" onchange="updateDonationSetting('MISSION')" disabled>
+            <span class="toggle-slider"></span>
+          </label>
         </div>
-
-        <!-- 구독 알림 -->
         <div class="donation-list-row">
-          <div class="flex items-center gap-2.5 min-w-0">
-            <span class="donation-row-badge" data-kind="sub" aria-hidden="true">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="#FFFFFF"><path d="M12 2.5 14.9 8.4l6.5.9-4.7 4.6 1.1 6.5L12 17.3l-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9L12 2.5Z"/></svg>
-            </span>
-            <span class="donation-row-title truncate">구독 알림</span>
-          </div>
-          <div class="flex items-center gap-2 flex-shrink-0">
-            <button type="button" id="btn-dsetting-sub" onclick="openDonationModal('sub')" class="donation-row-setting-btn" title="구독 알림 세부 설정">설정</button>
-            <label class="toggle-switch">
-              <input type="checkbox" id="toggle-sub-alert" aria-label="구독 알림" onchange="updateDonationSetting('SUB')">
-              <span class="toggle-slider"></span>
-            </label>
-          </div>
+          <button type="button" id="btn-dsetting-sub" onclick="openDonationModal('sub')" class="donation-row-setting-btn" aria-label="구독 알림 세부 설정" aria-describedby="donation-summary-sub" disabled>
+            <span class="donation-icon" data-kind="sub" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#donation-symbol-sub"/></svg></span>
+            <span><strong>구독 알림</strong><small id="donation-summary-sub" data-hint="효과음 · TTS 음량">확인 중</small></span>
+            <svg class="donation-next" width="14" height="14" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg>
+          </button>
+          <label class="toggle-switch">
+            <input type="checkbox" role="switch" id="toggle-sub-alert" aria-label="구독 알림" onchange="updateDonationSetting('SUB')" disabled>
+            <span class="toggle-slider"></span>
+          </label>
         </div>
+      </div>
+      <div class="donation-remote">
+        <small>후원 알림 재생·음량</small>
+        <button type="button" onclick="openMenuFeature('remote')">리모컨 <svg class="donation-next" width="14" height="14" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></button>
       </div>
     </div>
   </div>
@@ -664,9 +632,6 @@
     <header class="flex items-center justify-between mb-2 border-b border-chzzk-border pb-2">
       <h2 id="urls-panel-title" class="flex items-center gap-1.5 text-xs font-bold text-white"><span class="text-base" aria-hidden="true">📚</span><span id="urls-panel-title-text">오버레이 설정</span></h2>
       <div class="flex items-center gap-1">
-        <button type="button" id="urls-panel-refresh" onclick="fetchStreamingInfo()" hidden class="icon-refresh-btn" title="새로고침" aria-label="방송 URL 새로고침">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
-        </button>
         <button type="button" onclick="closeToolPanel('urls-panel', toggleUrlsPanel)" aria-label="패널 닫기" title="닫기" class="w-6 h-6 rounded-md bg-chzzk-card border border-chzzk-border flex items-center justify-center hover:border-chzzk-muted transition-colors cursor-pointer">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5A6577" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
@@ -682,88 +647,136 @@
           <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
           <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 3 18 18M9.8 4.25A10 10 0 0 1 12 4c7 0 11 8 11 8a20 20 0 0 1-3.08 4.25M6.7 5.5A21 21 0 0 0 1 12s4 8 11 8a10 10 0 0 0 5.4-1.55M10 10a3 3 0 0 0 4 4"/></svg>
         </button>
-        <button type="button" class="source-copy" disabled>복사</button>
+        <button type="button" class="source-copy" disabled><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="13" rx="2.5"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9a1 1 0 0 0 1 1h1"/></svg>복사</button>
+        <small class="source-exposure">화면 공유에 주의하세요.</small>
       </template>
+      <div class="source-bar">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20v-1.2c0-3.2 3.3-5.4 7.5-5.4s7.5 2.2 7.5 5.4V20"/></svg>
+        <strong id="source-channel-name"></strong><span>채널</span>
+        <button type="button" id="urls-panel-refresh" hidden onclick="fetchStreamingInfo()" aria-label="방송 URL 새로고침"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 4v5h-5M3.5 20v-5h5M4 9a8.5 8.5 0 0 1 16.5 0M20 15a8.5 8.5 0 0 1-16.5 0"/></svg>새로고침</button>
+      </div>
       <div id="source-url-error" role="alert" hidden>
         <span>주소를 불러오지 못했어요.</span>
         <button type="button" onclick="fetchStreamingInfo()">다시 시도</button>
       </div>
-      <p class="source-hint"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10" width="15" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 4v3"/></svg>숨긴 상태에서도 복사할 수 있어요.</p>
-      <div class="source-key">
-        <div class="source-key-header">
-          <div><h3>스트림 키</h3><small>OBS 설정 › 방송</small></div>
-          <button type="button" id="source-reissue" aria-label="스트림 키 재발급" onclick="reissueStreamKey()" disabled>재발급</button>
-        </div>
-        <div class="source-field"><input type="password" id="field-stream-key" data-source-key="streamKey" readonly autocomplete="off" spellcheck="false" aria-label="스트림 키"></div>
-      </div>
       <div class="source-list">
-        <details>
-          <summary>OBS 커스텀 독 URL<span>4개 <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary>
+        <details class="source-key" name="source-group">
+          <summary>
+            <svg aria-hidden="true" viewBox="0 0 46 36" width="46" height="36" fill="none" class="source-picture" stroke-linejoin="round" stroke-linecap="round">
+              <rect x="1" y="2" width="44" height="32" rx="5" fill="var(--src-window)" stroke="var(--src-frame)"/>
+              <path d="M2 9h42M5 5.7h.6m3 0h.6m3 0h.6" stroke="var(--src-frame)" stroke-width="1.5"/>
+              <rect x="5" y="13" width="7" height="17" rx="1.5" fill="var(--src-frame)" opacity=".55"/>
+              <path d="M17 15h14" stroke="var(--src-frame)" stroke-width="2.2"/>
+              <rect x="16" y="20" width="25" height="9" rx="1.8" fill="currentColor" opacity=".17"/>
+              <rect x="16" y="20" width="25" height="9" rx="1.8" stroke="currentColor" stroke-width="1.4"/>
+              <path d="M20.4 24.5h.1m4 0h.1m4 0h.1m4 0h.1m4 0h.1" stroke-width="2.1" stroke="currentColor"/>
+            </svg>
+            <span>
+              <strong>스트림 키</strong>
+              <span class="source-path">설정 › 방송 › 스트림 키</span>
+            </span>
+          </summary>
+          <div class="source-field"><input type="password" id="field-stream-key" data-source-key="streamKey" readonly autocomplete="off" spellcheck="false" aria-label="스트림 키"></div>
+          <div class="source-maintain">
+            키가 노출됐다면
+            <button type="button" id="source-reissue" aria-label="스트림 키 재발급" onclick="reissueStreamKey()" disabled>키 재발급</button>
+          </div>
+        </details>
+        <details id="source-docks" name="source-group" open>
+          <summary>
+            <svg aria-hidden="true" viewBox="0 0 46 36" width="46" height="36" fill="none" class="source-picture" stroke-linejoin="round" stroke-linecap="round">
+              <rect x="1" y="2" width="44" height="32" rx="5" fill="var(--src-window)" stroke="var(--src-frame)"/>
+              <path d="M2 9h42M5 5.7h.6m3 0h.6m3 0h.6" stroke="var(--src-frame)" stroke-width="1.5"/>
+              <rect x="5" y="13" width="20" height="11" rx="1.5" fill="var(--src-frame)" opacity=".6"/>
+              <path d="M6 28h6m4 0h8" stroke="var(--src-frame)" stroke-width="2"/>
+              <rect x="29" y="13" width="12" height="17" rx="1.6" fill="currentColor"/>
+              <path d="M32 17h6m-6 4h4m-4 5h6" stroke="var(--src-window)" stroke-width="1.4"/>
+            </svg>
+            <span>
+              <strong>브라우저 독</strong><small class="source-count"></small>
+              <span class="source-path">독 › 사용자 지정 브라우저 독</span>
+            </span>
+          </summary>
           <div class="source-list-body">
             <div class="source-card">
-              <label for="field-main-dock-url">메인 방송 제어 독</label>
+              <label for="field-main-dock-url"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7 8h10M7 12h5m-5 4h2m4 0h4"/></svg><span>메인 독<small>방송 정보와 옵션</small></span><code>/</code></label>
               <div class="source-field"><input type="password" id="field-main-dock-url" readonly autocomplete="off" spellcheck="false" aria-label="메인 방송 제어 독"></div>
             </div>
             <div class="source-card">
-              <label for="field-mini-dock-url">미니 퀵 컨트롤러 독<small>36px</small></label>
+              <label for="field-mini-dock-url"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="7.5" width="19" height="9" rx="2.3"/><path stroke-width="2.2" d="M7 11v2m5-2v2m5-2v2"/></svg><span>미니 독<small>채팅·후원 빠른 제어</small></span><code>/mini</code></label>
               <div class="source-field"><input type="password" id="field-mini-dock-url" readonly autocomplete="off" spellcheck="false" aria-label="미니 퀵 컨트롤러 독"></div>
             </div>
             <div class="source-card">
-              <label for="field-stats-dock-url">실시간 방송 통계 독</label>
+              <label for="field-stats-dock-url"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16h16"/><path d="m7 14 4-5 3 2.5L20 5"/></svg><span>통계 독<small>실시간 방송 통계</small></span><code>/stats</code></label>
               <div class="source-field"><input type="password" id="field-stats-dock-url" readonly autocomplete="off" spellcheck="false" aria-label="실시간 방송 통계 독"></div>
             </div>
             <div class="source-card">
-              <label for="field-chat-url">공식 채팅창 독</label>
+              <label for="field-chat-url"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6a2.5 2.5 0 0 1 2.5-2.5h13A2.5 2.5 0 0 1 21 6v9a2.5 2.5 0 0 1-2.5 2.5H10L5 21v-3.5A2.5 2.5 0 0 1 3 15z"/><path stroke-width="2.5" d="M7.5 10.5h.1m4.3 0h.2m4.3 0h.1"/></svg><span>공식 채팅창<small>치지직 채팅</small></span></label>
               <div class="source-field"><input type="password" id="field-chat-url" data-source-key="chatUrl" readonly autocomplete="off" spellcheck="false" aria-label="공식 채팅창 독"></div>
             </div>
           </div>
         </details>
-        <details>
-          <summary>후원 알림 URL<span>7개 <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary>
+        <details class="source-alerts" name="source-group">
+          <summary>
+            <svg aria-hidden="true" viewBox="0 0 46 36" width="46" height="36" fill="none" class="source-picture" stroke-linejoin="round" stroke-linecap="round">
+              <rect x="1" y="2" width="44" height="32" rx="5" fill="var(--src-window)" stroke="var(--src-frame)"/>
+              <path d="M2 9h42M5 5.7h.6m3 0h.6m3 0h.6" stroke="var(--src-frame)" stroke-width="1.5"/>
+              <path d="m5 28 10-11 7 7 5-5 9 9H5Z" fill="var(--src-frame)"/>
+              <path d="M6 28h33" stroke="var(--src-frame)" stroke-width="1.5"/>
+              <rect x="20" y="12" width="21" height="11" rx="2.5" fill="currentColor"/>
+              <path d="m26.5 20.6-2.7-2.7a1.7 1.7 0 0 1 2.7-2 1.7 1.7 0 0 1 2.7 2Z" fill="var(--src-window)"/>
+              <path d="M32 16h5.5M32 19h3" stroke="var(--src-window)" stroke-width="1.3"/>
+            </svg>
+            <span>
+              <strong>후원 알림</strong><small class="source-count"></small>
+              <span class="source-path">소스 목록 › + › 브라우저</span>
+            </span>
+          </summary>
           <div class="source-list-body">
+            <p class="source-hint"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v1"/></svg>주소는 가린 채로 복사돼요.</p>
             <div class="source-card">
-              <label for="field-alert-donation">채팅 후원 / 구독 알림</label>
+              <label for="field-alert-donation"><span>채팅 후원 · 구독</span></label>
               <div class="source-field"><input type="password" id="field-alert-donation" data-source-key="donationUrl" readonly autocomplete="off" spellcheck="false" aria-label="채팅 후원 / 구독 알림"></div>
             </div>
             <div class="source-card">
-              <label for="field-alert-video">영상 후원 알림</label>
+              <label for="field-alert-video"><span>영상 후원</span></label>
               <div class="source-field"><input type="password" id="field-alert-video" data-source-key="videoUrl" readonly autocomplete="off" spellcheck="false" aria-label="영상 후원 알림"></div>
             </div>
             <div class="source-card">
-              <label for="field-alert-mission">미션 후원 알림</label>
+              <label for="field-alert-mission"><span>미션 후원</span></label>
               <div class="source-field"><input type="password" id="field-alert-mission" data-source-key="missionUrl" readonly autocomplete="off" spellcheck="false" aria-label="미션 후원 알림"></div>
             </div>
             <div class="source-card">
-              <label for="field-alert-party-amount">파티 누적 후원금 안내</label>
+              <label for="field-alert-party-amount"><span>파티 누적 후원금</span></label>
               <div class="source-field"><input type="password" id="field-alert-party-amount" data-source-key="partyAmountUrl" readonly autocomplete="off" spellcheck="false" aria-label="파티 누적 후원금 안내"></div>
             </div>
             <div class="source-card">
-              <label for="field-alert-party-ticker">파티 후원 실시간 티커</label>
+              <label for="field-alert-party-ticker"><span>파티 실시간 티커</span></label>
               <div class="source-field"><input type="password" id="field-alert-party-ticker" data-source-key="partyTickerUrl" readonly autocomplete="off" spellcheck="false" aria-label="파티 후원 실시간 티커"></div>
             </div>
             <div class="source-card">
-              <label for="field-alert-gift">구독 선물 효과</label>
+              <label for="field-alert-gift"><span>구독 선물 효과</span></label>
               <div class="source-field"><input type="password" id="field-alert-gift" data-source-key="giftUrl" readonly autocomplete="off" spellcheck="false" aria-label="구독 선물 효과"></div>
             </div>
             <div class="source-card">
-              <label for="field-alert-shop">상품 구매 알림</label>
+              <label for="field-alert-shop"><span>상품 구매 알림</span></label>
               <div class="source-field"><input type="password" id="field-alert-shop" data-source-key="shopUrl" readonly autocomplete="off" spellcheck="false" aria-label="상품 구매 알림"></div>
             </div>
-          </div>
-        </details>
-        <details id="accordion-donation-test">
-          <summary>후원 테스트 알림<span>4종 <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary>
-          <div class="source-list-body">
-            <p class="source-warning" id="source-test-warning">
-              <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m10.45 4-8.2 14A1.8 1.8 0 0 0 4 20.7h16a1.8 1.8 0 0 0 1.75-2.7l-8.2-14a1.8 1.8 0 0 0-3.1 0Z"/><path d="M12 9v5m0 3v.1"/></svg>
-              <span>누르면 오버레이로 테스트 알림이 <strong>즉시 전송</strong>됩니다.</span>
-            </p>
-            <div class="source-tests">
-              <button type="button" onclick="sendDonationTestAlert('chat', this)" aria-label="채팅 후원 테스트" aria-describedby="source-test-warning" disabled>채팅 후원</button>
-              <button type="button" onclick="sendDonationTestAlert('video', this)" aria-label="영상 후원 테스트" aria-describedby="source-test-warning" disabled>영상 후원</button>
-              <button type="button" onclick="sendDonationTestAlert('mission', this)" aria-label="미션 후원 테스트" aria-describedby="source-test-warning" disabled>미션 후원</button>
-              <button type="button" onclick="sendDonationTestAlert('party', this)" aria-label="파티 후원 테스트" aria-describedby="source-test-warning" disabled>파티 후원</button>
-            </div>
+            <details id="accordion-donation-test">
+              <summary><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 16V9a7 7 0 0 1 14 0v7l1.5 2h-17zM10 21h4"/><path fill="currentColor" stroke="none" d="M10 7v7l5.5-3.5z"/></svg>후원 테스트 알림</summary>
+              <div class="source-list-body">
+                <p class="source-warning" id="source-test-warning">
+                  <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m10.45 4-8.2 14A1.8 1.8 0 0 0 4 20.7h16a1.8 1.8 0 0 0 1.75-2.7l-8.2-14a1.8 1.8 0 0 0-3.1 0Z"/><path d="M12 9v5m0 3v.1"/></svg>
+                  <span>누르면 오버레이로 테스트 알림이 <strong>즉시 전송</strong>됩니다.</span>
+                </p>
+                <div class="source-tests">
+                  <button type="button" onclick="sendDonationTestAlert('chat', this)" aria-label="채팅 후원 테스트" aria-describedby="source-test-warning" disabled>채팅 후원</button>
+                  <button type="button" onclick="sendDonationTestAlert('video', this)" aria-label="영상 후원 테스트" aria-describedby="source-test-warning" disabled>영상 후원</button>
+                  <button type="button" onclick="sendDonationTestAlert('mission', this)" aria-label="미션 후원 테스트" aria-describedby="source-test-warning" disabled>미션 후원</button>
+                  <button type="button" onclick="sendDonationTestAlert('party', this)" aria-label="파티 후원 테스트" aria-describedby="source-test-warning" disabled>파티 후원</button>
+                </div>
+              </div>
+            </details>
           </div>
         </details>
       </div>
@@ -773,7 +786,6 @@
   <section id="party-panel" class="settings-panel party-page" aria-labelledby="party-page-title" inert>
     <header class="party-page-header">
       <h2 id="party-page-title" tabindex="-1">파티 설정</h2>
-      <span id="party-phase" hidden></span>
       <button type="button" onclick="refreshPartyStatus(true)" class="icon-refresh-btn party-page-refresh flex-shrink-0" title="파티와 후원 새로고침" aria-label="파티와 후원 새로고침">
             <svg aria-hidden="true" id="party-refresh-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
           </button>
@@ -783,31 +795,16 @@
     </header>
     <div id="party-page-content" class="party-page-content">
       <!-- Step 1: 미참여 선택지 (생성 / 참가) -->
-      <div id="party-step-choose" class="space-y-2">
-        <div class="flex items-center justify-between pb-1.5 border-b border-[#1A2436]">
-          <span class="text-xs font-bold text-white">파티</span>
-          <span class="px-1.5 py-0.5 rounded bg-slate-800/80 text-[10px] font-semibold text-slate-400">미참여</span>
-        </div>
-        <div class="grid grid-cols-2 gap-2">
-          <button type="button" onclick="showPartySubView('create')" class="p-2.5 rounded-xl bg-[#5C3BFF]/15 hover:bg-[#5C3BFF]/25 border border-[#5C3BFF]/45 text-left space-y-1 cursor-pointer transition-colors">
-            <div class="w-6 h-6 rounded-lg bg-[#5C3BFF]/30 flex items-center justify-center text-[#C4B5FD]">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2Z"/></svg>
-            </div>
-            <div class="text-[12px] font-bold text-white">파티 생성</div>
-            <div class="text-[10px] text-slate-400 leading-tight">새 파티 만들기</div>
-          </button>
-          <button type="button" onclick="showPartySubView('join')" class="p-2.5 rounded-xl bg-[#00FFA3]/10 hover:bg-[#00FFA3]/20 border border-[#00FFA3]/40 text-left space-y-1 cursor-pointer transition-colors">
-            <div class="w-6 h-6 rounded-lg bg-[#00FFA3]/20 flex items-center justify-center text-[#00FFA3]">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1ZM8 13h8v-2H8v2Zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5Z"/></svg>
-            </div>
-            <div class="text-[12px] font-bold text-[#00FFA3]">초대 참가</div>
-            <div class="text-[10px] text-slate-400 leading-tight">링크로 합류</div>
-          </button>
+      <div id="party-step-choose" class="party-card">
+        <h3>참여 중인 파티가 없어요.</h3>
+        <div class="party-button-row">
+          <button type="button" onclick="showPartySubView('create')" class="party-primary-button">파티 생성</button>
+          <button type="button" onclick="showPartySubView('join')" class="party-reissue-button">초대 참가</button>
         </div>
       </div>
 
       <!-- Step 2A: 파티 생성 입력 폼 -->
-      <div id="party-step-create" class="hidden space-y-2">
+      <div id="party-step-create" class="hidden party-card">
         <div class="flex items-center justify-between pb-1.5 border-b border-[#1A2436]">
           <button type="button" onclick="showPartySubView('choose')" class="text-[11px] text-slate-400 hover:text-white cursor-pointer">← 뒤로</button>
           <span class="text-xs font-bold text-white">새 파티 생성</span>
@@ -819,13 +816,13 @@
           </div>
           <input type="text" id="input-party-create-name" maxlength="60" placeholder="파티명을 입력하세요" oninput="document.getElementById('party-create-len').textContent=this.value.length+'/60'" class="chzzk-input text-xs" autocomplete="off" />
         </div>
-        <button type="button" onclick="createPartySubmit()" class="w-full py-2 rounded-xl bg-[#5C3BFF] hover:bg-[#6E50FF] text-white text-xs font-bold cursor-pointer transition-colors">
+        <button type="button" onclick="createPartySubmit()" class="party-primary-button">
           파티 생성하기
         </button>
       </div>
 
       <!-- Step 2B: 초대 링크 참가 입력 폼 -->
-      <div id="party-step-join" class="hidden space-y-2">
+      <div id="party-step-join" class="hidden party-card">
         <div class="flex items-center justify-between pb-1.5 border-b border-[#1A2436]">
           <button type="button" onclick="showPartySubView('choose')" class="text-[11px] text-slate-400 hover:text-white cursor-pointer">← 뒤로</button>
           <span class="text-xs font-bold text-white">초대 링크 참가</span>
@@ -834,59 +831,45 @@
           <label for="input-party-join-link" class="text-[10.5px] text-slate-300 font-medium">초대 링크</label>
           <div class="flex gap-1.5">
             <input type="text" id="input-party-join-link" placeholder="studio.chzzk.naver.com/party-invite/..." class="chzzk-input flex-1 font-mono text-[10.5px]" autocomplete="off" />
-            <button type="button" onclick="pastePartyInviteClipboard()" class="px-2 rounded-md bg-[#161F2E] hover:bg-[#202B3D] border border-[#2B3E5E] text-slate-200 text-[10.5px] font-bold flex-shrink-0 cursor-pointer">
+            <button type="button" onclick="pastePartyInviteClipboard()" class="party-reissue-button">
               붙여넣기
             </button>
           </div>
         </div>
-        <button type="button" onclick="joinPartyByInviteLink('input-party-join-link')" class="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer transition-colors">
+        <button type="button" onclick="joinPartyByInviteLink('input-party-join-link')" class="party-primary-button">
           파티 참가하기
         </button>
       </div>
 
       <!-- Step 3: 파티 참여 중 화면 -->
-      <div id="party-step-active" class="hidden divide-y divide-[#1A2436]">
-        <!-- 방장 전용: 파티명 변경 & 초대 링크 관리 -->
-        <div id="party-host-controls" class="py-2 space-y-2">
-          <div class="space-y-1">
-            <label for="input-party-edit-name" class="block text-[10.5px] text-slate-400 font-semibold">파티명</label>
-            <div class="flex gap-1">
-              <input type="text" id="input-party-edit-name" maxlength="60" placeholder="파티명" class="chzzk-input flex-1 text-xs" autocomplete="off" />
-              <button type="button" id="btn-party-rename" onclick="renamePartySubmit()" class="party-reissue-button px-2.5 flex-shrink-0">
-                변경
-              </button>
-            </div>
+      <div id="party-step-active" class="hidden">
+        <div class="party-card">
+          <span id="party-phase" hidden></span>
+          <div class="party-card-heading" id="party-name-display">
+            <h3 id="party-active-name"></h3>
+            <button type="button" id="btn-party-name-edit" class="party-edit-only party-plain-button" onclick="setPartyNameEditing(true)" title="파티명 변경" aria-label="파티명 변경" aria-controls="party-name-editor">
+              <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m4 16-1 5 5-1L21 7l-4-4L4 16Zm10-10 4 4"/></svg>
+            </button>
           </div>
-          <div class="space-y-1">
-            <label for="field-party-invite-url" class="block text-[10.5px] text-slate-400 font-semibold">초대 링크</label>
-            <div class="flex gap-1">
-              <input type="password" id="field-party-invite-url" readonly class="chzzk-input flex-1 font-mono text-[10px] select-all" placeholder="초대 링크 불러오는 중..." />
-              <button type="button" id="btn-party-invite-mask" onclick="togglePartyInviteLinkVisibility()" class="party-reissue-button" title="초대 링크 보기">보기</button>
-              <button type="button" onclick="copyFieldValue('field-party-invite-url', '초대 링크')" class="party-reissue-button flex-shrink-0">복사</button>
-              <button type="button" id="btn-party-reissue-token" onclick="reissuePartyInviteToken()" class="party-reissue-button" title="새 초대 링크 발급">재발급</button>
+          <div id="party-name-editor" class="party-edit-only" hidden>
+            <label for="input-party-edit-name">파티명</label>
+            <input type="text" id="input-party-edit-name" maxlength="60" placeholder="파티명" class="chzzk-input text-xs" autocomplete="off" />
+            <div class="party-button-row">
+              <button type="button" onclick="setPartyNameEditing(false)" class="party-reissue-button">취소</button>
+              <button type="button" id="btn-party-rename" onclick="renamePartySubmit()" class="party-primary-button">변경</button>
             </div>
           </div>
         </div>
 
-        <div id="party-donation-title-box" class="party-donation-title-box" hidden>
-          <span class="party-donation-title-label">후원 진행 중인 파티</span>
-          <strong id="party-donation-title-text" class="party-donation-title-text"></strong>
-        </div>
-
-        <div id="party-roster" class="py-2">
-          <button type="button" id="party-stack" hidden aria-expanded="false" aria-controls="party-roster-list" onclick="togglePartyRoster()">
-            파티원 <span id="party-stack-faces" aria-hidden="true"></span><span id="party-stack-count"></span>
-            <span class="party-stack-arrow" aria-hidden="true"></span>
-            <span class="party-stack-tip" aria-hidden="true">클릭해서 파티원 보기</span>
-          </button>
-          <div id="party-roster-list">
-            <div class="party-roster-header">
-              <h3 class="party-roster-heading">파티원 목록 <span><span id="party-member-count">1</span>명</span></h3>
-              <button type="button" id="party-roster-close" aria-label="목록 닫기" onclick="closePartyRoster(true)">×</button>
-            </div>
-            <div id="party-member-list" class="party-member-list bg-[#080B12] rounded-lg border border-[#1E2738] p-1.5 space-y-1"></div>
-            <p id="party-remove-unavailable" class="party-remove-note" hidden>일부 게스트의 정보를 불러오지 못했습니다. 새로고침한 뒤 다시 확인해 주세요.</p>
+        <button type="button" id="btn-party-start" class="hidden party-start-button" disabled onclick="startPartySubmit()" aria-describedby="party-start-unavailable">파티 시작하기</button>
+        <p id="party-start-unavailable" class="hidden">파티를 시작하려면 게스트가 1명 이상 필요합니다.</p>
+        <div id="party-donation-actions" class="hidden party-card">
+          <div class="party-card-heading">
+            <h4>파티 후원</h4>
+            <span id="party-draft-count"></span>
           </div>
+          <button type="button" id="party-draft-trigger" disabled aria-haspopup="dialog">파티 후원 설정</button>
+          <span id="party-draft-ready" class="party-draft-visually-hidden">후원 참여가 가능한 파티입니다.</span>
         </div>
 
         <section id="party-donation-live" class="party-donation-live" aria-label="파티 후원" hidden>
@@ -901,17 +884,38 @@
           <div id="party-donation-live-review" hidden></div>
         </section>
 
-        <div class="party-end-actions pt-2 flex gap-2">
-          <button type="button" id="btn-party-start" class="hidden party-start-button w-full" disabled onclick="startPartySubmit()" aria-describedby="party-start-unavailable">파티 시작하기</button>
-          <div id="party-donation-actions" class="hidden">
-            <button type="button" id="party-draft-trigger" disabled aria-haspopup="dialog">파티 후원 설정</button>
-            <span id="party-draft-ready" class="party-draft-visually-hidden">후원 참여가 가능한 파티입니다.</span>
-          </div>
-          <button type="button" id="btn-party-exit" class="w-full py-1.5 rounded-xl bg-rose-950/60 hover:bg-rose-900/70 border border-rose-700/60 text-rose-300 text-[11.5px] font-bold cursor-pointer transition-colors">
-            파티 종료
+        <div id="party-roster" class="party-card">
+          <button type="button" id="party-stack" hidden aria-expanded="false" aria-controls="party-roster-list" onclick="togglePartyRoster()">
+            <span>파티원 <span id="party-stack-count"></span></span>
+            <span id="party-stack-faces" aria-hidden="true"></span>
+            <span class="party-stack-label"><span id="party-stack-action">목록 보기</span><span class="party-stack-arrow" aria-hidden="true"></span></span>
           </button>
+          <div id="party-roster-list">
+            <h3 class="party-roster-heading">파티원 <span><span id="party-member-count">1</span>명</span></h3>
+            <div id="party-member-list" class="party-member-list space-y-1"></div>
+            <p id="party-remove-unavailable" class="party-remove-note" hidden>일부 게스트의 정보를 불러오지 못했습니다. 새로고침한 뒤 다시 확인해 주세요.</p>
+          </div>
         </div>
-        <p id="party-start-unavailable" class="hidden pt-1 text-[10.5px] text-slate-400">파티를 시작하려면 게스트가 1명 이상 필요합니다.</p>
+
+        <div id="party-host-controls" class="hidden party-card">
+          <div class="party-card-heading">
+            <label for="field-party-invite-url">초대 링크</label>
+            <button type="button" id="btn-party-reissue-token" onclick="reissuePartyInviteToken()" class="party-plain-button" title="새 초대 링크 발급">재발급</button>
+          </div>
+          <input type="password" id="field-party-invite-url" readonly class="chzzk-input select-all" placeholder="초대 링크 불러오는 중..." />
+          <div class="party-button-row">
+            <button type="button" id="btn-party-invite-mask" onclick="togglePartyInviteLinkVisibility()" class="party-reissue-button" title="초대 링크 보기">
+              <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+              <span>보기</span>
+            </button>
+            <button type="button" onclick="copyFieldValue('field-party-invite-url', '초대 링크')" class="party-reissue-button">
+              <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M5 16a2 2 0 0 1-2-2V5c0-1.1.9-2 2-2h9a2 2 0 0 1 2 2"/></svg>
+              복사
+            </button>
+          </div>
+        </div>
+
+        <button type="button" id="btn-party-exit" class="party-exit-button">파티 종료</button>
       </div>
     </div>
     <dialog id="party-donation-draft" class="party-donation-draft" aria-labelledby="party-draft-title">
@@ -1083,6 +1087,18 @@
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#5A6577" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
     </div>
+    <div class="remote-controls grid grid-cols-3 gap-1.5 flex-shrink-0">
+      <button type="button" id="btn-remote-skip" onclick="skipTTS()" class="py-2 px-1.5 rounded-xl font-bold text-xs transition-colors cursor-pointer flex items-center justify-center gap-1">
+        <span>⏭️</span> <span>TTS 넘기기</span>
+      </button>
+      <button type="button" onclick="togglePauseAlert()" id="btn-remote-pause-alert" class="py-2 px-1.5 rounded-xl bg-[#1E1936] hover:bg-[#28214A] border border-[#5C3BFF]/40 text-[#C4B5FD] font-bold text-xs transition-colors cursor-pointer flex items-center justify-center gap-1">
+        <span id="icon-remote-pause">⏸️</span> <span id="text-remote-pause">알림 정지</span>
+      </button>
+      <button type="button" onclick="openRemoteVolumeDrawer()" id="btn-remote-vol-open" class="py-2 px-1.5 rounded-xl bg-[#161F2E] hover:bg-[#1E2A3D] border border-[#243044] hover:border-[#00FFA3]/50 text-slate-200 hover:text-[#00FFA3] font-bold text-xs transition-colors cursor-pointer flex items-center justify-center gap-1">
+        <span>🔊</span> <span>볼륨</span>
+      </button>
+    </div>
+
     <div id="remote-liquid-tabs" class="liquid-tab-group">
       <div class="liquid-pill"></div>
       <button type="button" id="remote-tab-btn-all" onclick="switchRemoteTab('all')" class="liquid-tab-btn active">전체</button>
@@ -1177,19 +1193,6 @@
           </div>
         </div>
       </div>
-    </div>
-
-    <!-- 하단 고정 제어 3버튼 ([⏭️ TTS 넘기기], [⏸️ 알림 정지], [🔊 볼륨]) -->
-    <div class="remote-controls grid grid-cols-3 gap-1.5 pt-1.5 border-t border-[#1E2738] flex-shrink-0">
-      <button type="button" id="btn-remote-skip" onclick="skipTTS()" class="py-2 px-1.5 rounded-xl font-bold text-xs transition-colors cursor-pointer flex items-center justify-center gap-1">
-        <span>⏭️</span> <span>TTS 넘기기</span>
-      </button>
-      <button type="button" onclick="togglePauseAlert()" id="btn-remote-pause-alert" class="py-2 px-1.5 rounded-xl bg-[#1E1936] hover:bg-[#28214A] border border-[#5C3BFF]/40 text-[#C4B5FD] font-bold text-xs transition-colors cursor-pointer flex items-center justify-center gap-1">
-        <span id="icon-remote-pause">⏸️</span> <span id="text-remote-pause">알림 정지</span>
-      </button>
-      <button type="button" onclick="openRemoteVolumeDrawer()" id="btn-remote-vol-open" class="py-2 px-1.5 rounded-xl bg-[#161F2E] hover:bg-[#1E2A3D] border border-[#243044] hover:border-[#00FFA3]/50 text-slate-200 hover:text-[#00FFA3] font-bold text-xs transition-colors cursor-pointer flex items-center justify-center gap-1">
-        <span>🔊</span> <span>볼륨</span>
-      </button>
     </div>
 
     <!-- 2-Layer 볼륨 슬라이드 오버레이 (어두운 백드롭 + 적응형 서랍) -->
@@ -1573,7 +1576,7 @@
             <label class="remote-preference"><span>상단 후원 알림<small>리모컨 밖에서 새 후원 표시</small></span>
               <span class="toggle-switch"><input type="checkbox" id="toggle-donation-banner" checked onchange="saveRemotePreference(this,'donation_banner')"><span class="toggle-slider"></span></span>
             </label>
-            <label class="remote-preference"><span>새 메시지 테두리 점등<small>리모컨에서 새 카드만 세 번 점등</small></span>
+            <label class="remote-preference"><span>새 메시지 강조<small>리모컨에서 새 카드의 왼쪽 표시만 세 번 점등</small></span>
               <span class="toggle-switch"><input type="checkbox" id="toggle-remote-card-pulse" checked onchange="saveRemotePreference(this,'remote_card_pulse')"><span class="toggle-slider"></span></span>
             </label>
           </div>
@@ -2103,25 +2106,24 @@ SOFTWARE.</div>
   <div id="modal-dsetting-chat" class="donation-detail hidden" data-mode="chat">
     <div class="frame" role="dialog" aria-modal="true" aria-label="채팅 후원 설정">
       <header>
-        <h2><span class="mark" data-kind="chat" aria-hidden="true">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2Z" fill="#FFFFFF"/><circle cx="8" cy="11" r="1.25" fill="#22C55E"/><circle cx="12" cy="11" r="1.25" fill="#22C55E"/><circle cx="16" cy="11" r="1.25" fill="#22C55E"/></svg></span>채팅 후원 설정</h2>
-        <button type="button" class="x" aria-label="닫기">
-          <svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg>
+        <h2><span class="donation-icon" data-kind="chat" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#donation-symbol-chat"/></svg></span>채팅 후원 설정</h2>
+        <button type="button" class="x quick-panel-close" aria-label="후원 목록으로 돌아가기" title="후원 목록으로 돌아가기 (Esc)">
+          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"><path d="m6 6 12 12M6 18 18 6"/></svg>
         </button>
       </header>
       <div class="failures" hidden></div>
       <p class="loading" role="status">설정을 불러오는 중…</p>
       <main hidden>
         <section>
-          <h3>
-          <label for="dsetting-chat-min-amount">최소 후원 금액</label></h3>
-          <div class="chatvalue"><span class="field">
-            <input id="dsetting-chat-min-amount" data-key="min" type="text" inputmode="numeric" autocomplete="off" aria-label="최소 후원 금액" aria-describedby="dsetting-chat-min-amount-error"><i>치즈</i></span>
-            <button type="button" class="save">금액 저장</button>
-          </div>
+          <label class="line" for="dsetting-chat-min-amount"><span>최소 후원 금액</span>
+            <span class="field"><input id="dsetting-chat-min-amount" data-key="min" type="text" inputmode="numeric" autocomplete="off" aria-label="최소 후원 금액" aria-describedby="dsetting-chat-min-amount-error"><i>치즈</i></span>
+          </label>
           <p id="dsetting-chat-min-amount-error" hidden class="err" role="alert"></p>
           <div class="chatstatus"><span class="state" role="status"></span>
-            <button type="button" class="restore">되돌리기</button>
+            <div class="actions">
+              <button type="button" class="restore">되돌리기</button>
+              <button type="button" class="save">금액 저장</button>
+            </div>
           </div>
         </section>
         <section>
@@ -2150,10 +2152,9 @@ SOFTWARE.</div>
   <div id="modal-dsetting-video" class="donation-detail hidden" data-mode="video">
     <div class="frame" role="dialog" aria-modal="true" aria-label="영상 후원 설정">
       <header>
-        <h2><span class="mark" data-kind="video" aria-hidden="true">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="#FFFFFF"><path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4Z"/></svg></span>영상 후원 설정</h2>
-        <button type="button" class="x" aria-label="닫기">
-          <svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg>
+        <h2><span class="donation-icon" data-kind="video" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#donation-symbol-video"/></svg></span>영상 후원 설정</h2>
+        <button type="button" class="x quick-panel-close" aria-label="후원 목록으로 돌아가기" title="후원 목록으로 돌아가기 (Esc)">
+          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"><path d="m6 6 12 12M6 18 18 6"/></svg>
         </button>
       </header>
       <div class="failures" hidden></div>
@@ -2173,8 +2174,6 @@ SOFTWARE.</div>
             <input id="dsetting-video-max-duration" data-key="duration" type="text" inputmode="numeric" autocomplete="off" aria-label="최대 재생 시간" aria-describedby="dsetting-video-max-duration-error"><i>초</i></span>
           </label>
           <p id="dsetting-video-max-duration-error" hidden class="err" role="alert"></p>
-        </section>
-        <section>
           <label class="switch"><span>영상 자동 재생</span>
             <input type="checkbox" id="dsetting-video-autoplay" role="switch" data-key="auto" aria-label="영상 자동 재생"><span class="track"></span>
           </label>
@@ -2220,10 +2219,9 @@ SOFTWARE.</div>
   <div id="modal-dsetting-mission" class="donation-detail hidden" data-mode="mission">
     <div class="frame" role="dialog" aria-modal="true" aria-label="미션 후원 설정">
       <header>
-        <h2><span class="mark" data-kind="mission" aria-hidden="true">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8.5" stroke="#FFFFFF" stroke-width="2"/><circle cx="12" cy="12" r="4.5" stroke="#FFFFFF" stroke-width="2"/><circle cx="12" cy="12" r="1.6" fill="#FFFFFF"/></svg></span>미션 후원 설정</h2>
-        <button type="button" class="x" aria-label="닫기">
-          <svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg>
+        <h2><span class="donation-icon" data-kind="mission" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#donation-symbol-mission"/></svg></span>미션 후원 설정</h2>
+        <button type="button" class="x quick-panel-close" aria-label="후원 목록으로 돌아가기" title="후원 목록으로 돌아가기 (Esc)">
+          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"><path d="m6 6 12 12M6 18 18 6"/></svg>
         </button>
       </header>
       <div class="failures" hidden></div>
@@ -2237,18 +2235,16 @@ SOFTWARE.</div>
         </section>
         <section>
           <h3>미션 실패 시 응원금</h3>
-          <div class="line">
-            <label for="dsetting-mission-fail-rate">전환 비율<small class="range-info">10~90%</small>
-            </label>
-            <div class="step">
+          <div class="rate-label"><label for="dsetting-mission-fail-rate">전환 비율</label> 10~90%</div>
+          <div class="step">
               <button type="button" data-shift="-5" aria-label="비율 5%p 낮추기">
                 <svg width="14" height="14" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M5 12h14"/></svg>
               </button>
-              <input id="dsetting-mission-fail-rate" inputmode="numeric" type="text" data-key="rate" aria-label="미션 실패 시 응원 전환 비율" aria-describedby="dsetting-mission-fail-rate-error"><i>%</i>
+              <input id="dsetting-mission-range" type="range" min="10" max="90" step="5" aria-label="응원금 전환 비율 조절">
               <button type="button" data-shift="5" aria-label="비율 5%p 올리기">
                 <svg width="14" height="14" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>
               </button>
-            </div>
+              <span><input id="dsetting-mission-fail-rate" inputmode="numeric" type="text" data-key="rate" aria-label="미션 실패 시 응원 전환 비율" aria-describedby="dsetting-mission-fail-rate-error"><i>%</i></span>
           </div>
           <p id="dsetting-mission-fail-rate-error" hidden class="err" role="alert"></p>
           <div class="example" aria-live="polite"></div>
@@ -2272,10 +2268,9 @@ SOFTWARE.</div>
   <div id="modal-dsetting-sub" class="donation-detail hidden" data-mode="sub">
     <div class="frame" role="dialog" aria-modal="true" aria-label="구독 알림 설정">
       <header>
-        <h2><span class="mark" data-kind="sub" aria-hidden="true">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="#FFFFFF"><path d="M12 2.5 14.9 8.4l6.5.9-4.7 4.6 1.1 6.5L12 17.3l-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9L12 2.5Z"/></svg></span>구독 알림 설정</h2>
-        <button type="button" class="x" aria-label="닫기">
-          <svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg>
+        <h2><span class="donation-icon" data-kind="sub" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#donation-symbol-sub"/></svg></span>구독 알림 설정</h2>
+        <button type="button" class="x quick-panel-close" aria-label="후원 목록으로 돌아가기" title="후원 목록으로 돌아가기 (Esc)">
+          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"><path d="m6 6 12 12M6 18 18 6"/></svg>
         </button>
       </header>
       <div class="failures" hidden></div>
@@ -2312,7 +2307,7 @@ SOFTWARE.</div>
   </div>
 
   <!-- ===== 내 채널 컴팩트 마이페이지 모달 ===== -->
-  <div id="modal-mypage" class="fixed inset-0 flex items-center justify-center p-2.5 hidden" onclick="if(event.target===this) closeMyPageModal()">
+  <div id="modal-mypage" class="fixed inset-0 flex items-center justify-center p-2.5 hidden" onclick="if(event.target===this) closeMyPageModal({ back: true })">
     <div id="mypage-modal-card" role="dialog" aria-modal="true" aria-label="마이페이지">
       <header class="mp-topline">
         <img id="mypage-avatar" alt="" hidden>

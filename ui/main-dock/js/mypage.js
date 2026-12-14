@@ -328,7 +328,7 @@
     card.querySelector('[data-act=close]').focus({ preventScroll: true });
   }
 
-  window.openMyPageModal = () => {
+  window.openMyPageModal = (fromMenu = false) => {
     if (view || !checkLoginGuard('내 채널 마이페이지')) return;
     if (!userChannelId) {
       showToast('채널을 확인한 후 다시 열어 주세요.', 'warn');
@@ -336,13 +336,14 @@
     }
     modal.classList.remove('hidden');
     start(userChannelId);
+    view.fromMenu = fromMenu;
   };
 
   window.myPageAccountChanged = channel => {
     if (view && view.channel !== channel) start(channel);
   };
 
-  window.closeMyPageModal = ({ escape = false } = {}) => {
+  window.closeMyPageModal = ({ escape = false, back = false } = {}) => {
     if (!view) return;
     if (escape && view.tab === 'revenue' && view.help) {
       view.help = false;
@@ -350,20 +351,25 @@
       panel.querySelector('[data-act=help]')?.focus({ preventScroll: true });
       return;
     }
+    const restoreMenu = view.fromMenu && (escape || back);
     view = null;
     modal.classList.add('hidden');
     panel.replaceChildren();
     avatar.removeAttribute('src');
     document.getElementById('mypage-name').textContent = '';
     renderHeader();
-    document.getElementById('header-live-icon')?.focus({ preventScroll: true });
+    if (restoreMenu) {
+      openMenuDrawer('menu-item-mypage');
+    } else {
+      document.getElementById('header-live-icon')?.focus({ preventScroll: true });
+    }
   };
 
   card.addEventListener('click', event => {
     const el = event.target.closest('button');
     if (!el || !view || el.disabled) return;
     const action = el.dataset.act;
-    if (action === 'close') return closeMyPageModal();
+    if (action === 'close') return closeMyPageModal({ back: true });
     if (!view.channel || !current(view)) return;
     if (el.dataset.tab) return selectTab(el.dataset.tab);
     if (action === 'studio') {

@@ -578,15 +578,13 @@
       const tools = document.getElementById('stream-title-tools');
       const buttons = document.getElementById('stream-option-buttons');
       const replay = document.getElementById('replay-picker-wrap');
-      const clock = document.getElementById('stream-elapsed-badge');
       const focused = document.activeElement;
       if (split) {
         tools.append(replay);
         document.getElementById('stream-title').append(buttons);
-        document.getElementById('header-viewer-count').before(clock);
       } else {
         buttons.prepend(replay);
-        tools.append(clock, buttons);
+        tools.append(buttons);
       }
       view.classList.toggle('split-stream-options', split);
       if (buttons.contains(focused) || replay.contains(focused)) focused.focus({ preventScroll: true });
@@ -706,18 +704,22 @@
         }
       };
 
-      loadThumbToCrop(currentLiveSetting.defaultThumbnailImageUrl);
+      const initialThumb = currentLiveSetting.defaultThumbnailImageUrl || '';
+      const initialChannel = userChannelId;
+      loadThumbToCrop(initialThumb);
       modal.classList.remove('hidden');
+      if (document.getElementById('btn-thumbnail')?.classList.contains('border-dirty')) return;
 
       try {
         const res = await chzzkApi.getBroadcast();
         if (res.ok) {
           const data = await res.json();
           const content = data ? (data.content || data) : null;
-          if (content) {
+          if (content && initialChannel === userChannelId && initialThumb === (currentLiveSetting.defaultThumbnailImageUrl || '') && !currentCropObjectUrl) {
             const latestThumb = content.defaultThumbnailImageUrl || null;
             if (latestThumb !== currentLiveSetting.defaultThumbnailImageUrl) {
               currentLiveSetting.defaultThumbnailImageUrl = latestThumb;
+              if (savedBroadcastBaseline) savedBroadcastBaseline.thumbnail = latestThumb || '';
               updateThumbnailToolbarButton();
               if (!modal.classList.contains('hidden')) {
                 loadThumbToCrop(latestThumb);

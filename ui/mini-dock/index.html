@@ -12,59 +12,136 @@
   <style>
     * { box-sizing: border-box; }
     html, body {
-      background: #080A0D;
-      color: #E2E8F0;
       margin: 0;
-      padding: 0;
       width: 100%;
       height: 100%;
-      overflow: hidden;
-      font-size: 11px;
+      background: var(--dock-canvas) !important;
+      color: var(--dock-ink);
+      font-size: 12px;
     }
+    body {
+      container-type: inline-size;
+      display: flex;
+      flex-direction: column;
+      padding: 2px 0 7px;
+      overflow-y: auto;
+    }
+    .mini-frame {
+      position: relative;
+      width: 100%;
+      margin-block: auto;
+      padding: 8px 9px;
+      border: 1px solid var(--dock-line);
+      border-radius: 10px;
+    }
+    .mini-frame.state-loading { border-color: #fbbf24; }
+    .mini-frame.state-error { border-color: #fb7185; }
+    .mini-frame.state-connected { border-color: #4ee5aa; }
 
-    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; } }
-
-    .mini-btn {
-      height: 24px;
-      padding: 0 7px;
-      border-radius: 6px;
-      display: inline-flex;
+    #mini-controls-rows {
+      display: grid;
+      grid-template-columns: repeat(2,minmax(0,1fr));
       align-items: center;
-      gap: 4px;
-      font-size: 10.5px;
+      gap: 6px;
       font-weight: 600;
-      transition: all 0.15s ease;
-      cursor: pointer;
-      border: 1px solid #1E2738;
-      background: #121721;
-      color: #CBD5E1;
       white-space: nowrap;
     }
-    .mini-btn:hover {
-      background: #1A2233;
-      border-color: #334155;
-      color: #FFF;
+    #mini-controls-rows h2 { margin: 0; font-size: 12px; font-weight: 700; }
+    .mini-actions, .mini-layout, .mini-control, .mini-actions button {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
+    }
+    .mini-control, .mini-actions button {
+      border: 1px solid var(--dock-line);
+      border-radius: 7px;
+      background: var(--dock-panel);
+      cursor: pointer;
+      color: var(--dock-ink);
+      transition: background-color .15s, border-color .15s;
+    }
+    .mini-actions {
+      grid-column: 1 / -1;
+      justify-content: flex-end;
+    }
+    .mini-actions h2 { margin-right: auto !important; }
+    .mini-actions button { height: 30px; padding: 0 6px; justify-content: center; }
+    .mini-control { height: 36px; justify-content: space-between; padding-inline: 8px; }
+    .mini-group-title {
+      grid-column: 1 / -1;
+      border-top: 1px solid var(--dock-line);
+      padding-top: 7px;
+      margin-top: 3px !important;
+    }
+    .mini-layout {
+      border: 1px solid var(--dock-line);
+      padding: 2px;
+      border-radius: 8px;
+      gap: 1px;
+    }
+    .mini-layout button, #mini-refresh { background: transparent; border-color: transparent; color: var(--dock-muted); }
+    .mini-layout button { height: 24px; border-radius: 5px; }
+    .mini-layout button[aria-pressed="true"] {
+      color: var(--dock-ink);
+      background: var(--dock-hover);
+      border-color: var(--dock-line);
+    }
+    .mini-actions button:hover, #mini-refresh:hover, .mini-control:not(.mini-sub-locked):hover {
+      background: var(--dock-hover);
+      color: var(--dock-ink);
+    }
+    .mini-actions button:focus-visible, .mini-control:focus-within {
+      outline: 2px solid var(--dock-accent);
+      outline-offset: 1px;
+    }
+    #select-slow { background: transparent; color: inherit; text-align: right; outline: 0; cursor: pointer; }
+    #select-slow option { background: var(--dock-panel); color: var(--dock-ink); }
+    #mini-frame .toggle-slider { background: #737e90; border-color: transparent; }
+    #mini-frame .toggle-slider::before { background: #fff !important; }
+    #mini-frame input:checked + .toggle-slider { background: #059669 !important; border-color: transparent !important; box-shadow: none; }
+    html[data-theme="light"] #mini-frame input:checked + .toggle-slider { background: var(--dock-accent) !important; }
+    .mini-sub-locked .toggle-switch { display: none; }
+    @container (min-width: 470px) {
+      #mini-controls-rows[data-layout="wide"] {
+        grid-template-columns: 34px repeat(4,minmax(0,1fr));
+        grid-template-areas: "chat emoji slow popup tools" "donation . . . .";
+      }
+      [data-layout="wide"] .mini-actions { display: contents; }
+      [data-layout="wide"] .mini-actions h2 { grid-area: chat; }
+      [data-layout="wide"] #mini-popup { grid-area: popup; height: 36px; }
+      [data-layout="wide"] .mini-adjust { grid-area: tools; }
+      [data-layout="wide"] .mini-group-title { grid-area: donation; border: 0; margin: 0 !important; padding: 0; }
+      [data-layout="wide"] .mini-layout { margin-left: auto; }
+      [data-layout="wide"] .mini-layout button { height: 30px; }
+      [data-layout="wide"] #mini-refresh { height: 36px; width: 34px; border-color: var(--dock-line); }
+    }
+    .mini-adjust { display: flex; align-items: center; gap: 4px; }
+    @container (min-width: 470px) and (max-width: 670px) {
+      [data-layout="wide"] .mini-layout button { width: 28px; }
+      [data-layout="wide"] .mini-layout button span { display: none; }
+      [data-layout="wide"] #mini-refresh { width: 27px; padding: 0; }
+      [data-layout="wide"] .mini-adjust { gap: 2px; }
+    }
+    @container (max-width: 548px) {
+      [data-layout="wide"] .mini-control { padding-inline: 4px; gap: 2px; font-size: 11px; }
+    }
+    @container (max-width: 265px) {
+      .mini-frame { padding: 6px; }
+      .mini-control { padding-inline: 4px; gap: 2px; font-size: 11px; }
+      .mini-actions button { padding-inline: 4px; }
+      .mini-layout button svg { display: none; }
+    }
+    @container (max-width: 222px) {
+      #mini-controls-rows { grid-template-columns: 1fr; }
+      #mini-popup span { display: none; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
     }
 
-    .mini-select {
-      height: 24px;
-      background: #0B0F15;
-      border: 1px solid #1E2738;
-      border-radius: 6px;
-      color: #CBD5E1;
-      font-size: 10.5px;
-      padding: 0 18px 0 6px;
-      outline: none;
-      cursor: pointer;
-      appearance: none;
-      -webkit-appearance: none;
-      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8' fill='%2364748B' viewBox='0 0 16 16'%3E%3Cpath d='M8 11.5l-5-5h10l-5 5z'/%3E%3C/svg%3E");
-      background-repeat: no-repeat;
-      background-position: right 5px center;
-    }
-    .mini-select:focus {
-      border-color: #00FFA3;
-    }
+
+
 
     /* 토스트 메시지 */
     #mini-toast {
@@ -93,34 +170,6 @@
     #mini-toast.warn { background: #1C1810; color: #FFB84D; border: 1px solid rgba(255, 184, 77, 0.4); }
     #mini-toast.error { background: #1C1014; color: #FF4D6A; border: 1px solid rgba(255, 77, 106, 0.4); }
 
-    /* 연결 상태 테두리 & 하단 선 끊김(Cutout) 상태 라벨 */
-    .mini-frame {
-      position: relative;
-      border: 1.5px solid rgba(148, 163, 184, 0.22);
-      border-radius: 10px;
-      padding: 5px 7px 9px;
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      transition: border-color 0.25s ease, box-shadow 0.25s ease;
-      min-width: 0;
-      flex: none;
-      margin-block: auto;
-    }
-    .mini-frame.state-idle {
-      border-color: rgba(148, 163, 184, 0.22);
-    }
-    .mini-frame.state-loading {
-      border-color: rgba(245, 158, 11, 0.72);
-    }
-    .mini-frame.state-error {
-      border-color: #F43F5E;
-      box-shadow: 0 0 8px rgba(244, 63, 94, 0.22);
-    }
-    .mini-frame.state-connected {
-      border-color: #00FFA3;
-      box-shadow: 0 0 8px rgba(0, 255, 163, 0.22);
-    }
     .mini-frame-label {
       position: absolute;
       bottom: -7px;
@@ -132,7 +181,7 @@
       line-height: 12px;
       letter-spacing: -0.01em;
       white-space: nowrap;
-      background: #080A0D;
+      background: var(--dock-canvas);
       border-radius: 4px;
       pointer-events: none;
     }
@@ -150,141 +199,87 @@
       opacity: 0.45;
       cursor: not-allowed !important;
     }
-    .mini-donation-group {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      padding: 2px 5px;
-      border-radius: 7px;
-      background: #0C1018;
-      border: 1px solid #1E2738;
-    }
-    body { container-type: inline-size; }
-    body.justify-center { justify-content: flex-start; padding-block: 1px 6px; overflow-y: auto; }
-    #mini-controls-rows :is(label, button) { transition-property: color, border-color, background-color; }
-    @container (max-width: 405px) {
-      .mini-frame { padding: 1px 4px 4px; }
-      #mini-controls-rows { gap: 2px; }
-      #mini-controls-rows > div:first-child { gap: 3px; justify-content: space-between; }
-      #mini-controls-rows > div:first-child > div:not([title]) { display: none; }
-      #mini-controls-rows > div:first-child > button:first-child { width: 22px; height: 22px; }
-      #mini-controls-rows label, #mini-controls-rows div[title] { padding: 0 3px; }
-      .mini-select { height: 20px; padding-inline: 3px 12px; background-position: right 2px center; }
-      .mini-btn { height: 22px; padding-inline: 4px; gap: 2px; }
-      .mini-donation-group {
-        display: grid;
-        grid-template-columns: auto repeat(2, minmax(0, 1fr));
-        width: 100%;
-        padding: 1px 3px;
-        gap: 2px 4px;
-      }
-      .mini-donation-group > span { grid-row: span 2; align-self: stretch; display: flex; align-items: center; }
-      .mini-donation-group .toggle-switch { margin-left: auto; }
-    }
-    @container (max-width: 306px) {
-      #mini-controls-rows label > span:first-child, #mini-controls-rows div[title] > span:first-child { display: none; }
-      #mini-controls-rows label, #mini-controls-rows div[title] { padding-inline: 2px; gap: 2px; }
-    }
-    @container (max-width: 250px) {
-      .mini-btn { width: 22px; justify-content: center; }
-      .mini-btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-    }
   </style>
 </head>
-<body class="flex flex-col justify-center px-1.5 pt-1 pb-2.5 overflow-x-auto overflow-y-hidden select-none">
+<body class="select-none">
 
   <div id="mini-frame" class="mini-frame state-idle">
-    <div id="mini-controls-rows" class="flex flex-col gap-1">
-  <!-- [1열] 새로고침 + 이모티콘 전용 + 저속 모드 + 채팅창 열기 -->
-  <div class="flex items-center gap-1.5 flex-shrink-0">
-    <button onclick="fetchAllStatus(false, { manual: true })" class="w-6 h-6 rounded-md bg-[#121721] border border-[#1E2738] hover:border-[#00FFA3]/50 text-slate-400 hover:text-[#00FFA3] flex items-center justify-center transition-all cursor-pointer shrink-0" title="상태 즉시 동기화">
-      <svg id="sync-icon" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
-    </button>
+    <div id="mini-controls-rows" data-layout="compact">
+      <div class="mini-actions">
+        <h2>채팅</h2>
+        <button type="button" id="mini-popup" onclick="openChatWebview()" aria-label="채팅창 열기" title="채팅창 열기">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+          <span>채팅창</span>
+        </button>
+        <div class="mini-adjust">
+          <button type="button" id="mini-refresh" onclick="fetchAllStatus(false, { manual: true })" aria-label="새로고침" title="새로고침">
+            <svg id="sync-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
+          </button>
+          <div class="mini-layout" role="group" aria-label="미니 독 배치">
+            <button type="button" data-layout-choice="compact" aria-pressed="true" aria-label="세로 배치" title="세로 배치"><svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5h11v15h-11ZM5 7.5h10M5 12.5h10"/></svg><span>세로</span></button>
+            <button type="button" data-layout-choice="wide" aria-pressed="false" aria-label="가로 배치" title="가로 배치"><svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M2 4.5h16v11H2ZM2 10h16"/></svg><span>가로</span></button>
+          </div>
+        </div>
+      </div>
 
-    <div class="w-[1px] h-3.5 bg-[#1E2636] shrink-0"></div>
 
-    <!-- 이모티콘 전용 모드 -->
-    <label class="flex items-center gap-1 cursor-pointer bg-[#121721] px-1.5 py-0.5 rounded-md border border-[#1E2738] hover:border-slate-600 transition-all shrink-0" title="이모티콘 전용 모드 (텍스트 도배 방지)">
-      <span class="text-xs">😀</span>
-      <span class="text-[10px] font-semibold text-slate-300">이모티콘만</span>
-      <span class="toggle-switch toggle-switch--sm ml-0.5">
-        <input type="checkbox" id="toggle-emoji" onchange="updateEmojiMode(this.checked)">
-        <span class="toggle-slider"></span>
-      </span>
-    </label>
+      <label class="mini-control" title="이모티콘 전용 모드 (텍스트 도배 방지)">
+        <span>이모티콘만</span>
+        <span class="toggle-switch toggle-switch--sm">
+          <input type="checkbox" id="toggle-emoji" onchange="updateEmojiMode(this.checked)">
+          <span class="toggle-slider"></span>
+        </span>
+      </label>
+      <label class="mini-control" title="저속 모드 (채팅 재전송 간격)">
+        <span>저속</span>
+        <select id="select-slow" onchange="updateSlowMode(Number(this.value))">
+          <option value="0">OFF</option>
+          <option value="3">3초</option>
+          <option value="5">5초</option>
+          <option value="10">10초</option>
+          <option value="30">30초</option>
+          <option value="60">1분</option>
+          <option value="120">2분</option>
+          <option value="300">5분</option>
+        </select>
+      </label>
+      <h2 class="mini-group-title">후원</h2>
 
-    <!-- 저속 모드 셀렉트 -->
-    <div class="flex items-center gap-1 bg-[#121721] px-1.5 py-0.5 rounded-md border border-[#1E2738] shrink-0" title="저속 모드 (채팅 재전송 딜레이)">
-      <span class="text-xs">⏱️</span>
-      <span class="text-[10px] font-semibold text-slate-300">저속</span>
-      <select id="select-slow" class="mini-select" onchange="updateSlowMode(Number(this.value))">
-        <option value="0">OFF</option>
-        <option value="3">3초</option>
-        <option value="5">5초</option>
-        <option value="10">10초</option>
-        <option value="30">30초</option>
-        <option value="60">1분</option>
-        <option value="120">2분</option>
-        <option value="300">5분</option>
-      </select>
-    </div>
 
-    <div class="w-[1px] h-3.5 bg-[#1E2636] shrink-0"></div>
 
-    <!-- 채팅창 독립 웹뷰 열기 -->
-    <button onclick="openChatWebview()" class="mini-btn hover:border-[#00FFA3]/50 text-slate-300 hover:text-[#00FFA3] shrink-0" title="실시간 채팅창 독립 팝업 열기">
-      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
-      <span>채팅창</span>
-    </button>
-  </div>
 
-  <!-- [2열] 후원 전용 그룹 (채팅, 영상, 미션, 구독) -->
-  <div class="flex items-center flex-shrink-0">
-    <div class="mini-donation-group flex-shrink-0">
-      <span class="text-[9.5px] font-bold text-[#00FFA3] pr-1 border-r border-[#1E2738] shrink-0">후원</span>
-
-      <!-- 채팅 후원 -->
-      <label class="flex items-center gap-1 cursor-pointer bg-[#121721] px-1.5 py-0.5 rounded-md border border-[#1E2738] hover:border-slate-600 transition-all shrink-0" title="채팅 후원 On/Off">
-        <span class="text-xs">💬</span>
-        <span class="text-[10px] font-semibold text-slate-300">채팅</span>
-        <span class="toggle-switch toggle-switch--sm ml-0.5">
+      <label class="mini-control" title="채팅 후원 On/Off">
+        <span>채팅</span>
+        <span class="toggle-switch toggle-switch--sm">
           <input type="checkbox" id="toggle-d-chat" onchange="toggleDonation('CHAT', this.checked)">
           <span class="toggle-slider"></span>
         </span>
       </label>
 
-      <!-- 영상 후원 -->
-      <label class="flex items-center gap-1 cursor-pointer bg-[#121721] px-1.5 py-0.5 rounded-md border border-[#1E2738] hover:border-slate-600 transition-all shrink-0" title="영상 후원 On/Off">
-        <span class="text-xs">🎬</span>
-        <span class="text-[10px] font-semibold text-slate-300">영상</span>
-        <span class="toggle-switch toggle-switch--sm ml-0.5">
+      <label class="mini-control" title="영상 후원 On/Off">
+        <span>영상</span>
+        <span class="toggle-switch toggle-switch--sm">
           <input type="checkbox" id="toggle-d-video" onchange="toggleDonation('VIDEO', this.checked)">
           <span class="toggle-slider"></span>
         </span>
       </label>
 
-      <!-- 미션 후원 -->
-      <label class="flex items-center gap-1 cursor-pointer bg-[#121721] px-1.5 py-0.5 rounded-md border border-[#1E2738] hover:border-slate-600 transition-all shrink-0" title="미션 후원 On/Off">
-        <span class="text-xs">🎯</span>
-        <span class="text-[10px] font-semibold text-slate-300">미션</span>
-        <span class="toggle-switch toggle-switch--sm ml-0.5">
+      <label class="mini-control" title="미션 후원 On/Off">
+        <span>미션</span>
+        <span class="toggle-switch toggle-switch--sm">
           <input type="checkbox" id="toggle-d-mission" onchange="toggleDonation('MISSION', this.checked)">
           <span class="toggle-slider"></span>
         </span>
       </label>
 
-      <!-- 구독 알림 (비활성 계정은 잠금 처리) -->
-      <label id="label-d-sub" class="flex items-center gap-1 cursor-pointer bg-[#121721] px-1.5 py-0.5 rounded-md border border-[#1E2738] hover:border-slate-600 transition-all shrink-0" title="구독 알림 On/Off">
-        <span class="text-xs">⭐</span>
-        <span class="text-[10px] font-semibold text-slate-300">구독</span>
-        <span id="lock-d-sub" style="display:none;" class="text-[9px]">🔒</span>
-        <span class="toggle-switch toggle-switch--sm ml-0.5">
+      <label id="label-d-sub" class="mini-control" title="구독 알림 On/Off">
+        <span>구독 알림</span>
+        <svg id="lock-d-sub" width="14" height="14" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none" style="display:none;" aria-label="잠김"><path d="M7 10V7a5 5 0 0 1 10 0v3"/><rect x="4" y="10" width="16" height="11" rx="2"/></svg>
+        <span class="toggle-switch toggle-switch--sm">
           <input type="checkbox" id="toggle-d-sub" onchange="toggleDonation('subscription', this.checked)">
           <span class="toggle-slider"></span>
         </span>
       </label>
-    </div>
-  </div>
     </div>
     <span id="mini-status-label" class="mini-frame-label" role="status" aria-live="polite"></span>
   </div>
@@ -580,8 +575,26 @@
       connectDockEvents(null, onMiniChatMode);
     }
 
-    // 초기 로드
+    function setMiniLayout(layout) {
+      document.getElementById('mini-controls-rows').dataset.layout = layout;
+      document.querySelectorAll('[data-layout-choice]').forEach(btn => {
+        btn.setAttribute('aria-pressed', String(btn.dataset.layoutChoice === layout));
+      });
+    }
+
+    // 최초 실행만 가로 폭을 참고하고 이후에는 이 독에서 선택한 배치를 따른다.
     window.addEventListener('DOMContentLoaded', () => {
+      let layout;
+      try { layout = localStorage.getItem('chzzk_mini_layout'); } catch {}
+      setMiniLayout(layout === 'wide' || layout === 'compact' ? layout : window.innerWidth >= 470 ? 'wide' : 'compact');
+      document.querySelectorAll('[data-layout-choice]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const next = btn.dataset.layoutChoice;
+          setMiniLayout(next);
+          try { localStorage.setItem('chzzk_mini_layout', next); } catch {}
+          if (next === 'wide' && document.body.clientWidth < 470) showToast('독 너비를 470px 이상으로 늘리면 두 줄로 보여요.', 'warn');
+        });
+      });
       fetchAllStatus();
     });
   </script>

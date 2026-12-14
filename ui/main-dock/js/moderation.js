@@ -114,7 +114,7 @@ document.addEventListener('click', (e) => {
   });
 });
 
-// ===== 우측 슬라이드 도구 메뉴 서랍 & 좌측 플로팅 팝오버 제어 =====
+// ===== 왼쪽 도구 메뉴와 채팅·후원 설정 =====
 const MENU_POPOVER_TRIGGERS = {
   'popover-donations': 'menu-item-donations'
 };
@@ -156,7 +156,15 @@ function layoutQuickMenu() {
     document.getElementById('menu-left-popover')?.classList.contains('hidden') === false;
   document.body?.classList?.toggle('quick-side', side);
   const open = drawer.classList.contains('open');
+  if (open && quick && !side && drawer.contains?.(document.activeElement)) {
+    const chatOpen = document.getElementById('popover-chatmode')?.open;
+    document.getElementById(chatOpen ? 'chat-settings-close' : 'close-quick-donation')?.focus?.({preventScroll:true});
+  }
   drawer.inert = !open || Boolean(quick && !side);
+  for (const id of ['menu-item-chatmode', 'menu-item-donations']) {
+    const button = document.getElementById(id);
+    button?.setAttribute('aria-expanded', String(open && button.classList.contains('is-popover-active')));
+  }
 }
 
 function syncDockBackground(hasOpenPanel) {
@@ -179,12 +187,11 @@ function closeToolPanel(id, toggle) {
   const origin = panel?.dataset?.menuOrigin;
   toggle();
   if (origin && !panel.classList.contains('open')) {
-    openMenuDrawer();
-    document.getElementById(origin)?.focus?.({preventScroll:true});
+    openMenuDrawer(origin);
   }
 }
 
-function openMenuDrawer() {
+function openMenuDrawer(focusId = 'menu-item-chatmode') {
   if (typeof closeAllPopovers === 'function') closeAllPopovers();
   closeMenuLeftPopovers();
   const drawer = document.getElementById('menu-drawer');
@@ -195,7 +202,7 @@ function openMenuDrawer() {
   drawer?.setAttribute('aria-hidden', 'false');
   btn?.setAttribute('aria-expanded', 'true');
   layoutQuickMenu();
-  document.getElementById('menu-item-remote')?.focus?.({preventScroll:true});
+  document.getElementById(focusId)?.focus?.();
   if (typeof updatePanelScrollLock === 'function') updatePanelScrollLock();
 }
 
@@ -259,6 +266,7 @@ function openMenuFeature(feature) {
     return;
   }
   closeMenuDrawer();
+  if (feature === 'mypage') return openMyPageModal(fromDrawer);
   if (feature === 'party') togglePartyPanel();
   else if (feature === 'remote') {
     if (typeof toggleRemotePanel === 'function') toggleRemotePanel();
@@ -291,6 +299,8 @@ function toggleDonationsPopover() {
 
 async function refreshDonationsAndRevenue(silent = false) {
   const icon = document.getElementById('donations-popover-refresh-icon');
+  for (const type of Object.keys(DONATION_TYPES)) setDonationSummary(type);
+  updateDonationDetailButtonsState();
   if (icon) icon.classList.add('animate-spin');
   try {
     await fetchDonationSwitches(silent);
@@ -924,12 +934,14 @@ function applyRemoteFilterColorsToFeedCards(previewKey = null, previewHex = null
     if (typeof hex === 'string' && /^#[0-9a-fA-F]{6}$/.test(hex)) {
       const upper = hex.toUpperCase();
       const fgHex = getAccessibleFilterFgColor(upper, 0.16, 'card');
+      card.style.setProperty('--msg-edge', upper);
       card.style.setProperty('--msg-bg', hexToRgba(upper, 0.10));
       card.style.setProperty('--msg-border', hexToRgba(upper, 0.48));
       card.style.setProperty('--msg-badge-bg', hexToRgba(upper, 0.16));
       card.style.setProperty('--msg-fg', fgHex);
       card.setAttribute('data-custom-colored', 'true');
     } else {
+      card.style.removeProperty('--msg-edge');
       card.style.removeProperty('--msg-bg');
       card.style.removeProperty('--msg-border');
       card.style.removeProperty('--msg-badge-bg');
@@ -1540,7 +1552,7 @@ function resetPartyInviteMask() {
   const btn = document.getElementById('btn-party-invite-mask');
   if (input) input.type = 'password';
   if (btn) {
-    btn.textContent = '보기';
+    (btn.querySelector?.('span') || btn).textContent = '보기';
     btn.title = '초대 링크 보기';
   }
 }
@@ -1612,7 +1624,6 @@ function closePartyPanel(panel = document.getElementById('party-panel'), restore
   stopPartyPolling();
   if (typeof syncPartyDonationDraft === 'function') syncPartyDonationDraft(null, '');
   if (typeof nativePartyDonation !== 'undefined') nativePartyDonation.sync(null, '');
-  resetPartyInviteMask();
   showPartySubView('choose');
   if (restoreFocus) (partyReturnFocus || document.getElementById('btn-menu-drawer'))?.focus({ preventScroll: true });
   partyReturnFocus = null;
@@ -1641,7 +1652,11 @@ function togglePartyPanel() {
   });
 }
 function showPartySubView(step) {
-  if (step !== 'active') closePartyRoster();
+  if (step !== 'active') {
+    closePartyRoster();
+    setPartyNameEditing(false, false);
+    resetPartyInviteMask();
+  }
   ['choose', 'create', 'join', 'active'].forEach(s => {
     document.getElementById(`party-step-${s}`)?.classList.toggle('hidden', s !== step);
   });
@@ -1686,21 +1701,16 @@ function createPartyAvatarNode(member, sizeClass = 'party-avatar-stack-item', fa
 
 function updatePartyToolbarButtonUI(data) {
   const btn = document.getElementById('btn-party-panel');
-  const labelText = document.getElementById('party-btn-text');
-  const badge = document.getElementById('party-btn-count-badge');
   const chip = document.getElementById('channel-party-chip');
   const active = !!(data && data.participating);
   const members = Array.isArray(data?.members) ? data.members : [];
   const count = data ? (data.memberCount || members.length || 1) : 0;
   if (btn) {
-    btn.classList.toggle('party-btn-participating', active);
-    btn.title = active ? (partyStatusCode(data) === 'WAITING' ? '파티 대기 중' : '파티 진행 중') : '파티 만들기 또는 참가';
-  }
-  if (labelText) labelText.textContent = '파티';
-  if (badge) {
-    badge.classList.toggle('hidden', !active);
-    badge.classList.toggle('inline-flex', active);
-    if (active) badge.textContent = `${count}명`;
+    const status = partyStatusCode(data);
+    const running = active && !!status && status !== 'WAITING';
+    btn.classList.toggle('is-party-running', running);
+    const state = running ? '파티 진행 중' : status === 'WAITING' ? '파티 대기 중' : '파티 참여 중';
+    btn.title = active ? state + ' · ' + count + '명' : '파티 만들기 또는 참가';
   }
   if (chip) {
     chip.classList.toggle('hidden', !active);
@@ -1769,7 +1779,7 @@ document.getElementById('party-panel')?.addEventListener('click', event => {
   const control = event.target.closest('button:enabled, .party-mode-choice span');
   if (!control?.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   control.animate([
-    { boxShadow: 'inset 0 0 0 2px var(--party-mint)', filter: 'brightness(1.18)' },
+    { boxShadow: 'inset 0 0 0 2px var(--ui-line)', filter: 'brightness(1.12)' },
     { boxShadow: 'inset 0 0 0 1px transparent', filter: 'brightness(1)' }
   ], { duration: 230 });
 }, true);
@@ -1778,6 +1788,7 @@ function closePartyRoster(restoreFocus = false) {
   const button = document.getElementById('party-stack');
   if (button?.getAttribute('aria-expanded') !== 'true') return false;
   button.setAttribute('aria-expanded', 'false');
+  document.getElementById('party-stack-action').textContent = '목록 보기';
   document.getElementById('party-roster-list').hidden = true;
   if (restoreFocus) button.focus({ preventScroll: true });
   return true;
@@ -1792,6 +1803,7 @@ function togglePartyRoster() {
   list.style.maxHeight = '';
   list.hidden = false;
   button.setAttribute('aria-expanded', 'true');
+  document.getElementById('party-stack-action').textContent = '접기';
   list.scrollTop = 0;
   list.scrollIntoView({ block: 'nearest' });
 }
@@ -1802,7 +1814,7 @@ function updatePartyRoster(data, status, members, count, changed) {
   const phase = document.getElementById('party-phase');
   const compact = !!status && status !== 'WAITING';
   phase.hidden = !status;
-  phase.textContent = compact ? '진행 중' : '대기 중';
+  phase.textContent = compact ? '파티 진행 중' : '시작 대기';
   phase.classList.toggle('running', compact);
   if (changed || !compact) closePartyRoster();
   stack.hidden = !compact;
@@ -1824,7 +1836,7 @@ function updatePartyRoster(data, status, members, count, changed) {
 function renderActivePartyView(data, manualRefresh = false) {
   const countEl = document.getElementById('party-member-count');
   const hostControls = document.getElementById('party-host-controls');
-  const editInput = document.getElementById('input-party-edit-name');
+  const title = document.getElementById('party-active-name');
   const inviteInput = document.getElementById('field-party-invite-url');
   const listEl = document.getElementById('party-member-list');
   const exitBtn = document.getElementById('btn-party-exit');
@@ -1851,13 +1863,18 @@ function renderActivePartyView(data, manualRefresh = false) {
   const count = data.memberCount || members.length || 1;
 
   if (countEl) countEl.textContent = String(count);
-  if (hostControls) hostControls.classList.toggle('hidden', !isHost);
-  if (isHost) {
-    if (editInput && document.activeElement !== editInput) {
-      editInput.value = data.partyName || '';
-    }
-    if (inviteInput) {
-      inviteInput.value = data.inviteUrl || (data.inviteToken ? `https://studio.chzzk.naver.com/party-invite/${data.inviteToken}` : '');
+  if (title) title.textContent = data.partyName || '이름 없는 파티';
+  if (hostControls) {
+    if (!isHost || hostControls.dataset.partyNo !== String(data.partyNo)) setPartyNameEditing(false, false);
+    hostControls.dataset.partyNo = String(data.partyNo);
+    hostControls.classList.toggle('hidden', !isHost);
+    if (waiting) hostControls.hidden = false;
+  }
+  if (inviteInput) {
+    const url = isHost ? data.inviteUrl || (data.inviteToken ? `https://studio.chzzk.naver.com/party-invite/${data.inviteToken}` : '') : '';
+    if (inviteInput.value !== url) {
+      resetPartyInviteMask();
+      inviteInput.value = url;
     }
   }
 
@@ -1920,7 +1937,7 @@ function renderActivePartyView(data, manualRefresh = false) {
       exitBtn.textContent = waiting ? '파티 취소' : '파티 종료';
       exitBtn.onclick = () => endPartySubmit(status);
     } else {
-      exitBtn.textContent = '🚪 파티 나가기';
+      exitBtn.textContent = '파티 나가기';
       exitBtn.onclick = leavePartySubmit;
     }
   }
@@ -2201,10 +2218,10 @@ async function togglePartyInviteLinkVisibility() {
       title: '초대 링크 보기', message: '초대 링크가 화면에 표시돼요.',
       submessage: '방송이나 화면 공유에 노출되지 않는지 확인해 주세요.', confirmText: '링크 보기'
     });
-    if (!ok || !scope.current() || input.value !== link) return;
+    if (!ok || !scope.current() || input.value !== link || document.getElementById('party-host-controls')?.hidden) return;
     input.type = 'text';
     if (button) {
-      button.textContent = '숨기기';
+      button.querySelector('span').textContent = '숨기기';
       button.title = '초대 링크 숨기기';
     }
     input.focus({ preventScroll: true });
@@ -2271,6 +2288,16 @@ async function createPartySubmit() {
   }
 }
 
+function setPartyNameEditing(editing, restoreFocus = true) {
+  const editor = document.getElementById('party-name-editor');
+  if (!editor) return;
+  const input = document.getElementById('input-party-edit-name');
+  if (editing) input.value = currentPartyInfo?.partyName || '';
+  editor.hidden = !editing;
+  document.getElementById('party-name-display').hidden = editing;
+  if (restoreFocus) (editing ? input : document.getElementById('btn-party-name-edit')).focus({ preventScroll: true });
+}
+
 async function renamePartySubmit() {
   if (typeof checkLoginGuard === 'function' && !checkLoginGuard('파티명 변경')) return;
   const input = document.getElementById('input-party-edit-name');
@@ -2283,7 +2310,8 @@ async function renamePartySubmit() {
   try {
     const res = await chzzkApi.renameParty(partyName);
     if (res.ok) {
-      showToast('💾 파티명 변경 완료', 'success', `"${partyName}"`);
+      setPartyNameEditing(false);
+      showToast('파티명 변경 완료', 'success', `"${partyName}"`);
       await refreshPartyStatus(false, true);
     } else {
       const err = await res.json().catch(() => ({}));
@@ -2492,6 +2520,7 @@ function resetDonationAccountState() {
       el.checked = false;
       el.disabled = true;
     }
+    setDonationSummary(type);
     if (type !== 'sub') currentDonationState[type + 'DonationActive'] = false;
   }
   updateDonationDetailButtonsState();
@@ -2509,12 +2538,36 @@ function donationFailure(box, key, title, hint, retry) {
   box.hidden = !box.childElementCount;
 }
 
+// 목록 조회는 켜짐 여부만 반환한다. 같은 화면에서 확인한 세부 값이 있을 때만 수치를 쓴다.
+function setDonationSummary(type, data) {
+  const hint = document.getElementById('donation-summary-' + type);
+  if (!hint) return;
+  let text = '';
+  if (data) {
+    const min = data.minCurrencyPayAmount ?? data.chatMinCurrencyPayAmount;
+    if (type === 'chat' && Number.isInteger(min)) text = min.toLocaleString('ko-KR') + '치즈부터';
+    if (type === 'video' && Number.isInteger(data.maxDurationLength)) {
+      const level = ['해제', '낮음', '중간', '높음'][data.spamFilterLevel];
+      text = data.maxDurationLength + '초까지' + (level ? ' · 필터 ' + level : '');
+    }
+    if (type === 'mission' && Number.isInteger(data.failCheeringRate)) text = '실패 시 ' + data.failCheeringRate + '%';
+    if (type === 'sub') {
+      if (data.ttsActive && Number.isInteger(data.ttsVolume)) text = 'TTS ' + data.ttsVolume + '%';
+      else if (data.ttsActive === false && Number.isInteger(data.alertVolume)) text = data.alertVolume ? '효과음만' : '소리 꺼짐';
+    }
+  }
+  hint.dataset.summary = text;
+}
+
 function updateDonationDetailButtonsState() {
   for (const [type, config] of Object.entries(DONATION_TYPES)) {
     const toggle = donationToggle(type);
     const btn = document.getElementById('btn-dsetting-' + type);
     if (!btn) continue;
     btn.disabled = !toggle?.checked || toggle.disabled;
+    const hint = document.getElementById('donation-summary-' + type);
+    if (hint) hint.textContent = donationSwitches.has(type) ? '반영 중' : toggle?.disabled ? '상태 확인 필요'
+      : !toggle?.checked ? '꺼짐 · 켜면 설정 가능' : hint.dataset.summary || hint.dataset.hint;
     btn.title = btn.disabled ? config.name + ' 활성화 시 설정 가능' : config.name + ' 세부 설정 열기';
   }
 }
@@ -2592,6 +2645,11 @@ async function openDonationModal(type) {
     };
     modal.oninput = event => {
       const el = event.target;
+      if (el.id === 'dsetting-mission-range' && editor.saved && !editor.busy) {
+        modal.querySelector('[data-key="rate"]').value = el.value;
+        changedDonationField(editor);
+        return;
+      }
       const key = el.dataset.key;
       if (!key || !editor.saved || editor.busy) return;
       if (type === 'chat' && key !== 'min') {
@@ -2646,7 +2704,11 @@ async function loadDonationEditor(editor) {
       const data = details[config.target];
       const values = donationValues(kind, data);
       if (values) setDonationFields(kind, values);
-      if (kind === type) editor.saved = values;
+      setDonationSummary(kind, data);
+      if (kind === type) {
+        editor.saved = values;
+        editor.details = data;
+      }
       const active = kind === 'sub' ? data?.alertActive : data?.donationActive;
       if (typeof active !== 'boolean') continue;
       donationToggle(kind).checked = active;
@@ -2754,6 +2816,10 @@ function renderDonationEditor(editor) {
     } else criteria.textContent = '모든 유튜브 영상을 허용합니다.';
   } else if (type === 'mission') {
     const { min, rate } = values;
+    const slider = modal.querySelector('#dsetting-mission-range');
+    slider.disabled = !!busy;
+    slider.value = Number.isFinite(rate) ? rate : saved.rate;
+    slider.style.setProperty('--p', ((Number(slider.value) - 10) / 80 * 100) + '%');
     for (const bt of modal.querySelectorAll('[data-shift]')) {
       bt.disabled = !!busy || (bt.dataset.shift === '-5' ? rate <= 10 : rate >= 90);
     }
@@ -2818,6 +2884,8 @@ async function saveDonationChanges(editor, key = 'draft', checked) {
     if (!donationEditorCurrent(editor)) return;
     if (!res.ok) throw new Error('후원 설정 저장 실패');
     Object.assign(editor.saved, changes);
+    setDonationSummary(type, Object.assign(editor.details, payload));
+    updateDonationDetailButtonsState();
     donationFailure(errors, key);
     if (instant) banner.textContent = title + (checked ? ' 켜짐' : ' 꺼짐');
     else editor.notice = type === 'chat' ? '금액 저장됨' : '저장됨';
@@ -2940,6 +3008,7 @@ function switchUrlsPanelTab(tab) {
     resetSourceUrls();
     layersPanel.querySelector('.overlay-manager')?.dispatchEvent(new Event('overlay-activated'));
   } else if (!sourceUrlSession) {
+    for (const group of document.querySelectorAll('#tab-content-urls details')) group.open = group.id === 'source-docks';
     fetchStreamingInfo();
   }
 }
@@ -3005,7 +3074,7 @@ function initSourceUrlFields() {
   window.addEventListener('pagehide', () => maskSourceUrls());
 }
 
-function setSourceValue(input, value, placeholder = '값 없음') {
+function setSourceValue(input, value, placeholder = '제공되지 않음') {
   if (!input) return;
   input.value = typeof value === 'string' ? value : '';
   input.placeholder = input.value ? '' : placeholder;
@@ -3025,6 +3094,8 @@ function resetSourceUrls() {
   if (!sourceUrlSession) return;
   sourceUrlSession = null;
   maskSourceUrls();
+  document.getElementById('source-channel-name').textContent = '';
+  for (const count of document.querySelectorAll('.source-count')) count.textContent = '';
   for (const input of document.querySelectorAll('.source-field input')) setSourceValue(input, '', '');
   document.querySelectorAll('#tab-content-urls .source-done').forEach(clearSourceFeedback);
 }
@@ -3057,6 +3128,7 @@ async function fetchStreamingInfo() {
     showToast('로그인 필요', 'warn', '치지직 로그인 설정을 먼저 완료해 주세요.');
     return;
   }
+  document.getElementById('source-channel-name').textContent = currentChannelName || '내';
   populateLocalDockUrlInputs();
   // 재발급 중 다시 열면 이전 키를 먼저 가져오지 않도록 요청 완료를 기다린다.
   if (pendingStreamKey) await pendingStreamKey;
@@ -3067,6 +3139,11 @@ async function fetchStreamingInfo() {
     if (!sourceUrlCurrent(session)) return;
     if (!data || typeof data.streamKey !== 'string') throw new Error('missing source data');
     for (const input of remoteFields) setSourceValue(input, data[input.dataset.sourceKey]);
+    for (const count of document.querySelectorAll('.source-count')) {
+      const fields = count.closest('details').querySelectorAll('.source-field input');
+      const available = Array.from(fields).filter(field => field.value).length;
+      count.textContent = available === fields.length ? `${available}개` : `${available}/${fields.length}개`;
+    }
     setSourceActions(true);
     return true;
   } catch {

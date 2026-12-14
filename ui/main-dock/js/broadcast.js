@@ -213,26 +213,37 @@ async function initConnection() {
       return Object.fromEntries(keys.map(key => [key, {base:base[key], value:current[key]}]));
     }
 
+    function setThumbnailSummary(hasThumb, dirty) {
+      const summary = document.getElementById('btn-toggle-thumb-view');
+      const state = document.getElementById('thumbnail-summary-state');
+      if (!summary || !state) return;
+      state.textContent = dirty ? (hasThumb ? '변경 예정' : '삭제 예정') : (hasThumb ? '등록됨' : '미등록');
+      summary.setAttribute('data-empty', String(!hasThumb && !dirty));
+      summary.title = hasThumb ? '썸네일 관리' : '썸네일 등록';
+    }
+
     function updateThumbnailToolbarButton() {
       const wrap = document.getElementById('thumbnail-toolbar-wrap');
       const btn = document.getElementById('btn-thumbnail');
-      const btnImg = document.getElementById('thumbnail-btn-img');
+      const summaryImg = document.getElementById('thumbnail-summary-img');
       const emptyEl = document.getElementById('thumbnail-empty-state');
-      const editOverlay = document.getElementById('thumbnail-hover-edit');
+      const change = document.getElementById('btn-change-thumb');
+      const remove = document.getElementById('btn-remove-thumb');
       if (!btn) return;
 
       const thumbUrl = safeHttpUrl(currentLiveSetting.defaultThumbnailImageUrl || '');
       const hasThumb = !!thumbUrl;
       if (wrap) wrap.setAttribute('data-has-thumb', hasThumb ? 'true' : 'false');
-      if (btnImg) {
-        btnImg.src = hasThumb ? thumbUrl : '';
-        btnImg.classList.toggle('hidden', !hasThumb);
+      for (const img of [document.getElementById('thumbnail-btn-img'), summaryImg]) {
+        if (!img) continue;
+        if (!hasThumb) img.removeAttribute('src');
+        else if (img.src !== thumbUrl) img.src = thumbUrl;
+        img.classList.toggle('hidden', !hasThumb);
       }
       if (emptyEl) emptyEl.classList.toggle('hidden', hasThumb);
-      if (editOverlay) {
-        editOverlay.classList.toggle('hidden', !hasThumb);
-        editOverlay.classList.toggle('flex', hasThumb);
-      }
+      if (change) change.textContent = hasThumb ? '변경' : '등록';
+      if (remove) remove.disabled = !hasThumb;
+      setThumbnailSummary(hasThumb, savedBroadcastBaseline && (currentLiveSetting.defaultThumbnailImageUrl || '') !== savedBroadcastBaseline.thumbnail);
 
       if (hasThumb) {
         btn.classList.remove('bg-[#121721]', 'bg-[#090D13]', 'border-dashed', 'border-[#243044]', 'text-slate-200');
@@ -560,6 +571,7 @@ async function initConnection() {
       if (elThumbBtn) elThumbBtn.classList.toggle('border-dirty', thumbDirty);
       const dotThumb = document.getElementById('dot-dirty-thumbnail');
       if (dotThumb) dotThumb.style.display = thumbDirty ? 'inline-block' : 'none';
+      setThumbnailSummary(!!cur.thumbnail, thumbDirty);
 
       const elWpSelect = document.getElementById('select-watch-party');
       if (elWpSelect) elWpSelect.classList.toggle('border-dirty', wpDirty);
@@ -633,6 +645,7 @@ async function initConnection() {
       if (openThumb && typeof closeAllPopovers === 'function') closeAllPopovers();
       mainView.classList.toggle('hidden', openThumb);
       thumbView.classList.toggle('hidden', !openThumb);
+      document.getElementById(openThumb ? 'btn-close-thumb-view' : 'btn-toggle-thumb-view')?.focus();
     }
 
     function selectReplayPublishType(val) {
@@ -1097,6 +1110,8 @@ async function initConnection() {
       if (typeof resetDonationAccountState === 'function') resetDonationAccountState();
       broadcastSettingsLoaded = false;
       savedBroadcastBaseline = null;
+      currentLiveSetting.defaultThumbnailImageUrl = null;
+      updateThumbnailToolbarButton();
       window.myPageAccountChanged?.('');
       Object.keys(dropsCampaignDetailsCache).forEach(k => delete dropsCampaignDetailsCache[k]);
       activeChannelDrops = [];
@@ -1358,7 +1373,7 @@ async function initConnection() {
       const select = document.getElementById('select-watch-party');
       if (!select) return;
       const currentVal = select.value;
-      select.innerHTML = '<option value="">사용 안 함 (일반 방송)</option>';
+      select.innerHTML = '<option value="">일반 방송</option>';
       if (Array.isArray(parties)) {
         parties.forEach(p => {
           const opt = document.createElement('option');
@@ -1562,8 +1577,8 @@ async function initConnection() {
       const isRs = !!(wp && wp.watchPartyType === 'RS');
       const badge = document.getElementById('watch-party-badge');
       if (badge) {
-        badge.textContent = isRs ? '🎬 같이보기+' : '🎬 같이보기';
-        badge.className = 'text-[9.5px] px-1.5 py-0.5 rounded font-bold text-[#00FFA3] bg-[#00FFA3]/10 border border-[#00FFA3]/30 leading-none';
+        badge.hidden = false;
+        badge.textContent = isRs ? '같이보기+' : '같이보기';
       }
       const notice = document.getElementById('watch-party-notice');
       if (notice) notice.style.display = 'flex';
@@ -1684,8 +1699,8 @@ async function initConnection() {
       const badge = document.getElementById('watch-party-badge');
       const notice = document.getElementById('watch-party-notice');
       if (badge) {
-        badge.textContent = '일반 방송';
-        badge.className = 'text-[9.5px] px-1.5 py-0.5 rounded font-medium text-slate-400 bg-slate-800/80 border border-slate-700/50 leading-none';
+        badge.hidden = true;
+        badge.textContent = '';
       }
       if (notice) notice.style.display = 'none';
       const btnBoard = document.getElementById('btn-open-donation-board');
@@ -3189,20 +3204,13 @@ async function initConnection() {
       const elTitle = document.getElementById('live-title');
       const countEl = document.getElementById('title-count');
       const clearBtn = document.getElementById('title-clear');
-      const showCounter = n >= 40;
+      const showCounter = n > 0;
       if (countEl) {
         countEl.textContent = `${n}/50`;
         countEl.classList.toggle('hidden', !showCounter);
         countEl.classList.toggle('font-bold', n >= 48);
-        if (showCounter) {
-          const t = Math.min(1, Math.max(0, (n - 40) / 10));
-          const r = Math.round(245 + (220 - 245) * t);
-          const g = Math.round(158 + (38 - 158) * t);
-          const b = Math.round(11 + (38 - 11) * t);
-          countEl.style.setProperty('color', `rgb(${r}, ${g}, ${b})`, 'important');
-        } else {
-          countEl.style.removeProperty('color');
-        }
+        countEl.classList.toggle('near-limit', n >= 40);
+        countEl.classList.toggle('at-limit', n >= 48);
       }
       if (elTitle) elTitle.classList.toggle('has-title-counter', showCounter);
       if (clearBtn) clearBtn.style.display = n > 0 ? 'block' : 'none';

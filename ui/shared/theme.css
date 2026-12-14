@@ -4,6 +4,13 @@
    ============================================================ */
 
 html {
+  --dock-canvas: #141517;
+  --dock-panel: #1b1d20;
+  --dock-line: #363a40;
+  --dock-ink: #e7eaf0;
+  --dock-muted: #abb2c0;
+  --dock-accent: #5ff5c0;
+  --dock-hover: #26282c;
   --dock-bg: #0d1219;
   --dock-text: #e6edf5;
   --dock-sub: #acbbcc;
@@ -16,6 +23,13 @@ html {
 }
 
 html[data-theme=light] {
+  --dock-canvas: #f6f7f9;
+  --dock-panel: #fff;
+  --dock-line: #d8dce4;
+  --dock-ink: #1b1f28;
+  --dock-muted: #596174;
+  --dock-accent: #4e41db;
+  --dock-hover: #eef0f4;
   --dock-bg: #f3f5f8;
   --dock-text: #152334;
   --dock-sub: #526278;
@@ -819,11 +833,6 @@ html[data-theme="light"] .remote-filter-chip.on {
 html[data-theme="light"] .vol-range {
   background: #CBD5E1 !important;
 }
-html[data-theme="light"] .party-btn-participating {
-  background: #ECFDF5 !important;
-  border-color: #059669 !important;
-  color: #047857 !important;
-}
 html[data-theme="light"] .remote-official-btn {
   background: #FFFFFF !important;
   border-color: #CBD5E1 !important;
@@ -1028,44 +1037,17 @@ html[data-theme="light"] .mini-donation-group {
   background-color: #E2E8F0 !important;
   border-color: #CBD5E1 !important;
 }
-html[data-theme="light"] .menu-drawer {
-  background: #F8FAFC !important;
-  border-left-color: #CBD5E1 !important;
-  box-shadow: -12px 0 32px rgba(15, 23, 42, 0.18) !important;
-}
-html[data-theme="light"] .menu-drawer-item {
-  background: #FFFFFF !important;
-  border-color: #CBD5E1 !important;
-  color: #1E293B !important;
-}
-html[data-theme="light"] .menu-drawer-item:hover {
-  background: #ECFDF5 !important;
-  border-color: #059669 !important;
-  color: #047857 !important;
-}
-html[data-theme="light"] .menu-drawer-item.is-popover-active {
-  background: #ECFDF5 !important;
-  border-color: #059669 !important;
-  color: #047857 !important;
-}
-html[data-theme="light"] #header-btn-chat,
-html[data-theme="light"] #drawer-btn-theme,
-html[data-theme="light"] #btn-close-menu-drawer {
+html[data-theme="light"] #header-btn-chat {
   background-color: #FFFFFF !important;
   border-color: #CBD5E1 !important;
   color: #334155 !important;
 }
 html[data-theme="light"] #header-btn-chat:hover,
 html[data-theme="light"] #header-btn-theme:hover,
-html[data-theme="light"] #drawer-btn-theme:hover,
-html[data-theme="light"] #btn-menu-drawer:hover,
-html[data-theme="light"] #btn-close-menu-drawer:hover {
+html[data-theme="light"] #btn-menu-drawer:hover {
   border-color: #059669 !important;
   background-color: #ECFDF5 !important;
   color: #047857 !important;
-}
-html[data-theme="light"] #btn-close-menu-drawer:hover svg {
-  stroke: #047857 !important;
 }
 html[data-theme="light"] #header-live-icon.is-live {
   border: 2px solid #FF4D6A !important;

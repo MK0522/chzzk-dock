@@ -3,6 +3,7 @@ window.chatSettings = (() => {
   const panel = document.getElementById('popover-chatmode');
   const fields = panel.querySelector('fieldset');
   const status = document.getElementById('chat-settings-status');
+  const summary = panel.querySelector('.chat-summary');
   const message = document.getElementById('chat-settings-error');
   const retry = message.querySelector('button');
   const reload = document.getElementById('chat-settings-refresh');
@@ -39,6 +40,16 @@ window.chatSettings = (() => {
     emoji.checked = !!mode?.emojiOnly;
     document.getElementById('chat-emoji-status').textContent = !mode ? '―' : emoji.checked ? 'ON' : 'OFF';
     for (const input of intervals) input.checked = Number(input.value) === mode?.slowSec;
+    summary.hidden = !rule || !mode;
+    if (summary.hidden) return;
+    const follower = rule.chatAvailableGroup === 'FOLLOWER' && rule.minFollowerMinute > 0;
+    summary.querySelector('strong').textContent = follower
+      ? '팔로우 ' + period.selectedOptions[0].textContent
+      : groups.find(input => input.checked).nextElementSibling.textContent;
+    summary.querySelector('small').textContent = mode.slowSec
+      ? intervals.find(input => input.checked).nextElementSibling.textContent + ' 간격' : '속도 제한 없음';
+    summary.querySelector('p').textContent = (follower && exception.checked ? '구독자 예외 · ' : '') +
+      (emoji.checked ? '이모티콘만 보낼 수 있어요.' : '문자와 이모티콘을 보낼 수 있어요.');
   }
 
   function feedback(text, detail = '', action = null) {
