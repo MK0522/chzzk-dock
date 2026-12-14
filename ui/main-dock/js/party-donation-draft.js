@@ -8,6 +8,8 @@ const syncPartyDonationDraft = (() => {
   const indicators = Array.from(editor.querySelectorAll('[data-party-step]'));
   const tabs = Array.from(editor.querySelectorAll('[data-party-mode]'));
   const fee = node('fee');
+  const countLabel = node('count');
+  const countTip = node('count-tip');
   const kindOptions = Array.from(editor.querySelectorAll('[data-party-kind]'));
   const drafts = new Map();
   let current = null;
@@ -611,7 +613,7 @@ const syncPartyDonationDraft = (() => {
   function drawFee(draft) {
     const on = draft.fee === '10';
     fee.checked = on;
-    node('fee-state').textContent = on ? 'On' : 'Off';
+    node('fee-state').hidden = on;
     node('fee-rate').hidden = !on;
   }
 
@@ -733,14 +735,36 @@ const syncPartyDonationDraft = (() => {
     return count < draft.rosterSize ? count + '/' + draft.rosterSize + '명' : count + '명';
   }
 
+  function positionCountTip() {
+    const label = countLabel.getBoundingClientRect();
+    const panel = countLabel.closest('.party-page-content').getBoundingClientRect();
+    const above = label.top - panel.top;
+    countTip.classList.toggle('above', above >= countTip.getBoundingClientRect().height || above > panel.bottom - label.bottom);
+  }
+  countLabel.addEventListener('mouseenter', positionCountTip);
+  countLabel.addEventListener('focus', positionCountTip);
+
   function paintTrigger() {
     clearTimeout(glowExpiry);
     glowExpiry = null;
     const draft = current;
     const trigger = node('trigger');
     const fresh = draft && partyPageVisible() && eligibilityFresh(draft);
-    node('count').textContent = fresh && draft.rosterSize !== null && draft.rosterSize >= draft.members.length
-      ? eligibleCountText(draft) + ' 가능' : draft?.eligibility === 'loading' ? '확인 중' : '';
+    const known = fresh && draft.rosterSize !== null && draft.rosterSize >= draft.members.length;
+    countLabel.textContent = known ? eligibleCountText(draft) + ' 가능' : draft?.eligibility === 'loading' ? '확인 중' : '';
+    countLabel.tabIndex = known ? 0 : -1;
+    if (known) {
+      const eligible = new Set(draft.members.map(member => member.id));
+      const excluded = [...draft.rosterById.values()].filter(member => !eligible.has(member.channelId));
+      countTip.replaceChildren(
+        domEl('strong', { text: excluded.length ? '후원 참여 불가' : '파티원 모두 후원 참여 가능' }),
+        ...excluded.map(member => domEl('span', {
+          className: 'party-excluded-name', text: member.channelName || '이름 미확인'
+        }))
+      );
+    } else {
+      countTip.textContent = '';
+    }
     const valid = fresh && !trigger.disabled &&
       draft.members.some(member => member.host) && new Set(draft.members.map(member => member.id)).size >= 2;
     trigger.classList.toggle('is-eligible', Boolean(valid));
@@ -1016,9 +1040,11 @@ const syncPartyDonationDraft = (() => {
         showStep(1, true);
       }
     }
-    if (reset || (editor.open && draft.eligibility === 'unknown') ||
-        (!editor.open && (manual || Date.now() - draft.lastAttemptAt >= eligibilityTTL))) void loadEligibility();
-    else if (editor.open && draft.eligibility === 'ready' && Date.now() - draft.lastAttemptAt >= eligibilityTTL - 15000) void loadEligibility(true);
+    // 다음 파티 폴링 전에 만료되지 않도록 기존 목록을 유지한 채 미리 갱신한다.
+    const age = Date.now() - draft.lastAttemptAt;
+    if (reset || draft.eligibility === 'unknown') void loadEligibility();
+    else if (draft.eligibility === 'ready' && (age >= eligibilityTTL - 15000 || (manual && !editor.open))) void loadEligibility(true);
+    else if (!editor.open && (manual || age >= eligibilityTTL)) void loadEligibility();
     else paintTrigger();
   }
   sync.markUncertain = () => {

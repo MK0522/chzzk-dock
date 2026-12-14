@@ -828,9 +828,12 @@
         <div id="party-donation-actions" class="hidden party-card">
           <div class="party-card-heading">
             <h4>파티 후원</h4>
-            <span id="party-draft-count"></span>
+            <span class="party-count-help">
+              <span id="party-draft-count" aria-describedby="party-draft-count-tip"></span>
+              <span id="party-draft-count-tip" role="tooltip"></span>
+            </span>
           </div>
-          <button type="button" id="party-draft-trigger" disabled aria-haspopup="dialog">파티 후원 설정</button>
+          <button type="button" id="party-draft-trigger" disabled aria-haspopup="dialog">파티 후원 시작</button>
           <span id="party-draft-ready" class="party-draft-visually-hidden">후원 참여가 가능한 파티입니다.</span>
         </div>
 
@@ -874,7 +877,7 @@
     </div>
     <dialog id="party-donation-draft" class="party-donation-draft" aria-labelledby="party-draft-title">
       <header class="party-draft-header">
-        <h3 id="party-draft-title" tabindex="-1">파티 후원 설정</h3>
+        <h3 id="party-draft-title" tabindex="-1">파티 후원 시작</h3>
         <button type="button" id="party-draft-close" class="party-icon-button" aria-label="후원 설정 닫기">×</button>
       </header>
       <ol class="party-draft-steps" aria-label="후원 설정 단계">
