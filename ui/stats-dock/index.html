@@ -91,44 +91,92 @@
     #stats-connection-wrap { position: static; }
     #stats-conn-help-popover { width: min(360px, 100%); overflow-wrap: anywhere; }
     #stats-diag-obs, #stats-diag-port, #stats-diag-state { min-width: 0; white-space: normal; overflow-wrap: anywhere; word-break: keep-all; }
-    #stats-main > section:first-child > div > div { flex-wrap: wrap; column-gap: 5px; }
-    #stats-main > section:first-child > div > div > span:first-child,
-    #badge-stream-status, #badge-record-status { white-space: nowrap; }
-    @container (max-width: 840px) {
-      #stats-main > section:first-child { grid-template-columns: minmax(0, 1fr); padding: 8px; gap: 8px; }
-      #stats-main > section:first-child > div { min-width: 0; padding-inline: 0; }
-      #stats-main > section:first-child > div + div {
-        padding-top: 8px;
-        border-left: 0;
-        border-top: 1px solid var(--dock-border);
-      }
-      #stats-main > section:first-child div.mono-num { text-align: right; margin-left: auto; }
-      #box-disk-bar { height: auto; flex-direction: column-reverse; align-items: stretch; }
-      #bar-disk-used { height: 5px; }
-      #box-disk-bar > div:last-child { position: static; flex-wrap: wrap; padding-inline: 4px; column-gap: 3px; }
-      #box-disk-bar span { white-space: nowrap; filter: none; }
-      #label-disk-free { margin-left: auto; }
+    .stats-health, .stats-outputs, .stats-storage {
+      background: var(--dock-panel);
+      color: var(--dock-ink);
+      border: 1px solid var(--dock-line);
+      border-radius: 10px;
     }
-    @container (max-width: 630px) {
-      .stats-detail-header { padding-inline: 8px; gap: 4px; }
-      .stats-table, .stats-table tbody { display: block; min-width: 0; }
-      .stats-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-      .stats-table tbody tr:not(.hidden) {
-        display: grid;
-        grid-template-columns: auto minmax(0, 1fr);
-        gap: 4px;
-        padding: 8px;
-      }
-      .stats-table td { grid-column: 1 / -1; text-align: right; padding: 0; }
-      .stats-table td:first-child { grid-column: 1; width: auto; }
-      .stats-table td:nth-child(3) { grid-column: 2; grid-row: 1; align-self: center; }
-      .stats-table td[data-label]::before {
-        content: attr(data-label);
-        float: left;
-        margin-right: 6px;
-        font: 11px/16px sans-serif;
-        color: var(--dock-sub);
-      }
+    .stats-health { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .stats-metric { min-width: 0; padding: 8px 10px; overflow-wrap: anywhere; }
+    .stats-metric + .stats-metric { border-inline-start: 1px solid var(--dock-line); }
+    .stats-metric h3 { color: var(--dock-muted); font-size: 11px; font-weight: 600; }
+    .stats-readout { font-size: 20px; line-height: 1.35; font-weight: 700; }
+    .stats-readout #val-fps { font-size: inherit; }
+    .stats-secondary {
+      display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 2px 9px;
+      color: var(--dock-muted); font-size: 11px; padding: 3px 2px 0;
+    }
+    #stats-main > .stats-overview { margin-top: 0; }
+    #stats-main > .stats-outputs { margin-top: 4px; }
+    .stats-outputs { overflow: hidden; }
+    .stats-detail-header { padding: 5px 8px; color: var(--dock-muted); }
+    .stats-output-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 248px), 1fr));
+      gap: 6px; padding: 0 6px 6px;
+    }
+    .stats-output-grid.hidden, .stats-output-card.hidden, .stats-output-values.hidden { display: none; }
+    .stats-output-card {
+      min-width: 0; padding: 7px 8px; border: 1px solid var(--dock-line);
+      border-radius: 8px; background: var(--dock-canvas);
+    }
+    .stats-output-values {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 6px;
+    }
+    .stats-output-values > div { min-width: 0; overflow-wrap: anywhere; }
+    .stats-output-values dt, .stats-detail-note { color: var(--dock-muted); font-size: 11px; }
+    .stats-output-values dd { font-size: 12px; font-weight: 650; }
+    .stats-network {
+      grid-column: 1 / -1; display: flex; justify-content: space-between; flex-wrap: wrap;
+      gap: 2px 8px; padding-top: 5px; border-top: 1px solid var(--dock-line);
+    }
+    .stats-storage {
+      --disk-fill: var(--dock-muted); --disk-status: var(--dock-muted);
+      display: grid; grid-template-columns: auto minmax(45px,1fr) auto;
+      gap: 4px 8px; align-items: center; padding: 5px 8px; font-size: 11px; color: var(--dock-muted);
+    }
+    .stats-storage[data-capacity="healthy"] { --disk-fill: #42ba8a; --disk-status: #80efc0; }
+    .stats-storage[data-capacity="warning"] { --disk-fill: #dfa454; --disk-status: #ffd090; }
+    .stats-storage[data-capacity="critical"] { --disk-fill: #ef7989; --disk-status: #ff919c; }
+    html[data-theme="light"] .stats-storage[data-capacity="healthy"] { --disk-fill: #168756; --disk-status: #067448; }
+    html[data-theme="light"] .stats-storage[data-capacity="warning"] { --disk-fill: #a87521; --disk-status: #875313; }
+    html[data-theme="light"] .stats-storage[data-capacity="critical"] { --disk-fill: #c54458; --disk-status: #aa2144; }
+    .stats-folder { color: var(--dock-ink); font-weight: 650; padding: 3px 0; }
+    .stats-folder:hover { text-decoration: underline; text-underline-offset: 2px; }
+    .stats-folder:focus-visible { outline: 2px solid var(--dock-accent); outline-offset: 2px; }
+    .stats-disk-track { height: 6px; background: var(--dock-line); border-radius: 4px; overflow: hidden; }
+    .stats-storage[data-capacity="unknown"] .stats-disk-track {
+      background: repeating-linear-gradient(135deg, var(--dock-line) 0 4px, var(--dock-muted) 4px 6px);
+    }
+    #bar-disk-used { height: 100%; width: 0; background: var(--disk-fill); transition: width .3s, background-color .2s; }
+    #label-disk-state { color: var(--disk-status); font-weight: 700; }
+    .stats-storage-info { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 0 8px; min-width: 0; }
+    .stats-storage-info > span { white-space: nowrap; }
+    #val-disk-time { white-space: normal; }
+    .stats-output-badge {
+      display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 650;
+      color: var(--dock-muted);
+    }
+    .stats-output-badge.is-live { color: #80efc0; }
+    #badge-record-status.is-live { color: #ff919c; }
+    html[data-theme="light"] .stats-output-badge.is-live { color: #067448; }
+    html[data-theme="light"] #badge-record-status.is-live { color: #aa2144; }
+    .stats-output-badge > span:first-child { width: 6px; height: 6px; border-radius: 50%; border: 1px solid currentColor; }
+    .stats-output-badge.is-live > span:first-child { background: currentColor; }
+    html[data-theme="light"] .stats-detail-toggle-btn { border-color: var(--dock-line); }
+    html[data-theme="light"] .stats-detail-toggle-btn:hover { color: var(--dock-ink); }
+    html[data-theme="light"] .stats-detail-toggle-btn.is-active-stream { color: #067448; border-color: #70ab8f; }
+    html[data-theme="light"] .stats-detail-toggle-btn.is-active-record { color: #aa2144; border-color: #d291a2; }
+    html[data-theme="light"] .stats-detail-toggle-btn.is-active-stream .toggle-dot,
+    html[data-theme="light"] .stats-detail-toggle-btn.is-active-record .toggle-dot { background: currentColor; border-color: currentColor; }
+    @container (max-width: 590px) {
+      .stats-health { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .stats-metric:nth-child(3) { border-inline-start: 0; }
+      .stats-metric:nth-child(n+3) { border-block-start: 1px solid var(--dock-line); }
+    }
+    @container (max-width: 550px) {
+      .stats-storage { grid-template-columns: auto minmax(0, 1fr); }
+      .stats-storage-info { grid-column: 1 / -1; justify-content: flex-start; }
     }
     @container (max-width: 255px) {
       #stats-title-badge { padding-inline: 5px; }
@@ -136,8 +184,7 @@
       #btn-reset-stats { padding-inline: 4px; }
       .stats-detail-toggle-btn { padding-inline: 5px; gap: 3px; }
       .stats-detail-header { padding: 6px; }
-      .stats-table tbody tr:not(.hidden) { padding-block: 6px; gap: 3px; }
-      #row-stream-detail td:nth-child(2)::before { float: none; display: block; text-align: left; }
+      .stats-metric { padding: 6px 7px; }
     }
   </style>
 </head>
@@ -202,160 +249,84 @@
 
   <main id="stats-main" class="space-y-2.5 transition-opacity duration-200">
     
-    <section class="bg-obsCard border border-obsBorder rounded-lg p-3 shadow-sm grid grid-cols-3 divide-x divide-obsBorderSubtle gap-3 items-center">
-      <div class="space-y-2 pr-3">
-        <div class="flex items-center justify-between text-xs">
-          <span class="text-obsMuted font-medium">CPU 이용률</span>
-          <div class="mono-num font-semibold text-white tracking-tight">
-            <span id="val-cpu">—</span> <span class="text-xs font-normal text-obsMuted">%</span>
-          </div>
+    <section class="stats-overview" aria-label="공통 OBS 통계">
+      <div class="stats-health">
+        <div class="stats-metric">
+          <h3>CPU 이용률</h3>
+          <div class="stats-readout mono-num"><span id="val-cpu">—</span><span class="stats-detail-note"> %</span></div>
         </div>
-
-        <div class="flex items-center justify-between text-xs">
-          <span class="text-obsMuted font-medium">메모리 사용량</span>
-          <div class="mono-num font-semibold text-white tracking-tight">
-            <span id="val-mem">—</span> <span id="label-mem-unit" class="text-xs font-normal text-obsMuted">MB</span>
-          </div>
+        <div class="stats-metric">
+          <h3>프레임</h3>
+          <div class="stats-readout mono-num"><span id="val-fps">—</span> <span id="label-fps-unit" class="stats-detail-note">FPS</span></div>
         </div>
-
-        <div class="flex items-center justify-between text-xs">
-          <span class="text-obsMuted font-medium">FPS</span>
-          <div class="mono-num font-bold text-obsAccent text-[14.5px] tracking-tight flex items-baseline gap-1">
-            <span id="val-fps">—</span> <span id="label-fps-unit" class="text-[11px] font-normal text-obsAccent/80">fps</span>
-          </div>
+        <div class="stats-metric">
+          <h3>인코딩 지연 손실</h3>
+          <div class="stats-readout mono-num"><span id="val-enc-pct">—</span></div>
+          <div class="stats-detail-note mono-num"><span id="badge-enc-loss" class="hidden"></span><span id="val-enc-drop">—</span> / <span id="val-enc-total">—</span></div>
+        </div>
+        <div class="stats-metric">
+          <h3>렌더링 지연 손실</h3>
+          <div class="stats-readout mono-num"><span id="val-rnd-pct">—</span></div>
+          <div class="stats-detail-note mono-num"><span id="badge-rnd-loss" class="hidden"></span><span id="val-rnd-drop">—</span> / <span id="val-rnd-total">—</span></div>
         </div>
       </div>
-
-      <div class="space-y-2 px-3">
-        <div class="flex items-center justify-between text-xs">
-          <span class="text-obsMuted font-medium">인코딩 지연 손실</span>
-          <div class="mono-num text-xs font-semibold">
-            <span id="badge-enc-loss" class="hidden"></span>
-            <span id="val-enc-drop" class="text-obsAccent">—</span>
-            <span class="text-obsMuted"> / </span>
-            <span id="val-enc-total" class="text-obsMuted">—</span>
-            <span id="val-enc-pct" class="text-obsAccent font-medium ml-0.5">(—)</span>
-          </div>
-        </div>
-
-        <div class="flex items-center justify-between text-xs">
-          <span class="text-obsMuted font-medium">렌더링 지연 손실</span>
-          <div class="mono-num text-xs font-semibold">
-            <span id="badge-rnd-loss" class="hidden"></span>
-            <span id="val-rnd-drop" class="text-obsAccent">—</span>
-            <span class="text-obsMuted"> / </span>
-            <span id="val-rnd-total" class="text-obsMuted">—</span>
-            <span id="val-rnd-pct" class="text-obsAccent font-medium ml-0.5">(—)</span>
-          </div>
-        </div>
-
-        <div class="flex items-center justify-between text-xs">
-          <span class="text-obsMuted font-medium">프레임 평균 렌더링 시간</span>
-          <div class="mono-num font-semibold text-white tracking-tight">
-            <span id="val-render-time">—</span> <span class="text-xs font-normal text-obsMuted">ms</span>
-          </div>
-        </div>
-      </div>
-
-      <div class="space-y-1 pl-3 flex flex-col justify-center">
-        <div class="flex items-center justify-between text-[10px] leading-none px-0.5">
-          <span class="text-obsMuted font-semibold">저장 드라이브</span>
-          <span id="label-disk-drive" class="mono-num font-bold text-obsAccent tracking-tight">—</span>
-        </div>
-        <div class="flex items-center gap-2 select-none">
-          <span id="label-disk-total" class="mono-num text-[11px] font-bold text-slate-100 bg-[#1E293B] px-1.5 py-0.5 rounded border border-[#3B4963] shrink-0 shadow-sm hover:text-white hover:border-obsAccent/60 transition-colors cursor-help" title="탐색기 용량 조회 중...">—</span>
-          
-          <div id="box-disk-bar" onclick="openRecordDirectory()" class="relative flex-1 bg-[#1E2736] h-5 rounded overflow-hidden flex items-center border border-[#334155] shadow-inner hover:border-obsAccent/60 transition-colors cursor-pointer group" title="녹화 폴더 열기(클릭)">
-            <div id="bar-disk-used" class="h-full bg-gradient-to-r from-emerald-500 via-teal-400 to-cyan-400 transition-all duration-500" style="width: 0%"></div>
-            <div class="absolute inset-0 flex items-center justify-between px-2 text-[10px] font-mono font-bold tracking-tight">
-              <span id="label-disk-pct" class="text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]">—</span>
-              <span id="label-disk-free" class="text-emerald-200 drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)] font-extrabold">—</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="flex items-center justify-end text-[11px] mono-num min-h-[16px]">
-          <span id="val-disk-time" class="text-obsAccent/90 font-semibold tracking-tight"></span>
-        </div>
+      <div class="stats-secondary">
+        <span>OBS 메모리 <span class="mono-num" id="val-mem">—</span> <span id="label-mem-unit">MB</span></span>
+        <span>평균 렌더링 <span class="mono-num" id="val-render-time">—</span> ms</span>
       </div>
     </section>
 
-    <section class="stats-accordion bg-obsCard border border-obsBorder rounded-lg overflow-hidden shadow-sm">
-      <div class="stats-detail-header flex items-center justify-between px-3.5 py-2 text-xs font-semibold text-obsMuted select-none bg-obsBg/40 transition-colors">
+    <section class="stats-outputs" aria-label="방송 및 녹화">
+      <div class="stats-detail-header flex items-center justify-between text-xs font-semibold">
         <div class="flex items-center gap-2">
           <span>방송 / 녹화 상세</span>
         </div>
         <div class="flex items-center gap-1.5">
-          <button type="button" id="btn-toggle-stream-detail" onclick="toggleOutputDetailRow('stream')" aria-pressed="false" class="stats-detail-toggle-btn" title="방송 상세 통계 표시/숨기기">
+          <button type="button" id="btn-toggle-stream-detail" aria-controls="table-stream-detail" onclick="toggleOutputDetailRow('stream')" aria-pressed="false" class="stats-detail-toggle-btn" title="방송 상세 통계 표시/숨기기">
             <span class="toggle-dot"></span>
             <span>방송</span>
           </button>
-          <button type="button" id="btn-toggle-record-detail" onclick="toggleOutputDetailRow('record')" aria-pressed="false" class="stats-detail-toggle-btn" title="녹화 상세 통계 표시/숨기기">
+          <button type="button" id="btn-toggle-record-detail" aria-controls="table-record-detail" onclick="toggleOutputDetailRow('record')" aria-pressed="false" class="stats-detail-toggle-btn" title="녹화 상세 통계 표시/숨기기">
             <span class="toggle-dot"></span>
             <span>녹화</span>
           </button>
         </div>
       </div>
 
-      <div id="box-output-details-table" class="w-full overflow-x-auto border-t border-obsBorderSubtle hidden">
-        <table class="stats-table w-full min-w-[560px] text-left border-collapse">
-          <thead>
-            <tr class="text-[11px] font-medium text-obsMuted border-b border-obsBorderSubtle/80 bg-obsBg/40">
-              <th class="py-1.5 px-3.5 w-20 text-left font-medium">출력</th>
-              <th class="py-1.5 px-3.5 text-left font-medium">손실된 프레임 (네트워크)</th>
-              <th class="py-1.5 px-3.5 text-right font-medium">누적 시간</th>
-              <th class="py-1.5 px-3.5 text-right font-medium">데이터 출력 합계</th>
-              <th class="py-1.5 px-3.5 text-right font-medium">비트레이트</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-obsBorderSubtle/60 text-xs">
-            <tr id="row-stream-detail" class="hover:bg-obsRowHover/60 transition-colors hidden">
-              <td class="py-2.5 px-3.5 w-20">
-                <span id="badge-stream-status" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-medium bg-zinc-900/80 text-zinc-500 border border-zinc-700/50 shadow-inner tracking-wide transition-colors">
-                  <span class="w-1.5 h-1.5 rounded-full border border-zinc-600 bg-transparent shrink-0"></span>
-                  <span>방송</span>
-                </span>
-              </td>
-              <td class="py-2.5 px-3.5 mono-num text-obsMuted" title="네트워크 손실 프레임 (손실 / 전체)" data-label="네트워크 손실">
-                <span id="badge-net-loss" class="hidden"></span>
-                <span id="val-net-drop" class="text-obsAccent font-semibold">—</span>
-                <span class="text-obsMuted"> / </span>
-                <span id="val-net-total" class="text-obsMuted">—</span>
-                <span id="val-net-pct" class="text-obsAccent font-medium ml-0.5">(—)</span>
-              </td>
-              <td class="py-2.5 px-3.5 mono-num text-right font-medium" title="방송 누적 시간">
-                <span id="stream-time" class="text-obsAccent/90 font-semibold">—</span>
-              </td>
-              <td class="py-2.5 px-3.5 mono-num text-right font-medium" title="데이터 출력 합계" data-label="데이터 출력 합계">
-                <span id="stream-data" class="text-white font-semibold">—</span> <span id="stream-unit" class="text-[11px] font-normal text-obsMuted">MB</span>
-              </td>
-              <td class="py-2.5 px-3.5 mono-num text-right font-bold" title="실시간 방송 비트레이트" data-label="비트레이트">
-                <span id="val-stream-bitrate" class="text-white">—</span> <span id="label-stream-bitrate-unit" class="text-[11px] font-normal text-obsMuted">kb/s</span>
-              </td>
-            </tr>
+      <div id="box-output-details-table" class="stats-output-grid hidden">
+        <section id="table-stream-detail" class="stats-output-card hidden" aria-label="방송 상세 통계">
+          <span id="badge-stream-status" class="stats-output-badge"><span aria-hidden="true"></span><span>방송</span></span>
+          <dl id="row-stream-detail" class="stats-output-values hidden">
+            <div><dt>누적 시간</dt><dd id="stream-time" class="mono-num">—</dd></div>
+            <div><dt>보낸 데이터</dt><dd class="mono-num"><span id="stream-data">—</span> <span id="stream-unit" class="stats-detail-note">MB</span></dd></div>
+            <div><dt>비트레이트</dt><dd class="mono-num"><span id="val-stream-bitrate">—</span> <span id="label-stream-bitrate-unit" class="stats-detail-note">kb/s</span></dd></div>
+            <div class="stats-network" title="방송 서버로 전송하는 과정에서 빠진 프레임">
+              <dt>네트워크 손실</dt>
+              <dd class="mono-num"><span id="badge-net-loss" class="hidden"></span><span id="val-net-drop">—</span> / <span id="val-net-total">—</span> <span id="val-net-pct">(—)</span></dd>
+            </div>
+          </dl>
+        </section>
+        <section id="table-record-detail" class="stats-output-card hidden" aria-label="녹화 상세 통계">
+          <span id="badge-record-status" class="stats-output-badge"><span aria-hidden="true"></span><span>녹화</span></span>
+          <dl id="row-record-detail" class="stats-output-values hidden">
+            <div><dt>누적 시간</dt><dd id="val-record-time" class="mono-num">—</dd></div>
+            <div><dt>녹화 파일 용량</dt><dd class="mono-num"><span id="rec-data">—</span> <span id="rec-unit" class="stats-detail-note">MB</span></dd></div>
+            <div><dt>비트레이트</dt><dd class="mono-num"><span id="val-record-bitrate">—</span> <span id="label-rec-bitrate-unit" class="stats-detail-note">kb/s</span></dd></div>
+          </dl>
+        </section>
+      </div>
+    </section>
 
-            <tr id="row-record-detail" class="hover:bg-obsRowHover/60 transition-colors text-obsMuted hidden">
-              <td class="py-2.5 px-3.5 w-20">
-                <span id="badge-record-status" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-medium bg-zinc-900/80 text-zinc-500 border border-zinc-700/50 shadow-inner tracking-wide transition-colors">
-                  <span class="w-1.5 h-1.5 rounded-full border border-zinc-600 bg-transparent shrink-0"></span>
-                  <span>녹화</span>
-                </span>
-              </td>
-              <td class="py-2.5 px-3.5 mono-num text-obsMuted/60 cursor-help" title="인코딩/렌더링 지연 손실 참조" data-label="네트워크 손실">
-                -
-              </td>
-              <td class="py-2.5 px-3.5 mono-num text-right font-medium" title="녹화 누적 시간">
-                <span id="val-record-time" class="text-rose-400/90 font-semibold">—</span>
-              </td>
-              <td class="py-2.5 px-3.5 mono-num text-right font-medium" title="녹화 파일 용량" data-label="녹화 파일 용량">
-                <span id="rec-data" class="text-white font-semibold">—</span> <span id="rec-unit" class="text-[11px] font-normal text-obsMuted/70">MB</span>
-              </td>
-              <td class="py-2.5 px-3.5 mono-num text-right font-bold" title="실시간 녹화 비트레이트" data-label="비트레이트">
-                <span id="val-record-bitrate" class="text-white">—</span> <span id="label-rec-bitrate-unit" class="text-[11px] font-normal text-obsMuted">kb/s</span>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+    <section id="stats-storage" class="stats-storage" aria-label="녹화 저장 공간" data-capacity="unknown">
+      <button id="box-disk-bar" type="button" class="stats-folder" onclick="openRecordDirectory()" title="녹화 폴더 열기">녹화 저장 공간</button>
+      <div id="disk-usage-meter" class="stats-disk-track" role="img" aria-label="디스크 사용량 확인 불가"><div id="bar-disk-used"></div></div>
+      <div class="stats-storage-info">
+        <span id="label-disk-state">확인 불가</span>
+        <span id="label-disk-drive" class="mono-num">—</span>
+        <span id="label-disk-pct" class="mono-num">—</span>
+        <span id="label-disk-free" class="mono-num">—</span>
+        <span>전체 <span id="label-disk-total" class="mono-num">—</span></span>
+        <span id="val-disk-time" class="mono-num"></span>
       </div>
     </section>
 
@@ -384,9 +355,11 @@
         const visible = outputDetailVisible[type];
         const row = document.getElementById('row-' + type + '-detail');
         const button = document.getElementById('btn-toggle-' + type + '-detail');
-        if (row) {
-          if (visible) row.classList.remove('hidden');
-          else row.classList.add('hidden');
+        const table = document.getElementById('table-' + type + '-detail');
+        for (const element of [row, table]) {
+          if (!element) continue;
+          if (visible) element.classList.remove('hidden');
+          else element.classList.add('hidden');
         }
         if (button) {
           if (visible) button.classList.add('is-active-' + type);
@@ -593,7 +566,7 @@
         setObsDiagnosisPopoverVisible(false);
         if (connEl) {
           connEl.className = 'text-[10px] text-obsMuted inline-flex items-center gap-1';
-          connEl.innerHTML = '';
+          connEl.textContent = 'OBS 연결됨';
           if (typeof connEl.removeAttribute === 'function') {
             connEl.removeAttribute('title');
             connEl.removeAttribute('tabindex');
@@ -629,6 +602,8 @@
         }
         updateStreamState(false);
         updateRecordState(false);
+        currentFreeDiskBytes = null;
+        renderDiskSpace(null, cachedTotalDiskBytes);
         if (mainEl) mainEl.classList.add('opacity-65');
         fetchObsWsDiagnosis(false);
         publishObsTelemetry({ connected: false });
@@ -820,10 +795,7 @@
       diskRequest = request;
       cachedTotalDiskBytes = 0;
       if (driveChanged) currentFreeDiskBytes = null;
-      document.getElementById('label-disk-total').textContent = '—';
-      document.getElementById('label-disk-pct').textContent = '—';
-      document.getElementById('label-disk-free').textContent = '—';
-      document.getElementById('bar-disk-used').style.width = '0%';
+      renderDiskSpace(null, null);
 
       chzzkApi.getDiskTotal(drive)
         .then(res => {
@@ -971,41 +943,41 @@
     }
 
     function renderDiskSpace(usedBytes, totalBytes) {
-      if (!totalBytes || totalBytes <= 0) return;
-      const freeBytes = Math.max(0, totalBytes - usedBytes);
-      const usedPct = (usedBytes / totalBytes) * 100;
+      const validTotal = Number.isFinite(totalBytes) && totalBytes > 0;
+      const known = validTotal && Number.isFinite(usedBytes) && usedBytes >= 0 && usedBytes <= totalBytes;
+      const usedPct = known ? (usedBytes / totalBytes) * 100 : 0;
+      const capacity = !known ? "unknown" : usedPct >= 90 ? "critical" : usedPct >= 80 ? "warning" : "healthy";
+      const storage = document.getElementById("stats-storage");
+      if (storage?.dataset) storage.dataset.capacity = capacity;
+      document.getElementById("label-disk-state").textContent =
+        { healthy: "여유", warning: "주의", critical: "부족", unknown: "확인 불가" }[capacity];
+      document.getElementById("bar-disk-used").style.width = usedPct + "%";
 
-      const MB = 1024 * 1024;
-      const GB = MB * 1024;
-      let freeStr = '';
-      if (freeBytes >= GB) {
-        freeStr = `${(freeBytes / GB).toFixed(1)} GB 여유`;
-      } else if (freeBytes >= MB) {
-        freeStr = `${Math.round(freeBytes / MB)} MB 여유`;
-      } else {
-        freeStr = `${(freeBytes / MB).toFixed(2)} MB 여유`;
+      const meter = document.getElementById("disk-usage-meter");
+      meter?.setAttribute?.("role", known ? "meter" : "img");
+      meter?.setAttribute?.("aria-label", known ? "디스크 사용량" : "디스크 사용량 확인 불가");
+      const meterAttrs = { "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(usedPct) };
+      for (const [key, value] of Object.entries(meterAttrs)) {
+        if (known) meter?.setAttribute?.(key, value);
+        else meter?.removeAttribute?.(key);
+      }
+      document.getElementById("label-disk-total").textContent = validTotal ? formatTotalDiskSize(totalBytes) : "—";
+      const labelPct = document.getElementById("label-disk-pct");
+      const labelFree = document.getElementById("label-disk-free");
+      if (!known) {
+        labelPct.textContent = "—";
+        labelFree.textContent = "—";
+        document.getElementById("val-disk-time").textContent = "";
+        return;
       }
 
-      const barUsed = document.getElementById('bar-disk-used');
-      const labelPct = document.getElementById('label-disk-pct');
-      const labelFree = document.getElementById('label-disk-free');
-      const labelTotal = document.getElementById('label-disk-total');
-
-      if (barUsed) {
-        barUsed.style.width = `${Math.min(100, Math.max(0, usedPct))}%`;
-        if (usedPct >= 90) {
-          barUsed.className = 'h-full bg-rose-500 transition-all duration-500 shadow-sm';
-        } else if (usedPct >= 80) {
-          barUsed.className = 'h-full bg-amber-400 transition-all duration-500 shadow-sm';
-        } else {
-          barUsed.className = 'h-full bg-gradient-to-r from-emerald-500 via-teal-400 to-cyan-400 transition-all duration-500 shadow-sm';
-        }
-      }
-
-      currentFreeDiskBytes = freeBytes;
-      if (labelPct) labelPct.textContent = `${usedPct.toFixed(1)}% 사용 중`;
-      if (labelFree) labelFree.textContent = freeStr;
-      if (labelTotal) labelTotal.textContent = formatTotalDiskSize(totalBytes);
+      currentFreeDiskBytes = totalBytes - usedBytes;
+      const MB = 1024 * 1024, GB = MB * 1024;
+      const free = currentFreeDiskBytes;
+      const freeStr = free >= GB ? (free / GB).toFixed(1) + " GB" :
+        (free >= MB ? Math.round(free / MB) : +(free / MB).toFixed(2)) + " MB";
+      labelPct.textContent = usedPct.toFixed(1) + "% 사용 중";
+      labelFree.textContent = freeStr + " 여유";
     }
 
     let currentFreeDiskBytes = null;
@@ -1213,7 +1185,7 @@
       renderFrameLoss('rnd');
 
       // OBS 제공 남은 디스크 용량 (MB 단위 -> Bytes 변환 및 게이지 렌더링)
-      if (d.availableDiskSpace !== undefined && d.availableDiskSpace !== null) {
+      if (Number.isFinite(d.availableDiskSpace) && d.availableDiskSpace >= 0) {
         const freeBytes = d.availableDiskSpace * 1024 * 1024;
         currentFreeDiskBytes = freeBytes;
         if (cachedTotalDiskBytes > 0) renderDiskSpace(Math.max(0, cachedTotalDiskBytes - freeBytes), cachedTotalDiskBytes);
@@ -1399,13 +1371,10 @@
       const badge = document.getElementById('badge-stream-status');
       if (!badge) return;
       lastRenderedStreamBadgeActive = nextActive;
-      if (nextActive) {
-        badge.className = 'is-live inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-bold bg-[#00FFA3]/15 text-[#00FFA3] border border-[#00FFA3]/60 shadow-[0_0_8px_rgba(0,255,163,0.25)] tracking-wide transition-colors';
-        badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-[#00FFA3] dot-pulse shrink-0"></span><span>방송</span>';
-      } else {
-        badge.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-medium bg-zinc-900/80 text-zinc-500 border border-zinc-700/50 shadow-inner tracking-wide transition-colors';
-        badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full border border-zinc-600 bg-transparent shrink-0"></span><span>방송</span>';
-      }
+      badge.className = nextActive ? "stats-output-badge is-live" : "stats-output-badge";
+      badge.innerHTML = nextActive
+        ? '<span aria-hidden="true" class="dot-pulse"></span><span>방송 중</span>'
+        : '<span aria-hidden="true"></span><span>방송</span>';
     }
 
     function updateRecordState(active) {
@@ -1414,13 +1383,10 @@
       const badge = document.getElementById('badge-record-status');
       if (!badge) return;
       lastRenderedRecordBadgeActive = nextActive;
-      if (nextActive) {
-        badge.className = 'is-live inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-bold bg-rose-500/15 text-rose-300 border border-rose-500/60 shadow-[0_0_8px_rgba(244,63,94,0.3)] tracking-wide transition-colors';
-        badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-rose-500 dot-pulse shrink-0"></span><span>녹화</span>';
-      } else {
-        badge.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-medium bg-zinc-900/80 text-zinc-500 border border-zinc-700/50 shadow-inner tracking-wide transition-colors';
-        badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full border border-zinc-600 bg-transparent shrink-0"></span><span>녹화</span>';
-      }
+      badge.className = nextActive ? "stats-output-badge is-live" : "stats-output-badge";
+      badge.innerHTML = nextActive
+        ? '<span aria-hidden="true" class="dot-pulse"></span><span>녹화 중</span>'
+        : '<span aria-hidden="true"></span><span>녹화</span>';
     }
 
     // 데이터 단위 토글 [MB vs GB] (윈도우 탐색기 기준)
