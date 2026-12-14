@@ -201,12 +201,20 @@ func detectObsWsListenFailureInLogs(configDir string) bool {
 	}
 	sort.Strings(logNames)
 	latestPath := filepath.Join(logsDir, logNames[len(logNames)-1])
-	data, err := os.ReadFile(latestPath)
+	logFile, err := os.Open(latestPath)
 	if err != nil {
 		return false
 	}
-	if len(data) > 256*1024 {
-		data = data[:256*1024]
+	defer logFile.Close()
+
+	info, err := logFile.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		return false
+	}
+	size := min(info.Size(), 256*1024)
+	data := make([]byte, size)
+	if _, err := logFile.ReadAt(data, info.Size()-size); err != nil {
+		return false
 	}
 	return bytes.Contains(data, []byte("[WebSocketServer::Start] Listen failed"))
 }
