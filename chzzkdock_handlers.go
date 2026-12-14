@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -80,6 +81,29 @@ func mergeChzzkSettingMap(ctx context.Context, method, path string, updates map[
 	return callChzzkCtx(ctx, method, path, payload, true)
 }
 
+var errChzzkRedirectBlocked = errors.New("CHZZK-REDIRECT-BLOCKED: 치지직 API 주소 변경을 따라가지 않았습니다.")
+
+func checkChzzkRedirect(next *http.Request, via []*http.Request) error {
+	if len(via) == 0 || len(via) >= 10 {
+		return errChzzkRedirectBlocked
+	}
+	first := via[0]
+	if first.Method != http.MethodGet && first.Method != http.MethodHead {
+		return errChzzkRedirectBlocked
+	}
+	port := func(u *url.URL) string {
+		if p := u.Port(); p != "" {
+			return p
+		}
+		return "443"
+	}
+	if first.URL.Scheme != "https" || next.URL.Scheme != "https" || next.URL.User != nil ||
+		!strings.EqualFold(first.URL.Hostname(), next.URL.Hostname()) || port(first.URL) != port(next.URL) {
+		return errChzzkRedirectBlocked
+	}
+	return nil
+}
+
 func doChzzkRequestCtx(ctx context.Context, method, targetURL string, bodyReader io.Reader, contentType string, withAuth bool) (int, []byte, error) {
 	var auth *core.Config
 	if withAuth {
@@ -113,6 +137,10 @@ func doChzzkRequestWithConfig(ctx context.Context, client *http.Client, method, 
 
 	resp, err := client.Do(req)
 	if err != nil {
+		if errors.Is(err, errChzzkRedirectBlocked) {
+			core.LogWarn("[BFF] %s", errChzzkRedirectBlocked)
+			return http.StatusBadGateway, nil, errChzzkRedirectBlocked
+		}
 		return http.StatusBadGateway, nil, err
 	}
 	defer resp.Body.Close()
