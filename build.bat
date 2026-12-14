@@ -1,5 +1,6 @@
 @echo off
-setlocal enabledelayedexpansion
+setlocal DisableDelayedExpansion
+pushd "%~dp0" || exit /b 1
 
 set "PATH=C:\Program Files\Go\bin;%PATH%"
 
@@ -58,12 +59,25 @@ if not defined ISCC (
 
 if not defined ISCC goto :no_iscc
 
-echo [*] Inno Setup compiler detected: "!ISCC!"
+echo [*] Inno Setup compiler detected: "%ISCC%"
 echo [*] Generating Windows Installer chzzk-dock-setup.exe...
-"!ISCC!" installer.iss
-if errorlevel 1 goto :fail
+REM Only publish output from this invocation; keep the previous installer on failure.
+if exist "chzzk-dock-setup-pending.exe" (
+    echo [ERROR] Check the existing chzzk-dock-setup-pending.exe before building again.
+    goto :fail
+)
+if exist "chzzk-dock-setup.exe\" goto :fail
+"%ISCC%" /Fchzzk-dock-setup-pending installer.iss || goto :installer_fail
+if not exist "chzzk-dock-setup-pending.exe" goto :installer_fail
+for %%F in ("chzzk-dock-setup-pending.exe") do if "%%~zF"=="0" goto :installer_fail
+move /y "chzzk-dock-setup-pending.exe" "chzzk-dock-setup.exe" >nul || goto :installer_fail
 echo [SUCCESS] chzzk-dock-setup.exe generated!
 goto :summary
+
+:installer_fail
+if not exist "chzzk-dock-setup-pending.exe\" del /q "chzzk-dock-setup-pending.exe" 2>nul
+echo [ERROR] No new installer was published.
+goto :fail
 
 :no_iscc
 echo [NOTICE] Inno Setup compiler ISCC.exe not found.
@@ -77,16 +91,18 @@ echo ======================================================
 if exist chzzk-dock.exe (
     echo   [Executable] chzzk-dock.exe : Ready for testing
 )
-if exist chzzk-dock-setup.exe (
-    echo   [Installer]  chzzk-dock-setup.exe : Ready for release
+if defined ISCC (
+    echo   [Installer]  chzzk-dock-setup.exe : Built this run
 )
 echo ======================================================
 echo.
+popd
 pause
 exit /b 0
 
 :fail
 echo.
 echo [FATAL] Build process aborted due to errors.
+popd
 pause
 exit /b 1
