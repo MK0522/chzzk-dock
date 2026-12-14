@@ -607,7 +607,7 @@ if (typeof MutationObserver !== 'undefined' && typeof requestAnimationFrame === 
   function fitFloatingSurfaces() {
     floatingFrame = null;
     const zoom = parseFloat(getComputedStyle(document.body).zoom) || 1;
-    const selector = '#category-dropdown,#drops-reward-tooltip,#channel-popover-menu,#menu-left-popover,#popover-replay-menu,#filter-color-popover,#watch-party-list';
+    const selector = '#category-dropdown,#drops-reward-tooltip,#channel-popover-menu,#popover-replay-menu,#filter-color-popover,#watch-party-list';
     for (const surface of document.querySelectorAll(selector)) {
       if (!surface.getClientRects().length) continue;
       const maxHeight = Math.max(24, window.innerHeight / zoom - 16) + 'px';
