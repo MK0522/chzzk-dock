@@ -2083,7 +2083,9 @@ html[data-theme="light"] #card-broadcast .stream-opt-group {
   justify-content: center;
   border-radius: 6px;
 }
+#category-clear { right: 2px; }
 #category-favorite-toggle {
+  right: 28px;
   color: #64748B;
   transition: color var(--dur-fast) var(--ease-spring);
 }
