@@ -26,7 +26,12 @@ function setAuthConnectedUI() {
 
 function applyBootstrapState(content) {
   if (userChannelId !== (content?.channelId || '')) {
-    window.chatSettings?.reset();
+    // 새 계정을 웹뷰로 추가한 경우에도 이전 채널의 편집 기준을 넘기지 않는다.
+    if (broadcastSettingsLoaded) clearAccountCaches();
+    else {
+      resetLiveStatus();
+      window.chatSettings?.reset();
+    }
     window.remoteLive?.reset();
     if (typeof closeAccountSourceUrls === 'function') closeAccountSourceUrls();
   }
@@ -57,7 +62,7 @@ function applyBootstrapState(content) {
     if (elChannelName) {
       if (currentChannelName) {
         elChannelName.style.display = 'inline-flex';
-        updateLiveStatusUI((typeof isCurrentlyLive !== 'undefined') ? isCurrentlyLive : false);
+        updateLiveStatusUI(isCurrentlyLive, currentViewerCount);
       } else {
         elChannelName.style.display = 'none';
       }
@@ -690,21 +695,28 @@ async function initConnection() {
 
     // ===== Live Status & Real-time Viewers Polling (방송 중: 10초 실시간 갱신, 오프라인: 15초) =====
     let liveCheckTimeout = null;
-    let isCheckingLiveStatus = false;
+    let pendingLiveStatus = null;
     let isCurrentlyLive = false;
     let currentViewerCount = 0;
     let showViewerCountState = false;
 
 
+    function resetLiveStatus() {
+      clearTimeout(liveCheckTimeout);
+      pendingLiveStatus = null;
+      isCurrentlyLive = false;
+      currentViewerCount = 0;
+    }
+
     async function checkLiveStatus() {
       clearTimeout(liveCheckTimeout);
-      if (isCheckingLiveStatus) return;
+      if (pendingLiveStatus?.channel === userChannelId) return;
       if (!userChannelId || document.hidden) {
         liveCheckTimeout = setTimeout(checkLiveStatus, 10000);
         return;
       }
 
-      isCheckingLiveStatus = true;
+      const request = pendingLiveStatus = { channel: userChannelId };
       try {
         let isLive = false;
         let viewerCount = 0;
@@ -719,6 +731,7 @@ async function initConnection() {
           }
         }
 
+        if (request !== pendingLiveStatus || request.channel !== userChannelId) return;
         isCurrentlyLive = isLive;
         currentViewerCount = viewerCount;
         updateLiveStatusUI(isLive, viewerCount);
@@ -728,12 +741,13 @@ async function initConnection() {
       } catch (e) {
         console.warn('[CHZZK Dock] 라이브 상태 확인 오류:', e);
       } finally {
-        isCheckingLiveStatus = false;
+        if (request === pendingLiveStatus) {
+          pendingLiveStatus = null;
+          if (request.channel === userChannelId) {
+            liveCheckTimeout = setTimeout(checkLiveStatus, isCurrentlyLive ? 10000 : 15000);
+          }
+        }
       }
-
-      // 방송 중일 때는 10초마다 시청자 증감 실시간 반영, 오프라인일 때는 15초마다 확인
-      const nextDelay = isCurrentlyLive ? 10000 : 15000;
-      liveCheckTimeout = setTimeout(checkLiveStatus, nextDelay);
     }
 
 
@@ -1061,6 +1075,8 @@ async function initConnection() {
 
 
     function clearAccountCaches() {
+      resetLiveStatus();
+      updateLiveStatusUI(false);
       broadcastRevision = null;
       broadcastLoadSequence++;
       if (typeof resetPartyAccountState === 'function') resetPartyAccountState();
