@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"chzzk-dock/core"
 	"github.com/gorilla/websocket"
 )
 
@@ -83,10 +84,13 @@ func watchRemoteAccount(ctx context.Context, cid string) {
 			}
 		}
 	}()
-	get := func(path string, dest any) bool {
+	var stage string
+	var httpCode int
+	get := func(failure, path string, dest any) bool {
 		reqCtx, stop := context.WithTimeout(session, 10*time.Second)
 		defer stop()
 		status, data, err := request(reqCtx, http.MethodGet, "/manage/v1"+path, nil, "")
+		stage, httpCode = failure, status
 		return err == nil && status == 200 && current() && json.Unmarshal(data, dest) == nil
 	}
 
@@ -103,10 +107,16 @@ func watchRemoteAccount(ctx context.Context, cid string) {
 				SessionURL string `json:"sessionUrl"`
 			}
 		}
-		if get("/channels/"+cid+"/streaming-info", &info) && info.Content.ID != "" && get("/alerts/"+url.PathEscape(info.Content.ID)+"/session-url", &target) {
+		if get("INFO_FAILED", "/channels/"+cid+"/streaming-info", &info) && info.Content.ID != "" &&
+			get("SESSION_FAILED", "/alerts/"+url.PathEscape(info.Content.ID)+"/session-url", &target) {
+			stage, httpCode = "CONNECT_FAILED", 0
 			readRemoteSocket(session, target.Content.SessionURL, func(kind string, data json.RawMessage) {
 				if !current() || session.Err() != nil {
 					return
+				}
+				if kind == "connected" {
+					stage = "DISCONNECTED"
+					core.RemoteFeedEvent("CONNECTED", 0, 0)
 				}
 				payload, _ := json.Marshal(struct {
 					Channel string          `json:"channelId"`
@@ -117,9 +127,13 @@ func watchRemoteAccount(ctx context.Context, cid string) {
 			})
 		}
 
+		if session.Err() != nil || !current() {
+			return
+		}
 		if time.Since(started) > time.Minute {
 			delay = 3 * time.Second
 		}
+		core.RemoteFeedEvent(stage, httpCode, delay)
 		select {
 		case <-session.Done():
 			return
@@ -236,7 +250,9 @@ func remoteFeedPacket(packet string) (string, json.RawMessage) {
 		return "", nil
 	}
 	switch kind {
-	case "donationControl", "liveAdSync", "donationSetting":
+	case "donationControl", "donationSetting":
+		return "state", nil
+	case "liveAdSync":
 		return "refresh", nil
 	case "donation", "partyDonationStart", "partyDonationFinish", "partyFinish", "partyMember", "follow", "subscription", "subscriptionGift", "liveAd", "productPurchase":
 	default:
@@ -256,7 +272,7 @@ func remoteFeedPacket(packet string) (string, json.RawMessage) {
 		return "refresh", nil
 	}
 	out := map[string]any{}
-	for _, key := range []string{"newsFeedNo", "newsFeedType", "donationId", "createdDate", "anonymous", "payAmount", "donationAmount", "donationText", "donationVideoDescription", "message", "title"} {
+	for _, key := range []string{"newsFeedNo", "newsFeedType", "donationId", "createdDate", "anonymous", "payAmount", "donationAmount", "donationText", "donationVideoDescription", "message", "title", "isPlaying", "isPlayed"} {
 		if value, ok := item[key]; ok {
 			out[key] = value
 		}

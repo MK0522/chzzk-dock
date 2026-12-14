@@ -1124,9 +1124,6 @@ async function initConnection() {
         categoryStatsCache.clear();
       }
       if (typeof cachedNewsFeeds !== 'undefined') cachedNewsFeeds = [];
-      if (typeof locallySettledMissions !== 'undefined' && locallySettledMissions) {
-        Object.keys(locallySettledMissions).forEach(k => delete locallySettledMissions[k]);
-      }
     }
 
     async function refreshActiveSession() {

@@ -707,20 +707,17 @@ func (m *AdMonitor) evaluateTransitions(st *AdTimelineState, layer core.OverlayL
 }
 
 func buildStateHudEvent(st *AdTimelineState, layer core.OverlayLayer) AdHudEvent {
-	dur := layer.EffectiveHudDurationSec()
 	ev := AdHudEvent{
 		Type:          "show",
 		State:         st.State,
 		RemainingSec:  st.RemainedSecond,
 		PostponeCount: st.RemainedPostponeCount,
 		MaxPostpone:   st.MaxPostponeCount,
-		DurationSec:   dur,
+		DurationSec:   layer.EffectiveHudDurationSec(),
 		BgOpacity:     effectiveHudBgOpacity(layer),
 		CrispAccent:   layer.EffectiveCrispAccent(),
 	}
 	switch st.State {
-	case "WARN_10M":
-		ev.Title = "중간광고"
 	case "URGENT_10S":
 		ev.Title = "곧 광고"
 	case "PLAYING":
@@ -734,10 +731,6 @@ func buildStateHudEvent(st *AdTimelineState, layer core.OverlayLayer) AdHudEvent
 }
 
 func buildBlockedHudEvent(st *AdTimelineState, layer core.OverlayLayer) AdHudEvent {
-	dur := layer.EffectiveHudDurationSec()
-	if dur < 5 {
-		dur = 5
-	}
 	ev := AdHudEvent{
 		Type:          "show",
 		State:         "BLOCKED",
@@ -745,7 +738,7 @@ func buildBlockedHudEvent(st *AdTimelineState, layer core.OverlayLayer) AdHudEve
 		RemainingSec:  st.RemainedSecond,
 		PostponeCount: st.RemainedPostponeCount,
 		MaxPostpone:   st.MaxPostponeCount,
-		DurationSec:   dur,
+		DurationSec:   layer.EffectiveHudDurationSec(),
 		Shake:         true,
 		BgOpacity:     effectiveHudBgOpacity(layer),
 		CrispAccent:   layer.EffectiveCrispAccent(),
@@ -915,18 +908,7 @@ func (m *AdMonitor) executePostpone(cid string, layer core.OverlayLayer, prev *A
 	}
 
 	if !isAuto && (layer.ID == "" || layer.Alerts.PostponedEnabled()) {
-		ev := AdHudEvent{
-			Type:          "show",
-			State:         "POSTPONED",
-			Title:         "10분 연기됨",
-			RemainingSec:  remSec,
-			PostponeCount: postponeCount,
-			MaxPostpone:   maxPostpone,
-			DurationSec:   3,
-			BgOpacity:     effectiveHudBgOpacity(layer),
-			CrispAccent:   layer.EffectiveCrispAccent(),
-		}
-		m.emitHud(ev, layer)
+		m.emitPostponed(layer, 10, remSec, postponeCount, maxPostpone)
 	}
 	return after, true
 }
@@ -945,7 +927,6 @@ func (m *AdMonitor) executeAutoPostponeLoop(cid string, layer core.OverlayLayer,
 	}
 
 	succeeded := 0
-	lastAfter := cur
 	for i := 0; i < maxCalls; i++ {
 		if i > 0 {
 			time.Sleep(400 * time.Millisecond)
@@ -961,7 +942,6 @@ func (m *AdMonitor) executeAutoPostponeLoop(cid string, layer core.OverlayLayer,
 		if after == nil {
 			break
 		}
-		lastAfter = after
 		cur = after
 		if !after.IsLive || after.PostponeBlockedReason != "" || after.RemainedPostponeCount == nil || *after.RemainedPostponeCount <= 0 {
 			break
@@ -971,24 +951,27 @@ func (m *AdMonitor) executeAutoPostponeLoop(cid string, layer core.OverlayLayer,
 	if succeeded > 0 && (layer.ID == "" || layer.Alerts.PostponedEnabled()) {
 		var remSec, postponeCount *int
 		maxPostpone := 2
-		if lastAfter != nil {
-			remSec = lastAfter.RemainedSecond
-			postponeCount = lastAfter.RemainedPostponeCount
-			maxPostpone = lastAfter.MaxPostponeCount
+		if cur != nil {
+			remSec = cur.RemainedSecond
+			postponeCount = cur.RemainedPostponeCount
+			maxPostpone = cur.MaxPostponeCount
 		}
-		ev := AdHudEvent{
-			Type:          "show",
-			State:         "POSTPONED",
-			Title:         fmt.Sprintf("%d분 연기됨", succeeded*10),
-			RemainingSec:  remSec,
-			PostponeCount: postponeCount,
-			MaxPostpone:   maxPostpone,
-			DurationSec:   3,
-			BgOpacity:     effectiveHudBgOpacity(layer),
-			CrispAccent:   layer.EffectiveCrispAccent(),
-		}
-		m.emitHud(ev, layer)
+		m.emitPostponed(layer, succeeded*10, remSec, postponeCount, maxPostpone)
 	}
+}
+
+func (m *AdMonitor) emitPostponed(layer core.OverlayLayer, minutes int, remaining, count *int, limit int) {
+	m.emitHud(AdHudEvent{
+		Type:          "show",
+		State:         "POSTPONED",
+		Title:         fmt.Sprintf("%d분 연기됨", minutes),
+		RemainingSec:  remaining,
+		PostponeCount: count,
+		MaxPostpone:   limit,
+		DurationSec:   3,
+		BgOpacity:     effectiveHudBgOpacity(layer),
+		CrispAccent:   layer.EffectiveCrispAccent(),
+	}, layer)
 }
 
 func (m *AdMonitor) TriggerPreview(previewState string, bgOpacity int, durationSec int, crispAccent bool) error {
@@ -1030,8 +1013,6 @@ func (m *AdMonitor) TriggerPreview(previewState string, bgOpacity int, durationS
 	case "playing":
 		ev.State = "PLAYING"
 		ev.Title = "광고 재생중"
-		ev.RemainingSec = nil
-		ev.PostponeCount = nil
 		ev.DurationSec = 4
 	case "shake":
 		ev.State = "BLOCKED"

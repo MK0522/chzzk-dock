@@ -650,7 +650,7 @@ html[data-theme="light"] .source-url-page {
 /* Remote controls and live notifications */
 html body #remote-panel {
   container: remote / inline-size;
-  background: var(--dock-canvas, var(--dock-bg)) !important;
+  background: var(--dock-canvas) !important;
 }
 .remote-tools,.remote-preference { display:flex; align-items:center; gap:6px; flex-shrink:0; }
 .remote-tools strong { font-size:15px; }
@@ -659,13 +659,35 @@ html body #remote-panel {
 .remote-tools .remote-official-btn { font-size:11px; color:#bfd1e4; }
 #remote-liquid-tabs { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); flex-shrink:0; border-radius:10px; }
 #remote-liquid-tabs .liquid-tab-btn { font-size:12px; padding:6px 0; }
-html[data-theme="light"] #remote-liquid-tabs .liquid-tab-btn:not(.active) { color: var(--dock-muted, #596174) !important; }
+#remote-panel .liquid-tab-group,
+#remote-panel #filter-color-popover,
+#remote-panel :is(#remote-feed-list > .text-center, #remote-mission-active-list > .border, #remote-mission-completed-list > .border),
+#remote-vol-drawer > .space-y-3 > .border {
+  background: var(--dock-panel) !important;
+  border-color: var(--dock-line) !important;
+}
+#remote-panel :is(.liquid-tab-btn:not(.active), .text-center.text-slate-400, .text-center.text-slate-500) { color: var(--dock-muted) !important; }
+#remote-panel .liquid-tab-btn:not(.active):hover { color: var(--dock-ink) !important; }
+#remote-panel :is(.border-b, .border-t) { border-color: var(--dock-line) !important; }
+#remote-vol-drawer :is(.text-white, .text-slate-200), #remote-panel .remote-feed-card .break-words { color: var(--dock-ink) !important; }
+#remote-panel :is(#remote-mission-completed-count, #remote-tab-content-mission .break-words) {
+  background: var(--dock-canvas) !important;
+  border-color: var(--dock-line) !important;
+}
+#remote-panel #remote-vol-drawer button, #remote-panel .remote-feed-card button:not(:hover),
+#remote-panel #filter-color-popover button.border:not(.rounded-full):not(:hover) {
+  background: var(--dock-hover) !important;
+  border-color: var(--dock-line) !important;
+}
+#remote-panel #filter-color-target-label { color: var(--dock-ink) !important; }
+#remote-panel #remote-vol-drawer { background: var(--dock-canvas) !important; border-color: var(--dock-line) !important; }
+#remote-vol-drawer .vol-range { background: var(--dock-line) !important; }
 #remote-liquid-tabs .liquid-pill { border-radius:7px; box-shadow:none; }
 #remote-panel .remote-filter-chip { min-height:26px; }
-#remote-panel .remote-feed-card { border-color:#243044; }
 #remote-panel .remote-feed-card button { min-height:27px; font-size:11px; padding-inline:10px; border-radius:6px; }
 #remote-panel .remote-feed-card .break-words { font-size:12px; background:transparent; padding:2px 0; }
-#remote-panel .remote-controls button { background:#1b2637; border:1px solid #324156; color:#e2edff; border-radius:8px; font-size:11px; }
+#remote-panel :is(button, input[type=range]):disabled { opacity:.5; cursor:not-allowed; }
+#remote-panel .remote-controls button { background:var(--dock-panel); border:1px solid var(--dock-line); color:var(--dock-ink); border-radius:8px; font-size:11px; }
 #remote-panel #btn-remote-skip { color:#00efae; border-color:#126a57; background:#0b342e; }
 #remote-panel #btn-remote-pause-alert[aria-pressed=true] { color:#ffc76c; border-color:#946836; background:#352718; }
 #remote-panel button:active,.gift button:active { scale:.96; }
@@ -673,15 +695,13 @@ html[data-theme="light"] #remote-liquid-tabs .liquid-tab-btn:not(.active) { colo
 .remote-empty button { display:block; color:#00efae; background:#12332d; padding:7px 16px; margin:12px auto; border-radius:7px; }
 html[data-theme=light] #remote-alert-state { color:#047354; }
 html[data-theme=light] #remote-alert-state.paused { color:#934600; }
-html[data-theme=light] #remote-panel .remote-controls button,
-html[data-theme=light] #remote-panel .remote-feed-card button:not(:disabled) { background:#fff!important; color:#334155!important; border-color:#c7d2df!important; }
+html[data-theme=light] #remote-panel .remote-controls button { background:var(--dock-panel)!important; color:var(--dock-ink)!important; border-color:var(--dock-line)!important; }
 html[data-theme=light] #remote-panel .remote-controls #btn-remote-skip,
 html[data-theme=light] #remote-panel .remote-controls #btn-remote-skip span,
 html[data-theme=light] .remote-empty button { background:#d9f7ed!important; color:#006849!important; border-color:#82cfb8!important; }
 html[data-theme=light] #remote-panel #btn-remote-pause-alert[aria-pressed=true] { background:#fff2d9!important; border-color:#e8b668!important; color:#864400!important; }
 html[data-theme=light] .remote-empty { color:#425169; }
-html[data-theme=light] #remote-panel .remote-feed-card:not([data-custom-colored]) { background:#fff!important; border-color:#d9e1eb!important; }
-html[data-theme=light] #remote-panel .remote-feed-card .break-words { background:transparent!important; color:#344359!important; }
+html[data-theme=light] #remote-panel .remote-feed-card .break-words { background:transparent!important; }
 .remote-preference { justify-content:space-between; font-size:12px; font-weight:600; cursor:pointer; }
 .remote-preference small { display:block; font-size:11px; opacity:.8; margin-top:4px; font-weight:400; }
 #donation-banner{position:fixed;inset:10px 10px auto;z-index:10001;display:grid;gap:6px}
@@ -759,21 +779,10 @@ html[data-theme=light] .remote-gift button:first-of-type{background:#007457;colo
   border-color: rgba(0, 255, 163, 0.45);
   box-shadow: 0 0 12px rgba(0, 255, 163, 0.12);
 }
-.remote-official-btn .ext-arrow {
-  color: #94A3B8;
-  transition: transform 0.18s ease, color 0.18s ease;
-}
-.remote-official-btn:hover .ext-arrow {
-  transform: translate(1.5px, -1.5px);
-  color: #00FFA3;
-}
 html[data-theme="light"] .remote-official-btn:hover {
   background: #ECFDF5 !important;
   border-color: #059669 !important;
   box-shadow: none !important;
-}
-html[data-theme="light"] .remote-official-btn:hover .ext-arrow {
-  color: #047857 !important;
 }
 
 .remote-filter-chip {
@@ -785,35 +794,15 @@ html[data-theme="light"] .remote-official-btn:hover .ext-arrow {
   white-space: nowrap;
   cursor: pointer;
   transition: all 0.15s ease;
-  border: 1px solid #1E2738;
-  background: #0D1119;
-  color: #64748B;
+  border: 1px solid var(--dock-line);
+  background: var(--dock-canvas);
+  color: var(--dock-muted);
   user-select: none;
 }
-.remote-filter-chip.on {
-  background: var(--chip-bg, rgba(0, 255, 163, 0.12));
-  border-color: var(--chip-border, rgba(0, 255, 163, 0.45));
-  color: var(--chip-fg, #00FFA3);
-}
 .remote-filter-chip:hover:not(.on) {
-  color: #CBD5E1;
-  border-color: #2E3B52;
+  color: var(--dock-ink);
+  border-color: var(--dock-muted);
 }
-
-/* 필터 우클릭 색상 -> 피드 메시지 박스 동기화 */
-.remote-feed-card[data-custom-colored="true"] {
-  background: var(--msg-bg) !important;
-  border-color: var(--dock-border) !important;
-}
-.remote-feed-card[data-custom-colored="true"] .msg-tag-accent {
-  color: var(--msg-fg) !important;
-}
-.remote-feed-card[data-custom-colored="true"] .msg-badge-accent {
-  background: var(--msg-badge-bg) !important;
-  border-color: var(--msg-border) !important;
-  color: var(--msg-fg) !important;
-}
-
 
 .vol-backdrop {
   position: absolute;
@@ -1282,6 +1271,7 @@ html[data-theme="light"] .replay-menu-item:hover {
   background: #F1F5F9;
 }
 html[data-theme="light"] .replay-menu-item.active {
+  border-color: rgba(5, 150, 105, 0.45);
   background: rgba(16, 185, 129, 0.12);
   color: #0F172A;
 }
@@ -3768,22 +3758,22 @@ body #remote-alert-state.paused {
   color: #803900;
 }
 
-html body :is(#settings-panel .section-card, #remote-panel .remote-feed-card:not([data-custom-colored])) {
-  border: 1px solid var(--dock-border) !important;
+html body :is(#settings-panel .section-card, #remote-panel .remote-feed-card) {
+  border: 1px solid var(--dock-line) !important;
   border-radius: 12px !important;
-  background: var(--dock-surface) !important;
+  background: var(--dock-panel) !important;
   padding: 12px !important;
 }
 
 body #settings-panel .settings-group-title {
   font-size: 12px !important;
-  color: var(--dock-text) !important;
+  color: var(--dock-ink) !important;
   font-weight: 700;
 }
 
 body .remote-preference small {
   font-size: 11px !important;
-  color: var(--dock-sub) !important;
+  color: var(--dock-muted) !important;
   opacity: 1;
 }
 
@@ -3832,8 +3822,8 @@ body #remote-liquid-tabs .liquid-pill {
 }
 
 html[data-theme] body #remote-panel .remote-controls #btn-remote-skip, html[data-theme] body #remote-panel .remote-controls #btn-remote-skip span {
-  color: var(--dock-mint) !important;
-  background: var(--dock-selected) !important;
+  color: var(--dock-accent) !important;
+  background: color-mix(in srgb, var(--dock-accent) 10%, var(--dock-panel)) !important;
 }
 
 body #remote-panel .remote-controls button {
@@ -3841,7 +3831,7 @@ body #remote-panel .remote-controls button {
 }
 
 body :is(#settings-panel, #remote-panel) :focus-visible {
-  outline: 2px solid var(--dock-mint);
+  outline: 2px solid var(--dock-accent);
   outline-offset: 2px;
 }
 

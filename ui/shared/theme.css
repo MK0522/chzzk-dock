@@ -825,11 +825,6 @@ html[data-theme="light"] .remote-filter-chip:not(.on) {
   border-color: #CBD5E1 !important;
   color: #64748B !important;
 }
-html[data-theme="light"] .remote-filter-chip.on {
-  background: var(--chip-bg, rgba(5, 150, 105, 0.12)) !important;
-  border-color: var(--chip-border, rgba(5, 150, 105, 0.45)) !important;
-  color: var(--chip-fg, #047857) !important;
-}
 html[data-theme="light"] .vol-range {
   background: #CBD5E1 !important;
 }

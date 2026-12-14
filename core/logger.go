@@ -11,14 +11,6 @@ import (
 	"time"
 )
 
-// ==============================================================================
-//  In-Memory Logger + Session Crash Cache & Error Log Rotation
-//  - 디버깅을 위해 메모리 링 버퍼(최대 10,000줄)에 로그를 보관
-//  - 실행 중 session-active.log에 캐시하고, 다음 시작 시 남아 있으면 crash-*.log로 보존
-//  - 정상 종료 시 ERROR 로그가 1건 이상 있으면 error-*.log로 저장 (최근 3개 로테이션)
-//  - 트레이 메뉴에서 [로그 확인하기] / [진단 리포트 클립보드 복사] / [저장된 로그 폴더]
-// ==============================================================================
-
 const (
 	MaxLogEntries      = 10000
 	activeSessionFile  = "session-active.log"
@@ -277,7 +269,6 @@ func (m *MemoryLogger) GetLogsText() string {
 	return sb.String()
 }
 
-// Global Logging Functions
 func LogInfo(format string, args ...interface{}) {
 	appLogger.Log(LevelInfo, format, args...)
 }
@@ -294,19 +285,34 @@ func GetLogsText() string {
 	return appLogger.GetLogsText()
 }
 
-// InitSessionLog: 전역 로거 세션 캐시 초기화 및 비정상 종료 복구
 func InitSessionLog() error {
 	return appLogger.InitSessionLog("")
 }
 
-// FinalizeSessionLog: 전역 로거 정상 종료 처리
 func FinalizeSessionLog() {
 	appLogger.FinalizeSessionLog()
 }
 
 // OpenLogDir: 영속 오류·크래시 로그 폴더를 탐색기에서 열람
 func OpenLogDir() error {
-	dir := GetLogDir()
+	return openLogFolder(GetLogDir())
+}
+
+func OpenRemoteLogDir() error {
+	remoteLog.Lock()
+	failed := remoteLog.failed
+	remoteLog.Unlock()
+	if failed {
+		return fmt.Errorf("리모컨 로그 저장 실패")
+	}
+	dir := filepath.Join(GetLogDir(), "remote")
+	if _, err := os.Stat(filepath.Join(dir, "remote.log")); err != nil {
+		return err
+	}
+	return openLogFolder(dir)
+}
+
+func openLogFolder(dir string) error {
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return err
 	}

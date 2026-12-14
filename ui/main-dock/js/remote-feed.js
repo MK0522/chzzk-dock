@@ -5,7 +5,7 @@ window.remoteLive = (() => {
   const pulses = new Map();
   const byId = id => document.getElementById(id);
   const isOpen = () => byId('remote-panel')?.classList.contains('open');
-  let channel = '', online = false, refreshTimer, focusKey;
+  let channel = '', online = false, refreshTimer, focusKey, syncState = false;
   function donationKey(item) {
     const id = item.donationId;
     if (!(typeof id === 'string' && id.trim()) && !(Number.isSafeInteger(id) && id > 0)) return '';
@@ -27,6 +27,8 @@ window.remoteLive = (() => {
     focusKey = null;
     clearTimeout(refreshTimer);
     refreshTimer = null;
+    syncState = false;
+    resetRemoteControls();
     seen.clear();
     pending.clear();
     pulses.clear();
@@ -44,7 +46,7 @@ window.remoteLive = (() => {
     if (activeRemoteTab === 'mission') return type.includes('MISSION');
     if (activeRemoteTab === 'video') return type.includes('VIDEO');
     if (!Object.values(remoteFilterChips).some(Boolean)) return false;
-    if (type.startsWith('PARTY_') && type !== 'PARTY_DONATION') return true;
+    if (type.startsWith('PREDICTION_') || (type.startsWith('PARTY_') && type !== 'PARTY_DONATION')) return true;
     return remoteFilterChips[getFeedCategoryKey(type)];
   }
 
@@ -123,11 +125,11 @@ window.remoteLive = (() => {
     if (!userChannelId || data.channelId !== userChannelId) return;
     if (channel && channel !== userChannelId) reset();
     channel = userChannelId;
-    online = true;
+    if (!data.local) online = true;
     const item = data.item;
     if (typeof item?.newsFeedType === 'string') {
       const id = key(item);
-      if (seen.has(id)) return;
+      if (seen.has(id) && !item.newsFeedType.includes('MISSION') && !item.newsFeedType.includes('VIDEO')) return;
       seen.add(id);
       if (seen.size > 256) seen.delete(seen.values().next().value);
       if (!isOpen()) {
@@ -146,16 +148,45 @@ window.remoteLive = (() => {
         renderRemoteFeed(cachedNewsFeeds);
       }
     }
-    if (!isOpen() || refreshTimer) return;
+    if (!isOpen()) return;
+    if (data.kind === 'state' || data.kind === 'connected') syncState = true;
+    if (refreshTimer) return;
     refreshTimer = setTimeout(()=>{
       refreshTimer = null;
-      if (isOpen() && channel === userChannelId) fetchNewsFeed(true);
+      if (!isOpen() || channel !== userChannelId) return;
+      if (syncState) loadRemoteState();
+      syncState = false;
+      fetchNewsFeed(true);
     },450);
   }
   return { receive, reset, key, merge, markCards, connected:()=>online };
 })();
 
 window.receiveRemoteFeed = window.remoteLive.receive;
+
+// Diagnostics stay on the local server; never forward event data or exception text.
+window.reportRemoteIssue = (() => {
+  const allowed = new Set(['FEED_FAILED', 'STATE_FAILED', 'STALE_ACTION', 'CONTROL_BLOCKED', 'ACTION_FAILED',
+    'SKIP_DISABLED', 'VOLUME_DISABLED', 'MISSION_DISABLED', 'SSE_LOST', 'LIVE_RENDER_FAILED']);
+  const last = new Map();
+  return code => {
+    const now = Date.now();
+    if (!allowed.has(code) || now - last.get(code) < 2000 || typeof apiFetch !== 'function') return;
+    last.set(code, now);
+    apiFetch('/chzzkdock/remote/diagnostic', {
+      method: 'POST', body: JSON.stringify(code), skipSessionCheck: true, timeout: 2000
+    }).catch(() => {});
+  };
+})();
+
+document.getElementById('remote-panel')?.addEventListener?.('pointerdown', event => {
+  const el = event.target?.closest?.('button:disabled, input:disabled');
+  if (!el) return;
+  const code = el.id === 'btn-remote-skip' ? 'SKIP_DISABLED' :
+    el.closest('#remote-vol-drawer') ? 'VOLUME_DISABLED' :
+    el.closest('#remote-tab-content-mission') ? 'MISSION_DISABLED' : 'CONTROL_BLOCKED';
+  window.reportRemoteIssue(code);
+}, true);
 
 async function saveRemotePreference(input, field) {
   const value = input.checked;

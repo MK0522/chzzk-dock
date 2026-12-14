@@ -585,7 +585,7 @@ func handleChzzkDonationDetailSubscriptionPatch(w http.ResponseWriter, r *http.R
 	respondRawJSON(w, data)
 }
 
-func myPageSession(w http.ResponseWriter, r *http.Request) (string, core.PartyRequest, func() bool) {
+func activeChannelSession(w http.ResponseWriter, r *http.Request) (string, core.PartyRequest, func() bool) {
 	cid, ok := requireDonationChannel(w, r)
 	if !ok {
 		return "", nil, nil
@@ -606,9 +606,8 @@ func myPageSession(w http.ResponseWriter, r *http.Request) (string, core.PartyRe
 	return cid, request, valid
 }
 
-// handleChzzkRevenueSummaryGet: GET /chzzkdock/revenue/summary (월간 정산 수익 요약)
 func handleChzzkRevenueSummaryGet(w http.ResponseWriter, r *http.Request) {
-	cid, request, current := myPageSession(w, r)
+	cid, request, current := activeChannelSession(w, r)
 	if request == nil {
 		return
 	}
@@ -1962,127 +1961,119 @@ func callChzzkCheckedCtx(ctx context.Context, w http.ResponseWriter, method, pat
 	return status, data, true
 }
 
+func notifyRemoteChange(channel, kind string) {
+	data, _ := json.Marshal(map[string]any{"channelId": channel, "kind": kind, "local": true})
+	sendDockEvent(dockEvent{name: "remote-feed", data: string(data), current: func() bool { return GetCachedActiveChannelId() == channel }})
+}
+
 func handleChzzkRemoteStateGet(w http.ResponseWriter, r *http.Request) {
-	cid, ok := requireChannelID(w, r)
-	if !ok {
+	cid, request, current := activeChannelSession(w, r)
+	if request == nil {
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 
-	var (
-		paused              bool
-		videoDonationActive = true
-		ttsVol              = 70
-		videoVol            = 70
-		chatAlertVol        = 70
-		videoAlertVol       = 70
-		missionAlertVol     = 70
-		unauthCount         int
-		mu                  sync.Mutex
-		wg                  sync.WaitGroup
-	)
-
-	fetchJSON := func(subPath string, fn func(content []byte)) {
+	// Missing fields must not turn into "alerts on" or a made-up 70% volume.
+	type setting struct {
+		Active, DonationActive, TtsActive, AlertActive *bool
+		TtsVolume, AlertVolume, VideoVolume            *int
+	}
+	var pause, chat, video, mission, videoSetting setting
+	var wg sync.WaitGroup
+	var unauthorized int
+	var mu sync.Mutex
+	fetch := func(name string, dst *setting) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			status, data, callErr := callChzzkCtx(ctx, "GET", fmt.Sprintf("/manage/v1/channels/%s/%s", cid, subPath), nil, true)
+			status, data, err := request(ctx, http.MethodGet, "/manage/v1/channels/"+cid+"/donations/"+name, nil, "")
 			if status == http.StatusUnauthorized {
 				mu.Lock()
-				unauthCount++
+				unauthorized++
 				mu.Unlock()
 				return
 			}
-			if callErr != nil || status != http.StatusOK {
-				return
+			var response struct {
+				Code    int
+				Content setting
 			}
-			var wrap struct {
-				Content json.RawMessage `json:"content"`
-			}
-			if json.Unmarshal(data, &wrap) == nil && len(wrap.Content) > 0 && string(wrap.Content) != "null" {
-				mu.Lock()
-				fn(wrap.Content)
-				mu.Unlock()
+			if err == nil && status == http.StatusOK && json.Unmarshal(data, &response) == nil && response.Code == http.StatusOK {
+				*dst = response.Content
 			}
 		}()
 	}
-
-	fetchJSON("donations/pause-active", func(c []byte) {
-		var v struct {
-			Active bool `json:"active"`
-		}
-		if json.Unmarshal(c, &v) == nil {
-			paused = v.Active
-		}
-	})
-	fetchJSON("donations/chat-alert-setting", func(c []byte) {
-		var v struct {
-			TtsVolume   *int `json:"ttsVolume"`
-			AlertVolume *int `json:"alertVolume"`
-		}
-		if json.Unmarshal(c, &v) == nil {
-			if v.TtsVolume != nil {
-				ttsVol = *v.TtsVolume
-			}
-			if v.AlertVolume != nil {
-				chatAlertVol = *v.AlertVolume
-			}
-		}
-	})
-	fetchJSON("donations/video-alert-setting", func(c []byte) {
-		var v struct {
-			VideoVolume *int `json:"videoVolume"`
-			AlertVolume *int `json:"alertVolume"`
-		}
-		if json.Unmarshal(c, &v) == nil {
-			if v.VideoVolume != nil {
-				videoVol = *v.VideoVolume
-			}
-			if v.AlertVolume != nil {
-				videoAlertVol = *v.AlertVolume
-			}
-		}
-	})
-	fetchJSON("donations/mission-alert-setting", func(c []byte) {
-		var v struct {
-			AlertVolume *int `json:"alertVolume"`
-		}
-		if json.Unmarshal(c, &v) == nil && v.AlertVolume != nil {
-			missionAlertVol = *v.AlertVolume
-		}
-	})
-	fetchJSON("donations/video-setting", func(c []byte) {
-		var v struct {
-			DonationActive *bool `json:"donationActive"`
-		}
-		if json.Unmarshal(c, &v) == nil && v.DonationActive != nil {
-			videoDonationActive = *v.DonationActive
-		}
-	})
-
+	fetch("pause-active", &pause)
+	fetch("chat-alert-setting", &chat)
+	fetch("video-alert-setting", &video)
+	fetch("mission-alert-setting", &mission)
+	fetch("video-setting", &videoSetting)
 	wg.Wait()
-	if unauthCount == 5 {
+	if !current() {
+		return
+	}
+	if unauthorized == 5 {
 		respondErr(w, http.StatusUnauthorized, "네이버 세션이 만료되었습니다.")
 		return
 	}
-
-	respondOK(w, map[string]any{
-		"paused":              paused,
-		"videoDonationActive": videoDonationActive,
-		"volumes": map[string]int{
-			"tts":          ttsVol,
-			"video":        videoVol,
-			"chatAlert":    chatAlertVol,
-			"videoAlert":   videoAlertVol,
-			"missionAlert": missionAlertVol,
+	values := map[string]*int{
+		"tts": chat.TtsVolume, "chatAlert": chat.AlertVolume,
+		"video": video.VideoVolume, "videoAlert": video.AlertVolume, "missionAlert": mission.AlertVolume,
+	}
+	missing := 0
+	for _, volume := range values {
+		if volume == nil {
+			missing++
+		}
+	}
+	if missing == len(values) && pause.Active == nil && videoSetting.DonationActive == nil {
+		respondErr(w, http.StatusBadGateway, "알림 설정을 확인하지 못했습니다.")
+		return
+	}
+	status := http.StatusOK
+	if missing > 0 || pause.Active == nil || videoSetting.DonationActive == nil || chat.TtsActive == nil || chat.AlertActive == nil || video.AlertActive == nil || mission.AlertActive == nil {
+		status = http.StatusPartialContent
+	}
+	sendJSON(w, map[string]any{
+		"paused": pause.Active, "videoDonationActive": videoSetting.DonationActive,
+		"volumes": values, "enabled": map[string]*bool{
+			"tts": chat.TtsActive, "chatAlert": chat.AlertActive,
+			"videoAlert": video.AlertActive, "missionAlert": mission.AlertActive,
 		},
-	})
+	}, status)
+}
+
+func remoteCall(w http.ResponseWriter, r *http.Request, request core.PartyRequest, current func() bool, method, path string, body []byte, fallback string) (json.RawMessage, bool) {
+	var reader io.Reader
+	contentType := ""
+	if len(body) > 0 {
+		reader, contentType = bytes.NewReader(body), "application/json"
+	}
+	if !current() {
+		return nil, false
+	}
+	status, data, err := request(r.Context(), method, path, reader, contentType)
+	if !current() {
+		return nil, false
+	}
+	if status >= 400 && err == nil {
+		respondErr(w, status, extractChzzkMessage(data, fallback))
+		return nil, false
+	}
+	var result struct {
+		Code    int
+		Content json.RawMessage
+	}
+	if err != nil || status != http.StatusOK || json.Unmarshal(data, &result) != nil || result.Code != http.StatusOK {
+		respondErr(w, http.StatusBadGateway, fallback)
+		return nil, false
+	}
+	return result.Content, true
 }
 
 func handleChzzkRemoteFeedsGet(w http.ResponseWriter, r *http.Request) {
-	cid, ok := requireChannelID(w, r)
-	if !ok {
+	cid, request, current := activeChannelSession(w, r)
+	if request == nil {
 		return
 	}
 
@@ -2099,35 +2090,25 @@ func handleChzzkRemoteFeedsGet(w http.ResponseWriter, r *http.Request) {
 		path += "&typeFilters=" + url.QueryEscape(typeFilters)
 	}
 
-	_, data, ok := callChzzkCheckedCtx(r.Context(), w, "GET", path, nil, "알림 피드 조회 실패")
+	data, ok := remoteCall(w, r, request, current, "GET", path, nil, "알림 피드 조회 실패")
 	if !ok {
 		return
 	}
 
-	var raw struct {
-		Content json.RawMessage `json:"content"`
+	var feeds []json.RawMessage
+	var paged struct{ Data []json.RawMessage }
+	if json.Unmarshal(data, &paged) == nil && paged.Data != nil {
+		feeds = paged.Data
+	} else if json.Unmarshal(data, &feeds) != nil || feeds == nil {
+		respondErr(w, http.StatusBadGateway, "알림 피드 응답을 확인할 수 없습니다.")
+		return
 	}
-	feeds := []json.RawMessage{}
-	if json.Unmarshal(data, &raw) == nil && len(raw.Content) > 0 && string(raw.Content) != "null" {
-		var paged struct {
-			Data []json.RawMessage `json:"data"`
-		}
-		if json.Unmarshal(raw.Content, &paged) == nil && paged.Data != nil {
-			feeds = paged.Data
-		} else {
-			var direct []json.RawMessage
-			if json.Unmarshal(raw.Content, &direct) == nil && direct != nil {
-				feeds = direct
-			}
-		}
-	}
-
 	respondOK(w, map[string]any{"feeds": feeds})
 }
 
 func handleChzzkRemotePausePut(w http.ResponseWriter, r *http.Request) {
-	cid, ok := requireChannelID(w, r)
-	if !ok {
+	cid, request, current := activeChannelSession(w, r)
+	if request == nil {
 		return
 	}
 	var req struct {
@@ -2139,15 +2120,16 @@ func handleChzzkRemotePausePut(w http.ResponseWriter, r *http.Request) {
 
 	body, _ := json.Marshal(map[string]bool{"active": req.Active})
 	path := fmt.Sprintf("/manage/v1/channels/%s/donations/pause-active", cid)
-	if _, _, ok := callChzzkCheckedCtx(r.Context(), w, "PUT", path, body, "알림 정지/재개 변경 실패"); !ok {
+	if _, ok := remoteCall(w, r, request, current, "PUT", path, body, "알림 정지/재개 변경 실패"); !ok {
 		return
 	}
+	notifyRemoteChange(cid, "state")
 	respondOK(w, map[string]any{"paused": req.Active})
 }
 
 func handleChzzkRemoteVolumePatch(w http.ResponseWriter, r *http.Request) {
-	cid, ok := requireChannelID(w, r)
-	if !ok {
+	cid, request, current := activeChannelSession(w, r)
+	if request == nil {
 		return
 	}
 	var req struct {
@@ -2166,13 +2148,13 @@ func handleChzzkRemoteVolumePatch(w http.ResponseWriter, r *http.Request) {
 	}
 
 	target := strings.ToUpper(strings.TrimSpace(req.Target))
+	core.SetRemoteAction(w, target)
 	var endpoint, field string
-	var isChatAlert bool
 	switch target {
 	case "TTS":
-		endpoint, field, isChatAlert = "chat-alert-setting", "ttsVolume", true
+		endpoint, field = "chat-alert-setting", "ttsVolume"
 	case "CHAT":
-		endpoint, field, isChatAlert = "chat-alert-setting", "alertVolume", true
+		endpoint, field = "chat-alert-setting", "alertVolume"
 	case "VIDEO":
 		endpoint, field = "video-alert-setting", "videoVolume"
 	case "VIDEO_ALERT":
@@ -2185,42 +2167,33 @@ func handleChzzkRemoteVolumePatch(w http.ResponseWriter, r *http.Request) {
 	}
 
 	path := fmt.Sprintf("/manage/v1/channels/%s/donations/%s", cid, endpoint)
-	_, getData, ok := callChzzkCheckedCtx(r.Context(), w, "GET", path, nil, "볼륨 설정 조회 실패")
+	checkPath, active := path, "alertActive"
+	if target == "VIDEO" {
+		checkPath, active = "/manage/v1/channels/"+cid+"/donations/video-setting", "donationActive"
+	} else if target == "TTS" {
+		active = "ttsActive"
+	}
+	settings, ok := remoteCall(w, r, request, current, http.MethodGet, checkPath, nil, "볼륨 설정 조회 실패")
 	if !ok {
 		return
 	}
-
-	var raw struct {
-		Content map[string]any `json:"content"`
-	}
-	if err := json.Unmarshal(getData, &raw); err != nil || raw.Content == nil {
-		respondErr(w, http.StatusBadGateway, "볼륨 설정 파싱 실패")
+	var flags map[string]any
+	if json.Unmarshal(settings, &flags) != nil || flags[active] != true {
+		respondErr(w, http.StatusConflict, "해당 기능이 꺼져 있거나 상태를 확인할 수 없습니다.")
 		return
 	}
-
-	payload := raw.Content
-	payload[field] = vol
-	if isChatAlert {
-		if _, exists := payload["blockTtsSpeakerTypes"]; !exists {
-			if list, ok := payload["blockTtsList"]; ok && list != nil {
-				payload["blockTtsSpeakerTypes"] = list
-			} else {
-				payload["blockTtsSpeakerTypes"] = []string{}
-			}
-		}
-		delete(payload, "blockTtsList")
-	}
-
-	patchBody, _ := json.Marshal(payload)
-	if _, _, ok := callChzzkCheckedCtx(r.Context(), w, "PATCH", path, patchBody, "볼륨 설정 저장 실패"); !ok {
+	// Studio patches just the selected slider; don't overwrite edits in another window.
+	patchBody, _ := json.Marshal(map[string]int{field: vol})
+	if _, ok := remoteCall(w, r, request, current, "PATCH", path, patchBody, "볼륨 설정 저장 실패"); !ok {
 		return
 	}
+	notifyRemoteChange(cid, "state")
 	respondOK(w, map[string]any{"target": target, "volume": vol})
 }
 
 func handleChzzkRemoteCommandPost(w http.ResponseWriter, r *http.Request) {
-	cid, ok := requireChannelID(w, r)
-	if !ok {
+	cid, request, current := activeChannelSession(w, r)
+	if request == nil {
 		return
 	}
 	var req struct {
@@ -2233,6 +2206,7 @@ func handleChzzkRemoteCommandPost(w http.ResponseWriter, r *http.Request) {
 	}
 
 	cmd := strings.ToUpper(strings.TrimSpace(req.Command))
+	core.SetRemoteAction(w, cmd)
 	var subPath string
 	switch cmd {
 	case "DONATION_TTS_REPLAY", "SUBSCRIPTION_TTS_REPLAY":
@@ -2244,6 +2218,19 @@ func handleChzzkRemoteCommandPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if cmd != "SKIP" && strings.TrimSpace(req.DonationID) == "" && req.NewsFeedNo == nil {
+		respondErr(w, http.StatusBadRequest, "대상 알림을 확인해 주세요.")
+		return
+	}
+	state, ok := remoteCall(w, r, request, current, http.MethodGet, "/manage/v1/channels/"+cid+"/donations/pause-active", nil, "알림 상태 조회 실패")
+	if !ok {
+		return
+	}
+	var pause struct{ Active *bool }
+	if json.Unmarshal(state, &pause) != nil || pause.Active == nil || *pause.Active {
+		respondErr(w, http.StatusConflict, "알림이 정지 중이거나 상태를 확인할 수 없습니다.")
+		return
+	}
 	payload := map[string]any{"command": cmd}
 	if strings.TrimSpace(req.DonationID) != "" {
 		payload["donationId"] = strings.TrimSpace(req.DonationID)
@@ -2254,68 +2241,86 @@ func handleChzzkRemoteCommandPost(w http.ResponseWriter, r *http.Request) {
 
 	body, _ := json.Marshal(payload)
 	path := fmt.Sprintf("/manage/v1/channels/%s/%s", cid, subPath)
-	if _, _, ok := callChzzkCheckedCtx(r.Context(), w, "POST", path, body, "리모컨 명령 전송 실패"); !ok {
+	if _, ok := remoteCall(w, r, request, current, "POST", path, body, "리모컨 명령 전송 실패"); !ok {
 		return
 	}
+	notifyRemoteChange(cid, "refresh")
 	respondOK(w, map[string]any{"status": "ok", "command": cmd})
 }
 
 func handleChzzkAdTimelineGet(w http.ResponseWriter, r *http.Request) {
-	cid, ok := requireChannelID(w, r)
-	if !ok {
+	cid, _, current := activeChannelSession(w, r)
+	if current == nil {
 		return
 	}
 	st, _, err := fetchAdTimelineState(r.Context(), cid)
+	if !current() {
+		return
+	}
 	if err != nil {
-		core.LogWarn("[AdHUD] /chzzkdock/ad-timeline 실패: %v", err)
-		respondErr(w, http.StatusBadGateway, err.Error())
+		respondErr(w, http.StatusBadGateway, "광고 일정을 확인할 수 없습니다.")
 		return
 	}
 	respondOK(w, st)
 }
 
 func handleChzzkRemoteAdPostponePost(w http.ResponseWriter, r *http.Request) {
-	cid, ok := requireChannelID(w, r)
-	if !ok {
+	cid, request, current := activeChannelSession(w, r)
+	if request == nil {
 		return
 	}
 	path := fmt.Sprintf("/manage/v2/channels/%s/live-ad-schedule/postpone", cid)
-	if _, _, ok := callChzzkCheckedCtx(r.Context(), w, "POST", path, nil, "중간 광고 미루기 실패"); !ok {
+	if _, ok := remoteCall(w, r, request, current, "POST", path, nil, "중간 광고 미루기 실패"); !ok {
 		return
 	}
-	var after *AdTimelineState
-	if st, _, err := fetchAdTimelineState(r.Context(), cid); err == nil {
-		after = st
-		globalAdMonitor.NotifyExternalPostpone(st)
+	after, _, err := fetchAdTimelineState(r.Context(), cid)
+	if !current() {
+		return
 	}
+	if err == nil {
+		globalAdMonitor.NotifyExternalPostpone(after)
+	}
+	notifyRemoteChange(cid, "refresh")
 	respondOK(w, map[string]any{"status": "ok", "timeline": after})
 }
 
-func handleChzzkRemoteMissionSettlePut(outcome string) http.HandlerFunc {
+var remoteMissionMu sync.Mutex
+
+func handleChzzkRemoteMissionPut(action string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		cid, ok := requireChannelID(w, r)
+		cid, ok := requireDonationChannel(w, r)
 		if !ok {
 			return
 		}
-		missionID := strings.TrimSpace(r.URL.Query().Get("missionDonationId"))
-		if missionID == "" && r.Body != nil {
-			var req struct {
-				MissionDonationID string `json:"missionDonationId"`
-			}
-			if json.NewDecoder(r.Body).Decode(&req) == nil {
-				missionID = strings.TrimSpace(req.MissionDonationID)
-			}
-		}
-		if missionID == "" {
-			respondErr(w, http.StatusBadRequest, "미션 ID가 필요합니다.")
+		request, current := partySession(cid)
+		if !current() {
+			respondErr(w, http.StatusConflict, "계정이 변경되었습니다. 다시 확인해 주세요.")
 			return
 		}
-
-		path := fmt.Sprintf("/manage/v1/channels/%s/donations/mission/%s?missionDonationId=%s", cid, outcome, url.QueryEscape(missionID))
-		if _, _, ok := callChzzkCheckedCtx(r.Context(), w, "PUT", path, nil, "미션 판정 처리 실패"); !ok {
+		if r.Header.Get("X-ChzzkDock-Channel") == "" {
+			respondErr(w, http.StatusConflict, "채널을 확인할 수 없습니다. 독을 새로고침해 주세요.")
 			return
 		}
-		respondOK(w, map[string]any{"status": "ok", "outcome": outcome})
+		var req struct {
+			ID json.RawMessage `json:"missionDonationId"`
+		}
+		if id := strings.TrimSpace(r.URL.Query().Get("missionDonationId")); id != "" {
+			req.ID, _ = json.Marshal(id)
+		} else if !bindJSON(w, r, &req) {
+			return
+		}
+		if !remoteMissionMu.TryLock() {
+			respondErr(w, http.StatusConflict, "다른 미션을 처리 중입니다. 잠시 후 다시 확인해 주세요.")
+			return
+		}
+		defer remoteMissionMu.Unlock()
+		result, status, message := core.ActOnMission(r.Context(), cid, action, req.ID, request, current)
+		if status != http.StatusOK {
+			respondErr(w, status, message)
+			return
+		}
+		notifyRemoteChange(cid, "refresh")
+		respondOK(w, result)
 	}
 }
 
@@ -2973,9 +2978,8 @@ func fetchMyPagePart[T any](ctx context.Context, request core.PartyRequest, path
 	return result.Content
 }
 
-// handleChzzkMyPageGet: GET /chzzkdock/mypage (컴팩트 마이페이지용 요약·등급·전환요건·변경이력 통합 조회)
 func handleChzzkMyPageGet(w http.ResponseWriter, r *http.Request) {
-	cid, request, current := myPageSession(w, r)
+	cid, request, current := activeChannelSession(w, r)
 	if request == nil {
 		return
 	}

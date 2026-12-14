@@ -1212,7 +1212,7 @@
               <span class="text-slate-200">채팅 후원 TTS</span>
               <span id="remote-tts-vol-label" class="font-mono text-[#A78BFA] font-bold">70%</span>
             </div>
-            <input type="range" id="remote-tts-volume" min="0" max="100" value="70" oninput="onTTSVolumeChange(this.value)" class="vol-range w-full" />
+            <input type="range" id="remote-tts-volume" min="0" max="100" value="70" oninput="sendVolumeCommandDebounced('TTS', this.value)" class="vol-range w-full" />
           </div>
           <div id="remote-video-vol-row" class="space-y-1 transition-opacity">
             <div class="flex items-center justify-between">
@@ -1222,7 +1222,7 @@
               </div>
               <span id="remote-video-vol-label" class="font-mono text-[#A78BFA] font-bold">70%</span>
             </div>
-            <input type="range" id="remote-video-volume" min="0" max="100" value="70" oninput="onVideoVolumeChange(this.value)" class="vol-range w-full" />
+            <input type="range" id="remote-video-volume" min="0" max="100" value="70" oninput="sendVolumeCommandDebounced('VIDEO', this.value)" class="vol-range w-full" />
           </div>
         </div>
 
@@ -1234,21 +1234,21 @@
               <span class="text-slate-200">채팅후원</span>
               <span id="remote-alert-chat-label" class="font-mono text-[#A78BFA] font-bold">70%</span>
             </div>
-            <input type="range" id="remote-alert-chat-vol" min="0" max="100" value="70" oninput="onAlertVolumeChange('chat', this.value)" class="vol-range w-full" />
+            <input type="range" id="remote-alert-chat-vol" min="0" max="100" value="70" oninput="sendVolumeCommandDebounced('CHAT', this.value)" class="vol-range w-full" />
           </div>
           <div class="space-y-1">
             <div class="flex items-center justify-between">
               <span class="text-slate-200">영상후원</span>
               <span id="remote-alert-video-label" class="font-mono text-[#A78BFA] font-bold">70%</span>
             </div>
-            <input type="range" id="remote-alert-video-vol" min="0" max="100" value="70" oninput="onAlertVolumeChange('video', this.value)" class="vol-range w-full" />
+            <input type="range" id="remote-alert-video-vol" min="0" max="100" value="70" oninput="sendVolumeCommandDebounced('VIDEO_ALERT', this.value)" class="vol-range w-full" />
           </div>
           <div class="space-y-1">
             <div class="flex items-center justify-between">
               <span class="text-slate-200">미션후원</span>
               <span id="remote-alert-mission-label" class="font-mono text-[#A78BFA] font-bold">70%</span>
             </div>
-            <input type="range" id="remote-alert-mission-vol" min="0" max="100" value="70" oninput="onAlertVolumeChange('mission', this.value)" class="vol-range w-full" />
+            <input type="range" id="remote-alert-mission-vol" min="0" max="100" value="70" oninput="sendVolumeCommandDebounced('MISSION', this.value)" class="vol-range w-full" />
           </div>
         </div>
       </div>

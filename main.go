@@ -390,6 +390,16 @@ func runTray(silentMode, reopenDock bool) {
 					},
 				},
 				{
+					Label: "리모컨 로그 폴더",
+					Callback: func() {
+						if err := core.OpenRemoteLogDir(); os.IsNotExist(err) {
+							tray.ShowNotification("리모컨 진단", "기록이 없습니다. 리모컨에서 문제를 재현한 뒤 다시 열어 주세요.")
+						} else if err != nil {
+							tray.ShowErrorNotification("리모컨 진단", "최근 기록을 저장하지 못했거나 로그 폴더를 열 수 없습니다.")
+						}
+					},
+				},
+				{
 					Label: "오류·크래시 폴더",
 					Callback: func() {
 						_ = core.OpenLogDir()
