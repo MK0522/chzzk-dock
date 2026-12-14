@@ -9,10 +9,6 @@ import (
 	"github.com/wailsapp/go-webview2/pkg/edge"
 )
 
-// ==============================================================================
-//  Overlay Window Helpers (Monitor Placement, Shortcuts, Resize & Crop)
-// ==============================================================================
-
 const (
 	overlayMonitorTimer = 0x4344
 	minOverlayWidth     = 100
@@ -30,7 +26,7 @@ var (
 	getOverlayKeyState        = user32.NewProc("GetKeyState")
 )
 
-// --- 1. Multi-Monitor Placement ---
+// Multi-monitor placement
 
 type overlayMonitorHome struct {
 	Device string
@@ -129,7 +125,7 @@ func (o *chatOverlayWindow) restoreMonitorPosition() {
 	}
 }
 
-// --- 2. Global Shortcuts ---
+// Global shortcuts
 
 type OverlayShortcut struct {
 	Key       uint32 `json:"key"`
@@ -228,7 +224,7 @@ func saveTrayShortcut(shortcut OverlayShortcut, isAdPostpone bool) error {
 	return nil
 }
 
-// --- 3. Resize & Crop Transform ---
+// Resize and crop
 
 type overlayCrop struct {
 	Left, Top, Right, Bottom int32

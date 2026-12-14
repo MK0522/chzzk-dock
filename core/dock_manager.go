@@ -21,16 +21,6 @@ import (
 	"unsafe"
 )
 
-// ==============================================================================
-// [CHZZK OBS DOCK - Dock Manager (Settings & Updater Engine)]
-// - 설정 관리: settings.json 입출력, 프리셋 관리, 기본 브라우저 감지
-// - 업데이트 관리: GitHub Releases 최신 버전 비동기 감지, 스트리밍 다운로드 및 무인 설치
-// ==============================================================================
-
-// -----------------------------------------------------------------------------
-// 1. 설정 모델 및 함수 (Settings)
-// -----------------------------------------------------------------------------
-
 // AppSettings: 애플리케이션의 비보안/일반 설정 모델
 type AppSettings struct {
 	SchemaVersion        int               `json:"schema_version,omitempty"`        // 설정 스키마 버전 (기본값: 1)
@@ -104,10 +94,7 @@ func (s *AppSettings) SetAutoCheckUpdate(val bool) {
 }
 
 func (s AppSettings) IsPopupOnStart() bool {
-	if s.PopupOnStart == nil {
-		return false
-	}
-	return *s.PopupOnStart
+	return s.PopupOnStart != nil && *s.PopupOnStart
 }
 
 func (s *AppSettings) SetPopupOnStart(val bool) {
@@ -115,10 +102,7 @@ func (s *AppSettings) SetPopupOnStart(val bool) {
 }
 
 func (s AppSettings) IsNotifyOnShutdown() bool {
-	if s.NotifyOnShutdown == nil {
-		return true // 기본값: 알림 켜짐
-	}
-	return *s.NotifyOnShutdown
+	return s.NotifyOnShutdown == nil || *s.NotifyOnShutdown
 }
 
 func (s *AppSettings) SetNotifyOnShutdown(val bool) {
@@ -126,10 +110,7 @@ func (s *AppSettings) SetNotifyOnShutdown(val bool) {
 }
 
 func (s AppSettings) IsEnableGPU() bool {
-	if s.EnableGPU == nil {
-		return true // 기본값: GPU 가속 활성화
-	}
-	return *s.EnableGPU
+	return s.EnableGPU == nil || *s.EnableGPU
 }
 
 func (s *AppSettings) SetEnableGPU(val bool) {
@@ -190,8 +171,7 @@ func (s *AppSettings) SetSkipUpdateVersion(val string) {
 }
 
 func GetEnableGPU() bool {
-	s := LoadSettings()
-	return s.IsEnableGPU()
+	return LoadSettings().IsEnableGPU()
 }
 
 func GetExternalBrowserGuard() bool {
@@ -413,7 +393,6 @@ func GetConfiguredPort() int {
 	return LoadSettings().HttpPort
 }
 
-// SaveConfiguredPort: 지정된 포트 번호를 설정에 저장
 func SaveConfiguredPort(port int) error {
 	st := LoadSettings()
 	st.HttpPort = port
@@ -438,7 +417,6 @@ func IsPreRelease(v string) bool {
 	if v == "" {
 		return true
 	}
-	// 순수 숫자(0-9)와 구분자 점(.) 이외의 문자(알파벳, 하이픈, 플러스 등)가 1자라도 포함되면 테스트 버전
 	for _, r := range v {
 		if (r < '0' || r > '9') && r != '.' {
 			return true
@@ -447,7 +425,6 @@ func IsPreRelease(v string) bool {
 	return false
 }
 
-// GetBroadcastPresets: 방송 정보 프리셋 목록 조회 (%LOCALAPPDATA%\ChzzkObsDock\settings.json)
 func GetBroadcastPresets() []BroadcastPreset {
 	st := LoadSettings()
 	if st.BroadcastPresets == nil {
@@ -456,14 +433,12 @@ func GetBroadcastPresets() []BroadcastPreset {
 	return st.BroadcastPresets
 }
 
-// SaveBroadcastPresets: 방송 정보 프리셋 목록 저장 (%LOCALAPPDATA%\ChzzkObsDock\settings.json)
 func SaveBroadcastPresets(presets []BroadcastPreset) error {
 	st := LoadSettings()
 	st.BroadcastPresets = presets
 	return SaveSettings(st)
 }
 
-// GetCategoryFavorites: 카테고리 즐겨찾기 목록 조회 (%LOCALAPPDATA%\ChzzkObsDock\settings.json)
 func GetCategoryFavorites() []CategoryFavorite {
 	st := LoadSettings()
 	if st.CategoryFavorites == nil {
@@ -472,7 +447,6 @@ func GetCategoryFavorites() []CategoryFavorite {
 	return st.CategoryFavorites
 }
 
-// SaveCategoryFavorites: 카테고리 즐겨찾기 목록 저장 (%LOCALAPPDATA%\ChzzkObsDock\settings.json)
 func SaveCategoryFavorites(favs []CategoryFavorite) error {
 	st := LoadSettings()
 	if len(favs) > 8 {
@@ -481,10 +455,6 @@ func SaveCategoryFavorites(favs []CategoryFavorite) error {
 	st.CategoryFavorites = favs
 	return SaveSettings(st)
 }
-
-// -----------------------------------------------------------------------------
-// 2. 인앱 자동 업데이트 파이프라인 (Updater)
-// -----------------------------------------------------------------------------
 
 var (
 	GithubReleasesAPI = "https://api.github.com/repos/MK0522/chzzk-dock/releases/latest"
@@ -536,13 +506,11 @@ type SemVerInfo struct {
 	PreRaw       string
 }
 
-// ParseSemVerInfo: 버전 문자열을 상세 SemVerInfo로 파싱
 func ParseSemVerInfo(v string) SemVerInfo {
 	v = strings.TrimSpace(v)
 	v = strings.TrimPrefix(v, "v")
 	v = strings.TrimPrefix(v, "V")
 
-	// 빌드 메타데이터 (+ 이후) 분리
 	if idx := strings.Index(v, "+"); idx != -1 {
 		v = v[:idx]
 	}
@@ -554,7 +522,6 @@ func ParseSemVerInfo(v string) SemVerInfo {
 		v = v[:idx]
 	}
 
-	// X.Y.Z 메이저/마이너/패치 숫자 파싱 (v 접두사 및 사전릴리즈 접미사가 분리된 순수 버전 번호)
 	parts := strings.Split(v, ".")
 	var nums [3]int
 	for i := 0; i < 3 && i < len(parts); i++ {
@@ -571,7 +538,6 @@ func ParseSemVerInfo(v string) SemVerInfo {
 
 	preStr = strings.TrimSpace(preStr)
 	if preStr == "" {
-		// 사전 릴리즈 접미사가 없으면 정식 버전!
 		return res
 	}
 
@@ -590,9 +556,7 @@ func ParseSemVerInfo(v string) SemVerInfo {
 		res.PreWeight = 5
 	}
 
-	// 사전 릴리즈 시퀀스 번호 추출 (예: "alpha1" -> 1, "beta2" -> 2, "rc.1" -> 1, "beta10" -> 10)
-	// 의도: 사전 릴리즈 식별자(alpha/beta/rc 등) 앞쪽의 텍스트와 구분 기호(.)를 잘라내고 남은 순수 번호를 정수형으로 파싱하여
-	// 문자열 정렬 오류("beta10" < "beta2")를 방지하고 정확한 크기 비교를 수행함. 번호가 없는 단독 "beta"는 0으로 처리.
+	// beta10이 beta2보다 뒤에 오도록 사전 릴리즈 번호를 숫자로 비교한다.
 	numStr := strings.TrimLeftFunc(res.PreRaw, func(r rune) bool {
 		return r < '0' || r > '9'
 	})
@@ -603,48 +567,35 @@ func ParseSemVerInfo(v string) SemVerInfo {
 	return res
 }
 
-
-
 // CompareSemVer: v1 < v2 (-1), v1 == v2 (0), v1 > v2 (1)
-// SemVer 2.0 규칙 적용: Major.Minor.Patch 비교 후, 동일할 경우 정식 버전(접미사 없음)이 사전 릴리즈보다 우선
+// 숫자 부분이 같으면 정식 버전이 사전 릴리즈보다 우선한다.
 func CompareSemVer(v1, v2 string) int {
 	sv1 := ParseSemVerInfo(v1)
 	sv2 := ParseSemVerInfo(v2)
 
-	// Major.Minor.Patch 기본 비교
 	if c := slices.Compare([]int{sv1.Major, sv1.Minor, sv1.Patch}, []int{sv2.Major, sv2.Minor, sv2.Patch}); c != 0 {
 		return c
 	}
 
-	// Major.Minor.Patch가 완전히 같은 경우:
-	// 1. 사전 릴리즈 여부 비교 (SemVer 2.0: 정식 버전 > 사전 릴리즈 버전)
 	if !sv1.IsPrerelease && sv2.IsPrerelease {
-		return 1 // v1은 정식 버전, v2는 사전 릴리즈 -> v1이 더 최신
+		return 1
 	}
 	if sv1.IsPrerelease && !sv2.IsPrerelease {
-		return -1 // v1은 사전 릴리즈, v2는 정식 버전 -> v2가 더 최신
+		return -1
 	}
 	if !sv1.IsPrerelease && !sv2.IsPrerelease {
-		return 0 // 둘 다 정식 버전이고 숫자가 같음
+		return 0
 	}
 
-	// 2. 둘 다 사전 릴리즈인 경우:
-	// 단계 비교 (alpha < beta < rc)
 	if c := cmp.Compare(sv1.PreWeight, sv2.PreWeight); c != 0 {
 		return c
 	}
 
-	// 동일 단계 내에서 번호 비교 (beta1 < beta2 < beta10)
 	if c := cmp.Compare(sv1.PreNum, sv2.PreNum); c != 0 {
 		return c
 	}
 
-	// 단계와 번호까지 같으면 사전 릴리즈 원본 문자열 비교
-	if sv1.PreRaw != sv2.PreRaw {
-		return strings.Compare(sv1.PreRaw, sv2.PreRaw)
-	}
-
-	return 0
+	return strings.Compare(sv1.PreRaw, sv2.PreRaw)
 }
 
 func getInstallerTempPath(version string) string {
@@ -939,7 +890,6 @@ func isInstallerReady(version string, expectedDigest string) bool {
 	return true
 }
 
-// GetUpdateProgress: 현재 진행률 조회
 func GetUpdateProgress() UpdateProgress {
 	progressMu.RLock()
 	defer progressMu.RUnlock()

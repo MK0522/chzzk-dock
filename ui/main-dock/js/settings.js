@@ -1,4 +1,3 @@
-// ui/main-dock/js/settings.js
 
     function setFontScale(scale, save = true) {
       let num = Number(scale);
@@ -135,10 +134,7 @@
       );
     }
 
-
-    // ===== Broadcast Settings Dirty State (설정 변경 감지 및 테두리 하이라이트) =====
     let savedBroadcastBaseline = null;
-
 
     async function onWatchdogTimeoutChange(val) {
       syncWatchdogTimeoutControls(val);
@@ -156,7 +152,6 @@
       }
     }
 
-
     async function saveCustomWatchdogTimeout() {
       const customInput = document.getElementById('input-custom-watchdog');
       if (!customInput) return;
@@ -171,7 +166,6 @@
       }
       await saveWatchdogTimeout(sec);
     }
-
 
     async function saveWatchdogTimeout(sec) {
       let label = `${sec}초`;
@@ -191,11 +185,9 @@
       await saveAppSettingField('watchdog_timeout_sec', sec, msg);
     }
 
-    // ===== 서버 포트 관리 및 충돌 점검 제어 =====
     let currentActivePort = 8081;
     let currentConfiguredPort = 8081;
     let pendingPortToSave = null;
-
 
     function clearCustomPort() {
       const input = document.getElementById('input-custom-port');
@@ -207,7 +199,6 @@
       }
     }
 
-
     function updatePortClearButton() {
       const input = document.getElementById('input-custom-port');
       const clearBtn = document.getElementById('port-clear');
@@ -215,7 +206,6 @@
         clearBtn.style.display = input.value.length > 0 ? 'block' : 'none';
       }
     }
-
 
     async function checkCustomPort() {
       const input = document.getElementById('input-custom-port');
@@ -254,7 +244,6 @@
       }
     }
 
-
     function openPortApplyModal(port) {
       pendingPortToSave = port;
       showNoticeModal({
@@ -282,12 +271,10 @@
       });
     }
 
-
     function closePortApplyModal() {
       window.__resolveConfirmModal(false);
       pendingPortToSave = null;
     }
-
 
     function saveCustomPort() {
       const input = document.getElementById('input-custom-port');
@@ -301,7 +288,6 @@
 
       openPortApplyModal(port);
     }
-
 
     // The replacement starts after the old server exits. Probe a public asset
     // without sending API headers or a referrer.
@@ -398,8 +384,6 @@
       }
     }
 
-    // ===== 독 환경설정 단일화 파이프라인 (GET/PUT /app-settings) =====
-
     async function loadAllDockSettings(providedData = null) {
       let data = providedData;
       if (!data) {
@@ -419,7 +403,6 @@
     function applyDockSettings(data) {
       if (!data) return;
 
-      // 1. 포트 상태
       currentActivePort = data.active_port || data.http_port || 8081;
       currentConfiguredPort = data.configured_port || data.http_port || 8081;
       const badge = document.getElementById('badge-port-status');
@@ -566,7 +549,6 @@
       }
     }
 
-    // 개별 설정 저장 제어
     function setStreamOptionsLayout(split) {
       const view = document.getElementById('main-view');
       if (view.classList.contains('split-stream-options') === split) return;
@@ -603,7 +585,6 @@
       if (ok && typeof checkForUpdate === 'function') checkForUpdate(true);
     }
 
-    // ===== [FEAT-06-03] 방송 정보 프리셋 관리 파이프라인 (개수 제한 없음, 단일 모달) =====
     const MAX_PRESET_NAME_LEN = 10;
     let broadcastPresets = [];
     let activePresetId = null;
@@ -641,7 +622,6 @@
       }
     }
 
-
     function updatePresetToolbarLabel() {
       const nameEl = document.getElementById('preset-toolbar-name');
       const btnEl = document.getElementById('btn-preset-manage');
@@ -661,8 +641,6 @@
       }
     }
 
-    // ===== [FEAT-06-06] 썸네일 이미지 관리 & 멀티 비율 크롭 엔진 (Wallpaper Engine Fill 맞춤 방식) =====
-    // ===== [FEAT-06-06] 썸네일 이미지 관리 & 멀티 비율 크롭 엔진 (단일 뷰 통합) =====
     let currentCropImage = null;
     let currentCropObjectUrl = null;
     let cropAspectRatio = '16:9'; // '16:9' | '1:1' | 'free'
@@ -674,7 +652,6 @@
     let currentBaseScale = 1.0; // 자유 비율 리사이즈 시 이미지 크기 불변 고정용 기본 배율
     let activeCropDrag = null; // null | 'pan' | 'nw' | 'ne' | 'sw' | 'se' | 'n' | 's' | 'w' | 'e'
     let cropDragStart = { mouseX: 0, mouseY: 0, panX: 0, panY: 0, boxW: 0, boxH: 0 };
-
 
     async function openThumbnailModal() {
       if (!checkLoginGuard('방송 썸네일 관리')) return;
@@ -725,7 +702,6 @@
       } catch (_) {}
     }
 
-
     function releaseThumbnailCropResources() {
       if (currentCropObjectUrl) {
         URL.revokeObjectURL(currentCropObjectUrl);
@@ -755,13 +731,11 @@
       if (controls) controls.classList.add('opacity-40', 'pointer-events-none');
     }
 
-
     function closeThumbnailModal() {
       const modal = document.getElementById('modal-thumbnail');
       if (modal) modal.classList.add('hidden');
       releaseThumbnailCropResources();
     }
-
 
     function triggerThumbnailFileInput() {
       const input = document.getElementById('thumbnail-file-input');
@@ -771,7 +745,6 @@
       }
     }
 
-
     function deleteCurrentThumbnail() {
       currentLiveSetting.defaultThumbnailImageUrl = null;
       resetThumbnailModalToEmpty();
@@ -779,7 +752,6 @@
       checkBroadcastStateDirty();
       showToast('썸네일 삭제', 'info', '썸네일이 제거되었습니다. 하단의 [적용]을 누르면 반영됩니다.');
     }
-
 
     function loadThumbnailFile(file, clearInputEl = null) {
       if (!file) return;
@@ -874,7 +846,6 @@
       }
     });
 
-
     function startThumbnailCrop(img) {
       currentCropImage = img;
 
@@ -898,13 +869,11 @@
       }
     }
 
-    // ── Wallpaper Engine Fill 스케일 & 여백 방지 클램핑 ──
-
     function getCropScaleInfo() {
       const natW = (currentCropImage && currentCropImage.naturalWidth) || 1;
       const natH = (currentCropImage && currentCropImage.naturalHeight) || 1;
 
-      // Wallpaper Engine Fill: 자유 비율 모드 조절 시에는 기존 baseScale을 고정하여 이미지 크기 불변 유지
+      // 자유 비율에서 박스만 조절할 때 원본 이미지 배율을 유지한다.
       if (!currentBaseScale || currentBaseScale <= 0) {
         currentBaseScale = Math.max(cropBoxW / natW, cropBoxH / natH);
       }
@@ -927,13 +896,11 @@
       };
     }
 
-
     function clampCropPan() {
       const info = getCropScaleInfo();
       cropPanX = Math.min(0, Math.max(info.minPanX, cropPanX));
       cropPanY = Math.min(0, Math.max(info.minPanY, cropPanY));
     }
-
 
     function applyCropTransform() {
       if (!currentCropImage) return;
@@ -946,7 +913,6 @@
       const stageW = stage.clientWidth || 320;
       const stageH = stage.clientHeight || 220;
 
-      // 박스가 스테이지를 벗어나지 않도록 클램핑
       cropBoxW = Math.min(cropBoxW, Math.max(60, stageW - 8));
       cropBoxH = Math.min(cropBoxH, Math.max(60, stageH - 8));
 
@@ -965,7 +931,6 @@
       cropImg.style.transform = `translate(${boxLeft + cropPanX}px, ${boxTop + cropPanY}px)`;
     }
 
-
     function resetCropFillPosition() {
       cropZoom = 1.0;
       const zoomSlider = document.getElementById('thumb-crop-zoom');
@@ -974,13 +939,11 @@
       if (zoomLabel) zoomLabel.textContent = '1.0x';
 
       const info = getCropScaleInfo();
-      // 크롭 박스 정중앙에 정렬
       cropPanX = Math.round((cropBoxW - info.renderedW) / 2);
       cropPanY = Math.round((cropBoxH - info.renderedH) / 2);
       clampCropPan();
       applyCropTransform();
     }
-
 
     function onCropZoomSliderChange(val) {
       const prevZoom = cropZoom;
@@ -996,7 +959,6 @@
       clampCropPan();
       applyCropTransform();
     }
-
 
     function setCropAspectRatio(ratio) {
       cropAspectRatio = ratio;
@@ -1058,7 +1020,6 @@
       resetCropFillPosition();
     }
 
-
     function handleCropWindowMouseMove(e) {
       if (!activeCropDrag) return;
 
@@ -1066,7 +1027,6 @@
       const dy = e.clientY - cropDragStart.mouseY;
 
       if (activeCropDrag === 'pan') {
-        // 이미지 이동 (상하/좌우 Pan)
         cropPanX = cropDragStart.panX + dx;
         cropPanY = cropDragStart.panY + dy;
         clampCropPan();
@@ -1145,7 +1105,6 @@
         onCropZoomSliderChange(nextZoom);
       }, { passive: false });
 
-      // 마우스 드래그 시작 (Pan 또는 자유 모드 핸들 조절)
       box.addEventListener('mousedown', (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -1161,7 +1120,6 @@
         };
       });
     }
-
 
     async function confirmThumbnailCrop() {
       if (!currentCropImage) {
@@ -1244,8 +1202,6 @@
       }
     }
 
-    // ── 1. 프리셋 불러오기 모달 제어 ──
-
     async function openPresetLoadModal() {
       const modal = document.getElementById('modal-preset-load');
       const slotEl = document.getElementById('load-modal-slot-count');
@@ -1264,12 +1220,10 @@
       modal.classList.remove('hidden');
     }
 
-
     function closePresetLoadModal() {
       const modal = document.getElementById('modal-preset-load');
       if (modal) modal.classList.add('hidden');
     }
-
 
     function renderPresetLoadList() {
       const listEl = document.getElementById('preset-load-list');
@@ -1395,7 +1349,6 @@
       });
     }
 
-
     function promptRenamePreset(id) {
       const box = document.getElementById(`rename-box-${id}`);
       if (!box) return;
@@ -1407,12 +1360,10 @@
       }
     }
 
-
     function cancelRenamePreset(id) {
       const box = document.getElementById(`rename-box-${id}`);
       if (box) box.classList.add('hidden');
     }
-
 
     function readCurrentPresetBroadcastFields() {
       const title = (document.getElementById('live-title')?.value || '').trim();
@@ -1487,7 +1438,6 @@
       });
     }
 
-
     async function requestDeletePreset(id) {
       const target = broadcastPresets.find(p => p.id === id);
       if (!target) return;
@@ -1512,12 +1462,10 @@
       });
     }
 
-
     function applyPresetFromModal(id) {
       applyPreset(id);
       closePresetLoadModal();
     }
-
 
     function applyPreset(id) {
       const target = broadcastPresets.find(p => p.id === id);
@@ -1525,7 +1473,6 @@
 
       activePresetId = id;
 
-      // 1. 방송 제목 적용
       const elTitle = document.getElementById('live-title');
       if (elTitle) {
         elTitle.value = target.title || '';
@@ -1533,7 +1480,7 @@
         flashElement(elTitle);
       }
 
-      // 2. 카테고리 적용 (같이보기 락이 걸려있지 않은 경우에만)
+      // 같이보기가 고정한 카테고리와 태그는 프리셋으로 덮지 않는다.
       const elCatSearch = document.getElementById('category-search');
       const elCatId = document.getElementById('category-id');
       const elCatType = document.getElementById('category-type');
@@ -1550,26 +1497,21 @@
         flashElement(elCatSearch);
       }
 
-      // 3. 태그 적용 (기존 캠페인 태그 락 유지하면서 교체)
       currentTags = Array.isArray(target.tags) ? [...target.tags] : [];
       renderTags();
       const tagContainer = document.getElementById('tag-container');
       if (tagContainer) flashElement(tagContainer);
 
-      // 4. Dirty 상태 갱신
       checkBroadcastStateDirty();
       updatePresetToolbarLabel();
       showToast('프리셋 불러오기 완료', 'info', `'${target.name}' 설정을 불러왔습니다. 제목 수정 후 [방송 정보 적용]을 누르세요.`);
     }
-
 
     function flashElement(el) {
       if (!el) return;
       el.classList.add('pulse-feedback');
       setTimeout(() => el.classList.remove('pulse-feedback'), 400);
     }
-
-    // ── 2. 프리셋 빠른 저장 및 직접 덮어쓰기 ──
 
     async function saveNewPresetQuick() {
       const nameInput = document.getElementById('input-save-new-name');
@@ -1608,7 +1550,6 @@
       });
     }
 
-
     async function overwritePresetDirect(targetId) {
       const target = broadcastPresets.find(p => p.id === targetId);
       if (!target) {
@@ -1642,7 +1583,6 @@
       });
     }
 
-    // ===== 소프트웨어 자동 업데이트 파이프라인 =====
     let cachedUpdateInfo = null;
     let updatePollTimer = null;
     let isCheckingUpdate = false;
@@ -1651,7 +1591,6 @@
     let updateRestartWaitStart = 0;
     let updateStatusLostAt = 0;
     const UPDATE_RESTART_TIMEOUT_MS = 90000;
-
 
     function renderUpdateVersion(version) {
       const value = document.getElementById('label-update-status');
@@ -1726,7 +1665,6 @@
       }
     }
 
-
     async function skipCurrentUpdateVersion() {
       const version = cachedUpdateInfo?.latest_version;
       if (!version || !await saveAppSettingField('skip_update_version', version)) return;
@@ -1740,7 +1678,6 @@
       showToast('자동 업데이트 확인 정지', 'info', '앞으로 자동 확인을 건너뜁니다. 설정에서 언제든 다시 켤 수 있습니다.');
     }
 
-
     function resetUpdaterState() {
       if (updatePollTimer) {
         clearInterval(updatePollTimer);
@@ -1751,7 +1688,6 @@
       updateRestartWaitStart = 0;
       updateStatusLostAt = 0;
     }
-
 
     function setUpdateProgressUI({ percent, status, pulse = true, tone = 'emerald', size, speed, cancelText, noticeHtml, noticeTone = 'emerald' } = {}) {
       const progressBar = document.getElementById('update-progress-bar');
@@ -1789,7 +1725,6 @@
       }
     }
 
-
     function resetUpdateProgressUI() {
       setUpdateProgressUI({
         percent: 0,
@@ -1802,7 +1737,6 @@
       });
     }
 
-
     function resetUpdateModalToPrompt(errorMessage = '') {
       resetUpdaterState();
       resetUpdateProgressUI();
@@ -1813,7 +1747,6 @@
       if (typeof openUpdateModal === 'function') openUpdateModal(false);
     }
 
-
     function startUpdateDownload() {
       if (isUpdateInProgress) {
         if (typeof openUpdateModal === 'function') openUpdateModal(true);
@@ -1822,7 +1755,6 @@
       openUpdateModal(true);
       executeInstall();
     }
-
 
     function completeUpdateAndReload(targetVersion) {
       resetUpdaterState();
@@ -1841,7 +1773,6 @@
         window.location.reload();
       }, 250);
     }
-
 
     function handleUpdateRestartWait() {
       if (!updateRestartWaitStart) updateRestartWaitStart = Date.now();
@@ -1871,7 +1802,6 @@
       });
     }
 
-
     function renderDownloadProgress(p) {
       const size = p.total > 0
         ? `${(p.received / (1024 * 1024)).toFixed(1)} MB / ${(p.total / (1024 * 1024)).toFixed(1)} MB`
@@ -1888,7 +1818,6 @@
         noticeHtml: null
       });
     }
-
 
     function handleUpdateStatusUnavailable() {
       if (updateRestartWaitStart) return handleUpdateRestartWait();
@@ -1947,7 +1876,6 @@
       }
     }
 
-
     async function executeInstall() {
       resetUpdaterState();
       resetUpdateProgressUI();
@@ -1982,9 +1910,6 @@
       }
     }
 
-
-
-
     function updateObsScriptUI() {
       const btn = document.getElementById('btn-obs-script-action');
       const status = document.getElementById('obs-script-status');
@@ -2018,7 +1943,6 @@
         }
       }
     }
-
 
     let hasPromptedObsScriptUpdate = false;
     let obsRegistrationNeeded = false;
@@ -2101,7 +2025,6 @@
         ]
       });
     }
-
 
     function obsScriptInstallPath(dir) {
       return dir ? `${dir}\\chzzk_dock_launcher.lua` : '';
@@ -2319,7 +2242,6 @@
       });
     }
 
-
     async function toggleCategoryFavorite(catItem, event) {
       if (event) {
         event.preventDefault();
@@ -2367,7 +2289,6 @@
         showToast(`[${catVal}] 즐겨찾기 등록 완료`, 'success');
       }
 
-      // 열려있는 드롭다운 즉시 리렌더링
       const dropdown = document.getElementById('category-dropdown');
       if (dropdown && dropdown.style.display !== 'none') {
         const curQuery = document.getElementById('category-search')?.value || '';
@@ -2378,7 +2299,6 @@
         }
       }
     }
-
 
     function toggleCategoryFavoriteRow(catId, catType, catVal, poster, event) {
       if (event) {
@@ -2392,7 +2312,6 @@
         posterImageUrl: poster
       });
     }
-
 
     const CATEGORY_CACHE_TTL_MS = 5000;
     var categoryPosterCache = {};
@@ -2452,7 +2371,6 @@
       });
     }
 
-
     function updateCategoryFavoriteToggleUI() {
       const elToggle = document.getElementById('category-favorite-toggle');
       const elId = document.getElementById('category-id');
@@ -2471,7 +2389,6 @@
       elToggle.classList.toggle('is-favorited', fav);
       elToggle.title = fav ? '즐겨찾기 해제' : '즐겨찾기 등록';
     }
-
 
     const categoryStatsCache = new Map();
 
@@ -2600,7 +2517,6 @@
       return row;
     }
 
-
     var collapsedCategorySections = {};
 
     function toggleCategorySection(sectionKey, event) {
@@ -2694,7 +2610,7 @@
           ? fetchLivePopularCategories()
           : Promise.resolve(livePopularCategories),
         (typeof activeChannelDrops !== 'undefined' && activeChannelDrops.length === 0 && typeof userChannelId !== 'undefined' && userChannelId && typeof fetchChannelDropsCampaigns === 'function')
-          ? fetchChannelDropsCampaigns(userChannelId)
+          ? fetchChannelDropsCampaigns()
           : Promise.resolve(typeof activeChannelDrops !== 'undefined' ? activeChannelDrops : []),
       ]);
 

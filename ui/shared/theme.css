@@ -412,9 +412,7 @@ html[data-theme="light"] .section-card:hover {
 /* L2 입력/우물/도움말/라이선스 전문 표면 */
 html[data-theme="light"] .chzzk-input,
 html[data-theme="light"] .chzzk-select,
-html[data-theme="light"] .mini-select,
 html[data-theme="light"] [class~="bg-[#0B0F15]"],
-html[data-theme="light"] [class~="bg-[#0B0F15]/40"],
 html[data-theme="light"] [class~="bg-[#090D13]"],
 html[data-theme="light"] [class~="bg-[#0B0F18]"],
 html[data-theme="light"] [class~="bg-[#080A0D]"],
@@ -423,18 +421,12 @@ html[data-theme="light"] [class~="bg-[#080B12]"],
 html[data-theme="light"] [class~="bg-[#05080C]"],
 html[data-theme="light"] [class~="bg-[#05080C]/70"],
 html[data-theme="light"] [class~="bg-[#05080C]/80"],
-html[data-theme="light"] [class~="bg-[#06090e]"],
 html[data-theme="light"] [class~="bg-[#070A0F]"],
-html[data-theme="light"] [class~="bg-[#0a0d13]"],
 html[data-theme="light"] [class~="bg-[#0A0D14]"],
-html[data-theme="light"] [class~="bg-[#0A101A]"],
 html[data-theme="light"] [class~="bg-[#0D1219]"],
 html[data-theme="light"] [class~="bg-[#0D131B]"],
 html[data-theme="light"] [class~="bg-[#0E1522]"],
-html[data-theme="light"] [class~="bg-[#101620]"],
 html[data-theme="light"] [class~="bg-[#141517]"],
-html[data-theme="light"] [class~="bg-[#141C2B]"],
-html[data-theme="light"] [class~="bg-[#141E2E]"],
 html[data-theme="light"] .bg-obsBg,
 html[data-theme="light"] .bg-obsBorderSubtle {
   background-color: #F1F5F9 !important;
@@ -442,8 +434,7 @@ html[data-theme="light"] .bg-obsBorderSubtle {
   color: #0F172A !important;
 }
 html[data-theme="light"] .chzzk-input:focus,
-html[data-theme="light"] .chzzk-select:focus,
-html[data-theme="light"] .mini-select:focus {
+html[data-theme="light"] .chzzk-select:focus {
   background-color: #FFFFFF !important;
   border-color: #059669 !important;
   box-shadow: 0 0 0 2px rgba(5, 150, 105, 0.16) !important;
@@ -459,9 +450,7 @@ html[data-theme="light"] input[type="range"] {
 
 /* 보조 버튼 표면 (정확 클래스 매칭 + 호버 분리) */
 html[data-theme="light"] .sub-btn,
-html[data-theme="light"] .mini-btn,
 html[data-theme="light"] [class~="bg-[#161F2E]"],
-html[data-theme="light"] [class~="bg-[#161F2E]/60"],
 html[data-theme="light"] [class~="bg-[#1A2233]"],
 html[data-theme="light"] [class~="bg-[#1A2436]"],
 html[data-theme="light"] [class~="bg-[#1B2535]"],
@@ -473,8 +462,6 @@ html[data-theme="light"] [class~="bg-[#1F1418]"],
 html[data-theme="light"] [class~="bg-[#1F2937]"],
 html[data-theme="light"] [class~="bg-slate-800"],
 html[data-theme="light"] [class~="bg-slate-800/80"],
-html[data-theme="light"] [class~="bg-gray-800"],
-html[data-theme="light"] [class~="bg-gray-900"],
 html[data-theme="light"] [class~="bg-zinc-800"],
 html[data-theme="light"] [class~="bg-zinc-900/80"] {
   background-color: #F1F5F9 !important;
@@ -482,13 +469,9 @@ html[data-theme="light"] [class~="bg-zinc-900/80"] {
   color: #334155 !important;
 }
 html[data-theme="light"] .sub-btn:hover,
-html[data-theme="light"] .mini-btn:hover,
-html[data-theme="light"] [class*="hover:bg-[#131A24]"]:hover,
-html[data-theme="light"] [class*="hover:bg-[#141C2B]"]:hover,
 html[data-theme="light"] [class*="hover:bg-[#161F2E]"]:hover,
 html[data-theme="light"] [class*="hover:bg-[#1C283C]"]:hover,
 html[data-theme="light"] [class*="hover:bg-[#1E2738]"]:hover,
-html[data-theme="light"] [class*="hover:bg-[#1E293B]"]:hover,
 html[data-theme="light"] [class*="hover:bg-[#1E2A3D]"]:hover,
 html[data-theme="light"] [class*="hover:bg-[#202B3D]"]:hover,
 html[data-theme="light"] [class*="hover:bg-[#202C3F]"]:hover,
@@ -524,26 +507,13 @@ html[data-theme="light"] [class*="bg-emerald-950"] {
   border-color: #6EE7B7 !important;
   color: #065F46 !important;
 }
-html[data-theme="light"] [class*="bg-sky-950"],
-html[data-theme="light"] [class*="bg-blue-950"] {
-  background-color: #EFF6FF !important;
-  border-color: #93C5FD !important;
-  color: #1D4ED8 !important;
-}
-html[data-theme="light"] [class*="bg-purple-950"] {
-  background-color: #F3E8FF !important;
-  border-color: #D8B4FE !important;
-  color: #6B21A8 !important;
-}
-html[data-theme="light"] [class*="bg-amber-950"],
-html[data-theme="light"] [class*="bg-orange-950"] {
+html[data-theme="light"] [class*="bg-amber-950"] {
   background-color: #FFFBEB !important;
   border-color: #FCD34D !important;
   color: #92400E !important;
 }
 html[data-theme="light"] [class*="bg-rose-950"],
-html[data-theme="light"] [class*="bg-rose-900"],
-html[data-theme="light"] [class*="bg-red-950"] {
+html[data-theme="light"] [class*="bg-rose-900"] {
   background-color: #FFF1F2 !important;
   border-color: #FDA4AF !important;
   color: #BE123C !important;
@@ -556,14 +526,11 @@ html[data-theme="light"] [class*="bg-rose-900"]:hover {
 
 /* L3 플로팅 팝오버 · 모달 · 볼륨 서랍 */
 html[data-theme="light"] .category-dropdown,
-html[data-theme="light"] [class~="bg-[#0F1522]"],
-html[data-theme="light"] [class~="bg-[#0F1726]"],
 html[data-theme="light"] [class~="bg-[#151D28]"],
 html[data-theme="light"] [class~="bg-[#0D131C]"],
 html[data-theme="light"] [class~="bg-[#111116]"],
 html[data-theme="light"] #channel-popover-menu,
 html[data-theme="light"] #drops-reward-tooltip,
-html[data-theme="light"] #thumbnail-hover-popover,
 html[data-theme="light"] .vol-slide-drawer {
   background-color: #FFFFFF !important;
   border-color: #CBD5E1 !important;
@@ -582,14 +549,11 @@ html[data-theme="light"] .category-item.highlighted {
 /* 경계선 일괄 보정 */
 html[data-theme="light"] [class*="border-[#1E2738]"],
 html[data-theme="light"] [class*="border-[#1A2333]"],
-html[data-theme="light"] [class*="border-[#1E2B40]"],
 html[data-theme="light"] [class*="border-[#243044]"],
 html[data-theme="light"] [class*="border-[#262635]"],
 html[data-theme="light"] [class*="border-[#2B3E5E]"],
 html[data-theme="light"] [class*="border-[#2E3F58]"],
 html[data-theme="light"] [class*="border-[#242D42]"],
-html[data-theme="light"] [class*="border-gray-700"],
-html[data-theme="light"] [class*="border-gray-800"],
 html[data-theme="light"] [class*="border-chzzk-border"],
 html[data-theme="light"] .border-obsBorder,
 html[data-theme="light"] .border-obsBorderSubtle {
@@ -638,7 +602,6 @@ html[data-theme="light"] [class*="text-amber-4"] {
   color: #B45309 !important;
 }
 html[data-theme="light"] [class*="text-purple-3"],
-html[data-theme="light"] [class*="text-purple-4"],
 html[data-theme="light"] [class*="text-[#C4B5FD]"],
 html[data-theme="light"] [class*="text-[#A78BFA]"],
 html[data-theme="light"] [class*="text-[#A594FF]"] {
@@ -648,10 +611,6 @@ html[data-theme="light"] [class*="text-emerald-2"],
 html[data-theme="light"] [class*="text-emerald-3"],
 html[data-theme="light"] [class*="text-emerald-4"] {
   color: #047857 !important;
-}
-html[data-theme="light"] [class*="text-sky-3"],
-html[data-theme="light"] [class*="text-sky-4"] {
-  color: #0369A1 !important;
 }
 html[data-theme="light"] [class*="text-rose-2"],
 html[data-theme="light"] [class*="text-rose-3"],
@@ -669,8 +628,7 @@ html[data-theme="light"] [class*="text-obsAccent"] {
 }
 html[data-theme="light"] button[class~="bg-[#00FFA3]"]:not([title*="기본 그린"]),
 html[data-theme="light"] a[class~="bg-[#00FFA3]"],
-html[data-theme="light"] button[class~="bg-emerald-500"],
-html[data-theme="light"] button[class*="from-emerald-6"] {
+html[data-theme="light"] button[class~="bg-emerald-500"] {
   background: #059669 !important;
   background-color: #059669 !important;
   background-image: none !important;
@@ -680,7 +638,6 @@ html[data-theme="light"] button[class*="from-emerald-6"] {
 html[data-theme="light"] button[class~="bg-[#00FFA3]"]:not([title*="기본 그린"]):hover,
 html[data-theme="light"] a[class~="bg-[#00FFA3]"]:hover,
 html[data-theme="light"] button[class~="bg-emerald-500"]:hover,
-html[data-theme="light"] button[class*="from-emerald-6"]:hover,
 html[data-theme="light"] button[class*="hover:bg-[#00FFA3]"]:hover,
 html[data-theme="light"] button[class*="hover:bg-emerald-4"]:hover {
   background: #047857 !important;
@@ -694,7 +651,6 @@ html[data-theme="light"] div[class~="bg-[#00FFA3]"] {
   background-color: #059669 !important;
 }
 html[data-theme="light"] [class~="bg-[#00FFA3]/10"],
-html[data-theme="light"] [class~="bg-[#00FFA3]/12"],
 html[data-theme="light"] [class~="bg-[#00FFA3]/15"],
 html[data-theme="light"] [class~="bg-[#00FFA3]/20"],
 html[data-theme="light"] [class~="!bg-[#00FFA3]/10"] {
@@ -1027,10 +983,6 @@ html[data-theme="light"] #mini-toast.success {
   background: #ECFDF5 !important;
   color: #065F46 !important;
   border-color: #10B981 !important;
-}
-html[data-theme="light"] .mini-donation-group {
-  background-color: #E2E8F0 !important;
-  border-color: #CBD5E1 !important;
 }
 html[data-theme="light"] #header-btn-chat {
   background-color: #FFFFFF !important;

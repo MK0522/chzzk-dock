@@ -63,7 +63,7 @@ func buildRouter() http.Handler {
 		})
 	}
 
-	// 2. 인증 & 다중 계정 세션 라우트
+	// 인증 & 다중 계정 세션 라우트
 	wrap("GET /config", handleConfig, true)
 	wrap("GET /sessions", handleSessions, true)
 	wrap("GET /login-webview", handleLoginWebview, true)
@@ -72,14 +72,14 @@ func buildRouter() http.Handler {
 	wrap("POST /switch-session", handleSwitchSession, true)
 	wrap("POST /remove-session", handleRemoveSession, true)
 
-	// 3. 방송 설정 & 프리셋 & 썸네일 라우트
+	// 방송 설정 & 프리셋 & 썸네일 라우트
 	wrap("GET /broadcast-presets", handleGetBroadcastPresets, true)
 	wrap("POST /save-broadcast-presets", handleSaveBroadcastPresets, true)
 	wrap("GET /category-favorites", handleGetCategoryFavorites, true)
 	wrap("POST /save-category-favorites", handleSaveCategoryFavorites, true)
 	wrap("POST /upload-thumbnail", handleUploadThumbnail, true)
 
-	// 4. 시스템 설정 & 윈도우 웹뷰 제어 라우트
+	// 시스템 설정 & 윈도우 웹뷰 제어 라우트
 	wrap("GET /open-browser", handleOpenBrowser, true)
 	wrap("GET /remote-webview", handleRemoteWebview, true)
 	wrap("GET /custom-remote-webview", handleCustomRemoteWebview, true)
@@ -99,7 +99,7 @@ func buildRouter() http.Handler {
 	wrap("GET /dock-ui", handleDockUI, true)
 	wrap("POST /dock-ui", handleDockUI, true)
 
-	// 5. OBS 연동 & 업데이트 라우트
+	// OBS 연동 & 업데이트 라우트
 	wrap("GET /obs-script-status", handleObsScriptStatus, true)
 	wrap("POST /browse-obs-folder", handleBrowseObsFolder, true)
 	wrap("POST /install-obs-script", handleInstallObsScript, true)
@@ -112,7 +112,7 @@ func buildRouter() http.Handler {
 	wrap("GET /api/obs-ws-diagnosis", handleObsWsDiagnosis, true)
 	wrap("GET /api/clipboard-image", handleClipboardImage, true)
 
-	// 5.5. ChzzkDock BFF (Backend-For-Frontend) 신설 라우트
+	// 치지직 채널 설정
 	wrap("GET /chzzkdock/chat-mode", handleChzzkChatModeGet, true)
 	wrap("PUT /chzzkdock/chat-mode/emoji", handleChzzkChatEmojiPut, true)
 	wrap("PUT /chzzkdock/chat-mode/slow", handleChzzkChatSlowPut, true)
@@ -188,7 +188,7 @@ func buildRouter() http.Handler {
 	wrap("POST /chzzkdock/remote/party/end", handleChzzkRemotePartyEndPost, true)
 	wrap("POST /chzzkdock/open-channel", handleChzzkOpenChannelPost, true)
 
-	// 6. 정적 자산 & 공개 문서 (API Auth 불필요)
+	// 정적 자산 & 공개 문서 (API Auth 불필요)
 	wrap("GET /app-icon.png", handleAppIconPNG, false)
 	wrap("GET /stats", handleStatsHtml, false)
 	wrap("GET /stat", handleStatsHtml, false)
@@ -332,7 +332,6 @@ func handleRemoveSession(w http.ResponseWriter, r *http.Request) {
 	respondOK(w, map[string]any{"code": 200, "message": "계정 삭제 완료"})
 }
 
-// handleLogout: 세션 로그아웃 처리
 // [보안/UX 설계] 네이버 2차 인증 기기 기억(NID_JST) 토큰을 보존하기 위해 webview_profile 폴더는 삭제하지 않습니다.
 func handleLogout(w http.ResponseWriter, r *http.Request) {
 	toolWebviews.Lock()
@@ -1043,7 +1042,6 @@ func handleSavePort(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// handleAppSettingsGet: GET /app-settings
 // settings.json의 모든 일반 설정 및 런타임 상태(포트, 기본 브라우저)를 단일 JSON 객체로 반환
 func handleAppSettingsGet(w http.ResponseWriter, r *http.Request) {
 	st := core.LoadSettings()
@@ -1172,7 +1170,6 @@ func handleDockEvents(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// handleAppSettingsPut: PUT /app-settings
 // 부분 설정(JSON map)을 기존 설정에 안전하게 머지하고 %LOCALAPPDATA%\ChzzkObsDock\settings.json에 즉시 디스크 영속화
 func handleAppSettingsPut(w http.ResponseWriter, r *http.Request) {
 	var patch map[string]any
@@ -1373,7 +1370,7 @@ func handleObsScriptStatus(w http.ResponseWriter, r *http.Request) {
 	var installed, needsUpdate, needsRelocation bool
 	var installedVer, latestVer int
 	if detected {
-		installed, needsUpdate, installedVer, latestVer = core.CheckScriptStatusWithVersion(scriptsDir, getLauncherScriptData())
+		installed, needsUpdate, installedVer, latestVer = core.CheckScriptStatusWithVersion(scriptsDir, embeddedLauncherScript)
 		needsRelocation = !installed && core.DetectObs33PathMigration(scriptsDir, previousDir)
 	}
 	valid, warning := detected, ""
@@ -1416,7 +1413,7 @@ func handleBrowseObsFolder(w http.ResponseWriter, r *http.Request) {
 		respondErr(w, http.StatusBadRequest, "OBS 실행 파일과 기존 스크립트 폴더를 찾지 못했습니다. OBS 설치 폴더를 선택해 주세요.")
 		return
 	}
-	installed, needsUpdate, _, _ := core.CheckScriptStatusWithVersion(resolved, getLauncherScriptData())
+	installed, needsUpdate, _, _ := core.CheckScriptStatusWithVersion(resolved, embeddedLauncherScript)
 	respondOK(w, map[string]any{
 		"code":              200,
 		"cancelled":         false,
@@ -1465,7 +1462,7 @@ func handleInstallObsScript(w http.ResponseWriter, r *http.Request) {
 	}
 	obs33Migrated := core.DetectObs33PathMigration(targetDir, prevDirs...)
 
-	installedPath, err := core.InstallLauncherScriptToObs(req.CustomDir, getLauncherScriptData(), prevDirs...)
+	installedPath, err := core.InstallLauncherScriptToObs(req.CustomDir, embeddedLauncherScript, prevDirs...)
 	if err != nil {
 		respondErr(w, http.StatusInternalServerError, "OBS 스크립트 설치에 실패했습니다.")
 		return
@@ -1569,7 +1566,6 @@ func handleAppIconPNG(w http.ResponseWriter, r *http.Request) {
 	sendBytes(w, embeddedAppIconPNG, http.StatusOK, "image/png")
 }
 
-// handleStaticUI: GET /ui/* 정적 자산(CSS, JS, 이미지 등) 내장 embed.FS 서빙
 func handleStaticUI(w http.ResponseWriter, r *http.Request) {
 	relPath := strings.TrimPrefix(r.URL.Path, "/ui/")
 	if strings.Contains(relPath, "..") {

@@ -1,14 +1,13 @@
 'use strict';
 
 const nativePartyDonation = (() => {
-  const node = id => document.getElementById('party-donation-live' + (id ? '-' + id : ''));
-  const area = node('');
+  const area = document.getElementById('party-donation-live');
   if (!area) return { sync() {}, markUncertain() {}, canStart: () => false };
   const statusTTL = 15000;
   let scope = null;
   let pending = null;
   let review = null;
-  const reviewArea = node('review');
+  const reviewArea = document.getElementById('party-donation-live-review');
 
   const modal = document.getElementById('party-donation-distribute-modal');
   const modalTitle = document.getElementById('party-dist-title');
@@ -111,17 +110,6 @@ const nativePartyDonation = (() => {
     const total = value?.totalDonationAmount;
     const knownTotal = Number.isSafeInteger(total) && total >= 0;
     const amountText = knownTotal ? total.toLocaleString('ko-KR') : '금액 미확인';
-
-    // Hidden legacy strip elements kept in sync for compatibility
-    const statusLabel = node('state');
-    if (statusLabel) {
-      statusLabel.textContent = s.busy ? '치지직 응답 확인 중' : s.error ||
-        (value?.startLocked && state === 'OFF' ? '이미 시작을 요청했습니다. 치지직 상태를 먼저 확인해 주세요.' :
-          value?.finishLocked && running ? '이미 종료를 요청했습니다. 치지직 상태를 먼저 확인해 주세요.' :
-          running ? '후원 중' : distNeeded ? '후원 분배 필요' : '');
-    }
-    if (node('value')) node('value').textContent = amountText;
-    if (node('finish')) node('finish').disabled = !!s.busy || !!value?.finishLocked;
 
     renderCard(s, value, running, distNeeded, knownTotal, amountText);
     syncReview(s, value);
@@ -335,6 +323,24 @@ const nativePartyDonation = (() => {
     return chip;
   }
 
+  function renderDistributionSummary(total, hostReward) {
+    const distributable = Number.isSafeInteger(total) && Number.isSafeInteger(hostReward)
+      ? Math.max(0, total - hostReward) : null;
+    modalSummary.replaceChildren(
+      domEl('span', { className: 'party-dist-summary-main' }, '총 ', domEl('strong', { text: cheese(total) })),
+      domEl('span', { className: 'party-dist-summary-sub', text: '수고비 ' + cheese(hostReward) + (distributable !== null ? ' · 분배 ' + cheese(distributable) : '') })
+    );
+  }
+
+  function teamBreakdown(members) {
+    return domEl('div', { className: 'party-dist-team-breakdown' },
+      ...members.map(p => domEl('div', { className: 'party-dist-team-member' },
+        domEl('span', { text: '• ' + (p.channelName || '참여자') }),
+        domEl('strong', { text: cheese(p.distributedAmount) })
+      ))
+    );
+  }
+
   function renderModal() {
     if (!modal || !modalBody || !modalFooter) return;
     const r = review;
@@ -357,12 +363,7 @@ const nativePartyDonation = (() => {
         );
         return;
       }
-      const distributable = Number.isSafeInteger(result.totalAmount) && Number.isSafeInteger(result.hostRewardAmount)
-        ? Math.max(0, result.totalAmount - result.hostRewardAmount) : null;
-      modalSummary.replaceChildren(
-        domEl('span', { className: 'party-dist-summary-main' }, '총 ', domEl('strong', { text: cheese(result.totalAmount) })),
-        domEl('span', { className: 'party-dist-summary-sub', text: '수고비 ' + cheese(result.hostRewardAmount) + (distributable !== null ? ' · 분배 ' + cheese(distributable) : '') })
-      );
+      renderDistributionSummary(result.totalAmount, result.hostRewardAmount);
       modalBody.appendChild(domEl('div', { className: 'party-dist-done-hero' },
         domEl('strong', { text: '✅ 치즈 분배가 확정되었습니다' }),
         domEl('span', { text: '아래 최종 내역대로 각 참여자에게 분배됩니다.' })
@@ -383,18 +384,12 @@ const nativePartyDonation = (() => {
       teams.forEach(team => {
         const members = team.participantList ?? [];
         const teamSum = members.reduce((acc, p) => acc + (Number.isSafeInteger(p.distributedAmount) ? p.distributedAmount : 0), 0);
-        const breakdown = domEl('div', { className: 'party-dist-team-breakdown' },
-          ...members.map(p => domEl('div', { className: 'party-dist-team-member' },
-            domEl('span', { text: '• ' + (p.channelName || '참여자') }),
-            domEl('strong', { text: cheese(p.distributedAmount) })
-          ))
-        );
         receipt.appendChild(domEl('div', { className: 'party-dist-receipt-row' },
           domEl('div', { className: 'party-dist-receipt-head' },
             domEl('span', { text: (team.rank ? team.rank + '등 · ' : '') + (team.teamName || '팀') }),
             domEl('span', { className: 'party-dist-slot-amount', text: cheese(teamSum) })
           ),
-          breakdown
+          teamBreakdown(members)
         ));
       });
       modalBody.appendChild(receipt);
@@ -432,12 +427,7 @@ const nativePartyDonation = (() => {
     }
 
     const solo = quote.mode === 'SOLO_PLAY';
-    const distributable = Number.isSafeInteger(quote.totalDonationAmount) && Number.isSafeInteger(quote.hostRewardAmount)
-      ? Math.max(0, quote.totalDonationAmount - quote.hostRewardAmount) : null;
-    modalSummary.replaceChildren(
-      domEl('span', { className: 'party-dist-summary-main' }, '총 ', domEl('strong', { text: cheese(quote.totalDonationAmount) })),
-      domEl('span', { className: 'party-dist-summary-sub', text: '수고비 ' + cheese(quote.hostRewardAmount) + (distributable !== null ? ' · 분배 ' + cheese(distributable) : '') })
-    );
+    renderDistributionSummary(quote.totalDonationAmount, quote.hostRewardAmount);
 
     modalBody.appendChild(domEl('p', {
       className: 'party-dist-hint',
@@ -500,14 +490,7 @@ const nativePartyDonation = (() => {
 
       if (!solo && assignedCand) {
         const pRow = previewByRank.get(slot.rank);
-        if (pRow?.participants?.length) {
-          card.appendChild(domEl('div', { className: 'party-dist-team-breakdown' },
-            ...pRow.participants.map(p => domEl('div', { className: 'party-dist-team-member' },
-              domEl('span', { text: '• ' + (p.channelName || '참여자') }),
-              domEl('strong', { text: cheese(p.distributedAmount) })
-            ))
-          ));
-        }
+        if (pRow?.participants?.length) card.appendChild(teamBreakdown(pRow.participants));
       }
 
       card.addEventListener('dragover', e => { e.preventDefault(); card.classList.add('is-drop-target'); });
@@ -781,7 +764,6 @@ const nativePartyDonation = (() => {
       finishConfirming = false;
     }
   }
-  node('finish')?.addEventListener('click', () => void triggerFinishDonation());
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {

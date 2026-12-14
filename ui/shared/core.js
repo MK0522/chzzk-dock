@@ -1,11 +1,4 @@
-// ============================================================
-//  CHZZK OBS Dock - Shared Core Client & Unified Modal System
-//  ui/shared/core.js
-// ============================================================
-
 var serverConfig = {};
-
-// API 통신 함수(apiFetch 및 chzzkApi)는 ui/shared/api.js에서 단일 제공됩니다.
 
 async function handleSessionExpired() {
   // 백엔드에 저장된 NID_AUT가 있는지 확인 (백엔드 자동 갱신 중일 수 있으므로 즉시 파기 방지)
@@ -90,11 +83,6 @@ async function resolveChannelId() {
   }
   return "";
 }
-
-
-// ============================================================
-//  CHZZK OBS Dock - Unified Toast & Modal System
-// ============================================================
 
 var confirmModalResolver = null;
 var confirmModalDismissHandler = null;
@@ -191,7 +179,7 @@ var activeToastCooldowns = new Set();
  * @param {'success'|'error'|'warn'|'info'} type - 알림 종류
  * @param {string} [detail=''] - 세부 메시지
  */
-function showToast(title, type = 'info', detail = '', { replace = false } = {}) {
+function showToast(title, type = 'info', detail = '') {
   const container = document.getElementById('toast-container');
   if (!container) return;
 
@@ -228,15 +216,15 @@ function showToast(title, type = 'info', detail = '', { replace = false } = {}) 
     ${detail ? `<div class="text-[10px] opacity-80 pl-4 font-normal">${escapeHtml(detail)}</div>` : ''}
   `;
 
-  // 클릭 시 즉시 닫기
-  toast.onclick = () => {
+  function dismiss(delay) {
     toast.classList.add('removing');
     setTimeout(() => {
       if (toast.parentNode) toast.remove();
-    }, 150);
-  };
+    }, delay);
+  }
+  toast.onclick = () => dismiss(150);
 
-  // 동시에 1개의 토스트만 표시되도록 기존 토스트 즉시 정리
+  // 독에는 가장 최근 토스트만 남긴다.
   while (container.children && container.children.length > 0) {
     const beforeLen = container.children.length;
     const oldest = container.firstElementChild || container.children[0];
@@ -248,18 +236,9 @@ function showToast(title, type = 'info', detail = '', { replace = false } = {}) 
   }
   container.appendChild(toast);
 
-  // 3초 후 페이드아웃 및 100% 제거
-  setTimeout(() => {
-    toast.classList.add('removing');
-    setTimeout(() => {
-      if (toast.parentNode) toast.remove();
-    }, 260);
-  }, 3000);
+  setTimeout(() => dismiss(260), 3000);
 }
 
-/**
- * 공통 비동기 안내/알림 모달 (Custom Notice Modal)
- */
 function showNoticeModal({
   title = '안내',
   message = '',
@@ -342,9 +321,7 @@ function showNoticeModal({
 
 var dismissedBetaNotices = (typeof dismissedBetaNotices !== 'undefined' && dismissedBetaNotices) ? dismissedBetaNotices : {};
 
-/**
- * 베타 기능 안내 모달 ("다시 보지 않음" 자체 저장소 /app-settings 영구 저장 지원)
- */
+// 베타 안내를 다시 보지 않는 설정은 /app-settings에 저장한다.
 function showBetaNoticeModal(betaKey, options = {}) {
   if (!betaKey) return;
   if (dismissedBetaNotices && dismissedBetaNotices[betaKey]) return;
@@ -374,9 +351,6 @@ function showBetaNoticeModal(betaKey, options = {}) {
   });
 }
 
-/**
- * 공통 비동기 확인/취소 모달 (Promise 기반)
- */
 function showConfirmModal({ title = '확인', message = '', submessage = '', confirmText = '확인', cancelText = '취소', danger = false, icon = '⚠️' } = {}) {
   return new Promise((resolve) => {
     showNoticeModal({
@@ -596,8 +570,6 @@ document.addEventListener('keydown', (e) => {
 document.addEventListener('wheel', (e) => {
   if (e.ctrlKey) e.preventDefault();
 }, { passive: false });
-
-
 
 // Keep floating surfaces within the current dock viewport, including body zoom.
 if (typeof MutationObserver !== 'undefined' && typeof requestAnimationFrame === 'function') {

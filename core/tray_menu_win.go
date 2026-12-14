@@ -6,8 +6,6 @@ import (
 	"unsafe"
 )
 
-// Windows Win32 GDI + DWM 커스텀 트레이 팝업 메뉴 (시안 A: Win11 아크릴 네이티브 · 다크/라이트 테마 연동)
-
 var (
 	procBeginPaint             = user32.NewProc("BeginPaint")
 	procEndPaint               = user32.NewProc("EndPaint")
@@ -44,7 +42,6 @@ const (
 	wsExNoActivate       = 0x08000000
 	swShowNoActivate     = 4
 	swShow               = 5
-	wmCreate             = 0x0001
 	wmDestroy            = 0x0002
 	wmActivate           = 0x0006
 	wmPaint              = 0x000F
@@ -307,7 +304,19 @@ func (s *trayPopupState) computeClampedPos() (int32, int32) {
 	return x, y
 }
 
-func hitTestRows(rows []trayLayoutRow, x, y int32) int {
+func trackPopupMouseLeave(hwnd uintptr) {
+	tme := trackMouseEventStruct{
+		CbSize:    uint32(unsafe.Sizeof(trackMouseEventStruct{})),
+		DwFlags:   tmeLeave,
+		HwndTrack: hwnd,
+	}
+	procTrackMouseEvent.Call(uintptr(unsafe.Pointer(&tme)))
+}
+
+func hitTestRows(rows []trayLayoutRow, lParam uintptr) int {
+	// WM_MOUSEMOVE와 WM_LBUTTONUP의 두 좌표는 각각 부호 있는 16비트 값이다.
+	x := int32(int16(lParam))
+	y := int32(int16(lParam >> 16))
 	for i, r := range rows {
 		if r.kind != rowItem && r.kind != rowSubToggle {
 			continue
@@ -728,17 +737,10 @@ func (s *trayPopupState) handleSubWndProc(hwnd, msg, wParam, lParam uintptr) uin
 		return 0
 	case wmMouseMove:
 		if !s.subTrackingLeave {
-			tme := trackMouseEventStruct{
-				CbSize:    uint32(unsafe.Sizeof(trackMouseEventStruct{})),
-				DwFlags:   tmeLeave,
-				HwndTrack: hwnd,
-			}
-			procTrackMouseEvent.Call(uintptr(unsafe.Pointer(&tme)))
+			trackPopupMouseLeave(hwnd)
 			s.subTrackingLeave = true
 		}
-		x := int32(int16(lParam & 0xFFFF))
-		y := int32(int16((lParam >> 16) & 0xFFFF))
-		nextHover := hitTestRows(s.subRows, x, y)
+		nextHover := hitTestRows(s.subRows, lParam)
 		if nextHover != s.subHoverIndex {
 			s.subHoverIndex = nextHover
 			procInvalidateRect.Call(hwnd, 0, 0)
@@ -752,9 +754,7 @@ func (s *trayPopupState) handleSubWndProc(hwnd, msg, wParam, lParam uintptr) uin
 		}
 		return 0
 	case wmLButtonUp:
-		x := int32(int16(lParam & 0xFFFF))
-		y := int32(int16((lParam >> 16) & 0xFFFF))
-		idx := hitTestRows(s.subRows, x, y)
+		idx := hitTestRows(s.subRows, lParam)
 		if idx >= 0 && idx < len(s.subRows) {
 			r := s.subRows[idx]
 			if r.item != nil && r.item.Callback != nil {
@@ -808,17 +808,10 @@ func trayPopupWndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 		return 0
 	case wmMouseMove:
 		if !s.trackingLeave {
-			tme := trackMouseEventStruct{
-				CbSize:    uint32(unsafe.Sizeof(trackMouseEventStruct{})),
-				DwFlags:   tmeLeave,
-				HwndTrack: hwnd,
-			}
-			procTrackMouseEvent.Call(uintptr(unsafe.Pointer(&tme)))
+			trackPopupMouseLeave(hwnd)
 			s.trackingLeave = true
 		}
-		x := int32(int16(lParam & 0xFFFF))
-		y := int32(int16((lParam >> 16) & 0xFFFF))
-		nextHover := hitTestRows(s.rows, x, y)
+		nextHover := hitTestRows(s.rows, lParam)
 		if nextHover != s.hoverIndex {
 			s.hoverIndex = nextHover
 			procInvalidateRect.Call(hwnd, 0, 0)
@@ -840,9 +833,7 @@ func trayPopupWndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 		}
 		return 0
 	case wmLButtonUp:
-		x := int32(int16(lParam & 0xFFFF))
-		y := int32(int16((lParam >> 16) & 0xFFFF))
-		idx := hitTestRows(s.rows, x, y)
+		idx := hitTestRows(s.rows, lParam)
 		if idx >= 0 && idx < len(s.rows) {
 			r := s.rows[idx]
 			if r.kind == rowSubToggle {
