@@ -2945,6 +2945,7 @@ function switchUrlsPanelTab(tab) {
 }
 
 function toggleUrlsPanel(initialTab = null) {
+  if (initialTab === 'urls' && !checkLoginGuard('방송 URL 및 스트림 키 확인')) return;
   toggleSidePanel('urls-panel', {
     onOpen: () => {
       const hasLogin = userChannelId || (serverConfig.nid_aut && serverConfig.nid_ses);
