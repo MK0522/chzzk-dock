@@ -1096,14 +1096,17 @@ func handleChzzkBroadcastGet(w http.ResponseWriter, r *http.Request) {
 	defer broadcastSettingsMu.Unlock()
 	path := fmt.Sprintf("/manage/v1/channels/%s/live-setting/normal", cid)
 	status, data, err := callChzzkCtx(r.Context(), "GET", path, nil, true)
-	if err != nil || status != http.StatusOK {
-		respondErr(w, http.StatusBadGateway, "방송 설정 조회 실패")
-		return
-	}
 	var raw struct {
 		Content json.RawMessage `json:"content"`
 	}
-	_ = json.Unmarshal(data, &raw)
+	var settings struct {
+		DefaultLiveTitle *string `json:"defaultLiveTitle"`
+	}
+	if err != nil || status != http.StatusOK || json.Unmarshal(data, &raw) != nil ||
+		json.Unmarshal(raw.Content, &settings) != nil || settings.DefaultLiveTitle == nil {
+		respondErr(w, http.StatusBadGateway, "방송 설정 조회 실패")
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("X-ChzzkDock-Revision", broadcastSettingsRevision)
 	w.WriteHeader(http.StatusOK)
