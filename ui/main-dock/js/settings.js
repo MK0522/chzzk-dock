@@ -1260,7 +1260,7 @@
             ? 'border-amber-400 border-l-[3.5px] shadow-[0_0_10px_rgba(251,191,36,0.12)]'
             : 'border-[#00FFA3] border-l-[3.5px] shadow-[0_0_10px_rgba(0,255,163,0.12)]')
           : 'border-[#1E2738] hover:border-[#2A374E]';
-        card.className = `p-2.5 rounded-lg border transition-all space-y-1.5 bg-[#0E131A] ${borderStyle}`;
+        card.className = `preset-card ${isActive ? "current" : ""} p-2.5 rounded-lg border transition-all space-y-1.5 bg-[#0E131A] ${borderStyle}`;
 
         const statusBadge = isActive
           ? (modified
@@ -1277,7 +1277,7 @@
             })
           : domEl('button', {
               type: 'button',
-              className: 'flex-1 py-1 rounded bg-[#161F2E] hover:bg-[#00FFA3] hover:text-black border border-[#243044] hover:border-[#00FFA3] text-slate-200 text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-1',
+              className: 'flex-1 py-1 rounded preset-secondary hover:bg-[#00FFA3] hover:text-black border border-[#243044] hover:border-[#00FFA3] text-slate-200 text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-1',
               on: { click: () => applyPresetFromModal(preset.id) }
             },
               domEl('span', { text: isActive ? '↺' : '📥' }),
@@ -1287,7 +1287,7 @@
 
         const owBtnClass = (isActive && modified)
           ? 'px-2 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/60 text-amber-300 text-xs font-bold transition-colors cursor-pointer flex items-center gap-1'
-          : 'px-2 py-1 rounded bg-[#161F2E] hover:bg-[#1E2738] border border-[#243044] text-slate-300 text-xs font-medium transition-colors cursor-pointer flex items-center gap-1';
+          : 'px-2 py-1 rounded preset-secondary hover:bg-[#1E2738] border border-[#243044] text-slate-300 text-xs font-medium transition-colors cursor-pointer flex items-center gap-1';
 
         card.replaceChildren(
           domEl('div', { className: 'flex items-center justify-between' },
@@ -1298,14 +1298,14 @@
             domEl('div', { className: 'flex items-center gap-1 shrink-0' },
               domEl('button', {
                 type: 'button',
-                className: 'px-1.5 py-0.5 rounded text-[10px] bg-[#161F2E] hover:bg-[#1E2738] text-slate-300 hover:text-white border border-[#243044] cursor-pointer',
+                className: 'px-1.5 py-0.5 rounded text-[10px] preset-secondary hover:bg-[#1E2738] text-slate-300 hover:text-white border border-[#243044] cursor-pointer',
                 title: '프리셋 이름 변경',
                 text: '✏️',
                 on: { click: () => promptRenamePreset(preset.id) }
               }),
               domEl('button', {
                 type: 'button',
-                className: 'px-1.5 py-0.5 rounded text-[10px] bg-[#161F2E] hover:bg-rose-950/80 text-slate-400 hover:text-rose-300 border border-[#243044] hover:border-rose-800/50 cursor-pointer',
+                className: 'px-1.5 py-0.5 rounded text-[10px] preset-secondary hover:bg-rose-950/80 text-slate-400 hover:text-rose-300 border border-[#243044] hover:border-rose-800/50 cursor-pointer',
                 title: '프리셋 삭제',
                 text: '🗑️',
                 on: { click: () => requestDeletePreset(preset.id) }
@@ -1328,7 +1328,7 @@
             }),
             domEl('button', {
               type: 'button',
-              className: 'px-2 py-0.5 rounded bg-[#161F2E] text-slate-300 text-[11px] cursor-pointer',
+              className: 'px-2 py-0.5 rounded preset-secondary text-slate-300 text-[11px] cursor-pointer',
               text: '취소',
               on: { click: () => cancelRenamePreset(preset.id) }
             })
@@ -1339,7 +1339,7 @@
               className: 'text-[#00FFA3] bg-[#00FFA3]/10 px-1 py-0.2 rounded border border-[#00FFA3]/20 font-medium',
               text: preset.category_name || '카테고리 없음'
             }),
-            ...(preset.tags || []).map(t => domEl('span', { className: 'text-slate-400 bg-[#161F2E] px-1 py-0.2 rounded', text: `#${t}` }))
+            ...(preset.tags || []).map(t => domEl('span', { className: 'text-slate-400 preset-secondary px-1 py-0.2 rounded', text: `#${t}` }))
           ),
           domEl('div', { className: 'pt-0.5 flex items-center gap-1' },
             applyBtnEl,

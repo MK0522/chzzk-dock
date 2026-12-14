@@ -239,6 +239,8 @@ function showToast(title, type = 'info', detail = '') {
   setTimeout(() => dismiss(260), 3000);
 }
 
+const noticePrimaryButtonClass = 'notice-primary px-3.5 py-1.5 rounded-lg bg-[#00FFA3] hover:bg-[#00E591] text-black text-xs font-bold transition-all cursor-pointer';
+
 function showNoticeModal({
   title = '안내',
   message = '',
@@ -293,7 +295,7 @@ function showNoticeModal({
     const list = buttons && buttons.length > 0 ? buttons : [
       {
         text: '확인',
-        className: 'px-3.5 py-1.5 rounded-lg bg-[#00FFA3] hover:bg-[#00E591] text-black text-xs font-bold transition-all cursor-pointer',
+        className: noticePrimaryButtonClass,
         onClick: () => {
           const checked = Boolean(document.getElementById('confirm-modal-checkbox')?.checked);
           window.__resolveConfirmModal(true);
@@ -368,7 +370,7 @@ function showConfirmModal({ title = '확인', message = '', submessage = '', con
           text: confirmText,
           className: danger
             ? 'px-3.5 py-1.5 rounded-lg bg-red-500/90 hover:bg-red-500 text-white text-xs font-bold shadow-lg shadow-red-500/20 transition-all cursor-pointer'
-            : 'px-3.5 py-1.5 rounded-lg bg-[#00FFA3] hover:bg-[#00E591] text-black text-xs font-bold transition-all cursor-pointer',
+            : noticePrimaryButtonClass,
           onClick: () => window.__resolveConfirmModal(true)
         }
       ]

@@ -1897,6 +1897,7 @@ async function initConnection() {
 
       if (latestVerEl) latestVerEl.textContent = cachedUpdateInfo.latest_version || '';
       if (currentVerEl) currentVerEl.textContent = cachedUpdateInfo.current_version || '';
+      if (currentVerEl) currentVerEl.hidden = !cachedUpdateInfo.current_version;
 
       const errorBox = document.getElementById('update-error-box');
       const errorMsg = document.getElementById('update-error-msg');
@@ -1914,7 +1915,7 @@ async function initConnection() {
       const installBtnLabel = document.getElementById('btn-start-update-label');
       if (installBtnLabel) {
         if (cachedUpdateInfo.already_downloaded) {
-          installBtnLabel.textContent = '즉시 설치 (다운로드 완료됨)';
+          installBtnLabel.textContent = '지금 설치';
         } else if (hasFailedError) {
           installBtnLabel.textContent = '다시 시도';
         } else {

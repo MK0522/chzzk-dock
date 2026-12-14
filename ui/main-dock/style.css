@@ -149,7 +149,6 @@ html[data-theme="light"] #preset-load-list::-webkit-scrollbar-track { background
 #main-view .tag-chip button:hover { color: var(--dock-error) !important; }
 #main-view .tag-add-chip {
   background: transparent !important;
-  border: 1px dashed var(--dock-muted) !important;
   cursor: pointer;
 }
 #main-view .tag-add-chip:hover { background: var(--dock-hover) !important; }
@@ -3814,6 +3813,110 @@ html body :is(#settings-panel .section-card, #remote-panel .remote-feed-card) {
   background: var(--dock-panel) !important;
   padding: 12px !important;
 }
+
+#settings-panel .api-disclaimer { color: var(--dock-muted); }
+#settings-panel .api-disclaimer p { color: #ffc967; }
+html[data-theme="light"] #settings-panel .api-disclaimer p { color: #994c00; }
+
+/* 독의 모달, 목록, 팝오버 */
+:root { --dialog-action-ink: #062118; }
+html[data-theme="light"] { --dialog-action-ink: #fff; }
+:is(#modal-preset-load, #modal-updater, #modal-donation-board) > div,
+html:root :is(#category-dropdown, #popover-replay-menu, #drops-reward-tooltip, #channel-popover-menu),
+:is(#modal-custom-confirm, #party-dist-confirm-overlay) .unified-notice-dialog {
+  background: var(--dock-panel) !important;
+  color: var(--dock-ink) !important;
+  border-color: var(--dock-line) !important;
+  box-shadow: 0 12px 32px #0004 !important;
+}
+:is(#modal-preset-load, #modal-updater, #modal-donation-board, #modal-custom-confirm, #party-dist-confirm-overlay,
+    #channel-popover-menu, #drops-reward-tooltip, #category-dropdown) :is(.border-t, .border-b) {
+  border-color: var(--dock-line) !important;
+}
+:is(#modal-preset-load, #modal-updater, #modal-donation-board, #modal-custom-confirm, #party-dist-confirm-overlay,
+    #channel-popover-menu, #category-dropdown, #drops-reward-tooltip, #selected-category-stats) :is(.text-slate-400,.text-slate-500,.text-chzzk-muted,.text-zinc-400,.text-gray-400,#confirm-modal-submessage,.unified-notice-check) {
+  color: var(--dock-muted) !important;
+}
+:is(#modal-preset-load, #modal-updater, #modal-donation-board, #modal-custom-confirm, #party-dist-confirm-overlay,
+    #channel-popover-menu, #category-dropdown, #drops-reward-tooltip) :is(.text-white,.text-slate-200,.text-slate-300,.text-zinc-300,#confirm-modal-title,#confirm-modal-message):not(button) {
+  color: var(--dock-ink) !important;
+}
+:is(#modal-preset-load, #modal-donation-board, #modal-updater) :is(input, .rounded-lg.border:not(button):not(#update-error-box):not(.preset-card), #load-modal-slot-count),
+#category-dropdown .category-item > div > div.bg-chzzk-border {
+  background: var(--dock-canvas) !important;
+  border-color: var(--dock-line) !important;
+  color: var(--dock-ink) !important;
+}
+:is(#modal-preset-load, #modal-donation-board) input:focus { border-color: var(--dock-accent) !important; }
+:is(#modal-preset-load, #modal-donation-board) input::placeholder { color: var(--dock-muted) !important; }
+#preset-load-list .preset-card { background: var(--dock-canvas) !important; }
+#preset-load-list .preset-card:not(.current) { border-color: var(--dock-line) !important; }
+:is(#modal-preset-load, #modal-donation-board, #modal-updater) button.rounded-lg:not(.bg-transparent),
+#modal-preset-load > div > div:last-child button,
+#preset-load-list .preset-secondary,
+#channel-popover-menu button.border, #board-preset-chips button,
+:is(#modal-custom-confirm,#party-dist-confirm-overlay) .unified-notice-cancel-btn {
+  background: var(--dock-hover) !important;
+  color: var(--dock-ink) !important;
+  border-color: var(--dock-line) !important;
+}
+:is(#modal-custom-confirm,#party-dist-confirm-overlay) .unified-notice-close:hover,
+#category-dropdown .category-item:is(:hover,.highlighted),
+#popover-replay-menu .replay-menu-item:hover {
+  background: var(--dock-hover) !important;
+  color: var(--dock-ink) !important;
+}
+#category-dropdown .category-item:is(:hover,.highlighted) { border-left-color: var(--dock-accent); }
+#popover-replay-menu .replay-menu-item { color: var(--dock-ink) !important; }
+#popover-replay-menu .replay-menu-item.active {
+  background: color-mix(in srgb, var(--dock-accent) 10%, var(--dock-panel)) !important;
+  border-color: color-mix(in srgb, var(--dock-accent) 45%, var(--dock-line)) !important;
+}
+#popover-replay-menu .replay-check, #modal-updater #update-latest-ver { color: var(--dock-accent) !important; }
+:is(#category-dropdown,#selected-category-stats) .cat-stat-num { color: var(--dock-mint); }
+#modal-updater .update-summary, #modal-updater .update-preferences, .update-versions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  color: var(--dock-muted);
+}
+#update-prompt-view button { cursor: pointer; white-space: nowrap; font-size: 11px; }
+#update-prompt-view button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.update-versions { font-size: 12px; font-variant-numeric: tabular-nums; justify-content: flex-start; }
+#update-current-ver[hidden] + span { display: none; }
+#update-latest-ver { font-size: 14px; }
+#modal-updater .update-actions { display: grid; grid-template-columns: 1fr 1.5fr; gap: 6px; }
+#modal-updater .update-actions button {
+  background: var(--dock-hover);
+  border-radius: 7px;
+  min-height: 34px;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+}
+#modal-updater .update-preferences button { font-size: 10.5px; }
+#modal-custom-confirm #confirm-modal-checkbox {
+  background: var(--dock-canvas) !important;
+  border-color: var(--dock-muted) !important;
+  box-shadow: none !important;
+}
+#modal-custom-confirm #confirm-modal-checkbox:hover { border-color: var(--dock-accent) !important; }
+#modal-custom-confirm #confirm-modal-checkbox:checked,
+#modal-custom-confirm .notice-primary,
+#party-dist-confirm-overlay #party-dist-confirm-ok,
+#modal-preset-load #btn-save-new-preset,
+#modal-donation-board #btn-save-donation-board,
+#modal-updater button:has(#btn-start-update-label),
+#modal-updater #update-progress-bar {
+  background: var(--dock-accent) !important;
+  border-color: var(--dock-accent) !important;
+  color: var(--dialog-action-ink) !important;
+}
+#modal-custom-confirm #confirm-modal-checkbox:checked::before { border-color: var(--dialog-action-ink) !important; }
+:is(#modal-custom-confirm,#modal-preset-load,#modal-updater,#modal-donation-board,#party-dist-confirm-overlay) button:hover:not(:disabled) { filter: brightness(.92); }
+:is(#modal-custom-confirm,#party-dist-confirm-overlay) :focus-visible { outline: 2px solid var(--dock-accent); outline-offset: 2px; }
 
 body #settings-panel .settings-group-title {
   font-size: 12px !important;
