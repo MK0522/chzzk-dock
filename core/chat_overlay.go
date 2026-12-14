@@ -37,6 +37,7 @@ const (
 	overlayHudVisibleMessage   = 0x8000 + 87
 	overlayHudSnapMessage      = 0x8000 + 88
 	adPostponeShortcutMessage  = 0x8000 + 89
+	overlayReloadMessage       = 0x8000 + 90
 	overlayLayered             = 0x00080000
 	overlayToolWindow          = 0x00000080
 	overlayTransparent         = 0x00000020
@@ -55,18 +56,15 @@ const (
 )
 
 var (
-	registerOverlayHotkey = user32.NewProc("RegisterHotKey")
-	getOverlayStyle       = user32.NewProc("GetWindowLongW")
-	setOverlayStyle       = user32.NewProc("SetWindowLongW")
-	setOverlayAlpha       = user32.NewProc("SetLayeredWindowAttributes")
-	getOverlayCursor      = user32.NewProc("GetCursorPos")
-	setOverlayCapture     = user32.NewProc("SetCapture")
-	releaseOverlayCapture = user32.NewProc("ReleaseCapture")
-	getOverlayAsyncKey    = user32.NewProc("GetAsyncKeyState")
-	loadOverlayCursor     = user32.NewProc("LoadCursorW")
-	setOverlayCursor      = user32.NewProc("SetCursor")
+	registerOverlayHotkey     = user32.NewProc("RegisterHotKey")
+	getOverlayStyle           = user32.NewProc("GetWindowLongW")
+	setOverlayStyle           = user32.NewProc("SetWindowLongW")
+	setOverlayAlpha           = user32.NewProc("SetLayeredWindowAttributes")
+	setOverlayCapture         = user32.NewProc("SetCapture")
+	releaseOverlayCapture     = user32.NewProc("ReleaseCapture")
+	getOverlayAsyncKey        = user32.NewProc("GetAsyncKeyState")
+	setOverlayCursor          = user32.NewProc("SetCursor")
 	extendOverlayFrame        = dwmapiDLL.NewProc("DwmExtendFrameIntoClientArea")
-	getOverlayStockObject     = gdi32DLL.NewProc("GetStockObject")
 	redrawOverlayWindow       = user32.NewProc("RedrawWindow")
 	setOverlayDisplayAffinity = user32.NewProc("SetWindowDisplayAffinity")
 	rtlGetVersionProc         = syscall.NewLazyDLL("ntdll.dll").NewProc("RtlGetVersion")
@@ -307,7 +305,7 @@ func (o *chatOverlayWindow) handleMessage(hwnd uintptr, msg uint32, wParam, lPar
 		return true, 0
 	case 0x0020: // WM_SETCURSOR
 		if o.resizeDrag != nil {
-			cursor, _, _ := loadOverlayCursor.Call(0, overlayResizeCursor(o.resizeDrag.hit))
+			cursor, _, _ := procLoadCursorW.Call(0, overlayResizeCursor(o.resizeDrag.hit))
 			if cursor != 0 {
 				setOverlayCursor.Call(cursor)
 			}
@@ -413,6 +411,11 @@ func (o *chatOverlayWindow) handleMessage(hwnd uintptr, msg uint32, wParam, lPar
 		}
 		procShowWindow.Call(hwnd, 4 /* SW_SHOWNOACTIVATE */)
 		return true, 0
+	case overlayReloadMessage:
+		if o.chromium != nil && !o.isAdHud {
+			o.chromium.Navigate(o.target)
+		}
+		return true, 0
 	case overlayFailureMessage:
 		if wParam == 1 && !o.reloaded && o.chromium != nil {
 			o.reloaded = true
@@ -481,7 +484,7 @@ func (o *chatOverlayWindow) snapToPreset(posCode int) {
 func (o *chatOverlayWindow) beginDrag(cropRequested bool) {
 	var pt POINT
 	var bounds RECT
-	gotCursor, _, _ := getOverlayCursor.Call(uintptr(unsafe.Pointer(&pt)))
+	gotCursor, _, _ := procGetCursorPos.Call(uintptr(unsafe.Pointer(&pt)))
 	gotBounds, _, _ := procGetWindowRect.Call(o.hwnd, uintptr(unsafe.Pointer(&bounds)))
 	if gotCursor == 0 || gotBounds == 0 {
 		return
@@ -541,7 +544,7 @@ func (o *chatOverlayWindow) beginDrag(cropRequested bool) {
 	o.resizeDrag = drag
 	releaseOverlayCapture.Call()
 	setOverlayCapture.Call(o.hwnd)
-	if cursor, _, _ := loadOverlayCursor.Call(0, overlayResizeCursor(hit)); cursor != 0 {
+	if cursor, _, _ := procLoadCursorW.Call(0, overlayResizeCursor(hit)); cursor != 0 {
 		setOverlayCursor.Call(cursor)
 	}
 }
@@ -557,7 +560,7 @@ func (o *chatOverlayWindow) updateResizeDrag() {
 		return
 	}
 	var pt POINT
-	if ok, _, _ := getOverlayCursor.Call(uintptr(unsafe.Pointer(&pt))); ok == 0 {
+	if ok, _, _ := procGetCursorPos.Call(uintptr(unsafe.Pointer(&pt))); ok == 0 {
 		return
 	}
 	proposed := overlayResizeRect(drag.start, drag.origin, pt, drag.hit)

@@ -267,6 +267,11 @@ func handleOverlayAction(w http.ResponseWriter, r *http.Request) {
 				layer.ChatScale = action.ChatScale
 			}
 			core.ApplyOverlayAppearance(layer)
+		case "reload":
+			if layer.IsAdHud() || !core.ReloadOverlayLayer(layer.ID) {
+				respondErr(w, http.StatusConflict, "열린 채팅이나 브라우저 소스를 선택해 주세요.")
+				return
+			}
 		case "hide":
 			layers[layerIndex].Enabled = false
 			if err := core.SaveOverlayLayers(layers); err != nil {

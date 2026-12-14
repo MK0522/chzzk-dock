@@ -44,18 +44,6 @@ func setWebViewMemoryTarget(chromium *edge.Chromium, low bool) {
 	_, _, _ = syscall.SyscallN(vtbl[120], uintptr(view), level)
 }
 
-// ==============================================================================
-// [CHZZK OBS DOCK - User Webview Windows Engine]
-// - 통합 모듈: 메인 방송 독 창, 실시간 채팅창, 공식 스튜디오 리모컨 창
-// - 순수 Win32 DWM 다크 테마 일체화 및 WebView2 바인딩
-// - 창 위치 / 크기 / Always-on-top 상태 영속화 (%LOCALAPPDATA%\ChzzkObsDock\*.json)
-// - 단일 인스턴스 Mutex 관리 및 중복 실행 시 기존 창 최상단 포커스/복원
-// ==============================================================================
-
-// -----------------------------------------------------------------------------
-// 1. 공통 상수 및 Win32 프로시저 정의
-// -----------------------------------------------------------------------------
-
 const (
 	SM_CXSCREEN = 0
 	SM_CYSCREEN = 1
@@ -207,8 +195,6 @@ func applyDarkTheme(hwnd uintptr) {
 	}
 }
 
-// -----------------------------------------------------------------------------
-// 2. 메인 독 웹뷰 창 (Standalone Main Dock Window)
 type ToolWindowState struct {
 	X                 int                 `json:"x"`
 	Y                 int                 `json:"y"`
@@ -698,9 +684,7 @@ func DestroyDockWindow() {
 	}
 }
 
-// -----------------------------------------------------------------------------
-// 3. 플로팅 툴 웹뷰 공통 엔진 (Floating Tool Engine)
-// -----------------------------------------------------------------------------
+// 플로팅 툴 웹뷰
 
 const IDM_REMOTE_TOPMOST = 0x1001
 
@@ -1176,7 +1160,7 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 	if overlay != nil {
 		// Avoid full-window invalidation/repaint flashes during live resize.
 		wc.Style = 0
-		brush, _, _ := getOverlayStockObject.Call(4 /* BLACK_BRUSH */)
+		brush, _, _ := procGetStockObject.Call(4 /* BLACK_BRUSH */)
 		wc.HbrBackground = syscall.Handle(brush)
 	}
 	procRegisterClassW.Call(uintptr(unsafe.Pointer(&wc)))
@@ -1418,10 +1402,6 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 	}
 }
 
-// -----------------------------------------------------------------------------
-// 4. 플로팅 실시간 채팅창 (Floating Chat Window)
-// -----------------------------------------------------------------------------
-
 // injectUserSessionCookies: 저장된 네이버 인증 쿠키를 도구 웹뷰에 주입
 func injectUserSessionCookies(chromium *edge.Chromium) {
 	cfg := LoadConfig()
@@ -1501,11 +1481,12 @@ func hardenWebViewSettings(chromium *edge.Chromium) {
 }
 
 func runChatWebview(channelId string, overlay bool, layer OverlayLayer) {
-	targetUrl := "https://chzzk.naver.com"
-	if channelId != "" {
-		targetUrl = fmt.Sprintf("https://chzzk.naver.com/live/%s/chat", channelId)
+	if channelId == "" {
+		LogWarn("[Chat Webview] 채널을 확인하지 못해 채팅창을 열지 않았습니다.")
+		return
 	}
-	LogInfo("[Chat Webview] 치지직 채팅창 구동 요청 (Channel ID: %s, URL: %s)", channelId, targetUrl)
+	targetUrl := fmt.Sprintf("https://chzzk.naver.com/live/%s/chat", channelId)
+	LogInfo("[Chat Webview] 치지직 채팅창 구동 요청 (overlay: %v)", overlay)
 
 	profileDir := filepath.Join(appDataDir(), "webview_profile")
 	_ = os.MkdirAll(profileDir, 0755)
@@ -1571,9 +1552,7 @@ func BringChatWindowToFront() bool {
 	return bringWindowByClass("ChzzkChatWindowClass")
 }
 
-// -----------------------------------------------------------------------------
-// 5. 플로팅 공식 스튜디오 리모컨 창 (Floating Remote Window)
-// -----------------------------------------------------------------------------
+// 공식·커스텀 리모컨 창
 
 // RunRemoteWebview: 치지직 공식 리모컨 웹뷰 창 실행
 func RunRemoteWebview(channelId string) {
