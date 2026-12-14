@@ -143,7 +143,6 @@
 </head>
 <body class="p-2.5 sm:p-3 bg-obsBg text-obsText antialiased text-xs flex flex-col justify-start">
 
-  <!-- TOP BAR -->
   <header class="flex items-center justify-between pb-2 mb-2 border-b border-obsBorderSubtle">
     <div class="flex items-center space-x-2">
       <div id="stats-title-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-obsCard border border-obsBorder shadow-sm">
@@ -181,9 +180,7 @@
       </div>
     </div>
 
-    <!-- 우측 단위 전환, 초기화 컨트롤 -->
     <div class="flex items-center space-x-1.5">
-      <!-- 단위 전환 (MB / GB) -->
       <div class="inline-flex rounded p-0.5 bg-obsBorderSubtle border border-obsBorder/60 text-[10px] font-mono">
         <button id="btn-mb" type="button" onclick="setUnitMode('MB')" class="px-1.5 py-0.5 rounded font-semibold text-obsBg bg-obsAccent transition-all shadow-sm cursor-pointer">
           MB
@@ -203,14 +200,10 @@
     </div>
   </header>
 
-  <!-- METRIC SECTION (상단: 3분할 통합 박스 [시스템/렌더링/저장], 하단: 방송/녹화 아코디언) -->
   <main id="stats-main" class="space-y-2.5 transition-opacity duration-200">
     
-    <!-- 1. 상단: 통합 박스 (3영역 분할) -->
     <section class="bg-obsCard border border-obsBorder rounded-lg p-3 shadow-sm grid grid-cols-3 divide-x divide-obsBorderSubtle gap-3 items-center">
-      <!-- 1열: CPU 이용률, 메모리 사용량, FPS -->
       <div class="space-y-2 pr-3">
-        <!-- CPU 이용률 -->
         <div class="flex items-center justify-between text-xs">
           <span class="text-obsMuted font-medium">CPU 이용률</span>
           <div class="mono-num font-semibold text-white tracking-tight">
@@ -218,7 +211,6 @@
           </div>
         </div>
 
-        <!-- 메모리 사용량 -->
         <div class="flex items-center justify-between text-xs">
           <span class="text-obsMuted font-medium">메모리 사용량</span>
           <div class="mono-num font-semibold text-white tracking-tight">
@@ -226,7 +218,6 @@
           </div>
         </div>
 
-        <!-- FPS -->
         <div class="flex items-center justify-between text-xs">
           <span class="text-obsMuted font-medium">FPS</span>
           <div class="mono-num font-bold text-obsAccent text-[14.5px] tracking-tight flex items-baseline gap-1">
@@ -235,9 +226,7 @@
         </div>
       </div>
 
-      <!-- 2열: 인코딩 지연 손실, 렌더링 지연 손실, 프레임 평균 렌더링 시간 -->
       <div class="space-y-2 px-3">
-        <!-- 인코딩 지연 손실 -->
         <div class="flex items-center justify-between text-xs">
           <span class="text-obsMuted font-medium">인코딩 지연 손실</span>
           <div class="mono-num text-xs font-semibold">
@@ -249,7 +238,6 @@
           </div>
         </div>
 
-        <!-- 렌더링 지연 손실 -->
         <div class="flex items-center justify-between text-xs">
           <span class="text-obsMuted font-medium">렌더링 지연 손실</span>
           <div class="mono-num text-xs font-semibold">
@@ -261,7 +249,6 @@
           </div>
         </div>
 
-        <!-- 프레임 평균 렌더링 시간 -->
         <div class="flex items-center justify-between text-xs">
           <span class="text-obsMuted font-medium">프레임 평균 렌더링 시간</span>
           <div class="mono-num font-semibold text-white tracking-tight">
@@ -270,22 +257,16 @@
         </div>
       </div>
 
-      <!-- 3열: 저장 영역 (드라이브 루트 라벨 + 고시인성 프로그레스 바 & 녹화 시에만 하단에 추정 시간 노출) -->
       <div class="space-y-1 pl-3 flex flex-col justify-center">
         <div class="flex items-center justify-between text-[10px] leading-none px-0.5">
           <span class="text-obsMuted font-semibold">저장 드라이브</span>
           <span id="label-disk-drive" class="mono-num font-bold text-obsAccent tracking-tight">—</span>
         </div>
-        <!-- 저장 영역: 전체 용량 뱃지(마우스 호버 시 탐색기 용량 툴팁) + 프로그레스 바(클릭 시 폴더 열기) -->
         <div class="flex items-center gap-2 select-none">
-          <!-- 전체 용량 뱃지 (마우스 올리면 윈도우 파일 탐색기 기준 용량 툴팁 표시) -->
           <span id="label-disk-total" class="mono-num text-[11px] font-bold text-slate-100 bg-[#1E293B] px-1.5 py-0.5 rounded border border-[#3B4963] shrink-0 shadow-sm hover:text-white hover:border-obsAccent/60 transition-colors cursor-help" title="탐색기 용량 조회 중...">—</span>
           
-          <!-- 프로그레스 바 (마우스 호버 시 녹화 경로 툴팁, 클릭 시 폴더 열기) -->
           <div id="box-disk-bar" onclick="openRecordDirectory()" class="relative flex-1 bg-[#1E2736] h-5 rounded overflow-hidden flex items-center border border-[#334155] shadow-inner hover:border-obsAccent/60 transition-colors cursor-pointer group" title="녹화 폴더 열기(클릭)">
-            <!-- 채워진 사용량 바 (고시인성 밝은 에메랄드/시안 그라데이션) -->
             <div id="bar-disk-used" class="h-full bg-gradient-to-r from-emerald-500 via-teal-400 to-cyan-400 transition-all duration-500" style="width: 0%"></div>
-            <!-- 게이지 바 내부 % 텍스트 -->
             <div class="absolute inset-0 flex items-center justify-between px-2 text-[10px] font-mono font-bold tracking-tight">
               <span id="label-disk-pct" class="text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]">—</span>
               <span id="label-disk-free" class="text-emerald-200 drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)] font-extrabold">—</span>
@@ -293,14 +274,12 @@
           </div>
         </div>
 
-        <!-- 바 아래: 녹화 진행 시에만 노출되는 실시간 추정 가능 시간 (녹화 중단 시 숨김) -->
         <div class="flex items-center justify-end text-[11px] mono-num min-h-[16px]">
           <span id="val-disk-time" class="text-obsAccent/90 font-semibold tracking-tight"></span>
         </div>
       </div>
     </section>
 
-    <!-- 2. 하단: [방송 / 녹화 상세 패널] (방송, 녹화 버튼으로 각각 활성화하여 표시) -->
     <section class="stats-accordion bg-obsCard border border-obsBorder rounded-lg overflow-hidden shadow-sm">
       <div class="stats-detail-header flex items-center justify-between px-3.5 py-2 text-xs font-semibold text-obsMuted select-none bg-obsBg/40 transition-colors">
         <div class="flex items-center gap-2">
@@ -330,7 +309,6 @@
             </tr>
           </thead>
           <tbody class="divide-y divide-obsBorderSubtle/60 text-xs">
-            <!-- Row 1: 방송 -->
             <tr id="row-stream-detail" class="hover:bg-obsRowHover/60 transition-colors hidden">
               <td class="py-2.5 px-3.5 w-20">
                 <span id="badge-stream-status" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-medium bg-zinc-900/80 text-zinc-500 border border-zinc-700/50 shadow-inner tracking-wide transition-colors">
@@ -356,7 +334,6 @@
               </td>
             </tr>
 
-            <!-- Row 2: 녹화 -->
             <tr id="row-record-detail" class="hover:bg-obsRowHover/60 transition-colors text-obsMuted hidden">
               <td class="py-2.5 px-3.5 w-20">
                 <span id="badge-record-status" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-medium bg-zinc-900/80 text-zinc-500 border border-zinc-700/50 shadow-inner tracking-wide transition-colors">
@@ -373,7 +350,6 @@
               <td class="py-2.5 px-3.5 mono-num text-right font-medium" title="녹화 파일 용량" data-label="녹화 파일 용량">
                 <span id="rec-data" class="text-white font-semibold">—</span> <span id="rec-unit" class="text-[11px] font-normal text-obsMuted/70">MB</span>
               </td>
-              <!-- 녹화 실시간 비트레이트 -->
               <td class="py-2.5 px-3.5 mono-num text-right font-bold" title="실시간 녹화 비트레이트" data-label="비트레이트">
                 <span id="val-record-bitrate" class="text-white">—</span> <span id="label-rec-bitrate-unit" class="text-[11px] font-normal text-obsMuted">kb/s</span>
               </td>
@@ -385,12 +361,11 @@
 
   </main>
 
-  <!-- WebSocket 통신 & 데이터 변환 스크립트 -->
   <script>
     const OBS_LOOPBACK_HOSTS = ['127.0.0.1', '[::1]'];
     let obsConnectionAttempt = 0;
     let obsLoopbackIndex = 0;
-    const POLL_INTERVAL = 500; // 0.5초 직통 주기
+    const POLL_INTERVAL = 500;
 
     let ws = null;
     let isConnected = false;
@@ -405,32 +380,23 @@
 
     function applyOutputDetailVisibility() {
       const box = document.getElementById('box-output-details-table');
-      const rowStream = document.getElementById('row-stream-detail');
-      const rowRecord = document.getElementById('row-record-detail');
-      const btnStream = document.getElementById('btn-toggle-stream-detail');
-      const btnRecord = document.getElementById('btn-toggle-record-detail');
-
-      if (rowStream) {
-        if (outputDetailVisible.stream) rowStream.classList.remove('hidden');
-        else rowStream.classList.add('hidden');
-      }
-      if (rowRecord) {
-        if (outputDetailVisible.record) rowRecord.classList.remove('hidden');
-        else rowRecord.classList.add('hidden');
+      for (const type of ['stream', 'record']) {
+        const visible = outputDetailVisible[type];
+        const row = document.getElementById('row-' + type + '-detail');
+        const button = document.getElementById('btn-toggle-' + type + '-detail');
+        if (row) {
+          if (visible) row.classList.remove('hidden');
+          else row.classList.add('hidden');
+        }
+        if (button) {
+          if (visible) button.classList.add('is-active-' + type);
+          else button.classList.remove('is-active-' + type);
+          button.setAttribute?.('aria-pressed', String(visible));
+        }
       }
       if (box) {
         if (outputDetailVisible.stream || outputDetailVisible.record) box.classList.remove('hidden');
         else box.classList.add('hidden');
-      }
-      if (btnStream) {
-        if (outputDetailVisible.stream) btnStream.classList.add('is-active-stream');
-        else btnStream.classList.remove('is-active-stream');
-        if (btnStream.setAttribute) btnStream.setAttribute('aria-pressed', outputDetailVisible.stream ? 'true' : 'false');
-      }
-      if (btnRecord) {
-        if (outputDetailVisible.record) btnRecord.classList.add('is-active-record');
-        else btnRecord.classList.remove('is-active-record');
-        if (btnRecord.setAttribute) btnRecord.setAttribute('aria-pressed', outputDetailVisible.record ? 'true' : 'false');
       }
     }
 
@@ -665,7 +631,7 @@
         updateRecordState(false);
         if (mainEl) mainEl.classList.add('opacity-65');
         fetchObsWsDiagnosis(false);
-        publishObsTelemetry(false);
+        publishObsTelemetry({ connected: false });
       }
     }
 
@@ -775,7 +741,6 @@
       }
     }
 
-    // 0.5초 재귀 폴링 (누적 오차(Drift) 자동 보정 보호장치 적용)
     function schedulePoll() {
       clearTimeout(pollTimer);
       if (!isConnected) return;
@@ -802,7 +767,6 @@
       const drift = now - expectedNextPoll;
       expectedNextPoll += POLL_INTERVAL;
 
-      // 지연 오차(drift)를 제외한 다음 틱 대기시간 산출 (음수 방지)
       const nextDelay = Math.max(0, POLL_INTERVAL - drift);
 
       // 백그라운드 탭 절전 등으로 오차가 심하게 누적된 경우 기준점 재설정
@@ -828,9 +792,6 @@
 
     let currentRecordDir = '';
 
-    // 툴팁용 경로 축약 규칙 (30자 이하 보장):
-    // 1. 30자 이하면 전체 경로 그대로 표시
-    // 2. 30자 초과 시 최상위 드라이브(C/D) + 중간 생략(...) + 폴더명(최대 10자 보장) -> 30자 이하 유지
     function formatPathForTooltip(fullPath) {
       if (!fullPath) return '폴더 경로 없음';
       const norm = fullPath.replace(/\//g, '\\').replace(/\\+$/, '');
@@ -845,7 +806,7 @@
     let cachedTotalDiskBytes = 0;
     let diskRetryAfter = 0;
 
-    // 첫 로딩 및 드라이브(C, D 등) 변경 시에만 백엔드 호출 (전체 디스크 용량 바이트 수 조회)
+    // 같은 드라이브라도 전체 용량을 아직 받지 못했으면 다시 조회한다.
     function fetchTotalDiskSpace(path) {
       if (!path) return;
       const drive = path.charAt(0).toUpperCase();
@@ -974,7 +935,6 @@
         : lerpRGB(cYellow, cGreen, (clamped - 0.5) / 0.5);
     }
 
-    // OBS 설정 FPS 대비 0%(빨강) -> 50%(노랑) -> 100%(초록) 연속 그라데이션
     function applyFpsThreshold(fpsEl, activeFps, target = 60) {
       if (!fpsEl || activeFps === null || activeFps === undefined) return;
       fpsEl.textContent = activeFps.toFixed(2);
@@ -1010,13 +970,11 @@
       return Math.round(totalBytes / GB) + ' GB';
     }
 
-    // 디스크 공간 렌더링 (% 바 표시 및 Windows 단위 기준 용량 계산)
     function renderDiskSpace(usedBytes, totalBytes) {
       if (!totalBytes || totalBytes <= 0) return;
       const freeBytes = Math.max(0, totalBytes - usedBytes);
       const usedPct = (usedBytes / totalBytes) * 100;
 
-      // MB부터 GB까지 동적 여유 용량 표기
       const MB = 1024 * 1024;
       const GB = MB * 1024;
       let freeStr = '';
@@ -1080,6 +1038,8 @@
       if (type === 'GetStats') {
         renderStats(data);
       } else if (type === 'GetStreamStatus') {
+        if (result.requestStatus?.result !== true || typeof data.outputActive !== 'boolean') return;
+        if (data.outputActive && !/^\d+:[0-5]\d:[0-5]\d(?:\.\d+)?$/.test(data.outputTimecode)) return;
         renderStream(data);
       } else if (type === 'GetRecordStatus') {
         renderRecord(data);
@@ -1122,27 +1082,24 @@
     };
     let lastStreamActive = false;
     let lastRecordActive = false;
-    let lastStreamTimecode = '00:00:00';
+    let lastLiveTimecode = '';
     const obsTelemetryChannel = (typeof BroadcastChannel === 'function') ? new BroadcastChannel('chzzk_obs_telemetry') : null;
-    function publishObsTelemetry(connected) {
-      if (!obsTelemetryChannel) return;
-      try {
-        obsTelemetryChannel.postMessage({
-          connected: !!connected,
-          streaming: !!lastStreamActive,
-          kbps: lastStreamKbps || 0,
-          fps: lastActiveFps,
-          time: lastStreamTimecode || '00:00:00'
-        });
-      } catch (_) {}
+    function publishObsTelemetry(sample) {
+      try { obsTelemetryChannel?.postMessage(sample); } catch (_) {}
     }
     let lastStreamKbps = 0;
     let lastRecordKbps = 0;
 
     window.addEventListener('pagehide', () => {
-      if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
-      if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
-      try { if (ws) ws.close(); } catch (_) {}
+      // Invalidate a connection still waiting for the OBS port lookup.
+      obsConnectionAttempt++;
+      isConnected = false;
+      clearTimeout(wsReconnectTimer);
+      clearTimeout(pollTimer);
+      wsReconnectTimer = pollTimer = null;
+      const socket = ws;
+      ws = null;
+      try { socket?.close(); } catch (_) {}
       try { if (obsTelemetryChannel) obsTelemetryChannel.close(); } catch (_) {}
     }, { once: true });
 
@@ -1179,7 +1136,7 @@
       return `rgb(${r}, ${g}, ${b})`;
     }
 
-    // 목표 비트레이트 대비 0%(빨강) -> 50%(노랑) -> 100%(초록) 연속 그라데이션 (CQP 등 비고정 모드는 데이터 크기와 동일 색상)
+    // CQP처럼 목표 비트레이트가 없는 모드에서는 데이터 크기와 같은 색을 쓴다.
     function applyBitrateColor(valEl, unitEl, kbps, isActive, targetCfg) {
       if (!valEl) return;
       if (!isActive || !targetCfg || !targetCfg.fixed || targetCfg.targetKbps <= 0) {
@@ -1202,7 +1159,7 @@
       }
     }
 
-    // 누적 통계 기준 오프셋 (초기화 버튼 클릭 시점의 기준값 저장 -> OBS 통계창과 동일한 차분 연산)
+    // OBS의 누적 카운터에서 마지막 초기화 시점의 값을 뺀다.
     const statsOffset = {
       encSkipped: 0,
       encTotal: 0,
@@ -1212,17 +1169,23 @@
       netTotal: 0
     };
 
-    // 최신 수신된 원시 카운터 캐시
-    const rawCounters = {
-      encSkipped: 0,
-      encTotal: 0,
-      rndSkipped: 0,
-      rndTotal: 0,
-      netSkipped: 0,
-      netTotal: 0
-    };
+    const rawCounters = { ...statsOffset };
 
-    // 1. 시스템 & 인코딩 & 렌더링 렌더러
+    function renderFrameLoss(kind) {
+      const skippedKey = kind + 'Skipped';
+      const totalKey = kind + 'Total';
+      const dropped = Math.max(0, rawCounters[skippedKey] - statsOffset[skippedKey]);
+      const total = Math.max(0, rawCounters[totalKey] - statsOffset[totalKey]);
+      document.getElementById('val-' + kind + '-total').textContent = total.toLocaleString();
+      applyLossThreshold(
+        document.getElementById('val-' + kind + '-drop'),
+        document.getElementById('val-' + kind + '-pct'),
+        dropped,
+        total,
+        document.getElementById('badge-' + kind + '-loss')
+      );
+    }
+
     function renderStats(d) {
       document.getElementById('val-cpu').textContent = (d.cpuUsage || 0).toFixed(2);
       document.getElementById('val-mem').textContent = (d.memoryUsage || 0).toFixed(1);
@@ -1242,35 +1205,12 @@
         statsOffset.rndTotal = 0;
       }
 
-      // 인코딩 지연 손실 (초기화 시점 기준 차분)
-      const eDrop = Math.max(0, rawCounters.encSkipped - statsOffset.encSkipped);
-      const eTotal = Math.max(0, rawCounters.encTotal - statsOffset.encTotal);
-      document.getElementById('val-enc-total').textContent = eTotal.toLocaleString();
-      applyLossThreshold(
-        document.getElementById('val-enc-drop'),
-        document.getElementById('val-enc-pct'),
-        eDrop,
-        eTotal,
-        document.getElementById('badge-enc-loss')
-      );
+      renderFrameLoss('enc');
 
-      // FPS
       lastActiveFps = d.activeFps || 0;
       applyFpsThreshold(document.getElementById('val-fps'), lastActiveFps, targetFps);
       document.getElementById('val-render-time').textContent = (d.averageFrameRenderTime || 0).toFixed(1);
-      publishObsTelemetry(true);
-
-      // 렌더링 지연 손실 (초기화 시점 기준 차분)
-      const rDrop = Math.max(0, rawCounters.rndSkipped - statsOffset.rndSkipped);
-      const rTotal = Math.max(0, rawCounters.rndTotal - statsOffset.rndTotal);
-      document.getElementById('val-rnd-total').textContent = rTotal.toLocaleString();
-      applyLossThreshold(
-        document.getElementById('val-rnd-drop'),
-        document.getElementById('val-rnd-pct'),
-        rDrop,
-        rTotal,
-        document.getElementById('badge-rnd-loss')
-      );
+      renderFrameLoss('rnd');
 
       // OBS 제공 남은 디스크 용량 (MB 단위 -> Bytes 변환 및 게이지 렌더링)
       if (d.availableDiskSpace !== undefined && d.availableDiskSpace !== null) {
@@ -1312,7 +1252,6 @@
       return state.kbps;
     }
 
-    // 2. 스트리밍 출력
     function renderStream(d) {
       updateStreamState(d.outputActive);
 
@@ -1324,13 +1263,21 @@
       if (streamBitrateEl) streamBitrateEl.textContent = kbps.toLocaleString();
       applyBitrateColor(streamBitrateEl, streamBitrateUnitEl, kbps, lastStreamActive, obsBitrateTarget.stream);
 
-      // 방송 누적 시간 (시간 앞, 초 단위 정수까지만 표기: 00:00:00.000 -> 00:00:00)
       const rawStreamTime = d.outputTimecode || '00:00:00';
       const cleanStreamTime = rawStreamTime.split('.')[0] || '00:00:00';
       const streamTimeEl = document.getElementById('stream-time');
       if (streamTimeEl) streamTimeEl.textContent = cleanStreamTime;
-      lastStreamTimecode = cleanStreamTime;
-      publishObsTelemetry(true);
+      // 재연결 중 멈춘 시간은 새 표본이 아니다. 같은 초 안에서 전진한 시간은 구분한다.
+      if (!lastStreamActive || rawStreamTime !== lastLiveTimecode) {
+        lastLiveTimecode = lastStreamActive ? rawStreamTime : '';
+        publishObsTelemetry({
+          connected: true,
+          streaming: lastStreamActive,
+          kbps: lastStreamKbps || 0,
+          fps: lastActiveFps,
+          time: cleanStreamTime
+        });
+      }
 
       rawCounters.netSkipped = d.outputSkippedFrames || 0;
       rawCounters.netTotal = d.outputTotalFrames || 0;
@@ -1340,17 +1287,7 @@
         statsOffset.netTotal = 0;
       }
 
-      // 네트워크 프레임 드롭 손실 (초기화 시점 기준 차분)
-      const sDrop = Math.max(0, rawCounters.netSkipped - statsOffset.netSkipped);
-      const sTotal = Math.max(0, rawCounters.netTotal - statsOffset.netTotal);
-      document.getElementById('val-net-total').textContent = sTotal.toLocaleString();
-      applyLossThreshold(
-        document.getElementById('val-net-drop'),
-        document.getElementById('val-net-pct'),
-        sDrop,
-        sTotal,
-        document.getElementById('badge-net-loss')
-      );
+      renderFrameLoss('net');
 
       hasReceivedStats = true;
       rawStreamBytes = d.outputBytes || 0;
@@ -1363,7 +1300,6 @@
       lastSampleBytes: 0,
       samples: [],
       avgKbps: 0,
-      lastRenderAt: 0,
       stagnantSince: 0
     };
 
@@ -1372,7 +1308,6 @@
       recordAvgState.lastSampleBytes = 0;
       recordAvgState.samples = [];
       recordAvgState.avgKbps = 0;
-      recordAvgState.lastRenderAt = 0;
       recordAvgState.stagnantSince = 0;
     }
 
@@ -1387,7 +1322,6 @@
         recordAvgState.lastSampleBytes = currentBytes;
         recordAvgState.samples = [];
         recordAvgState.avgKbps = 0;
-        recordAvgState.lastRenderAt = 0;
         recordAvgState.stagnantSince = 0;
         return { ready: true, avgKbps: 0 };
       }
@@ -1409,7 +1343,6 @@
           const sum = recordAvgState.samples.reduce((acc, v) => acc + v, 0);
           recordAvgState.avgKbps = Math.round(sum / recordAvgState.samples.length);
         }
-        recordAvgState.lastRenderAt = now;
         return { ready: true, avgKbps: recordAvgState.avgKbps };
       }
       // 바이트 증가가 없는 상태(일시정지/정체): 2초 이상 정체 시 추정 시간 숨김
@@ -1420,16 +1353,13 @@
       if ((now - recordAvgState.stagnantSince) >= 2000) {
         recordAvgState.samples = [];
         recordAvgState.avgKbps = 0;
-        recordAvgState.lastRenderAt = now;
         return { ready: true, avgKbps: 0 };
       }
       return { ready: false, avgKbps: recordAvgState.avgKbps };
     }
 
-    // 3. 녹화 출력 (시간 앞, 용량 뒤, 실시간 비트레이트 지원)
     function renderRecord(d) {
       updateRecordState(d.outputActive);
-      // 녹화 누적 시간 (초 단위 정수까지만 표기: 00:00:00.000 -> 00:00:00)
       const rawRecTime = d.outputTimecode || '00:00:00';
       const cleanRecTime = rawRecTime.split('.')[0] || '00:00:00';
       hasReceivedStats = true;
@@ -1437,7 +1367,6 @@
       rawRecordBytes = d.outputBytes || 0;
       updateBytesDisplay();
 
-      // 녹화 실시간 비트레이트
       const recBitrateEl = document.getElementById('val-record-bitrate');
       const recBitrateUnitEl = document.getElementById('label-rec-bitrate-unit');
       const kbps = calcBitrateDelta(recordBitrateState, d.outputBytes, d.outputActive);
@@ -1461,8 +1390,6 @@
       }
     }
 
-    // 상태 배지: 꺼져있는 불 vs 불 켜짐(방송: 네온 그린 / 녹화: 탤리 레드)
-    // 시각적 명확화: 박스 자체는 깜빡이지 않고 고정, 오직 dot(점)만 반짝임
     let lastRenderedStreamBadgeActive = null;
     let lastRenderedRecordBadgeActive = null;
 
@@ -1520,13 +1447,12 @@
       document.getElementById('rec-unit').textContent = currentUnit;
     }
 
-    // 통계 지표 초기화 (인코딩, 렌더링, 네트워크 손실 프레임만 0부터 다시 카운팅, OBS 통계창과 동일)
+    // 누적 손실만 초기화한다. CPU, 메모리, FPS와 저장 공간은 실시간 값을 유지한다.
     function resetStatsAction() {
       sendReq('GetRecordDirectory');
       sendReq('GetStats');
       if (currentRecordDir) fetchTotalDiskSpace(currentRecordDir);
 
-      // 1. 현재 카운터를 오프셋 기준점으로 고정
       statsOffset.encSkipped = rawCounters.encSkipped;
       statsOffset.encTotal = rawCounters.encTotal;
       statsOffset.rndSkipped = rawCounters.rndSkipped;
@@ -1534,7 +1460,6 @@
       statsOffset.netSkipped = rawCounters.netSkipped;
       statsOffset.netTotal = rawCounters.netTotal;
 
-      // 2. 인코딩, 렌더링, 네트워크 손실 UI만 즉시 0 리셋 (CPU, 메모리, FPS, 저장 공간 등은 실시간 상태 유지)
       document.getElementById('val-enc-total').textContent = '0';
       applyLossThreshold(document.getElementById('val-enc-drop'), document.getElementById('val-enc-pct'), 0, 0, document.getElementById('badge-enc-loss'));
 
@@ -1544,7 +1469,6 @@
       document.getElementById('val-net-total').textContent = '0';
       applyLossThreshold(document.getElementById('val-net-drop'), document.getElementById('val-net-pct'), 0, 0, document.getElementById('badge-net-loss'));
 
-      // 3. 버튼 시각 피드백 (플래시 애니메이션)
       const btn = document.getElementById('btn-reset-stats');
       if (btn) {
         btn.classList.add('bg-rose-500/30', 'border-rose-400', 'text-rose-200');
@@ -1580,7 +1504,6 @@
           applyStatsDockThemeColors();
         };
 
-    // 기동 시 연결
     connectOBS();
   </script>
 </body>
