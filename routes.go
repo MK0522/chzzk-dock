@@ -48,8 +48,9 @@ func respondErr(w http.ResponseWriter, status int, msg string) {
 func buildRouter() http.Handler {
 	mux := http.NewServeMux()
 
-	// 1. 공통 미들웨어 가드 (보안 헤더, CORS, API 인증)
+	// 공통 미들웨어 가드 (보안 헤더, CORS, API 인증)
 	wrap := func(pattern string, handler http.HandlerFunc, isApi bool) {
+		handler = core.WithRemoteDiagnostics(pattern, handler)
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			if !core.CheckSecurity(w, r) {
 				return
@@ -155,7 +156,8 @@ func buildRouter() http.Handler {
 	wrap("GET /chzzkdock/drops/match", handleChzzkDropsMatchGet, true) // 치지직 쿠키 불필요 (공개 드롭스)
 	wrap("GET /chzzkdock/watch-parties", handleChzzkWatchPartiesGet, true)
 
-	// 5.6. ChzzkDock 리모컨 & 파티 & 채널 열기 BFF 라우트
+	// 리모컨 · 파티 · 채널 열기
+	wrap("POST /chzzkdock/remote/diagnostic", core.HandleRemoteDiagnostic, true)
 	wrap("GET /chzzkdock/remote/state", handleChzzkRemoteStateGet, true)
 	wrap("GET /chzzkdock/remote/feeds", handleChzzkRemoteFeedsGet, true)
 	wrap("PUT /chzzkdock/remote/pause", handleChzzkRemotePausePut, true)
@@ -164,8 +166,9 @@ func buildRouter() http.Handler {
 	wrap("GET /chzzkdock/ad-timeline", handleChzzkAdTimelineGet, true)
 	wrap("GET /chzzkdock/ad-hud/pending-preview", handleChzzkAdHudPendingPreviewGet, true)
 	wrap("POST /chzzkdock/remote/ad/postpone", handleChzzkRemoteAdPostponePost, true)
-	wrap("PUT /chzzkdock/remote/mission/succeed", handleChzzkRemoteMissionSettlePut("succeed"), true)
-	wrap("PUT /chzzkdock/remote/mission/fail", handleChzzkRemoteMissionSettlePut("fail"), true)
+	for _, action := range []string{"approve", "reject", "succeed", "fail"} {
+		wrap("PUT /chzzkdock/remote/mission/"+action, handleChzzkRemoteMissionPut(action), true)
+	}
 	wrap("GET /chzzkdock/remote/party", handleChzzkRemotePartyGet, true)
 	wrap("GET /chzzkdock/remote/party/donation-eligible", handleChzzkPartyDonationEligibleGet, true)
 	wrap("GET /chzzkdock/remote/party/donation", handleNativePartyDonationStatus, true)
@@ -862,7 +865,7 @@ func startToolWebviewLocked(mode, channelID string, retries int, extra ...string
 
 func handleRemoteWebview(w http.ResponseWriter, r *http.Request) {
 	channelId := resolveChannelIdFromRequest(r)
-	core.LogInfo("[Remote] /remote-webview 요청 수신 (channelId: %s)", channelId)
+	core.LogInfo("[Remote] /remote-webview 요청 수신")
 	if core.BringRemoteWindowToFront() {
 		respondOK(w, map[string]any{
 			"status":  "started",

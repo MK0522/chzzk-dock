@@ -1,8 +1,3 @@
-// ============================================================
-//  CHZZK OBS Dock - Unified Backend API Client
-//  ui/shared/api.js
-// ============================================================
-
 // 빈 공간 우클릭 시 기본 브라우저 컨텍스트 메뉴 차단 (드래그 선택 텍스트 복사 및 입력창 복사/붙여넣기 우클릭은 허용)
 if (typeof window !== 'undefined' && typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
   document.addEventListener('contextmenu', (e) => {
@@ -16,13 +11,6 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined' && typeof d
   });
 }
 
-/**
- * Core Unified API Fetch
- * - 'X-Requested-With': 'ChzzkDock' 보안 헤더 기본 주입
- * - JSON body 전달 시 'Content-Type': 'application/json' 자동 설정
- * - 401/403 세션 만료 시 handleSessionExpired() 자동 위임
- * - AbortSignal 기반 타임아웃 가드 (기본 15초)
- */
 async function apiFetch(url, options = {}) {
   const defaultHeaders = {
     'X-Requested-With': 'ChzzkDock'
@@ -57,12 +45,16 @@ function donationHeaders(channelId) {
   return channelId ? { 'X-ChzzkDock-Channel': channelId } : {};
 }
 
-/**
- * 치지직 독 전용 백엔드 BFF API 클라이언트
- * 각 버튼/토글마다 개별 엔드포인트로 1:1 매핑되어 경량화된 단일 요청을 전송합니다.
- */
+function putChannelSetting(url, payload, channelId) {
+  return apiFetch(url, {
+    headers: donationHeaders(channelId),
+    method: 'PUT',
+    body: JSON.stringify(payload)
+  });
+}
+
 const chzzkApi = {
-  // --- [1. 실시간 채팅 모드] (단일 토글 / 셀렉트 분리) ---
+  // 실시간 채팅 모드
   getChatMode: (channelId) => apiFetch('/chzzkdock/chat-mode', { headers: donationHeaders(channelId) }),
   setEmojiMode: (enabled, channelId) => apiFetch('/chzzkdock/chat-mode/emoji', {
     headers: donationHeaders(channelId),
@@ -75,30 +67,17 @@ const chzzkApi = {
     body: JSON.stringify({ slowSec: Number(slowSec) || 0 })
   }),
 
-  // --- [2. 후원 제어 4종] (각 스위치마다 독립 엔드포인트 전송) ---
+  // 후원 제어 4종
   getDonations: () => apiFetch('/chzzkdock/donations'),
   getDonationDetails: (channelId) => apiFetch('/chzzkdock/donations/details', { headers: donationHeaders(channelId) }),
-  saveDonationDetailChat: (payload, channelId) => apiFetch('/chzzkdock/donations/details/chat', {
-    headers: donationHeaders(channelId),
-    method: 'PUT',
-    body: JSON.stringify(payload)
-  }),
-  saveDonationDetailVideo: (payload, channelId) => apiFetch('/chzzkdock/donations/details/video', {
-    headers: donationHeaders(channelId),
-    method: 'PUT',
-    body: JSON.stringify(payload)
-  }),
-  saveDonationDetailMission: (payload, channelId) => apiFetch('/chzzkdock/donations/details/mission', {
-    headers: donationHeaders(channelId),
-    method: 'PUT',
-    body: JSON.stringify(payload)
-  }),
+  saveDonationDetailChat: (payload, channelId) => putChannelSetting('/chzzkdock/donations/details/chat', payload, channelId),
+  saveDonationDetailVideo: (payload, channelId) => putChannelSetting('/chzzkdock/donations/details/video', payload, channelId),
+  saveDonationDetailMission: (payload, channelId) => putChannelSetting('/chzzkdock/donations/details/mission', payload, channelId),
   saveDonationDetailSubscription: (payload, channelId) => apiFetch('/chzzkdock/donations/details/subscription', {
     headers: donationHeaders(channelId),
     method: 'PATCH',
     body: JSON.stringify(payload)
   }),
-  // 범용 후원 토글 디스패처
   toggleDonation: (target, enabled, channelId) => {
     const t = target === 'sub' ? 'subscription' : target.toLowerCase();
     return apiFetch(`/chzzkdock/donations/${t}`, {
@@ -108,7 +87,7 @@ const chzzkApi = {
     });
   },
 
-  // --- [3. 윈도우 웹뷰 제어 & 시스템 기능] ---
+  // 윈도우 웹뷰 제어 & 시스템 기능
   openChatWebview: (channelId = '', opts = {}) => {
     const params = new URLSearchParams({ channelId: channelId || '' });
     if (opts.toggle) params.set('toggle', '1');
@@ -123,12 +102,12 @@ const chzzkApi = {
   getObsWsDiagnosis: () => apiFetch('/api/obs-ws-diagnosis'),
   getClipboardImage: () => apiFetch('/api/clipboard-image'),
 
-  // --- [4. 방송 설정 & 치지직 상태] ---
+  // 방송 설정 & 치지직 상태
   getSessionBootstrap: () => apiFetch('/chzzkdock/session/bootstrap'),
   getProfile: () => apiFetch('/chzzkdock/profile'),
   getLiveStatus: (channelId = '') => apiFetch(`/chzzkdock/live-status${channelId ? '?channelId=' + encodeURIComponent(channelId) : ''}`),
   getBroadcast: () => apiFetch('/chzzkdock/broadcast'),
-  saveDonationBoard: (payload,channelId) => apiFetch('/chzzkdock/donation-board', {method:'PUT',headers:{...(channelId?{'X-ChzzkDock-Channel':channelId}:{})},body:JSON.stringify(payload)}),
+  saveDonationBoard: (payload, channelId) => putChannelSetting('/chzzkdock/donation-board', payload, channelId),
   saveBroadcast: (payload, requestId, revision, channelId) => apiFetch('/chzzkdock/broadcast', {
     method: 'PUT',
     headers: {
@@ -139,11 +118,7 @@ const chzzkApi = {
     body: JSON.stringify(payload)
   }),
   getChatRule: (channelId) => apiFetch('/chzzkdock/chat-rule', { headers: donationHeaders(channelId) }),
-  saveChatRule: (payload, channelId) => apiFetch('/chzzkdock/chat-rule', {
-    headers: donationHeaders(channelId),
-    method: 'PUT',
-    body: JSON.stringify(payload)
-  }),
+  saveChatRule: (payload, channelId) => putChannelSetting('/chzzkdock/chat-rule', payload, channelId),
   chatPolicy: (kind, channelId, method = 'GET', payload, id) => {
     const path = kind === 'rules' ? 'chat-rules' : 'prohibit-words';
     return apiFetch('/chzzkdock/' + path + (id == null ? '' : '/' + encodeURIComponent(id)), {
@@ -163,33 +138,37 @@ const chzzkApi = {
   getRecommendedCategories: () => apiFetch('/chzzkdock/categories/recommended'),
   getCategoryStats: (items) => apiFetch(`/chzzkdock/categories/stats?items=${encodeURIComponent(items)}`),
   searchCategories: (keyword, size = 50) => apiFetch(`/chzzkdock/categories/search?keyword=${encodeURIComponent(keyword)}&size=${encodeURIComponent(size)}`),
-  getAdTimeline: () => apiFetch('/chzzkdock/ad-timeline'),
+  getAdTimeline: channelId => apiFetch('/chzzkdock/ad-timeline', { headers: donationHeaders(channelId), cache: 'no-store' }),
   getMyPage: (channelId) => apiFetch('/chzzkdock/mypage', { headers: donationHeaders(channelId), cache: 'no-store' }),
 
-  // --- [5. 리모컨 & 파티 관리] ---
-  getRemoteState: () => apiFetch('/chzzkdock/remote/state'),
-  getRemoteFeeds: (typeFilters = '', size = 20) => apiFetch(
-    `/chzzkdock/remote/feeds?size=${encodeURIComponent(size)}${typeFilters ? '&typeFilters=' + encodeURIComponent(typeFilters) : ''}`
+  // 리모컨 & 파티 관리
+  getRemoteState: channelId => apiFetch('/chzzkdock/remote/state', { headers: donationHeaders(channelId), cache: 'no-store' }),
+  getRemoteFeeds: (typeFilters = '', size = 20, channelId) => apiFetch(
+    `/chzzkdock/remote/feeds?size=${encodeURIComponent(size)}${typeFilters ? '&typeFilters=' + encodeURIComponent(typeFilters) : ''}`,
+    { headers: donationHeaders(channelId), cache: 'no-store' }
   ),
-  setRemotePause: (active) => apiFetch('/chzzkdock/remote/pause', {
+  setRemotePause: (active, channelId) => apiFetch('/chzzkdock/remote/pause', {
+    headers: donationHeaders(channelId),
     method: 'PUT',
     body: JSON.stringify({ active: !!active })
   }),
-  setRemoteVolume: (target, volume) => apiFetch('/chzzkdock/remote/volume', {
+  setRemoteVolume: (target, volume, channelId) => apiFetch('/chzzkdock/remote/volume', {
+    headers: donationHeaders(channelId),
     method: 'PATCH',
     body: JSON.stringify({ target, volume: Number(volume) })
   }),
-  sendRemoteCommand: (command, donationId = '', newsFeedNo = null) => apiFetch('/chzzkdock/remote/command', {
+  sendRemoteCommand: (command, donationId = '', newsFeedNo = null, channelId) => apiFetch('/chzzkdock/remote/command', {
+    headers: donationHeaders(channelId),
     method: 'POST',
     body: JSON.stringify({ command, donationId, newsFeedNo })
   }),
-  postponeAd: () => apiFetch('/chzzkdock/remote/ad/postpone', {
+  postponeAd: channelId => apiFetch('/chzzkdock/remote/ad/postpone', {
+    headers: donationHeaders(channelId),
     method: 'POST',
     body: JSON.stringify({})
   }),
-  settleMission: (outcome, missionDonationId) => apiFetch(
-    `/chzzkdock/remote/mission/${encodeURIComponent(outcome)}?missionDonationId=${encodeURIComponent(missionDonationId)}`,
-    { method: 'PUT' }
+  settleMission: (outcome, missionDonationId, channelId) => putChannelSetting(
+    '/chzzkdock/remote/mission/' + encodeURIComponent(outcome), { missionDonationId }, channelId
   ),
   getParty: (includeLive = false) => apiFetch('/chzzkdock/remote/party' + (includeLive ? '?includeLive=1' : '')),
   getPartyDonationEligible: (channelId, partyNo, signal) => apiFetch(
@@ -257,9 +236,7 @@ const chzzkApi = {
   })
 };
 
-/**
- * 독 간 설정 동기화 및 서버 재시작 감지에 사용하는 SSE 연결
- */
+// 독 간 설정 동기화와 서버 재시작 감지에 같은 SSE 연결을 쓴다.
 function connectDockEvents(onTheme, onChatMode, extraHandlers = {}) {
   if (typeof EventSource === 'undefined') return null;
   const pageInstance = document.documentElement?.dataset?.dockInstance;
@@ -276,12 +253,13 @@ function connectDockEvents(onTheme, onChatMode, extraHandlers = {}) {
     if (extraHandlers.onRemoteFeed) {
       es.addEventListener('remote-feed', e => {
         if (current !== es || stopped) return;
-        let data;
-        try { data = JSON.parse(e.data); } catch (_) { return; }
-        extraHandlers.onRemoteFeed(data);
+        try { extraHandlers.onRemoteFeed(JSON.parse(e.data)); }
+        catch (_) { window.reportRemoteIssue?.('LIVE_RENDER_FAILED'); }
       });
       es.addEventListener('error', () => {
-        if (current === es) extraHandlers.onRemoteFeed({ kind: 'disconnected' });
+        if (stopped || current !== es) return;
+        window.reportRemoteIssue?.('SSE_LOST');
+        extraHandlers.onRemoteFeed({ kind: 'disconnected' });
       });
     }
     current = es;
@@ -375,9 +353,7 @@ function connectDockEvents(onTheme, onChatMode, extraHandlers = {}) {
   }
 }
 
-/**
- * 미니·통계 독 공통 테마 동기화 (SSE + storage 이벤트 + 초기 /app-settings 조회)
- */
+// 미니·통계 독은 초기 설정과 SSE, storage 변경을 함께 반영한다.
 function initDockThemeSync(options = {}) {
   const { onApply, onChatMode } = options;
   const applyTheme = (mode) => {

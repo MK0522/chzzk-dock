@@ -79,10 +79,6 @@
           sun.classList.toggle('hidden', normalized !== 'light');
         }
       });
-      if (typeof refreshRemoteFilterChipContrast === 'function') {
-        refreshRemoteFilterChipContrast();
-      }
-
       if (save && typeof saveAppSettingField === 'function') {
         saveAppSettingField('theme_mode', normalized, normalized === 'light' ? '라이트 모드가 적용되었습니다.' : '다크 모드가 적용되었습니다.');
       }
@@ -452,12 +448,11 @@
       }
       updatePortClearButton();
 
-      // 2. 폰트/화면 배율 & 테마 & 필터 커스텀 색상
       if (typeof data.theme_mode === 'string') {
         setThemeMode(data.theme_mode, false);
       }
-      if (typeof applyRemoteFilterChipColors === 'function') {
-        applyRemoteFilterChipColors(data.remote_filter_colors || {});
+      if (typeof applyRemoteFilterColors === 'function') {
+        applyRemoteFilterColors(data.remote_filter_colors || {});
       }
       if (typeof dismissedWatchPartyNotices !== 'undefined') {
         dismissedWatchPartyNotices = (data.dismissed_watch_party_notices && typeof data.dismissed_watch_party_notices === 'object')

@@ -1,0 +1,125 @@
+package core
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+)
+
+type RemoteMission struct {
+	ID      json.RawMessage `json:"missionDonationId"`
+	Status  string          `json:"status"`
+	Success *bool           `json:"success,omitempty"`
+	End     json.RawMessage `json:"missionEndTime,omitempty"`
+}
+
+func missionKey(raw json.RawMessage) string {
+	var key string
+	if json.Unmarshal(raw, &key) != nil {
+		if id, err := strconv.ParseInt(string(raw), 10, 64); err == nil && id > 0 {
+			return string(raw)
+		}
+		return ""
+	}
+	key = strings.TrimSpace(key)
+	if key == "." || key == ".." || strings.ContainsAny(key, "/\\") {
+		return ""
+	}
+	return key
+}
+
+func (m RemoteMission) allows(action string) bool {
+	expiry := strings.Trim(string(m.End), "\"")
+	end, err := time.Parse(time.RFC3339Nano, expiry)
+	if err != nil {
+		if ms, e := strconv.ParseInt(expiry, 10, 64); e == nil {
+			end = time.UnixMilli(ms)
+		} else {
+			end, _ = time.ParseInLocation("2006-01-02 15:04:05", strings.Replace(expiry, "T", " ", 1), time.FixedZone("KST", 9*3600))
+		}
+	}
+	switch strings.ToUpper(m.Status) {
+	case "PENDING":
+		return (action == "approve" || action == "reject") && time.Now().Before(end)
+	case "APPROVED":
+		// Studio allows success for another 30 seconds after the countdown.
+		return action == "fail" || (action == "succeed" && time.Now().Before(end.Add(30*time.Second)))
+	case "EXPIRED":
+		return action == "fail"
+	}
+	return false
+}
+
+// Re-read the specific mission after confirmation; a feed entry may already be stale.
+func ActOnMission(ctx context.Context, channel, action string, rawID json.RawMessage, request PartyRequest, current func() bool) (RemoteMission, int, string) {
+	var empty RemoteMission
+	id := missionKey(rawID)
+	if id == "" {
+		return empty, http.StatusBadRequest, "미션 ID를 확인해 주세요."
+	}
+	base := "/manage/v1/channels/" + channel + "/donations/"
+	type reply struct {
+		Code    int           `json:"code"`
+		Mission RemoteMission `json:"content"`
+	}
+	var before reply
+	status, data, err := request(ctx, http.MethodGet, base+"missions/"+url.PathEscape(id), nil, "")
+	if err != nil || status != http.StatusOK || json.Unmarshal(data, &before) != nil || before.Code != http.StatusOK {
+		return empty, http.StatusBadGateway, "최신 미션을 확인하지 못해 처리하지 않았습니다."
+	}
+	mission := before.Mission
+	if !current() || missionKey(mission.ID) != id || !mission.allows(action) {
+		return empty, http.StatusConflict, "채널이나 미션 상태가 달라졌습니다. 목록을 다시 확인해 주세요."
+	}
+	path := base + "mission/" + action
+	var reader io.Reader
+	contentType := ""
+	if action == "approve" || action == "reject" {
+		body, _ := json.Marshal(map[string]json.RawMessage{"missionDonationId": mission.ID})
+		reader = bytes.NewReader(body)
+		contentType = "application/json"
+	} else {
+		path += "?missionDonationId=" + url.QueryEscape(id)
+	}
+	status, data, err = request(ctx, http.MethodPut, path, reader, contentType)
+	var after struct {
+		Code    int
+		Content json.RawMessage
+	}
+	const unknown = "처리 결과를 확인하지 못했습니다. 다시 누르기 전에 공식 리모컨에서 확인해 주세요."
+	if err != nil || !current() || status != http.StatusOK || json.Unmarshal(data, &after) != nil || after.Code != http.StatusOK {
+		return empty, http.StatusBadGateway, unknown
+	}
+	if action == "reject" {
+		// Studio checks only the response code for rejection.
+		return RemoteMission{Status: "REJECTED"}, http.StatusOK, ""
+	}
+	var result RemoteMission
+	if json.Unmarshal(after.Content, &result) != nil {
+		return empty, http.StatusBadGateway, unknown
+	}
+	if len(result.ID) > 0 && missionKey(result.ID) != id {
+		return empty, http.StatusBadGateway, unknown
+	}
+	result.Status = strings.ToUpper(result.Status)
+	switch action {
+	case "approve":
+		if result.Status == "" && len(result.End) > 0 && string(result.End) != "null" {
+			result.Status = "APPROVED"
+		}
+		if result.Status != "APPROVED" {
+			return empty, http.StatusBadGateway, unknown
+		}
+	default:
+		if result.Status != "COMPLETED" || result.Success == nil {
+			return empty, http.StatusBadGateway, unknown
+		}
+	}
+	return result, http.StatusOK, ""
+}
