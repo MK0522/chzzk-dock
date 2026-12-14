@@ -20,16 +20,6 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// ==============================================================================
-// [CHZZK OBS DOCK - Process, Network & OBS Integration Engine]
-// - 통합 모듈: Win32 프로세스 스냅샷(Toolhelp32), TCP 포트 점유 감지(iphlpapi), OBS 환경 감지 및 스크립트 설치
-// - Zero-PowerShell / Zero-WMI: 순수 Win32 API로 백신 오탐 원천 차단 및 0ms 즉시 응답
-// ==============================================================================
-
-// -----------------------------------------------------------------------------
-// 1. 공통 Win32 DLL 및 프로시저 정의
-// -----------------------------------------------------------------------------
-
 const (
 	TH32CS_SNAPPROCESS                = 0x00000002
 	PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
@@ -123,7 +113,7 @@ type JOBOBJECT_EXTENDED_LIMIT_INFORMATION struct {
 	PeakJobMemoryUsed     uintptr
 }
 
-// InitProcessJobObject: [Ponytail/YAGNI 예외] 메인 서버가 강제 종료되거나 충돌하더라도 윈도우 커널이 자식 프로세스(--chat, --remote, --login)를 100% 자동 회수하도록 보장하는 표준 Win32 Job Object 바인딩
+// InitProcessJobObject는 메인 서버가 비정상 종료돼도 Windows가 자식 프로세스를 회수하도록 한다.
 func InitProcessJobObject() {
 	if runtime.GOOS != "windows" {
 		return
@@ -250,10 +240,6 @@ type osTcp6Row struct {
 	OwningPid     uint32
 }
 
-// -----------------------------------------------------------------------------
-// 2. 프로세스 조회 및 스냅샷 (Process Inspection)
-// -----------------------------------------------------------------------------
-
 // forEachProcess: Toolhelp32 프로세스 스냅샷을 안전하게 열고 순회하는 단일 캡슐화 헬퍼 (핸들 누수 방지 및 성능 최적화)
 func forEachProcess(fn func(pid uint32, exeName string) bool) {
 	hSnap, _, _ := procCreateT32Snap.Call(TH32CS_SNAPPROCESS, 0)
@@ -282,7 +268,6 @@ func forEachProcess(fn func(pid uint32, exeName string) bool) {
 	}
 }
 
-// IsProcessRunning: 특정 실행 파일명(예: "obs64.exe")이 시스템에서 실행 중인지 확인
 func IsProcessRunning(targetExe string) bool {
 	pid, _ := FindFirstProcessPID(targetExe)
 	return pid != 0
@@ -348,9 +333,7 @@ func FindRunningObsPath() string {
 	return foundPath
 }
 
-// -----------------------------------------------------------------------------
-// 3. 네트워크 포트 탐색기 (Port Detector & Fallback Allocator)
-// -----------------------------------------------------------------------------
+// TCP 포트 점유 확인과 대체 포트 선택
 
 func findProcessNameByPID(targetPID uint32) string {
 	if targetPID == 0 {
@@ -470,7 +453,6 @@ func ValidDockPort(port int) bool {
 	return port >= 1024 && port <= 65535
 }
 
-// CheckPortAvailable: 지정된 포트가 사용 가능한지 검사합니다.
 func CheckPortAvailable(port int) (bool, uint32, string, error) {
 	if !ValidDockPort(port) {
 		return false, 0, "", fmt.Errorf("포트 번호는 1024 ~ 65535 사이여야 합니다 (입력값: %d)", port)
@@ -514,9 +496,7 @@ func FindSafeFallbackPort() (int, net.Listener, error) {
 	return assignedPort, fallbackListener, nil
 }
 
-// -----------------------------------------------------------------------------
-// 4. OBS Studio 디렉터리 탐색 및 스크립트 관리 (OBS Integration)
-// -----------------------------------------------------------------------------
+// OBS 설치 경로와 스크립트 관리
 
 func getExecutableMajorVersion(exePath string) int {
 	if strings.TrimSpace(exePath) == "" {
@@ -976,81 +956,6 @@ func CheckScriptStatusWithVersion(scriptsDir string, latestScript []byte) (insta
 	}
 
 	return installed, needsUpdate, installedVer, latestVer
-}
-
-// ValidateObsScriptsDir: 도출된 scripts 경로와 사용자가 선택한 원본 경로가 실제 OBS 환경인지 검증합니다.
-func ValidateObsScriptsDir(resolvedDir, rawSelected string) (bool, string) {
-	resolvedDir = strings.TrimSpace(resolvedDir)
-	if resolvedDir == "" {
-		return false, "OBS scripts 폴더 경로를 확인할 수 없습니다. OBS 설치 폴더(예: obs-studio), bin\\64bit 또는 scripts 폴더를 선택해 주세요."
-	}
-
-	hasDir := dirExists
-	hasFile := fileExistsNonDir
-
-	// rawSelected가 .exe 파일로 들어온 경우(예: 사용자가 obs64.exe 외의 다른 .exe를 고른 경우) 파일명 확인
-	if raw := strings.TrimSpace(strings.Trim(rawSelected, `"'`)); raw != "" {
-		lowerRaw := strings.ToLower(raw)
-		if strings.HasSuffix(lowerRaw, ".exe") {
-			exeBase := strings.ToLower(filepath.Base(raw))
-			if exeBase != "obs64.exe" && exeBase != "obs32.exe" {
-				return false, "선택한 파일이 obs64.exe(또는 obs32.exe)가 아닙니다. OBS 실행 파일(obs64.exe)을 선택해 주세요."
-			}
-			// obs64.exe를 선택했더라도 주변에 scripts 폴더가 실제로 존재하지 않으면 경고
-			if !hasDir(resolvedDir) {
-				return false, "선택한 obs64.exe 주변에서 OBS scripts 폴더를 찾지 못했습니다. 정상적인 OBS 설치 폴더인지 확인해 주세요."
-			}
-			return true, ""
-		}
-	}
-
-	// 1. resolvedDir 자체가 실제 존재하는 scripts 디렉터리이고, OBS 기본 스크립트나 표준 OBS 경로 구조에 속하는지 확인
-	if hasDir(resolvedDir) {
-		for _, builtin := range []string{"clock-source.lua", "countdown.lua", "instant-replay.lua", "pause-scene.lua", "url-text.py"} {
-			if hasFile(filepath.Join(resolvedDir, builtin)) {
-				return true, ""
-			}
-		}
-		normResolved := strings.ToLower(filepath.ToSlash(filepath.Clean(resolvedDir)))
-		if strings.HasSuffix(normResolved, "/core/frontend-tools/data/scripts") ||
-			strings.HasSuffix(normResolved, "/data/obs-plugins/frontend-tools/scripts") {
-			return true, ""
-		}
-	}
-
-	// 2. 선택 경로 또는 도출 경로의 상위에서 OBS 실행 파일(obs64.exe/obs32.exe), 표준 scripts 폴더 또는 내부 bin+(core|data) 구조 확인
-	checkObsRoot := func(root string) bool {
-		if root == "" || root == "." || root == string(filepath.Separator) {
-			return false
-		}
-		return hasFile(filepath.Join(root, "bin", "64bit", "obs64.exe")) ||
-			hasFile(filepath.Join(root, "bin", "32bit", "obs32.exe")) ||
-			hasFile(filepath.Join(root, "obs64.exe")) ||
-			hasFile(filepath.Join(root, "obs32.exe")) ||
-			hasDir(filepath.Join(root, "core", "frontend-tools", "data", "scripts")) ||
-			hasDir(filepath.Join(root, "data", "obs-plugins", "frontend-tools", "scripts")) ||
-			(hasDir(filepath.Join(root, "bin")) && (hasDir(filepath.Join(root, "core")) || hasDir(filepath.Join(root, "data"))))
-	}
-
-	rootsToCheck := []string{}
-	if raw := strings.TrimSpace(strings.Trim(rawSelected, `"'`)); raw != "" {
-		cleanRaw := filepath.Clean(raw)
-		rootsToCheck = append(rootsToCheck,
-			cleanRaw,
-			filepath.Dir(cleanRaw),
-			filepath.Dir(filepath.Dir(cleanRaw)),
-		)
-	}
-	rootsToCheck = append(rootsToCheck,
-		filepath.Dir(filepath.Dir(filepath.Dir(filepath.Dir(resolvedDir)))),
-	)
-	for _, r := range rootsToCheck {
-		if checkObsRoot(r) {
-			return true, ""
-		}
-	}
-
-	return false, "선택한 폴더에서 OBS Studio 구조(bin, core, data 또는 scripts 폴더)를 찾지 못했습니다. 잘못된 위치에 설치하면 OBS에서 스크립트가 보이지 않을 수 있습니다."
 }
 
 // ObsScriptCleanupCandidates: 새 설치 경로(excludeDir) 외에 기존 chzzk_dock_launcher.lua가 남아있는 경로 목록을 반환합니다.

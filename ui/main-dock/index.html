@@ -29,7 +29,6 @@
   <!-- ===== MAIN VIEW ===== -->
   <div id="main-view" class="flex flex-col gap-1.5 px-2 pt-1.5 pb-1 animate-fade-in">
 
-    <!-- Header -->
     <div id="main-header-row" class="relative flex items-center justify-between gap-2 pb-1 border-b border-chzzk-border/40">
       <div class="dock-header-tools">
         <button type="button" id="btn-menu-drawer" onclick="toggleMenuDrawer()" aria-controls="menu-drawer" aria-expanded="false" class="h-9 w-9 flex items-center justify-center rounded-lg bg-[#121721] border border-[#1E2738] hover:border-[#00FFA3]/50 text-slate-200 hover:text-[#00FFA3] transition-all flex-shrink-0 cursor-pointer shadow-sm" title="기능 · 방송 메뉴 열기" aria-label="메뉴 열기">
@@ -63,7 +62,6 @@
             </span>
           </div>
         </div>
-        <!-- 채널 마이페이지 모달 트리거 아바타 (라이브 시 2px 레드 테두리 + 하단 LIVE 배지, 오프라인 시 테두리 없음) -->
         <div class="relative flex-shrink-0">
           <button id="header-live-icon" type="button" aria-haspopup="dialog" aria-controls="mypage-modal-card" aria-label="마이페이지 열기" onclick="openMyPageModal()" class="w-9 h-9 rounded-full overflow-hidden flex items-center justify-center cursor-pointer transition-all p-0 bg-[#161F2E]" title="내 채널 마이페이지 보기">
             <img id="header-avatar-img" src="" class="w-full h-full object-cover hidden" alt="프로필" onerror="this.classList.add('hidden'); document.getElementById('header-live-svg').classList.remove('hidden');" />
@@ -78,7 +76,6 @@
           <span class="text-[10px] font-bold text-slate-400">채널 선택</span>
         </div>
         <div id="channel-list-items" class="space-y-1 max-h-52 overflow-y-auto pr-0.5">
-          <!-- 채널 항목 렌더링 -->
         </div>
         <div class="pt-1 border-t border-[#1E2738]">
           <button onclick="startWebviewLogin(); toggleChannelMenu();" class="w-full py-1.5 px-2 rounded-lg bg-[#161F2E] hover:bg-[#202C3F] border border-[#26374D] hover:border-[#00FFA3]/50 text-[11px] font-bold text-slate-200 hover:text-[#00FFA3] transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-sm">
@@ -108,9 +105,7 @@
 
           <div id="stream-title-tools" class="flex items-center gap-2 flex-shrink-0">
 
-            <!-- 5종 방송 옵션 세그먼트 박스 (가장 좌측: 다시보기 팝오버) -->
             <div id="stream-option-buttons" class="stream-opt-group stream-opt-inline" role="group" aria-label="방송 세부 옵션">
-            <!-- 0. 다시보기 설정 팝오버 버튼 -->
             <div id="replay-picker-wrap" class="relative inline-flex">
               <button type="button" id="btn-opt-replay" onclick="toggleReplayMenu(event)" class="stream-opt-btn in-replay-wrap is-manual" data-tooltip="다시보기: 확인 후 공개" aria-haspopup="true" aria-expanded="false" aria-label="다시보기: 확인 후 공개">
                 <svg id="svg-opt-replay" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -149,7 +144,6 @@
                 </button>
               </div>
             </div>
-            <!-- 1. 연령 제한 (19) -->
             <button type="button" id="btn-opt-adult" onclick="toggleStreamOptionCheckbox('toggle-adult')" class="stream-opt-btn" data-tooltip="연령제한 OFF" aria-pressed="false" aria-label="연령제한">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
                 <circle cx="12" cy="12" r="9.5"/>
@@ -158,7 +152,6 @@
               <span class="opt-label" aria-hidden="true">제한</span>
               <svg class="opt-lock-svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
             </button>
-            <!-- 2. 클립 허용 -->
             <button type="button" id="btn-opt-clip" onclick="toggleStreamOptionCheckbox('toggle-clip')" class="stream-opt-btn is-clip-on" data-tooltip="클립 ON" aria-pressed="true" aria-label="클립">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="6" cy="6" r="3"/>
@@ -170,7 +163,6 @@
               <span class="opt-label" aria-hidden="true">클립</span>
               <svg class="opt-lock-svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
             </button>
-            <!-- 3. 해외 시청 허용 (2선 지구본) -->
             <button type="button" id="btn-opt-overseas" onclick="toggleStreamOptionCheckbox('toggle-overseas')" class="stream-opt-btn is-overseas-on" data-tooltip="해외 시청 ON" aria-pressed="true" aria-label="해외 시청">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="12" cy="12" r="9"/>
@@ -180,7 +172,6 @@
               <span class="opt-label" aria-hidden="true">해외</span>
               <svg class="opt-lock-svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
             </button>
-            <!-- 4. 유료 프로모션 (AD) -->
             <button type="button" id="btn-opt-paid" onclick="toggleStreamOptionCheckbox('toggle-paid-promotion')" class="stream-opt-btn" data-tooltip="유료 광고 OFF" aria-pressed="false" aria-label="유료 광고">
               <svg width="20" height="15" viewBox="0 0 26 18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
                 <rect x="1" y="1.5" width="24" height="15" rx="6"/>
@@ -199,9 +190,7 @@
         </div>
       </div>
 
-      <!-- 2열 그리드: 카테고리 (좌) & 같이보기 (우) -->
       <div class="broadcast-pickers">
-        <!-- 열 1: 카테고리 -->
         <div class="space-y-2 relative" id="category-wrapper">
           <div class="flex items-center justify-between h-5">
             <label for="category-search" class="text-[15px] font-bold text-slate-100 uppercase tracking-wider leading-none flex items-center gap-1">
@@ -209,9 +198,7 @@
               <span id="dot-dirty-category" class="dot-dirty" style="display:none;" title="카테고리 변경됨"></span>
             </label>
             <div class="flex items-center gap-1 leading-none">
-              <!-- 드롭스 지원 카테고리일 때 표시되는 원클릭 토글 뱃지 및 보상 툴팁 -->
               <div class="relative group inline-flex items-center">
-          <!-- 카테고리 미지정 / 불일치 에러 안내 메시지 -->
           <div id="category-error-msg" class="category-error-inline text-rose-400 font-medium hidden items-center gap-1">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" class="flex-shrink-0" aria-hidden="true"><path d="M10.4 3.6a1.9 1.9 0 0 1 3.2 0l8 13.8A1.9 1.9 0 0 1 20 20.3H4a1.9 1.9 0 0 1-1.6-2.9l8-13.8Z" fill="#F43F5E"/><rect x="10.8" y="8.6" width="2.4" height="5.8" rx="1.2" fill="#FFFFFF"/><circle cx="12" cy="17.1" r="1.35" fill="#FFFFFF"/></svg>
             <span>알 수 없는 카테고리</span>
@@ -223,7 +210,6 @@
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" class="flex-shrink-0" aria-hidden="true"><rect x="3.5" y="10" width="17" height="11" rx="2" fill="#F59E0B"/><rect x="2.5" y="7" width="19" height="4.2" rx="1.4" fill="#FCD34D"/><rect x="10.5" y="7" width="3" height="14" fill="#EA580C"/><path d="M12 7C12 4.5 9.2 3 7.8 4.2 6.5 5.4 8.5 7 12 7Zm0 0c0-2.5 2.8-4 4.2-2.8 1.3 1.2-.7 2.8-4.2 2.8Z" fill="#F97316"/></svg>
                   <span id="drops-toggle-text">드롭스 ON</span>
                 </button>
-                <!-- 마우스 호버 시 노출되는 드롭스 보상 툴팁 카드 (좌측 정렬로 잘림 방지 + 마우스 이동 & 스크롤 지원) -->
                 <div id="drops-reward-tooltip"
                      class="absolute top-full left-0 mt-1 hidden group-hover:flex flex-col p-2 bg-[#121721] border border-[#2E3F58] rounded-xl shadow-[0_16px_40px_rgba(0,0,0,0.95)] z-[9999] min-w-[220px] max-w-[260px] pointer-events-auto transition-all before:absolute before:-top-2 before:left-0 before:w-full before:h-2 before:content-['']">
                   <div class="flex items-center justify-between gap-1.5 border-b border-[#243044] pb-1 mb-1.5">
@@ -233,7 +219,6 @@
                     </div>
                   </div>
                   <div id="drops-tooltip-rewards" class="space-y-1.5 max-h-[190px] overflow-y-auto pr-0.5 no-scrollbar">
-                    <!-- 보상 아이템 목록이 동적으로 주입됨 -->
                   </div>
                   <div class="border-t border-[#1E2738] pt-1 mt-1 text-[9px] text-slate-400 text-center leading-tight">
                     획득한 리워드는 치지직 보관함에서 확인 가능
@@ -258,7 +243,6 @@
           <div id="category-dropdown" class="category-dropdown min-w-[260px]" style="display:none;" onmousedown="event.preventDefault()"></div>
         </div>
 
-        <!-- 열 2: 같이보기 방송 -->
         <div class="space-y-2 relative" id="watch-party-wrapper">
           <div class="flex items-center justify-between h-5">
             <div class="flex items-center gap-1 leading-none">
@@ -283,7 +267,6 @@
         </div>
       </div>
 
-      <!-- 태그 -->
       <div class="space-y-2 min-w-0">
         <div class="broadcast-tags-heading flex items-center justify-between h-5 gap-2">
           <div class="flex items-center gap-1.5">
@@ -296,12 +279,10 @@
         </div>
         <div class="flex items-start justify-between gap-2 min-w-0">
           <div id="tag-container" class="flex-1 flex flex-wrap items-center gap-1 min-h-[22px] min-w-0">
-            <!-- 태그 칩 목록 (동적 렌더링) -->
             <div id="tag-chips-wrapper" class="flex flex-wrap items-center gap-1"></div>
 
             <!-- 인라인 태그 입력 상자 (정적 DOM 유지: 한글 IME 좌표 이탈 방지) -->
             <div id="tag-inline-box" class="relative inline-flex items-center gap-1 bg-[#0B0F15] border border-[#00FFA3] rounded px-1.5 py-0.5 shadow-[0_0_8px_rgba(0,255,163,0.25)]" style="display:none;">
-              <!-- 플로팅 글자수 카운터 배지 (n/15) -->
               <span id="tag-char-counter" class="absolute -top-3 right-0 text-[8.5px] font-bold px-1 py-0 rounded bg-[#0B0F15] border border-[#00FFA3]/50 text-[#00FFA3] shadow-md select-none pointer-events-none transition-colors duration-150">0/15</span>
               <span class="text-[#00FFA3] text-xs font-bold select-none leading-none">#</span>
               <input id="tag-inline-input" type="text" oninput="updateTagCharCounter()" class="bg-transparent text-white text-xs outline-none w-20 sm:w-24 leading-normal" placeholder="태그 입력" maxlength="15" autocomplete="off" spellcheck="false" />
@@ -309,7 +290,6 @@
               <button type="button" onclick="closeTagInput()" class="text-slate-400 hover:text-rose-400 text-xs font-bold px-0.5 leading-none cursor-pointer" title="입력 닫기 (Esc)">✕</button>
             </div>
 
-            <!-- 태그 추가 열기 버튼 -->
             <button id="btn-open-tag" type="button" onclick="openTagInput()" class="tag-add-chip" title="새 태그 추가">+</button>
           </div>
         </div>
@@ -333,7 +313,6 @@
           <span>전광판 설정</span>
         </button>
       </div>
-      <!-- 같이보기 방송 고정 안내 알림 (활성화 시 노출) -->
       <div id="watch-party-notice" class="text-[10px] text-amber-300/90 bg-amber-500/10 border border-amber-500/20 rounded px-1.5 py-1 flex items-start justify-between gap-1.5" style="display:none;">
         <div class="flex items-start gap-1.5 min-w-0 flex-1">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" class="flex-shrink-0 mt-0.5" aria-hidden="true"><path d="M8 10V7.5a4 4 0 0 1 8 0V10" stroke="#CBD5E1" stroke-width="2.6" stroke-linecap="round"/><rect x="4.5" y="10" width="15" height="11" rx="2.6" fill="#FBBF24"/><path d="M12 10h4.9a2.6 2.6 0 0 1 2.6 2.6v5.8a2.6 2.6 0 0 1-2.6 2.6H12V10Z" fill="#F59E0B"/><circle cx="12" cy="15" r="1.7" fill="#78350F"/><rect x="11.2" y="15.5" width="1.6" height="2.8" rx="0.8" fill="#78350F"/></svg>
@@ -351,7 +330,7 @@
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#5A6577" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
           </button>
         </div>
-        <div id="thumbnail-toolbar-wrap" class="relative w-full" data-has-thumb="false">
+        <div id="thumbnail-toolbar-wrap" class="relative w-full">
           <button id="btn-thumbnail" type="button" onclick="openThumbnailModal()" class="relative w-full aspect-video rounded-lg border overflow-hidden flex items-center justify-center transition-all cursor-pointer" aria-label="썸네일 이미지 선택" title="썸네일 등록">
             <img id="thumbnail-btn-img" alt="방송 썸네일" class="hidden w-full h-full object-cover" />
             <svg id="thumbnail-empty-state" width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#thumbnail-add-icon"/></svg>
@@ -873,14 +852,6 @@
         </div>
 
         <section id="party-donation-live" class="party-donation-live" aria-label="파티 후원" hidden>
-          <div class="party-donation-live-strip" hidden>
-            <p id="party-donation-live-state" role="status"></p>
-            <div id="party-donation-live-total" class="party-donation-live-total" hidden>
-              <span class="party-draft-visually-hidden">총 후원금</span>
-              <strong id="party-donation-live-value"></strong> <span id="party-donation-live-unit">치즈</span>
-            </div>
-            <button id="party-donation-live-finish" type="button" class="quiet-button party-donation-end" hidden>후원 종료</button>
-          </div>
           <div id="party-donation-live-review" hidden></div>
         </section>
 
@@ -1139,7 +1110,6 @@
       </div>
     </div>
 
-    <!-- 스크롤 가능한 중앙 피드/미션 영역 -->
     <div id="remote-scroll-body" class="flex-1 min-h-0 overflow-y-auto pr-1.5 space-y-2">
       <!-- 실시간 알림 피드 (전체 / 영상 / 파티 후원 공통 출력) -->
       <div id="remote-tab-content-feed" class="space-y-1.5">
@@ -1163,7 +1133,6 @@
           </div>
         </div>
 
-        <!-- 진행 중인 미션 -->
         <div class="space-y-1.5">
           <div class="flex items-center justify-between">
             <span class="text-[11px] font-bold text-[#00FFA3] flex items-center gap-1">
@@ -1178,7 +1147,6 @@
           </div>
         </div>
 
-        <!-- 완료된 미션 -->
         <div class="space-y-1.5 pt-1 border-t border-[#1E2738]/60">
           <div class="flex items-center justify-between">
             <span class="text-[11px] font-bold text-slate-300 flex items-center gap-1">
@@ -1256,9 +1224,8 @@
     </div>
   </div>
 
-  <!-- ===== SETTINGS PANEL (사이드 내비게이션 바) ===== -->
+  <!-- 설정 -->
   <div id="settings-panel" class="settings-panel px-2.5 py-3 flex flex-col">
-    <!-- Header -->
     <div class="settings-header flex items-center justify-between mb-2.5 border-b border-chzzk-border pb-2 flex-shrink-0">
       <div class="flex items-center gap-1.5">
         <span class="text-xs font-bold text-white">설정</span>
@@ -1269,9 +1236,7 @@
     </div>
 
 
-    <!-- Navigation Bar & Tab Content Layout -->
     <div class="settings-layout-box flex gap-2.5 flex-1 min-h-0">
-      <!-- Left Sidebar Navigation -->
       <nav id="settings-nav" class="settings-nav-container w-28 flex-shrink-0 flex flex-col gap-1 border-r border-[#1E2738]/80 pr-2 select-none">
 
         <button type="button" id="tab-btn-general" aria-pressed="true" class="settings-nav-btn active" onclick="switchSettingsTab('general')">
@@ -1292,10 +1257,9 @@
         </button>
       </nav>
 
-      <!-- Right Tab Content Area -->
       <div id="settings-scroll" class="flex-1 min-w-0 overflow-y-auto pr-0.5">
 
-        <!-- ===== TAB: 단축키 (Shortcuts) ===== -->
+        <!-- 단축키 -->
 
         <div id="tab-content-shortcuts" class="hidden">
           <section class="shortcut-section" aria-labelledby="shortcut-title">
@@ -1340,12 +1304,11 @@
             <p class="shortcut-status" role="status" aria-live="polite"></p>
           </section>
         </div>
-        <!-- ===== TAB 1: 일반 (OBS 연동 · 앱 실행 · 시스템) ===== -->
+        <!-- 일반 -->
         <div id="tab-content-general" class="space-y-2.5">
           <section class="semantic-group" aria-labelledby="settings-obs-title">
             <h2 id="settings-obs-title" class="settings-group-title">OBS 연동</h2>
             <div class="group-rows">
-              <!-- 앱 자동 시작 (스크립트 설치 관리 카드) -->
               <div class="section-card py-2.5 px-3 border border-[#1E2738] bg-[#0B1017]">
                 <div class="obs-script-controls">
                   <h3 class="settings-item-title">OBS와 함께 독 시작</h3>
@@ -1375,7 +1338,6 @@
                 </details>
               </div>
 
-              <!-- OBS 자동 종료 대기 시간 설정 & 알림 토글 -->
               <div class="section-card p-2.5 bg-chzzk-card/70 border border-chzzk-border space-y-2">
                 <div>
                   <h3 class="settings-item-title">OBS 종료 시 독 닫기</h3>
@@ -1398,7 +1360,6 @@
                   </div>
                 </div>
 
-                <!-- 자동 종료 시 Windows 알림 토글 -->
                 <div class="pt-2 border-t border-[#1E2738]/80 flex items-center justify-between">
                   <div class="pr-2">
                     <h3 class="settings-item-title">자동 종료 알림</h3>
@@ -1414,7 +1375,6 @@
           </section>
           <section aria-labelledby="settings-server-title">
             <h2 id="settings-server-title" class="settings-group-title">포트</h2>
-            <!-- 서버 포트 설정 & 충돌 방지 검사 -->
             <div class="section-card p-2.5 bg-chzzk-card/70 border border-chzzk-border space-y-2">
               <div class="flex items-center justify-between">
                 <div>
@@ -1456,7 +1416,6 @@
           <section class="semantic-group" aria-labelledby="settings-behavior-title">
             <h2 id="settings-behavior-title" class="settings-group-title">고급 설정</h2>
             <div class="group-rows">
-              <!-- 프로그램 시작 시 독 팝업창 자동 열기 설정 -->
               <div class="section-card p-2.5 bg-chzzk-card/70 border border-chzzk-border space-y-2">
                 <div class="flex items-center justify-between">
                   <div class="pr-2">
@@ -1469,7 +1428,6 @@
                 </div>
               </div>
 
-              <!-- 웹뷰 GPU 하드웨어 가속 설정 -->
               <div class="section-card p-2.5 bg-chzzk-card/70 border border-chzzk-border space-y-2">
                 <div class="flex items-center justify-between">
                   <div class="pr-2">
@@ -1483,7 +1441,6 @@
                 </div>
               </div>
 
-              <!-- 외부 링크를 기본 브라우저로 열기 설정 -->
               <div class="section-card p-2.5 bg-chzzk-card/70 border border-chzzk-border space-y-2">
                 <div class="flex items-center justify-between gap-2">
                   <div class="pr-2 space-y-1">
@@ -1502,10 +1459,9 @@
           </section>
         </div>
 
-        <!-- ===== TAB 3: UI (인터페이스 설정) ===== -->
+        <!-- 화면 -->
         <div id="tab-content-ui" class="space-y-2.5 hidden">
           <h2 class="settings-group-title">화면 표시</h2>
-          <!-- 화면 배율 및 UI 표시 설정 카드 -->
           <div class="section-card p-2.5 bg-chzzk-card/70 border border-chzzk-border space-y-2.5">
             <div class="pb-2.5 border-b border-[#1E2738]/80 flex items-center justify-between gap-2">
               <div class="pr-2">
@@ -1553,7 +1509,6 @@
               </div>
             </div>
 
-            <!-- 시청자 수 표시 토글 -->
             <div class="pt-2 border-t border-[#1E2738]/80 flex items-center justify-between">
               <div class="pr-2">
                 <div class="text-xs font-bold text-slate-100">시청자 수 표시</div>
@@ -1582,10 +1537,9 @@
           </div>
         </div>
 
-        <!-- ===== TAB 4: 앱 정보 (App Info) ===== -->
+        <!-- 앱 정보 -->
         <div id="tab-content-info" class="space-y-2.5 hidden">
           <h2 class="settings-group-title">업데이트</h2>
-          <!-- 소프트웨어 업데이트 -->
           <div class="section-card p-2.5 bg-chzzk-card/70 border border-chzzk-border space-y-2">
 
             <div class="update-heading">
@@ -1598,7 +1552,6 @@
               </div>
             </div>
 
-            <!-- 업데이트 자동 확인 토글 -->
             <div class="update-options-first flex items-center justify-between">
               <div>
                 <div class="text-[11px] font-semibold text-white/90 flex items-center gap-1.5">
@@ -1612,7 +1565,6 @@
               </label>
             </div>
 
-            <!-- 테스트 버전 업데이트 허용 토글 -->
             <div class="pt-2 border-t border-chzzk-border/40 flex items-center justify-between">
               <div>
                 <div class="text-[11px] font-semibold text-white/90 flex items-center gap-1.5">
@@ -1785,7 +1737,7 @@ SOFTWARE.</div>
     </div>
   </div>
 
-<!-- ===== 자동 업데이트 다운로드 및 설치 모달 (modal-updater) ===== -->
+<!-- 자동 업데이트 -->
   <div id="modal-updater" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-[9999] flex items-center justify-center p-3 hidden" onclick="if(event.target===this) closeUpdateModal()">
     <div class="bg-[#111116] border border-[#262635] rounded-xl max-w-md w-full p-4 shadow-2xl space-y-3.5" onclick="event.stopPropagation()">
       <div class="flex items-center justify-between border-b border-[#1E1E2A] pb-2.5">
@@ -1813,7 +1765,6 @@ SOFTWARE.</div>
           <p id="update-error-msg"></p>
         </div>
 
-        <!-- 릴리즈 노트 링크 박스 -->
         <div class="p-3 rounded-lg bg-[#161B24] border border-[#232D3F] flex items-center justify-between gap-3">
           <div class="text-[11px] text-slate-300 leading-tight">
             <div class="font-semibold text-slate-200 flex items-center gap-1.5">
@@ -1826,7 +1777,6 @@ SOFTWARE.</div>
           </button>
         </div>
 
-        <!-- 하단 3버튼 액션 (건너뛰기 / 나중에 / 설치) -->
         <div class="flex items-center justify-between pt-2 border-t border-[#1E1E2A]">
           <button type="button" onclick="skipCurrentUpdateVersion()" class="px-2.5 py-1.5 rounded-lg bg-transparent hover:bg-slate-800 text-slate-400 hover:text-slate-200 text-[11px] font-medium transition-colors cursor-pointer">
             이 버전 건너뛰기
@@ -1841,7 +1791,6 @@ SOFTWARE.</div>
           </div>
         </div>
 
-        <!-- 자동 업데이트 확인 영구 정지 보조 옵션 -->
         <div class="flex items-center justify-between pt-1 text-[10.5px] text-slate-400">
           <span>앞으로 업데이트 알림을 받지 않으시겠어요?</span>
           <button type="button" id="btn-disable-auto-update" onclick="disableAutoCheckUpdateFromModal()" class="text-slate-400 hover:text-rose-300 underline underline-offset-2 font-medium transition-colors cursor-pointer">
@@ -1882,10 +1831,9 @@ SOFTWARE.</div>
     </div>
   </div>
 
-  <!-- ===== [FEAT-06-06] 썸네일 이미지 관리 모달 (고대비 다크 테마) ===== -->
+  <!-- 썸네일 편집 -->
   <div id="modal-thumbnail" class="fixed inset-0 bg-black/40 z-[9990] flex items-center justify-center p-2 hidden" onclick="if(event.target===this) closeThumbnailModal()">
     <div class="bg-[#151D28] border-2 border-[#2E3F58] rounded-xl max-w-sm w-full flex flex-col overflow-hidden shadow-[0_16px_50px_rgba(0,0,0,0.85)]" style="max-height: calc(100dvh / var(--chzzk-zoom, 1.2) - 16px)" onclick="event.stopPropagation()">
-      <!-- 모달 헤더 -->
       <div class="shrink-0 flex items-center justify-between border-b border-[#243044] px-3.5 py-2.5">
         <div class="flex items-center gap-1.5">
           <span class="text-sm">🖼️</span>
@@ -1896,16 +1844,12 @@ SOFTWARE.</div>
         </button>
       </div>
 
-      <!-- 숨김 파일 인풋 (10종 확장자 지원) -->
       <input type="file" id="thumbnail-file-input" class="hidden"
              accept=".png,.pjp,.jfif,.jpe,.pjpeg,.jpeg,.jpg,.gif,.bmp,.webp,image/*"
              onchange="handleThumbnailFileSelect(event)" />
 
-      <!-- 스크롤 가능한 본문 -->
       <div class="min-h-0 flex-1 overflow-y-auto p-3.5 space-y-3">
-      <!-- 상단 컨트롤 라인: 비율 선택 (좌) + 이미지 변경 & 삭제 (우) -->
       <div class="flex items-center justify-between gap-1">
-        <!-- 비율 선택 세그먼트 -->
         <div class="flex items-center gap-1 bg-[#090D13] p-0.5 rounded-lg border border-[#243044]">
           <button type="button" id="btn-crop-ratio-16-9" onclick="setCropAspectRatio('16:9')" class="px-2 py-0.5 rounded text-[10.5px] font-bold bg-[#1A2436] text-[#00FFA3] border border-[#00FFA3]/40 cursor-pointer transition-all">
             16:9
@@ -1918,7 +1862,6 @@ SOFTWARE.</div>
           </button>
         </div>
 
-        <!-- 우측 액션: 이미지 변경 / 붙여넣기 / 삭제 -->
         <div class="flex items-center gap-1">
           <button type="button" onclick="triggerThumbnailFileInput()" class="px-2 py-0.5 rounded bg-[#161F2E] hover:bg-[#1E2738] border border-[#243044] hover:border-[#00FFA3]/50 text-slate-200 hover:text-white text-[10.5px] font-medium cursor-pointer transition-colors flex items-center gap-1" title="새 이미지 파일 선택">
             <span>📁</span> <span>변경</span>
@@ -1935,7 +1878,6 @@ SOFTWARE.</div>
       <!-- 크롭 스테이지: 단일 원본 이미지 + 박스 섀도우 마스크 오버레이 -->
       <div class="w-full flex flex-col items-center justify-center bg-[#080A0D] rounded-lg p-2 border border-[#243044] gap-1.5">
         <div id="thumb-stage-container" class="relative w-full h-[220px] rounded overflow-hidden bg-[#0A0D14] select-none block">
-          <!-- 등록된 이미지가 없을 때의 빈 상태 플레이스홀더 -->
           <div id="thumb-empty-placeholder" onclick="triggerThumbnailFileInput()" class="flex flex-col items-center justify-center gap-1.5 p-4 text-center cursor-pointer hover:bg-[#161F2E]/40 transition-colors w-full h-full">
             <span class="text-2xl text-slate-500">➕</span>
             <div class="text-xs font-semibold text-slate-200">썸네일 이미지 등록</div>
@@ -1945,9 +1887,7 @@ SOFTWARE.</div>
           <!-- 단 하나의 원본 이미지 (Fill 맞춤 및 상하/좌우 이동) -->
           <img id="thumb-crop-img" src="" alt="크롭 대상" class="absolute left-0 top-0 pointer-events-none select-none max-w-none max-h-none origin-top-left hidden will-change-transform z-0" style="left:0px; top:0px;" />
 
-          <!-- 투명 크롭 뷰포트 오버레이 -->
           <div id="thumb-crop-box" class="absolute left-0 top-0 border-2 border-[#00FFA3] rounded cursor-grab active:cursor-grabbing select-none shadow-[0_0_0_9999px_rgba(0,0,0,0.65)] flex-shrink-0 z-10 pointer-events-auto" style="display:none; left:0px; top:0px;">
-            <!-- 점선 가이드 격자 (잘리는 영역 및 3분할 가이드) -->
             <div class="absolute inset-0 pointer-events-none border border-dashed border-[#00FFA3]/40">
               <div class="absolute inset-x-0 top-1/3 border-b border-dashed border-[#00FFA3]/20"></div>
               <div class="absolute inset-x-0 top-2/3 border-b border-dashed border-[#00FFA3]/20"></div>
@@ -1966,7 +1906,6 @@ SOFTWARE.</div>
           </div>
         </div>
 
-        <!-- 하단 줌 및 위치 초기화 컨트롤 바 -->
         <div id="thumb-crop-controls" class="flex items-center justify-between w-full px-1 text-[10.5px] text-slate-300">
           <div class="flex items-center gap-1.5">
             <span class="text-xs">🔍</span>
@@ -1981,7 +1920,6 @@ SOFTWARE.</div>
       </div>
       </div>
 
-      <!-- 하단 액션 버튼 바 -->
       <div class="shrink-0 flex items-center justify-end gap-1.5 px-3.5 py-2.5 border-t border-[#243044]">
         <button type="button" onclick="closeThumbnailModal()" class="px-3 py-1.5 rounded bg-[#1B2535] hover:bg-[#253247] text-slate-300 text-xs font-medium cursor-pointer transition-colors">
           취소
@@ -1995,7 +1933,7 @@ SOFTWARE.</div>
     </div>
   </div>
 
-  <!-- ===== [FEAT-06-03] 방송 정보 프리셋 통합 관리 모달 ===== -->
+  <!-- 방송 정보 프리셋 -->
   <div id="modal-preset-load" class="fixed inset-0 bg-black/25 z-[9990] flex items-center justify-center p-3 hidden" onclick="if(event.target===this) closePresetLoadModal()">
     <div class="bg-[#151D28] border-2 border-[#2E3F58] rounded-xl max-w-sm w-full p-3.5 shadow-[0_16px_50px_rgba(0,0,0,0.85)] space-y-2.5" onclick="event.stopPropagation()">
       <div class="flex items-center justify-between border-b border-[#243044] pb-2">
@@ -2012,7 +1950,6 @@ SOFTWARE.</div>
       </div>
 
       <p class="text-xs text-chzzk-muted mb-2">프리셋은 이 컴퓨터에 저장돼요. 계정을 바꿔도 함께 사용할 수 있어요.</p>
-      <!-- 상단 1줄 새 프리셋 저장 바 -->
       <div class="flex items-center gap-1.5 p-1.5 rounded-lg bg-[#0D131B] border border-[#243044]">
         <input id="input-save-new-name" type="text" maxlength="10" placeholder="현재 설정 새 프리셋 이름 (최대 10자)"
           onkeydown="if(event.key==='Enter'){event.preventDefault();saveNewPresetQuick();}"
@@ -2022,12 +1959,9 @@ SOFTWARE.</div>
         </button>
       </div>
 
-      <!-- 프리셋 목록 컨테이너 -->
       <div id="preset-load-list" class="space-y-1.5 max-h-[300px] overflow-y-auto pr-0.5">
-        <!-- 동적 렌더링 -->
       </div>
 
-      <!-- 하단 액션 버튼 바 -->
       <div class="flex items-center justify-end pt-1.5 border-t border-[#243044]">
         <button type="button" onclick="closePresetLoadModal()" class="px-3 py-1 rounded bg-[#1B2535] hover:bg-[#253247] text-slate-300 text-xs font-medium cursor-pointer transition-colors">
           닫기
@@ -2036,7 +1970,7 @@ SOFTWARE.</div>
     </div>
   </div>
 
-  <!-- ===== 공통 비동기 팝업/확인 모달 (Unified Modal System) ===== -->
+  <!-- 공통 확인 창 -->
   <div id="modal-custom-confirm" class="fixed inset-0 bg-black/25 z-[9999] flex items-center justify-center p-3 hidden" onclick="if(event.target===this) window.__resolveConfirmModal(false)">
     <div role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title" aria-describedby="confirm-modal-message confirm-modal-submessage" class="unified-notice-dialog bg-[#131B26] border border-[#2A3B54] rounded-xl max-w-[290px] w-full p-3 shadow-[0_14px_40px_rgba(0,0,0,0.78)] space-y-2.5" onclick="event.stopPropagation()">
       <div class="unified-notice-header flex items-center justify-between border-b border-[#1E2738] pb-2">
@@ -2059,7 +1993,7 @@ SOFTWARE.</div>
     </div>
   </div>
 
-  <!-- ===== [같이보기 모달 3] 📣 응원 전광판 설정 모달 ===== -->
+  <!-- 응원 전광판 설정 -->
   <div id="modal-donation-board" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-[9999] flex items-center justify-center p-3 hidden" onclick="if(event.target===this) closeDonationBoardModal()">
     <div class="bg-[#0B0F15] border border-[#1E2738] rounded-xl max-w-sm w-full p-4 shadow-2xl space-y-3" onclick="event.stopPropagation()">
       <div class="flex items-center justify-between border-b border-[#1E2738] pb-2">
@@ -2072,12 +2006,10 @@ SOFTWARE.</div>
       <p class="text-[11px] text-slate-400 leading-normal">
         우리 채널만의 응원 메시지를 설정하고 시청자들의 후원으로 응원 화력을 키워보세요!
       </p>
-      <!-- 전광판 미리보기 배너 -->
       <div class="rounded-lg bg-[#141517] border border-[#2b2d35] p-2.5 text-center shadow-inner">
         <div class="text-[9.5px] text-slate-500 font-mono mb-1">전광판 미리보기</div>
         <div id="preview-board-banner" class="text-xs font-bold text-slate-300 tracking-wide break-all min-h-[18px]">원하는 대로 전광판 메시지를 입력해보세요!</div>
       </div>
-      <!-- 입력창 -->
       <div class="space-y-1">
         <input id="input-board-message" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" maxlength="25" oninput="onBoardMessageInput(this.value)" class="w-full bg-[#0E1522] border border-[#1E2738] focus:border-[#5C3BFF] rounded-lg px-2.5 py-1.5 text-xs text-white outline-none" placeholder="전광판 노출 메시지 입력 (최대 25자)" />
         <div class="flex justify-between items-center text-[10px] text-slate-500">
@@ -2085,7 +2017,6 @@ SOFTWARE.</div>
           <span id="count-board-message" class="font-mono text-slate-400">0/25</span>
         </div>
       </div>
-      <!-- 프리셋 버튼들 -->
       <div class="space-y-1">
         <div class="text-[10px] font-semibold text-slate-400">추천 프리셋 문구:</div>
         <div id="board-preset-chips" class="flex flex-wrap gap-1 max-h-24 overflow-y-auto"></div>
@@ -2306,7 +2237,7 @@ SOFTWARE.</div>
     </div>
   </div>
 
-  <!-- ===== 내 채널 컴팩트 마이페이지 모달 ===== -->
+  <!-- 마이페이지 -->
   <div id="modal-mypage" class="fixed inset-0 flex items-center justify-center p-2.5 hidden" onclick="if(event.target===this) closeMyPageModal({ back: true })">
     <div id="mypage-modal-card" role="dialog" aria-modal="true" aria-label="마이페이지">
       <header class="mp-topline">
@@ -2330,11 +2261,9 @@ SOFTWARE.</div>
     </div>
   </div>
 
-  <!-- Floating Toast Container -->
   <div id="donation-banner" role="status" aria-live="polite"></div>
   <div id="toast-container" role="status" aria-live="polite"></div>
 
-  <!-- Scripts: Clean Zero-Bundler Native Load -->
   <script src="/ui/shared/api.js"></script>
   <script src="/ui/shared/core.js"></script>
   <script src="/ui/main-dock/js/settings.js"></script>

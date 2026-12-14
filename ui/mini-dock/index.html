@@ -140,10 +140,6 @@
       *, *::before, *::after { animation: none !important; transition: none !important; }
     }
 
-
-
-
-    /* 토스트 메시지 */
     #mini-toast {
       position: fixed;
       bottom: 4px;
@@ -245,9 +241,6 @@
       </label>
       <h2 class="mini-group-title">후원</h2>
 
-
-
-
       <label class="mini-control" title="채팅 후원 On/Off">
         <span>채팅</span>
         <span class="toggle-switch toggle-switch--sm">
@@ -284,7 +277,6 @@
     <span id="mini-status-label" class="mini-frame-label" role="status" aria-live="polite"></span>
   </div>
 
-  <!-- 토스트 안내바 -->
   <div id="mini-toast" role="status" aria-live="polite"></div>
 
   <script>
@@ -391,7 +383,6 @@
       if (elSlow) elSlow.value = String(chat.slowSec || 0);
     }
 
-    // 전체 상태 동기화 (채팅 모드 + 후원 4종)
     async function fetchAllStatus(isRetry = false, options = {}) {
       if (statusRequestPending || settingsChangesPending) return;
       const isManual = !!(options && options.manual);
@@ -409,6 +400,17 @@
         setMiniConnectionState('loading', isRetry ? '재연결 중...' : '연결 확인 중...');
       }
 
+      function showStatusFailure(loginRequired = false) {
+        lastMiniSyncHadError = true;
+        const loginMessage = '로그인 필요 (메인 독 확인)';
+        if (!isRetry && !isSilent) {
+          if (loginRequired) showToast(loginMessage, 'warn');
+          else showToast('상태 조회 실패. 10초 후 다시 확인합니다.', 'error');
+        }
+        setMiniConnectionState('error', loginRequired ? loginMessage : '연결 끊김 · 10초 후 재시도');
+        scheduleStatusRetry();
+      }
+
       try {
         const profilePromise = (typeof chzzkApi.getProfile === 'function')
           ? chzzkApi.getProfile().catch(() => null)
@@ -421,21 +423,8 @@
 
         if (statusRequestPending !== request) return;
 
-        if (chatRes.status === 401 || donRes.status === 401) {
-          lastMiniSyncHadError = true;
-          if (!isRetry && !isSilent) showToast('로그인 필요 (메인 독 확인)', 'warn');
-          setMiniConnectionState('error', '로그인 필요 (메인 독 확인)');
-          scheduleStatusRetry();
-          return;
-        }
-
-        if (!chatRes.ok || !donRes.ok) {
-          lastMiniSyncHadError = true;
-          if (!isRetry && !isSilent) showToast('상태 조회 실패. 10초 후 다시 확인합니다.', 'error');
-          setMiniConnectionState('error', '연결 끊김 · 10초 후 재시도');
-          scheduleStatusRetry();
-          return;
-        }
+        if (chatRes.status === 401 || donRes.status === 401) return showStatusFailure(true);
+        if (!chatRes.ok || !donRes.ok) return showStatusFailure();
         const [chat, don] = await Promise.all([chatRes.json(), donRes.json()]);
         if (statusRequestPending !== request) return;
         if (revision === chatModeRevision) syncMiniChatMode(chat);
@@ -460,10 +449,7 @@
         }
       } catch (e) {
         if (statusRequestPending !== request) return;
-        lastMiniSyncHadError = true;
-        if (!isRetry && !isSilent) showToast('상태 조회 실패. 10초 후 다시 확인합니다.', 'error');
-        setMiniConnectionState('error', '연결 끊김 · 10초 후 재시도');
-        scheduleStatusRetry();
+        showStatusFailure();
       } finally {
         if (statusRequestPending === request) {
           statusRequestPending = null;
@@ -474,17 +460,12 @@
 
     function syncDonationUI(don) {
       if (!don) return;
-      const elChat = document.getElementById('toggle-d-chat');
-      const elVid = document.getElementById('toggle-d-video');
-      const elMis = document.getElementById('toggle-d-mission');
-      const elSub = document.getElementById('toggle-d-sub');
-      if (elChat) elChat.checked = !!don.chat;
-      if (elVid) elVid.checked = !!don.video;
-      if (elMis) elMis.checked = !!don.mission;
-      if (elSub) elSub.checked = !!don.subscription;
+      for (const target of ['chat', 'video', 'mission', 'subscription']) {
+        const el = document.getElementById(getDonationElementId(target));
+        if (el) el.checked = !!don[target];
+      }
     }
 
-    // 이모티콘 전용 모드 토글 (개별 엔드포인트 PUT /chzzkdock/chat-mode/emoji)
     async function updateEmojiMode(enabled) {
       beginSettingsChange();
       try {
@@ -505,7 +486,6 @@
       }
     }
 
-    // 저속 모드 변경 (개별 엔드포인트 PUT /chzzkdock/chat-mode/slow)
     async function updateSlowMode(sec) {
       beginSettingsChange();
       try {
@@ -524,7 +504,6 @@
       }
     }
 
-    // 후원 4종 개별 토글 (chat, video, mission, subscription 개별 엔드포인트)
     async function toggleDonation(target, enabled) {
       const targetLower = target.toLowerCase();
       const el = document.getElementById(getDonationElementId(targetLower));
@@ -558,11 +537,18 @@
       return 'toggle-d-' + (target === 'subscription' ? 'sub' : target);
     }
 
-    // 독립 채팅창 열기 (GET /chat-webview)
     async function openChatWebview() {
       try {
-        await chzzkApi.openChatWebview();
-      } catch (e) {}
+        const res = await chzzkApi.openChatWebview();
+        if (res.ok) return;
+        if ([401, 403, 409].includes(res.status)) {
+          showToast('메인 독에서 로그인과 채널을 확인해 주세요.', 'warn');
+        } else {
+          showToast('채팅창을 열지 못했습니다.', 'error');
+        }
+      } catch {
+        showToast('독 연결을 확인한 뒤 다시 시도해 주세요.', 'error');
+      }
     }
 
     const onMiniChatMode = (chat) => {

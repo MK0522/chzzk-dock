@@ -10,13 +10,6 @@ import (
 	"golang.org/x/sys/windows/registry"
 )
 
-// ==============================================================================
-// [CHZZK OBS DOCK - Ultra-Lightweight System Diagnostics (Ponytail)]
-// - 외부 패키지 0개, WMI/PowerShell 프로세스 생성 배제 (0ms 즉시 응답, 백신 오탐 0)
-// - Windows 레지스트리 + Win32/SMBIOS 표준 API 직접 쿼리
-// ==============================================================================
-
-// 레지스트리 문자열 읽기 헬퍼
 func regStr(k registry.Key, path, key string) string {
 	handle, err := registry.OpenKey(k, path, registry.QUERY_VALUE)
 	if err != nil {
@@ -27,7 +20,6 @@ func regStr(k registry.Key, path, key string) string {
 	return strings.TrimSpace(val)
 }
 
-// 레지스트리 DWORD 읽기 헬퍼
 func regDword(k registry.Key, path, key string) uint32 {
 	handle, err := registry.OpenKey(k, path, registry.QUERY_VALUE)
 	if err != nil {
@@ -92,7 +84,6 @@ func GetOSInfo() string {
 	return strings.Join(parts, " ")
 }
 
-// GetCPUInfo: 프로세서 정식 명칭
 func GetCPUInfo() string {
 	cpu := regStr(registry.LOCAL_MACHINE, `HARDWARE\DESCRIPTION\System\CentralProcessor\0`, "ProcessorNameString")
 	if cpu == "" {
@@ -153,7 +144,6 @@ func GetGPUList() []string {
 
 // GetRAMInfo: 전체 메모리 용량 + 작업관리자와 동일한 현재 동작 클럭(MT/s) 및 슬롯 위치
 func GetRAMInfo() string {
-	// 1. 총 물리 메모리 (GB)
 	type memoryStatusEx struct {
 		cbSize                  uint32
 		dwMemoryLoad            uint32
@@ -172,15 +162,8 @@ func GetRAMInfo() string {
 	_, _, _ = kernel32.NewProc("GlobalMemoryStatusEx").Call(uintptr(unsafe.Pointer(&mem)))
 	ramGB := float64(mem.ullTotalPhys) / (1024 * 1024 * 1024)
 
-	// 2. SMBIOS Type 16/17 파싱하여 메모리 규격(D4/D5), 설정 클럭(MT/s), 슬롯 수 추출
+	// BIOS마다 슬롯 이름이 달라 A/B 채널을 추정하지 않고 장착 수만 표시한다.
 	memType, clockSpeed, usedSlots, totalSlots := getSmbiosRAMDetails()
-
-	// [추후 확장 메모 / 보류 사항]
-	// - 각 슬롯별 용량 파싱: SMBIOS Type 17의 Offset 0x0C(Size) 및 0x1C(Extended Size)를 읽어
-	//   슬롯별 실제 장착 용량(예: 24GB + 24GB, 16GB + 8GB 짝짝이) 세부 진단 가능.
-	// - A/B 채널 구분: Type 17의 Offset 0x10(DeviceLocator) / 0x11(BankLocator) 문자열에서
-	//   DIMM_A2, DIMM_B2 등 듀얼 채널 슬롯 위치 파싱 가능 (바이오스 제조사별 문자열 차이 고려 필요).
-	// - 현재는 가독성과 일관성을 위해 "D5 6800MT/s, 47.6 GB (2/2 DIMM)" 간결한 단일 포맷 유지.
 
 	var speedPart string
 	if memType != "" && clockSpeed > 0 {
@@ -310,7 +293,6 @@ func smbiosMemTypeToString(t byte, speed uint16) string {
 		return ""
 	}
 }
-
 
 // GetSystemSpecLines: 전체 하드웨어/OS 사양을 라인별로 포맷팅하여 반환
 func GetSystemSpecLines(appVersion string) []string {

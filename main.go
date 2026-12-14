@@ -1,4 +1,4 @@
-﻿package main
+package main
 
 import (
 	"bytes"
@@ -79,11 +79,6 @@ func loadAppVersionFromEmbed() string {
 	return ver
 }
 
-// ============================================================
-//
-//	CHZZK OBS Dock Server (Modular Architecture)
-//
-// ============================================================
 const (
 	DEFAULT_HTTP_PORT = 8081
 	USER_AGENT        = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
@@ -125,27 +120,17 @@ func sendJSON(w http.ResponseWriter, data interface{}, status int) {
 }
 
 var (
-	renderedHTMLCache []byte
-	renderedHTMLOnce  sync.Once
 	globalMutexHandle uintptr
 	restartExecutor   = startReplacement
 	runtimeAppVersion = APP_VERSION
 )
 
-func getRenderedHTML() []byte {
-	renderedHTMLOnce.Do(func() {
-		renderedHTMLCache = bytes.ReplaceAll(embeddedHTML, []byte("{{APP_VERSION}}"), []byte(runtimeAppVersion))
-		renderedHTMLCache = bytes.ReplaceAll(renderedHTMLCache, []byte("{{DOCK_INSTANCE}}"), []byte(serverInstanceID))
-		renderedHTMLCache = renderOverlayManager(renderedHTMLCache)
-	})
-	return renderedHTMLCache
-}
-
-func renderOverlayManager(page []byte) []byte {
+var getRenderedHTML = sync.OnceValue(func() []byte {
+	page := bytes.ReplaceAll(embeddedHTML, []byte("{{APP_VERSION}}"), []byte(runtimeAppVersion))
+	page = bytes.ReplaceAll(page, []byte("{{DOCK_INSTANCE}}"), []byte(serverInstanceID))
 	return bytes.ReplaceAll(page, []byte("{{OVERLAY_MANAGER}}"), embeddedOverlayManager)
-}
+})
 
-// handleDiskTotal: GET /api/disk-total?drive=C (또는 D)
 func handleDiskTotal(w http.ResponseWriter, r *http.Request) {
 	drive := strings.ToUpper(strings.TrimSpace(r.URL.Query().Get("drive")))
 	if drive == "" || len(drive) > 1 || drive[0] < 'A' || drive[0] > 'Z' {
@@ -169,7 +154,6 @@ func handleDiskTotal(w http.ResponseWriter, r *http.Request) {
 	}, http.StatusOK)
 }
 
-// handleOpenFolder: GET /api/open-folder?path=D:\Recordings
 func handleOpenFolder(w http.ResponseWriter, r *http.Request) {
 	path := strings.TrimSpace(r.URL.Query().Get("path"))
 	if path == "" {
@@ -196,18 +180,10 @@ func handleOpenFolder(w http.ResponseWriter, r *http.Request) {
 	sendJSON(w, map[string]string{"status": "ok"}, http.StatusOK)
 }
 
-func getTrayTooltip() string {
-	return fmt.Sprintf("ChzzkDock-%s, port:%d", APP_VERSION, activeHttpPort)
-}
-
 var (
 	user32DLL                    = syscall.NewLazyDLL("user32.dll")
 	procAllowSetForegroundWindow = user32DLL.NewProc("AllowSetForegroundWindow")
 )
-
-func getLauncherScriptData() []byte {
-	return embeddedLauncherScript
-}
 
 // setCORSHeaders: [SEC-01] CORS Origin 엄격한 화이트리스트 제한
 func setCORSHeaders(w http.ResponseWriter, r *http.Request) {
@@ -266,11 +242,6 @@ func fetchSessionUserStatus(aut, ses string) (channelID, channelName, profileIma
 	return
 }
 
-// ============================================================
-//
-//	시스템 트레이 및 앱 생명주기 관리
-//
-// ============================================================
 func exitApp() {
 	core.DestroyDockWindow()
 	if trayInstance != nil {
@@ -327,8 +298,7 @@ func runTray(silentMode, reopenDock bool) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
-	// 1. 트레이 아이콘 인스턴스 생성 (트레이를 가장 먼저 띄워 UI 반응성을 즉시 확보)
-	tray := core.NewPureWinTrayIcon(getTrayTooltip())
+	tray := core.NewPureWinTrayIcon(fmt.Sprintf("ChzzkDock-%s, port:%d", APP_VERSION, activeHttpPort))
 	tray.HeaderTitle = "CHZZK OBS Dock"
 	tray.HeaderVersion = APP_VERSION
 	tray.ThemeProvider = func() string {
@@ -336,9 +306,7 @@ func runTray(silentMode, reopenDock bool) {
 	}
 	trayInstance = tray
 
-	// 2. 독 독립 윈도우(WebView2) 인스턴스 준비 (Lazy Init)
 	// 포트 변경 직전에 보이던 창은 일반 시작 설정과 무관하게 복원한다.
-	// - 팝업 열기가 꺼져 있으면 WebView2를 미리 띄우지 않아 백그라운드 메모리(~240MB) 절감
 	showWindow := reopenDock || (!silentMode && core.GetPopupOnStart())
 	core.EnsureDockWindow(activeHttpPort, APP_VERSION, showWindow)
 
@@ -484,10 +452,6 @@ func activateExistingInstance(user32 *syscall.LazyDLL) {
 	}
 }
 
-// ============================================================
-//  E단계: 서버 기동 서브루틴 및 압축된 Main 진입점
-// ============================================================
-
 func handleSubcommands() {
 	if len(os.Args) <= 1 {
 		return
@@ -564,8 +528,7 @@ func handleSubcommands() {
 		if strings.ContainsAny(targetDir, "\"\r\n") || !filepath.IsAbs(targetDir) {
 			os.Exit(1)
 		}
-		scriptData := getLauncherScriptData()
-		scriptData = core.PrepareLauncherScriptWithExePath(scriptData)
+		scriptData := core.PrepareLauncherScriptWithExePath(embeddedLauncherScript)
 		if _, _, err := core.WriteLauncherScriptAndCleanup(targetDir, scriptData, cleanupFiles); err != nil {
 			os.Exit(1)
 		}
@@ -600,7 +563,7 @@ func acquireSingleInstanceMutex(silentMode bool, user32 *syscall.LazyDLL) {
 
 	errno, isErrno := errCall.(syscall.Errno)
 	// 183: ERROR_ALREADY_EXISTS, 5: ERROR_ACCESS_DENIED (관리자 OBS 실행 인스턴스를 일반 사용자가 감지한 경우)
-	// [Ponytail/YAGNI] 새 라이브러리 추가 없이 기존 core.IsProcessRunning으로 2차 검증하여 유령 핸들로 인한 오종료 방지
+	// 접근이 거부된 경우 실제 프로세스가 있는지도 확인한다.
 	if isErrno && (errno == 183 || (errno == 5 && core.IsProcessRunning("chzzk-dock.exe"))) {
 		if silentMode || isObsLaunchMode() {
 			releaseSingleInstanceMutex()
@@ -754,11 +717,6 @@ func startHttpServer(listener net.Listener) {
 	}()
 }
 
-// ============================================================
-//
-//	Main Entrypoint (간결한 시퀀스)
-//
-// ============================================================
 func main() {
 	reopenDock := waitForRestartParent()
 	core.SetAppVersion(APP_VERSION)
@@ -772,9 +730,7 @@ func main() {
 	core.SetDockShutdownCallback(exitApp)
 	core.InitProcessJobObject()
 	core.InitializeOverlayMode()
-	core.OnAdPostponeHotkey = func() {
-		globalAdMonitor.HandlePostponeHotkey()
-	}
+	core.OnAdPostponeHotkey = globalAdMonitor.HandlePostponeHotkey
 
 	silentMode := isSilentMode()
 	user32 := syscall.NewLazyDLL("user32.dll")

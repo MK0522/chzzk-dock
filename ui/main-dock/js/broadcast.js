@@ -1,4 +1,3 @@
-// ui/main-dock/js/broadcast.js
 
 
 async function fetchSessionBootstrap() {
@@ -129,7 +128,6 @@ async function initConnection() {
   }
 }
 
-
     var currentTags = [];
     var categorySearchTimeout = null;
     var userChannelId = "";
@@ -168,8 +166,6 @@ async function initConnection() {
     var broadcastLoadSequence = 0;
     var broadcastSettingsLoaded = false;
 
-    // ===== Font Scale & Screen Zoom (화면 및 글꼴 배율: 1.0, 1.2, 1.35) =====
-
     function captureCurrentBroadcastState() {
       const elTitle = document.getElementById('live-title');
       const elCatId = document.getElementById('category-id');
@@ -199,7 +195,6 @@ async function initConnection() {
       };
     }
 
-
     function broadcastChangesSince(base) {
       if (!base) return null;
       const current = captureCurrentBroadcastState();
@@ -223,7 +218,6 @@ async function initConnection() {
     }
 
     function updateThumbnailToolbarButton() {
-      const wrap = document.getElementById('thumbnail-toolbar-wrap');
       const btn = document.getElementById('btn-thumbnail');
       const summaryImg = document.getElementById('thumbnail-summary-img');
       const emptyEl = document.getElementById('thumbnail-empty-state');
@@ -233,7 +227,6 @@ async function initConnection() {
 
       const thumbUrl = safeHttpUrl(currentLiveSetting.defaultThumbnailImageUrl || '');
       const hasThumb = !!thumbUrl;
-      if (wrap) wrap.setAttribute('data-has-thumb', hasThumb ? 'true' : 'false');
       for (const img of [document.getElementById('thumbnail-btn-img'), summaryImg]) {
         if (!img) continue;
         if (!hasThumb) img.removeAttribute('src');
@@ -256,10 +249,8 @@ async function initConnection() {
       }
     }
 
-    // ── 드롭스(Drops) 캠페인 도우미 함수 ──
     const DROPS_CACHE_TTL_MS = 5000;
     const dropsCampaignDetailsCache = {};
-
 
     function extractDropsCampaignNo(cat) {
       if (!cat) return null;
@@ -278,7 +269,6 @@ async function initConnection() {
       }
       return null;
     }
-
 
     async function fetchDropsCampaignDetails(campaignNo) {
       if (!campaignNo) return null;
@@ -314,7 +304,6 @@ async function initConnection() {
 
     let activeChannelDrops = []; // 채널별 실시간 활성 드롭스 캠페인 목록 캐시
 
-    // 치지직 스튜디오 공식 API: 현재 채널이 참여 가능한 실시간 활성 드롭스 캠페인 목록 조회 (BFF)
     async function fetchChannelDropsCampaigns() {
       const requestedChannel = userChannelId;
       try {
@@ -331,8 +320,6 @@ async function initConnection() {
       return activeChannelDrops;
     }
 
-    // 카테고리 ID 또는 이름과 일치하는 실시간 활성 드롭스 캠페인 탐색
-
     function findActiveDropsCampaign(categoryId, categoryValue) {
       if (!activeChannelDrops || activeChannelDrops.length === 0) return null;
       const targetIdStr = categoryId ? String(categoryId).trim() : '';
@@ -347,6 +334,11 @@ async function initConnection() {
       }) || null;
     }
 
+    function clearDropsSelection() {
+      currentDropsCampaignNo = null;
+      isDropsSupported = false;
+      isDropsActive = false;
+    }
 
     async function checkCategoryDropsSupport(keyword, targetId, activate = true) {
       if (!keyword && !targetId) return;
@@ -354,13 +346,11 @@ async function initConnection() {
       const stillSelected = () => requestedChannel === userChannelId && (document.getElementById('category-id')?.value || '') === (targetId || '') &&
         (document.getElementById('category-search')?.value || '').trim() === (keyword || '').trim();
       try {
-        // 1. 채널 활성 드롭스 목록이 아직 비어있다면 공식 API 우선 로드
         if (activeChannelDrops.length === 0 && userChannelId) {
-          await fetchChannelDropsCampaigns(userChannelId);
+          await fetchChannelDropsCampaigns();
         }
         if (!stillSelected()) return;
 
-        // 2. 공식 채널 활성 캠페인과 매칭
         const matched = findActiveDropsCampaign(targetId, keyword);
         if (matched && matched.campaignNo) {
           currentDropsCampaignNo = matched.campaignNo;
@@ -372,7 +362,7 @@ async function initConnection() {
           return;
         }
 
-        // 3. 만약 채널 활성 목록에서 못 찾았더라도 카테고리 검색 결과 보조 확인
+        // 활성 목록에 없는 드롭스는 카테고리 검색 결과로 한 번 더 확인한다.
         const results = await fetchCategoriesApi(keyword || targetId);
         if (!stillSelected()) return;
         const match = results.find(item => (targetId && item.categoryId === targetId) || (item.categoryValue && keyword && item.categoryValue.toLowerCase() === keyword.toLowerCase())) || results[0];
@@ -381,7 +371,6 @@ async function initConnection() {
           if (dropsNo) {
             const details = await fetchDropsCampaignDetails(dropsNo);
             if (!stillSelected()) return;
-            // 종료되지 않은 캠페인인 경우에만 채택
             if (details && !details.isTerminated) {
               currentDropsCampaignNo = dropsNo;
               isDropsSupported = true;
@@ -393,10 +382,7 @@ async function initConnection() {
           }
         }
 
-        // 드롭스 미지원 카테고리인 경우 리셋
-        currentDropsCampaignNo = null;
-        isDropsSupported = false;
-        isDropsActive = false;
+        clearDropsSelection();
         updateDropsBadgeUI();
       } catch (e) {
         console.warn('드롭스 지원 여부 확인 오류', e);
@@ -436,7 +422,6 @@ async function initConnection() {
         btn.title = '클릭해서 On/Off';
       }
 
-      // 보상 툴팁 내용 업데이트
       const details = cachedDetails || (currentDropsCampaignNo ? dropsCampaignDetailsCache[currentDropsCampaignNo]?.details || null : null);
       if (tooltipTitle && details) {
         const titleText = details.title || '드롭스 보상';
@@ -512,7 +497,6 @@ async function initConnection() {
       }
     }
 
-
     function toggleDropsCampaign() {
       if (!isDropsSupported) return;
       isDropsActive = !isDropsActive;
@@ -521,14 +505,12 @@ async function initConnection() {
       showToast(isDropsActive ? '🎁 드롭스 활성화' : '🎁 드롭스 비활성화', 'info', isDropsActive ? '이번 방송에 드롭스 보상이 적용됩니다.' : '이번 방송에서 드롭스 보상이 제외됩니다.');
     }
 
-
     function updateSavedBroadcastBaseline() {
       savedBroadcastBaseline = captureCurrentBroadcastState();
       updateThumbnailToolbarButton();
       updateDropsBadgeUI();
       checkBroadcastStateDirty();
     }
-
 
     function checkBroadcastStateDirty() {
       if (!savedBroadcastBaseline) {
@@ -551,7 +533,6 @@ async function initConnection() {
       const boardDirty = cur.boardMessage !== base.boardMessage;
       const dropsDirty = cur.dropsCampaignNo !== (base.dropsCampaignNo || null);
 
-      // 1. 개별 입력 요소 테두리 & 타이틀 점 하이라이트 (글로우 효과 없음)
       const elTitle = document.getElementById('live-title');
       if (elTitle) elTitle.classList.toggle('border-dirty', titleDirty);
       const dotTitle = document.getElementById('dot-dirty-title');
@@ -578,7 +559,6 @@ async function initConnection() {
       const dotWp = document.getElementById('dot-dirty-watch-party');
       if (dotWp) dotWp.style.display = wpDirty ? 'inline-block' : 'none';
 
-      // 2. 다시보기 & 방송 옵션 버튼 변경 알림
       const streamDirty = adultDirty || clipDirty || overseasDirty || paidDirty;
       [
         ['btn-opt-replay', replayDirty],
@@ -596,7 +576,6 @@ async function initConnection() {
       if (typeof updatePresetToolbarLabel === 'function') updatePresetToolbarLabel();
       return isDirty;
     }
-
 
     function setSaveButtonDirty(isDirty) {
       const btn = document.getElementById('btn-save');
@@ -717,15 +696,12 @@ async function initConnection() {
       syncToggle('toggle-paid-promotion', 'btn-opt-paid', 'is-paid-on', '유료 광고 ON', '유료 광고 OFF');
     }
 
-
-
     // ===== Live Status & Real-time Viewers Polling (방송 중: 10초 실시간 갱신, 오프라인: 15초) =====
     let liveCheckTimeout = null;
     let pendingLiveStatus = null;
     let isCurrentlyLive = false;
     let currentViewerCount = 0;
     let showViewerCountState = false;
-
 
     function resetLiveStatus() {
       clearTimeout(liveCheckTimeout);
@@ -747,7 +723,6 @@ async function initConnection() {
         let isLive = false;
         let viewerCount = 0;
 
-        // 치지직 실시간 라이브 상태 BFF 호출 (쿠키 불필요, 공개 캐싱)
         const res = await chzzkApi.getLiveStatus();
         if (res.ok) {
           const content = await res.json();
@@ -776,7 +751,6 @@ async function initConnection() {
       }
     }
 
-
     function updateLiveStatusUI(openLive, viewerCount = 0) {
       const iconBtn = document.getElementById('header-live-icon');
       const iconSvg = document.getElementById('header-live-svg');
@@ -788,7 +762,6 @@ async function initConnection() {
       if (!iconBtn) return;
 
       if (openLive) {
-        // 방송 중 (ON / LIVE): 2px 솔리드 레드 테두리 + 아바타 하단 LIVE 배지
         iconBtn.classList.add('is-live');
         iconBtn.style.border = '2px solid #FF4D6A';
         iconBtn.style.boxShadow = 'none';
@@ -816,7 +789,6 @@ async function initConnection() {
           }
         }
       } else {
-        // 방송 꺼짐 (OFF): 기본 대비 테두리 유지 + LIVE 배지 숨김
         iconBtn.classList.remove('is-live');
         iconBtn.style.removeProperty('border');
         iconBtn.style.boxShadow = 'none';
@@ -946,7 +918,6 @@ async function initConnection() {
       }, { once: true });
     })();
 
-
     let channelPopoverPollTimer = null;
     let channelSessionsFetchInFlight = false;
 
@@ -985,7 +956,6 @@ async function initConnection() {
     }
 
     let cachedSessions = null;
-
 
     function renderSessionItems(sessions) {
       const listContainer = document.getElementById('channel-list-items');
@@ -1071,7 +1041,6 @@ async function initConnection() {
       }));
     }
 
-
     async function renderChannelPopoverList(silent = false) {
       const listContainer = document.getElementById('channel-list-items');
       if (!listContainer) return;
@@ -1101,7 +1070,6 @@ async function initConnection() {
         channelSessionsFetchInFlight = false;
       }
     }
-
 
     function clearAccountCaches() {
       resetLiveStatus();
@@ -1173,7 +1141,6 @@ async function initConnection() {
       }
     }
 
-
     async function removeAccountSession(index) {
       if (index === 0) return handleLogout();
       const ok = await showConfirmModal({
@@ -1208,7 +1175,6 @@ async function initConnection() {
       }
     }
 
-
     function updatePanelScrollLock() {
       const hasOpenPanel = document.querySelector('.settings-panel.open') !== null;
       if (typeof syncDockBackground === 'function') syncDockBackground(hasOpenPanel);
@@ -1218,7 +1184,6 @@ async function initConnection() {
         document.body.classList.remove('panel-open');
       }
     }
-
 
     function setBroadcastFormLocked(locked) {
       const card = document.getElementById('card-broadcast');
@@ -1235,9 +1200,7 @@ async function initConnection() {
       }
     }
 
-
-    // checkLoginGuard: 비로그인 상태에서 방송 제어 및 웹뷰 창 실행 요청을 UI 단에서 사전 차단
-    // 로그아웃 상태에서는 안내 토스트만 표시하고 백엔드 웹뷰 실행 요청 자체를 전송하지 않습니다.
+    // 로그인 전에는 웹뷰 실행 요청도 보내지 않는다.
     function checkLoginGuard(actionName) {
       const hasCookies = (serverConfig.nid_aut && serverConfig.nid_ses);
       if (!userChannelId && !hasCookies) {
@@ -1252,7 +1215,6 @@ async function initConnection() {
       return true;
     }
 
-
     function toggleSettings() {
       toggleSidePanel('settings-panel', {
         onOpen: () => {
@@ -1261,8 +1223,6 @@ async function initConnection() {
         }
       });
     }
-
-    // ===== 설정창 내비게이션 탭 전환 (일반 / UI / 단축키 / 앱 정보) =====
 
     function switchSettingsTab(tabName) {
       const tabs = ['general', 'ui', 'shortcuts', 'info'];
@@ -1281,7 +1241,6 @@ async function initConnection() {
       });
     }
 
-
     function onReplayNoneClicked() {
       const elWp = document.getElementById('select-watch-party');
       if (elWp && elWp.value) {
@@ -1290,7 +1249,6 @@ async function initConnection() {
       }
       showToast('다시보기 미생성 주의', 'warn', '생성 안 함 선택 시 방송 종료 후 다시보기가 저장되지 않으며 복구할 수 없습니다.');
     }
-
 
     let lastWatchPartyRefreshMs = 0;
 
@@ -1368,7 +1326,6 @@ async function initConnection() {
       return null;
     }
 
-
     function renderWatchPartyOptions(parties) {
       const select = document.getElementById('select-watch-party');
       if (!select) return;
@@ -1397,7 +1354,6 @@ async function initConnection() {
     let currentDonationBoardMessage = '';
     let preWatchPartySnapshot = null;
 
-
     function capturePreWatchPartySnapshot() {
       const replayChecked = document.querySelector('input[name="replayPublishType"]:checked')?.value || 'MANUAL';
       return {
@@ -1411,7 +1367,6 @@ async function initConnection() {
         chatDonation: document.getElementById('toggle-chat-donation')?.checked ?? false
       };
     }
-
 
     var dismissedWatchPartyNotices = {};
     const WATCH_PARTY_NOTICE_DEFINITIONS = [
@@ -1463,7 +1418,6 @@ async function initConnection() {
       showNext();
     }
 
-
     function onBoardMessageInput(val) {
       currentDonationBoardMessage = (val || '').slice(0, 25);
       const preview = document.getElementById('preview-board-banner');
@@ -1477,7 +1431,6 @@ async function initConnection() {
       }
     }
 
-
     function setBoardMessagePreset(text) {
       const input = document.getElementById('input-board-message');
       if (input) {
@@ -1485,7 +1438,6 @@ async function initConnection() {
         onBoardMessageInput(text);
       }
     }
-
 
     async function openDonationBoardModal() {
       const modal = document.getElementById('modal-donation-board');
@@ -1534,13 +1486,11 @@ async function initConnection() {
       if (modal) modal.classList.remove('hidden');
     }
 
-
     function closeDonationBoardModal() {
       const modal = document.getElementById('modal-donation-board');
       if (modal) modal.classList.add('hidden');
       checkBroadcastStateDirty();
     }
-
 
     let donationBoardSaving = false;
     async function saveDonationBoardNow() {
@@ -1569,7 +1519,15 @@ async function initConnection() {
       }
     }
 
-
+    function setWatchPartyCategoryLock(locked) {
+      const search = document.getElementById('category-search');
+      const clear = document.getElementById('category-clear');
+      const icon = document.getElementById('lock-category');
+      if (search) search.disabled = locked;
+      if (clear) clear.style.display = !locked && document.getElementById('category-id')?.value ? 'block' : 'none';
+      document.getElementById('category-wrapper')?.classList.toggle('locked-by-party', locked);
+      if (icon) icon.style.display = locked ? 'inline' : 'none';
+    }
 
     function applyWatchPartyLock(wp, showNotify = true) {
       activeWatchParty = wp;
@@ -1583,22 +1541,14 @@ async function initConnection() {
       const notice = document.getElementById('watch-party-notice');
       if (notice) notice.style.display = 'flex';
 
-      // 1. 카테고리 고정 (캠페인에 지정된 카테고리가 있는 경우 고정, 없으면 기본값 talk 설정)
       const elCatSearch = document.getElementById('category-search');
       const elCatId = document.getElementById('category-id');
       const elCatType = document.getElementById('category-type');
-      const elCatClear = document.getElementById('category-clear');
-      const elCatWrapper = document.getElementById('category-wrapper');
-      const lockCat = document.getElementById('lock-category');
-
-      if (wp && wp.category && (wp.category.categoryId || wp.category.categoryValue)) {
+      const categoryLocked = !!(wp?.category?.categoryId || wp?.category?.categoryValue);
+      if (categoryLocked) {
         if (elCatId) elCatId.value = wp.category.categoryId || '';
         if (elCatType) elCatType.value = wp.category.categoryType || 'ENTERTAINMENT';
         if (elCatSearch) elCatSearch.value = wp.category.categoryValue || wp.category.categoryId || '';
-        if (elCatSearch) elCatSearch.disabled = true;
-        if (elCatClear) elCatClear.style.display = 'none';
-        if (elCatWrapper) elCatWrapper.classList.add('locked-by-party');
-        if (lockCat) lockCat.style.display = 'inline';
       } else {
         // 강제되는 카테고리가 없는 경우 기본값 talk 적용 (수정 가능)
         if (showNotify || !elCatId || !elCatId.value) {
@@ -1606,23 +1556,17 @@ async function initConnection() {
           if (elCatType) elCatType.value = 'ETC';
           if (elCatSearch) elCatSearch.value = 'talk';
         }
-        if (elCatSearch) elCatSearch.disabled = false;
-        if (elCatWrapper) elCatWrapper.classList.remove('locked-by-party');
-        if (lockCat) lockCat.style.display = 'none';
-        if (elCatClear) elCatClear.style.display = (elCatId && elCatId.value) ? 'block' : 'none';
       }
+      setWatchPartyCategoryLock(categoryLocked);
 
-      // 2. 태그 영역: 같이보기 지정 태그 표시 갱신
       renderTags();
 
-      // 3. 해외 시청 (캠페인 krOnlyViewing 규정 고정)
       const elOverseas = document.getElementById('toggle-overseas');
       if (elOverseas && wp && wp.krOnlyViewing !== undefined) {
         elOverseas.checked = !wp.krOnlyViewing;
         elOverseas.disabled = true;
       }
 
-      // 4. 클립 생성 허용 (clipActive === false 일 때만 잠금)
       const isClipLocked = !!(wp && wp.clipActive === false);
       const elClip = document.getElementById('toggle-clip');
       if (elClip) {
@@ -1630,14 +1574,12 @@ async function initConnection() {
         elClip.disabled = isClipLocked;
       }
 
-      // 5. 다시보기 (allowReplayVideo === false 일 때만 '생성 안함' 고정)
       const isReplayLocked = !!(wp && wp.allowReplayVideo === false);
       document.querySelectorAll('input[name="replayPublishType"]').forEach(r => {
         if (isReplayLocked) r.checked = (r.value === 'NONE');
         r.disabled = isReplayLocked;
       });
 
-      // 6. 연령 제한 (성인 방송 고정)
       const isAdultLocked = !!(wp && wp.adult);
       const elAdult = document.getElementById('toggle-adult');
       if (elAdult) {
@@ -1645,7 +1587,7 @@ async function initConnection() {
         elAdult.disabled = isAdultLocked;
       }
 
-      // 7. 같이보기+(RS)인 경우 채팅 후원 필수 자동 ON
+      // 같이보기+(RS)는 채팅 후원이 필수다.
       if (isRs) {
         const elChatDonation = document.getElementById('toggle-chat-donation');
         if (elChatDonation && !elChatDonation.checked) {
@@ -1656,20 +1598,12 @@ async function initConnection() {
         }
       }
 
-      // 8. 응원 전광판 버튼 노출 및 초기화
       const btnBoard = document.getElementById('btn-open-donation-board');
-      if (btnBoard) {
-        btnBoard.style.display = (wp && wp.donationBoardInfo) ? 'inline-flex' : 'none';
-      }
-      if (wp && wp.donationBoardInfo) {
-        currentDonationBoardMessage = wp.donationBoardInfo.channelDonationBoardMessage || '';
-      } else {
-        currentDonationBoardMessage = '';
-      }
+      if (btnBoard) btnBoard.style.display = wp?.donationBoardInfo ? 'inline-flex' : 'none';
+      currentDonationBoardMessage = wp?.donationBoardInfo?.channelDonationBoardMessage || '';
 
-      // 안내 문구 생성
       const lockedItems = [];
-      if (wp && wp.category && (wp.category.categoryId || wp.category.categoryValue)) lockedItems.push('카테고리');
+      if (categoryLocked) lockedItems.push('카테고리');
       lockedItems.push(wp && wp.krOnlyViewing ? '한국 전용' : '해외 시청 허용');
       if (isClipLocked) lockedItems.push('클립 OFF');
       if (isReplayLocked) lockedItems.push('다시보기 OFF');
@@ -1691,7 +1625,6 @@ async function initConnection() {
       }
     }
 
-
     function releaseWatchPartyLock(showNotify = true) {
       activeWatchParty = null;
       window.updateWatchPartyViewerNotice?.();
@@ -1706,27 +1639,18 @@ async function initConnection() {
       const btnBoard = document.getElementById('btn-open-donation-board');
       if (btnBoard) btnBoard.style.display = 'none';
 
-      // 1. 태그 렌더링 갱신 (지정 태그 표시 제거)
       renderTags();
 
-      // 2. 카테고리 복원 및 잠금 해제
       const elCatSearch = document.getElementById('category-search');
       const elCatId = document.getElementById('category-id');
       const elCatType = document.getElementById('category-type');
-      const elCatClear = document.getElementById('category-clear');
-      const elCatWrapper = document.getElementById('category-wrapper');
-      const lockCat = document.getElementById('lock-category');
       if (preWatchPartySnapshot) {
         if (elCatId) elCatId.value = preWatchPartySnapshot.categoryId || '';
         if (elCatType) elCatType.value = preWatchPartySnapshot.categoryType || '';
         if (elCatSearch) elCatSearch.value = preWatchPartySnapshot.categorySearch || preWatchPartySnapshot.categoryId || '';
       }
-      if (elCatSearch) elCatSearch.disabled = false;
-      if (elCatClear) elCatClear.style.display = (elCatId && elCatId.value) ? 'block' : 'none';
-      if (elCatWrapper) elCatWrapper.classList.remove('locked-by-party');
-      if (lockCat) lockCat.style.display = 'none';
+      setWatchPartyCategoryLock(false);
 
-      // 3~6. 세부 방송 옵션 및 다시보기 복원 및 잠금 해제
       [
         ['toggle-overseas', preWatchPartySnapshot?.overseas],
         ['toggle-clip', preWatchPartySnapshot?.clip],
@@ -1744,7 +1668,6 @@ async function initConnection() {
         r.disabled = false;
       });
 
-      // 7. 채팅 후원 복원
       if (preWatchPartySnapshot && preWatchPartySnapshot.chatDonation !== undefined) {
         const elChatDonation = document.getElementById('toggle-chat-donation');
         if (elChatDonation) {
@@ -1763,7 +1686,6 @@ async function initConnection() {
       }
     }
 
-
     function onWatchPartyChange(val) {
       if (!val) {
         releaseWatchPartyLock(true);
@@ -1781,13 +1703,10 @@ async function initConnection() {
       checkBroadcastStateDirty();
     }
 
-    // ===== App Initialization (UI 즉시 활성화 + 백그라운드 연결) =====
-
     function startApp() {
-      // ── 0. 초기 미로그인 상태 설정 (연동 확인 전까지 방송 폼 잠금) ──
+      // 계정 확인 전에는 방송 폼을 잠근다.
       setBroadcastFormLocked(true);
 
-      // ── 1. 이벤트 리스너 즉시 등록 (UI 반응성 확보) ──
       const titleInput = document.getElementById('live-title');
       if (titleInput) {
         titleInput.addEventListener('input', () => {
@@ -1912,7 +1831,6 @@ async function initConnection() {
         }
       });
 
-
       // 방송 설정 변경 감지 리스너 일괄 등록
       document.getElementById('toggle-adult')?.addEventListener('change', () => { syncStreamOptionIconButtons(); checkBroadcastStateDirty(); });
       document.getElementById('toggle-clip')?.addEventListener('change', () => { syncStreamOptionIconButtons(); checkBroadcastStateDirty(); });
@@ -1975,7 +1893,7 @@ async function initConnection() {
         });
       }
 
-      // ── 2. 백그라운드에서 연결 시도 및 통합 설정 1회 로드 (원리 A) ──
+      // 화면을 먼저 열고 로그인과 설정을 백그라운드에서 확인한다.
       try {
         const updatedVer = sessionStorage.getItem('chzzk_just_updated_version');
         if (updatedVer !== null) {
@@ -1994,9 +1912,6 @@ async function initConnection() {
     }
 
 // [startApp moved to EOF]
-
-
-    // ===== OBS 자동 종료 대기 시간 설정 제어 =====
 
     function openUpdateModal(forceProgress = false) {
       if (!cachedUpdateInfo) return;
@@ -2044,7 +1959,6 @@ async function initConnection() {
       if (modal) modal.classList.remove('hidden');
     }
 
-
     function closeUpdateModal() {
       const activeUpdate = (typeof isUpdateInProgress !== 'undefined' && isUpdateInProgress);
       if (updatePollTimer && !activeUpdate) {
@@ -2055,12 +1969,10 @@ async function initConnection() {
       if (modal) modal.classList.add('hidden');
     }
 
-
     function openReleaseNotesLink() {
       const url = cachedUpdateInfo?.release_url || 'https://github.com/MK0522/chzzk-dock/releases';
       openExternalUrl(url, 'GitHub 릴리즈');
     }
-
 
     async function handleLogout() {
       const ok = await showConfirmModal({
@@ -2093,9 +2005,6 @@ async function initConnection() {
         showToast('로그아웃 오류', 'error', e.message);
       }
     }
-
-    
-
 
     async function startWebviewLogin() {
       if (isLoggingIn) return;
@@ -2155,7 +2064,6 @@ async function initConnection() {
     }
 
     // [자가 치유 & 자동 동기화] 미연동 상태에서 독 창 복귀/가시 전환 시 자동 세션 확인
-    
 
     async function trySelfHeal() {
       if (userChannelId || isLoggingIn || selfHealRunning) return;
@@ -2180,9 +2088,6 @@ async function initConnection() {
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) trySelfHeal('visibility');
     });
-
-
-    // ===== Main Settings Operations =====
 
     async function readSettingsPart(request) {
       try {
@@ -2214,11 +2119,10 @@ async function initConnection() {
         const before = captureCurrentBroadcastState();
         const currentLoad = () => channelAtLoad === userChannelId && loadSequence === broadcastLoadSequence;
 
-        // 독립 API 4종 병렬 조회 (초기 로딩 지연 최소화)
         const revisionBeforeLoad = broadcastRevision;
         const [wpSettled, , broadcastSettled, chatSettled] = await Promise.all([
           fetchAndRenderWatchParties().catch(() => ({ ok: false })),
-          fetchChannelDropsCampaigns(userChannelId).catch(() => null),
+          fetchChannelDropsCampaigns().catch(() => null),
           readSettingsPart(chzzkApi.getBroadcast()),
           readSettingsPart(chzzkApi.getChatRule(channelAtLoad))
         ]);
@@ -2251,7 +2155,6 @@ async function initConnection() {
           applyBroadcastFieldsToForm(content, { respectFocus: false });
           setCategoryErrorState(false);
 
-          // 같이보기 상태 확인 및 UI 반영
           if (content.watchParty && content.watchParty.watchPartyNo) {
             const selWp = document.getElementById('select-watch-party');
             if (selWp) selWp.value = String(content.watchParty.watchPartyNo);
@@ -2296,23 +2199,19 @@ async function initConnection() {
               const revisionBeforeDrops = broadcastRevision;
               const details = await fetchDropsCampaignDetails(targetDropsNo);
               const currentCategory = document.getElementById('category-id')?.value || '';
-              if (userChannelId === channelAtLoad && loadSequence === broadcastLoadSequence && broadcastRevision === revisionBeforeDrops && currentCategory === catId) {
+              if (currentLoad() && broadcastRevision === revisionBeforeDrops && currentCategory === catId) {
                 if (details && !details.isTerminated) {
                   currentDropsCampaignNo = targetDropsNo;
                   isDropsSupported = true;
                   isDropsActive = serverDropsActive;
                   savedBroadcastBaseline.dropsCampaignNo = serverDropsActive ? targetDropsNo : null;
                 } else {
-                  currentDropsCampaignNo = null;
-                  isDropsSupported = false;
-                  isDropsActive = false;
+                  clearDropsSelection();
                   savedBroadcastBaseline.dropsCampaignNo = null;
                 }
               }
             } else {
-              currentDropsCampaignNo = null;
-              isDropsSupported = false;
-              isDropsActive = false;
+              clearDropsSelection();
               savedBroadcastBaseline.dropsCampaignNo = null;
             }
           }
@@ -2339,8 +2238,6 @@ async function initConnection() {
         }
       }
     }
-
-
 
     async function saveAll() {
       if (!checkLoginGuard('설정 저장')) return;
@@ -2374,7 +2271,6 @@ async function initConnection() {
       pendingBroadcastSave = { id: '', state: submissionStart };
 
       try {
-        // 1. 방송 정보 & 세부 설정 저장 (PUT /live-setting/normal)
       try {
         const sentRevision = broadcastRevision;
         let title = document.getElementById('live-title').value.trim();
@@ -2579,7 +2475,7 @@ async function initConnection() {
         showToast('방송 정보 저장 오류', 'error', err.message);
       }
 
-        // 2. 저장 성공 시 Chzzk 재조회로 폼이 덮어써지지 않도록 로컬 기준 상태만 즉시 확정
+        // 저장 직후 다시 조회하면 저장 중 입력한 변경을 덮어쓸 수 있다.
         if (succeededParts.length > 0 && failedParts.length > 0) {
           saveText.textContent = '일부 적용됨';
           showToast('일부 설정만 적용됨', 'warn', `적용됨: ${succeededParts.join(', ')} · 실패: ${failedParts.join(', ')}`);
@@ -2765,7 +2661,6 @@ async function initConnection() {
       checkBroadcastStateDirty();
     }
 
-
     // 인기 방송 카테고리 및 약칭/은어 자동 완성 매핑 사전
     const CATEGORY_ALIAS_MAP = {
       '롤': '리그 오브 레전드',
@@ -2835,9 +2730,6 @@ async function initConnection() {
 
     // ===== 카테고리 즐겨찾기 관리 (최대 8개, settings.json 연동) =====
     const MAX_CATEGORY_FAVORITES = 8;
-    
-    
-
 
     async function fetchLivePopularCategories() {
       const now = Date.now();
@@ -2861,9 +2753,6 @@ async function initConnection() {
       return livePopularCategories;
     }
 
-    
-
-
     async function fetchCategoriesApi(keyword) {
       if (!keyword || !keyword.trim()) return [];
       try {
@@ -2877,7 +2766,6 @@ async function initConnection() {
       }
       return [];
     }
-
 
     let categorySearchSeq = 0;
     async function searchCategories(query) {
@@ -2894,7 +2782,7 @@ async function initConnection() {
 
       try {
         if (activeChannelDrops.length === 0 && userChannelId) {
-          fetchChannelDropsCampaigns(userChannelId).catch(() => {});
+          fetchChannelDropsCampaigns().catch(() => {});
         }
         // 별칭 매핑이 있는 경우, 별칭 검색과 원본 검색을 병렬로 동시 요청
         const reqs = [fetchCategoriesApi(qTrim)];
@@ -2917,7 +2805,6 @@ async function initConnection() {
           }
         }
 
-        // 원본 검색어 결과 추가
         for (const item of responses[0]) {
           if (item && item.categoryId && !seenIds.has(item.categoryId)) {
             seenIds.add(item.categoryId);
@@ -2937,10 +2824,6 @@ async function initConnection() {
           }
         }
 
-        // 정확도(Relevance) 기반 우선순위 정렬
-        // 1. 공백 제거 후 완전 일치 (예: '리그오브레전드' == '리그 오브 레전드')
-        // 2. 카테고리명이 검색어나 별칭과 정확히 일치하는 경우
-        // 3. 카테고리명이 검색어나 별칭으로 시작하는 경우
         const cleanStr = s => (s || '').replace(/\s+/g, '').toLowerCase();
         const targetClean = cleanStr(mappedAlias || qTrim);
 
@@ -3009,7 +2892,6 @@ async function initConnection() {
       }
     }
 
-
     function selectCategoryItem(el) {
       const id = el.getAttribute('data-id') || '';
       const value = el.getAttribute('data-value') || '';
@@ -3025,7 +2907,6 @@ async function initConnection() {
         elSearch.blur();
       }
     }
-
 
     function selectCategory(type, id, value, dropsCampaignNo = null) {
       if ((id && id.toLowerCase() === 'talk') || (value && value.toLowerCase() === 'talk')) {
@@ -3044,7 +2925,6 @@ async function initConnection() {
       document.getElementById('category-dropdown').style.display = 'none';
       document.getElementById('category-clear').style.display = 'block';
 
-      // 1. 치지직 채널 공식 실시간 활성 드롭스 캠페인 매칭 최우선
       const matchedDrop = findActiveDropsCampaign(id, value);
       const targetDropNo = (matchedDrop && matchedDrop.campaignNo) ? matchedDrop.campaignNo : dropsCampaignNo;
 
@@ -3054,9 +2934,7 @@ async function initConnection() {
         isDropsActive = true;
         fetchDropsCampaignDetails(targetDropNo);
       } else {
-        currentDropsCampaignNo = null;
-        isDropsSupported = false;
-        isDropsActive = false;
+        clearDropsSelection();
         if (value || id) {
           checkCategoryDropsSupport(value, id);
         }
@@ -3068,7 +2946,6 @@ async function initConnection() {
       showToast(`카테고리: ${value}`, 'info');
       checkBroadcastStateDirty();
     }
-
 
     function setCategoryErrorState(hasError) {
       const elSearch = document.getElementById('category-search');
@@ -3092,7 +2969,6 @@ async function initConnection() {
       if (hasError) document.getElementById('badge-drops-toggle')?.classList.add('hidden');
       else updateDropsBadgeUI();
     }
-
 
     async function autoConfirmOrValidateCategory() {
       const elSearch = document.getElementById('category-search');
@@ -3142,7 +3018,6 @@ async function initConnection() {
           selectCategory(match.categoryType || 'GAME', match.categoryId || '', match.categoryValue || match.categoryId || '', dropsCampaignNo);
           setCategoryErrorState(false);
         } else {
-          // 일치하는 카테고리가 전혀 없으면 에러 표시
           setCategoryErrorState(true);
           return false;
         }
@@ -3152,7 +3027,6 @@ async function initConnection() {
         return false;
       }
     }
-
 
     function validateCategoryInput() {
       const elSearch = document.getElementById('category-search');
@@ -3167,7 +3041,6 @@ async function initConnection() {
         autoConfirmOrValidateCategory();
       }
     }
-
 
     function clearCategory(showNotify = false) {
       const elSearch = document.getElementById('category-search');
@@ -3185,9 +3058,7 @@ async function initConnection() {
       if (dropdown) dropdown.style.display = 'none';
       document.getElementById('category-clear').style.display = 'none';
 
-      currentDropsCampaignNo = null;
-      isDropsSupported = false;
-      isDropsActive = false;
+      clearDropsSelection();
       updateDropsBadgeUI();
       setCategoryErrorState(false);
       updateCategoryFavoriteToggleUI();
@@ -3197,7 +3068,6 @@ async function initConnection() {
         showToast('카테고리: 없음', 'info');
       }
     }
-
 
     function syncLiveTitleUI(len) {
       const n = Math.max(0, Number(len) || 0);
@@ -3226,9 +3096,6 @@ async function initConnection() {
       }
     }
 
-    
-
-
     function addTag(value) {
       if (!value) return false;
       value = value.replace(/\s+/g, '');
@@ -3254,14 +3121,12 @@ async function initConnection() {
       return true;
     }
 
-
     function removeTag(index) {
       if (index >= 0 && index < currentTags.length) {
         currentTags.splice(index, 1);
         renderTags();
       }
     }
-
 
     function updateTagCharCounter() {
       const inputEl = document.getElementById('tag-inline-input');
@@ -3277,7 +3142,6 @@ async function initConnection() {
         counterEl.className = 'absolute -top-3 right-0 text-[8.5px] font-bold px-1 py-0 rounded bg-[#0B0F15] border border-[#00FFA3]/50 text-[#00FFA3] shadow-md select-none pointer-events-none transition-colors duration-150';
       }
     }
-
 
     function openTagInput() {
       if (currentTags.length >= 5) {
@@ -3301,7 +3165,6 @@ async function initConnection() {
       }
     }
 
-
     function closeTagInput() {
       isTagInputOpen = false;
       const inlineBox = document.getElementById('tag-inline-box');
@@ -3312,7 +3175,6 @@ async function initConnection() {
       if (btnOpen && currentTags.length < 5) btnOpen.style.display = 'inline-flex';
       if (inputEl) inputEl.value = '';
     }
-
 
     function confirmTagInput() {
       const inputEl = document.getElementById('tag-inline-input');
@@ -3334,7 +3196,6 @@ async function initConnection() {
         }
       }
     }
-
 
     function renderTags() {
       const chipsWrapper = document.getElementById('tag-chips-wrapper');
@@ -3392,9 +3253,6 @@ async function initConnection() {
       checkBroadcastStateDirty();
     }
 
-// ============================================================
-//  Bootstrap Entrypoint Execution
-// ============================================================
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', startApp);
 } else {

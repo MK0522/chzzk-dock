@@ -124,7 +124,6 @@ func doChzzkRequestWithConfig(ctx context.Context, client *http.Client, method, 
 	return resp.StatusCode, respBytes, nil
 }
 
-// callChzzk: 치지직 API 통합 호출 클라이언트 (단일 우체부)
 // withAuth가 true이면 네이버 로그인 쿠키(NID_AUT, NID_SES)와 보안 헤더를 자동 주입합니다.
 func callChzzk(method, path string, bodyBytes []byte, withAuth bool) (int, []byte, error) {
 	return callChzzkCtx(context.Background(), method, path, bodyBytes, withAuth)
@@ -142,7 +141,7 @@ func callChzzkCtx(ctx context.Context, method, path string, bodyBytes []byte, wi
 	return doChzzkRequestCtx(ctx, method, chzzkApiBaseURL+path, bodyReader, contentType, withAuth)
 }
 
-// --- [1. 채팅 모드 서비스 로직] ---
+// 채팅 모드
 
 func fetchChatModeFromChzzk(channelId string) (*CleanChatMode, error) {
 	path := fmt.Sprintf("/manage/v1/channels/%s/live-setting/chat-mode", channelId)
@@ -193,10 +192,9 @@ func updateChatSlowOnChzzk(channelId string, slowSec int) error {
 	return nil
 }
 
-// --- [2. 후원 제어 서비스 로직] ---
+// 후원
 
 func fetchDonationsFromChzzk(channelId string) (*CleanDonations, error) {
-	// A. 후원 3종(채팅, 영상, 미션) 조회
 	pathDon := fmt.Sprintf("/manage/v1/channels/%s/donations/setting", channelId)
 	statusDon, dataDon, errDon := callChzzk("GET", pathDon, nil, true)
 	if errDon != nil || statusDon != http.StatusOK {
@@ -215,7 +213,7 @@ func fetchDonationsFromChzzk(channelId string) (*CleanDonations, error) {
 	}
 	_ = json.Unmarshal(dataDon, &rawDon)
 
-	// B. 구독 알림 설정 조회 (루키 회원은 권한 없음 등으로 조회가 안 되므로 기본값 false)
+	// 구독 알림 조회 권한이 없는 채널은 기본값 false를 유지한다.
 	subActive := false
 	pathSub := fmt.Sprintf("/manage/v1/channels/%s/donations/subscription-alert-setting", channelId)
 	statusSub, dataSub, errSub := callChzzk("GET", pathSub, nil, true)
@@ -260,9 +258,8 @@ func updateSubscriptionAlertOnChzzk(channelId string, active bool) error {
 	return nil
 }
 
-// --- [채팅 모드 핸들러] ---
+// 채팅 모드 핸들러
 
-// handleChzzkChatModeGet: GET /chzzkdock/chat-mode (일괄 조회)
 func handleChzzkChatModeGet(w http.ResponseWriter, r *http.Request) {
 	cid, ok := requireDonationChannel(w, r)
 	if !ok {
@@ -276,7 +273,6 @@ func handleChzzkChatModeGet(w http.ResponseWriter, r *http.Request) {
 	respondOK(w, mode)
 }
 
-// handleChzzkChatEmojiPut: PUT /chzzkdock/chat-mode/emoji (이모티콘 전용 모드 명시적 변경)
 func handleChzzkChatEmojiPut(w http.ResponseWriter, r *http.Request) {
 	cid, ok := requireDonationChannel(w, r)
 	if !ok {
@@ -295,7 +291,6 @@ func handleChzzkChatEmojiPut(w http.ResponseWriter, r *http.Request) {
 	respondUpdatedChatMode(w, cid)
 }
 
-// handleChzzkChatSlowPut: PUT /chzzkdock/chat-mode/slow (저속 모드 딜레이 시간 명시적 변경)
 func handleChzzkChatSlowPut(w http.ResponseWriter, r *http.Request) {
 	cid, ok := requireDonationChannel(w, r)
 	if !ok {
@@ -332,9 +327,8 @@ func respondUpdatedChatMode(w http.ResponseWriter, cid string) {
 	respondOK(w, mode)
 }
 
-// --- [후원 제어 핸들러] ---
+// 후원 제어 핸들러
 
-// handleChzzkDonationsGet: GET /chzzkdock/donations (4종 일괄 조회)
 func handleChzzkDonationsGet(w http.ResponseWriter, r *http.Request) {
 	cid, ok := requireChannelID(w, r)
 	if !ok {
@@ -360,7 +354,6 @@ func requireDonationChannel(w http.ResponseWriter, r *http.Request) (string, boo
 	return cid, true
 }
 
-// handleChzzkDonationToggle: 공통 개별 후원 토글 (chat, video, mission, subscription)
 func handleChzzkDonationToggle(target string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		cid, ok := requireDonationChannel(w, r)
@@ -394,7 +387,6 @@ func handleChzzkDonationToggle(target string) http.HandlerFunc {
 			return
 		}
 
-		// 최신 4종 전체 상태 반환
 		don, err := fetchDonationsFromChzzk(cid)
 		if err != nil {
 			core.LogWarn("[BFF] 최신 후원 설정 동기화 실패: %v", err)
@@ -405,7 +397,7 @@ func handleChzzkDonationToggle(target string) http.HandlerFunc {
 	}
 }
 
-// --- [후원 세부 설정 (모달) & 정산 수익 서비스 & 핸들러] ---
+// 후원 세부 설정과 정산 수익
 
 type CleanDonationDetails struct {
 	Chat         any `json:"chat"`
@@ -446,7 +438,6 @@ func fetchDonationDetailsFromChzzk(channelId string) (*CleanDonationDetails, err
 	return details, nil
 }
 
-// handleChzzkDonationDetailsGet: GET /chzzkdock/donations/details (후원 4종 세부 설정 일괄 조회)
 func handleChzzkDonationDetailsGet(w http.ResponseWriter, r *http.Request) {
 	cid, ok := requireDonationChannel(w, r)
 	if !ok {
@@ -470,7 +461,6 @@ func respondRawJSON(w http.ResponseWriter, data []byte) {
 	sendBytes(w, trimmed, http.StatusOK, "application/json; charset=utf-8")
 }
 
-// handleChzzkDonationDetailChatPut: PUT /chzzkdock/donations/details/chat (채팅 후원 세부 설정 저장)
 func handleChzzkDonationDetailChatPut(w http.ResponseWriter, r *http.Request) {
 	cid, ok := requireDonationChannel(w, r)
 	if !ok {
@@ -481,7 +471,6 @@ func handleChzzkDonationDetailChatPut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 1) 노출 최소 금액 단독 수정 처리
 	if exp, ok := body["exposureDonationAmount"]; ok {
 		expPath := fmt.Sprintf("/manage/v1/channels/%s/donations/chat-setting/exposure_amount", cid)
 		expBody, _ := json.Marshal(map[string]any{"exposureDonationAmount": exp})
@@ -490,14 +479,13 @@ func handleChzzkDonationDetailChatPut(w http.ResponseWriter, r *http.Request) {
 			respondErr(w, http.StatusBadGateway, "노출 금액 설정 실패")
 			return
 		}
-		// exposure_amount 전용 호출인 경우 즉시 응답
 		if len(body) == 1 {
 			respondOK(w, map[string]string{"status": "ok"})
 			return
 		}
 	}
 
-	// 2) 일반 채팅 후원 조건 저장 (치지직 실시간 설정 조회 후 병합하여 부분 수정 시 기존 필드 보존)
+	// 부분 수정으로 전달되지 않은 기존 필드는 유지한다.
 	chatPath := fmt.Sprintf("/manage/v1/channels/%s/donations/chat-setting", cid)
 	status, data, err := mergeChzzkSettingMap(r.Context(), http.MethodPut, chatPath, body)
 	if err != nil || status != http.StatusOK {
@@ -505,7 +493,6 @@ func handleChzzkDonationDetailChatPut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 3) donationActive가 명시되어 있다면 active-setting도 동기화
 	if activeVal, ok := body["donationActive"].(bool); ok {
 		_ = updateDonationActiveOnChzzk(cid, "CHAT", activeVal)
 	}
@@ -513,7 +500,6 @@ func handleChzzkDonationDetailChatPut(w http.ResponseWriter, r *http.Request) {
 	respondRawJSON(w, data)
 }
 
-// handleChzzkDonationDetailVideoPut: PUT /chzzkdock/donations/details/video (영상 후원 세부 설정 저장)
 func handleChzzkDonationDetailVideoPut(w http.ResponseWriter, r *http.Request) {
 	cid, ok := requireDonationChannel(w, r)
 	if !ok {
@@ -538,7 +524,6 @@ func handleChzzkDonationDetailVideoPut(w http.ResponseWriter, r *http.Request) {
 	respondRawJSON(w, data)
 }
 
-// handleChzzkDonationDetailMissionPut: PUT /chzzkdock/donations/details/mission (미션 후원 세부 설정 저장)
 func handleChzzkDonationDetailMissionPut(w http.ResponseWriter, r *http.Request) {
 	cid, ok := requireDonationChannel(w, r)
 	if !ok {
@@ -564,7 +549,6 @@ func handleChzzkDonationDetailMissionPut(w http.ResponseWriter, r *http.Request)
 	respondRawJSON(w, data)
 }
 
-// handleChzzkDonationDetailSubscriptionPatch: PATCH /chzzkdock/donations/details/subscription (구독 알림 세부 설정 저장)
 func handleChzzkDonationDetailSubscriptionPatch(w http.ResponseWriter, r *http.Request) {
 	cid, ok := requireDonationChannel(w, r)
 	if !ok {
@@ -657,7 +641,7 @@ func handleChzzkRevenueSummaryGet(w http.ResponseWriter, r *http.Request) {
 	respondRawJSON(w, data)
 }
 
-// --- [스트림 키 & 방송 위젯 정보 서비스 & 핸들러] ---
+// 스트림 키와 방송 위젯
 
 // CleanStreamingUrls: 방송 8대 위젯 오버레이 URL
 type CleanStreamingUrls struct {
@@ -732,7 +716,6 @@ func fetchStreamingRawFromChzzk(channelId string) (*CleanStreamingInfo, error) {
 	return info, nil
 }
 
-// handleChzzkStreamingUrlsGet: GET /chzzkdock/streaming-urls (스트림 키 + 방송 위젯 URL 8개 일괄 조회)
 func handleChzzkStreamingUrlsGet(w http.ResponseWriter, r *http.Request) {
 	cid, ok := requireChannelID(w, r)
 	if !ok {
@@ -763,7 +746,6 @@ func reissueStreamKeyOnChzzk(channelId string) (string, error) {
 	return raw.Content.StreamKey, nil
 }
 
-// handleChzzkStreamKeyPut: PUT /chzzkdock/streamkey (스트림 키 즉시 재발급)
 func handleChzzkStreamKeyPut(w http.ResponseWriter, r *http.Request) {
 	cid, ok := requireChannelID(w, r)
 	if !ok {
@@ -784,7 +766,6 @@ var donationTestEndpointByType = map[string]string{
 	"party":   "party-donation-test",
 }
 
-// handleChzzkDonationTestPost: POST /chzzkdock/donations/test (후원 오버레이 테스트 알림 발송)
 func handleChzzkDonationTestPost(w http.ResponseWriter, r *http.Request) {
 	cid, ok := requireChannelID(w, r)
 	if !ok {
@@ -811,7 +792,7 @@ func handleChzzkDonationTestPost(w http.ResponseWriter, r *http.Request) {
 	respondOK(w, map[string]string{"type": req.Type})
 }
 
-// --- [채널 프로필 서비스 & 핸들러] ---
+// 채널 프로필
 
 func fetchChannelProfileFromChzzk(channelId string) (*CleanChannelProfile, error) {
 	path := fmt.Sprintf("/service/v1/channels/%s", channelId)
@@ -844,7 +825,6 @@ func fetchChannelProfileFromChzzk(channelId string) (*CleanChannelProfile, error
 	}, nil
 }
 
-// handleChzzkProfileGet: GET /chzzkdock/profile (채널 공개 프로필 조회)
 func handleChzzkProfileGet(w http.ResponseWriter, r *http.Request) {
 	cid, ok := requireChannelID(w, r)
 	if !ok {
@@ -858,7 +838,6 @@ func handleChzzkProfileGet(w http.ResponseWriter, r *http.Request) {
 	respondOK(w, profile)
 }
 
-// handleChzzkLiveStatusGet: GET /chzzkdock/live-status (실시간 방송 상태 및 시청자 수 조회)
 func handleChzzkLiveStatusGet(w http.ResponseWriter, r *http.Request) {
 	cid, ok := requireChannelID(w, r)
 	if !ok {
@@ -873,7 +852,6 @@ func handleChzzkLiveStatusGet(w http.ResponseWriter, r *http.Request) {
 	respondOK(w, liveStatus)
 }
 
-// handleChzzkUserStatusGet: GET /chzzkdock/user-status (현재 로그인 세션 상태 및 채널 ID 단독 조회)
 func handleChzzkUserStatusGet(w http.ResponseWriter, r *http.Request) {
 	cfg := core.LoadConfig()
 	if cfg.NidAut == "" || cfg.NidSes == "" {
@@ -898,7 +876,6 @@ func handleChzzkUserStatusGet(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// handleChzzkSessionBootstrap: GET /chzzkdock/session/bootstrap
 // 프론트엔드 기동 시 단 1회 왕복으로 인증 상태, 서버 설정 마스크, 세션 목록, 채널 프로필을 일괄 제공
 func handleChzzkSessionBootstrap(w http.ResponseWriter, r *http.Request) {
 	core.InvalidateConfigCache()
@@ -933,7 +910,6 @@ func handleChzzkSessionBootstrap(w http.ResponseWriter, r *http.Request) {
 		SetCachedActiveChannelId(channelID)
 	}
 
-	// 프로필 이미지/닉네임 보강 (필요한 경우)
 	if loggedIn && (channelName == "" || profileImageURL == "") && channelID != "" {
 		if prof, err := fetchChannelProfileFromChzzk(channelID); err == nil && prof != nil {
 			if channelName == "" {
@@ -1080,7 +1056,6 @@ func handleChzzkChatRulePut(w http.ResponseWriter, r *http.Request) {
 	respondOK(w, rule)
 }
 
-// handleChzzkBroadcastGet: GET /chzzkdock/broadcast (방송 기본 설정 원본 조회)
 var broadcastSettingsMu sync.Mutex
 var broadcastSettingsEpoch = fmt.Sprintf("%d", time.Now().UnixNano())
 var broadcastSettingsSequence uint64
@@ -1133,7 +1108,6 @@ func broadcastLiveSettingsEvent(sentBody, respData []byte, requestID, revision, 
 	}
 }
 
-// handleChzzkBroadcastPut: PUT /chzzkdock/broadcast (방송 기본 설정 저장)
 func handleChzzkBroadcastPut(w http.ResponseWriter, r *http.Request) {
 	cid, ok := requireChannelID(w, r)
 	if !ok {
@@ -1440,7 +1414,7 @@ func loadRecommendedCategories(ctx context.Context) ([]CleanCategory, []byte, er
 	return cleaned, b, nil
 }
 
-// handleChzzkCategoriesSearchGet: GET /chzzkdock/categories/search?keyword=... (공식 카테고리 자동완성 검색 + ALIAS + 시청자/방송수 보강)
+// 카테고리 검색 결과에 별칭과 시청자·방송 수를 보강한다.
 func handleChzzkCategoriesSearchGet(w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(r.URL.Query().Get("keyword"))
 	if q == "" {
@@ -1518,7 +1492,6 @@ func handleChzzkCategoriesSearchGet(w http.ResponseWriter, r *http.Request) {
 	respondOK(w, raw.Content.Results)
 }
 
-// handleChzzkCategoriesRecommendedGet: GET /chzzkdock/categories/recommended (치지직 실시간 인기 카테고리 50개 풀 + 시청자/방송수 제공)
 func handleChzzkCategoriesRecommendedGet(w http.ResponseWriter, r *http.Request) {
 	_, cachedBytes, err := loadRecommendedCategories(r.Context())
 	if err != nil {
@@ -1528,7 +1501,6 @@ func handleChzzkCategoriesRecommendedGet(w http.ResponseWriter, r *http.Request)
 	sendBytes(w, cachedBytes, http.StatusOK, "application/json")
 }
 
-// handleChzzkCategoriesStatsGet: GET /chzzkdock/categories/stats?items=GAME:HUNGER,ETC:talk
 func handleChzzkCategoriesStatsGet(w http.ResponseWriter, r *http.Request) {
 	rawItems := strings.TrimSpace(r.URL.Query().Get("items"))
 	if rawItems == "" {
@@ -1567,7 +1539,6 @@ func handleChzzkCategoriesStatsGet(w http.ResponseWriter, r *http.Request) {
 	respondOK(w, map[string]any{"code": 200, "stats": stats})
 }
 
-// handleChzzkWatchPartiesGet: GET /chzzkdock/watch-parties (현재 채널의 같이보기 목록 조회)
 func handleChzzkWatchPartiesGet(w http.ResponseWriter, r *http.Request) {
 	cid, ok := requireChannelID(w, r)
 	if !ok {
@@ -1605,7 +1576,6 @@ type CleanDropsCampaign struct {
 	PosterImageURL string `json:"posterImageUrl,omitempty"`
 }
 
-// handleChzzkDropsCampaignsGet: GET /chzzkdock/drops/campaigns (채널 실시간 활성 드롭스 캠페인 목록)
 func handleChzzkDropsCampaignsGet(w http.ResponseWriter, r *http.Request) {
 	cid, ok := requireChannelID(w, r)
 	if !ok {
@@ -1756,7 +1726,6 @@ func formatDropsConditionText(rawSec int) string {
 	return fmt.Sprintf("%d분 시청", m)
 }
 
-// handleChzzkDropsMatchGet: GET /chzzkdock/drops/match?campaignNo=... 또는 ?category=... (드롭스 상세 보상 정보 직통 조회)
 func handleChzzkDropsMatchGet(w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(r.URL.Query().Get("campaignNo"))
 	if q == "" {
@@ -1829,7 +1798,6 @@ func handleChzzkDropsMatchGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 치지직 공개 캠페인 상세 API 직통 호출
 	detailPath := fmt.Sprintf("/service/v2/drops/campaigns/%d", matchedCampaignNo)
 	status, data, err := callChzzkCtx(r.Context(), "GET", detailPath, nil, false)
 	if err != nil || status != http.StatusOK {
