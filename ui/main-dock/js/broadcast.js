@@ -2305,6 +2305,8 @@ async function initConnection() {
       spinner.style.display = 'inline-block';
 
       let liveSuccess = false;
+      const succeededParts = [];
+      const failedParts = [];
       const submissionStart = captureCurrentBroadcastState();
       const submittedTags = [...(currentTags || [])];
       const channelAtSave = userChannelId;
@@ -2380,15 +2382,18 @@ async function initConnection() {
         // 저장 직전 같이보기 최신 상태 검증 및 변경/종료 시 자동 해제("사용 안 함")
         if (isWp) {
           const freshList = await reloadWatchPartiesOnly(true);
-          if (freshList) {
-            targetWpNo = document.getElementById('select-watch-party')?.value || '';
-            isWp = !!targetWpNo;
-            if (!isWp || targetWpNo !== submissionStart.watchPartyNo) {
-              saveText.textContent = '적용';
-              return;
-            }
-            activeWatchParty = freshList.find(p => String(p.watchPartyNo) === String(targetWpNo)) || activeWatchParty;
+          if (!freshList) {
+            showToast('같이보기 상태 확인 실패', 'error', '최신 같이보기 목록을 확인할 수 없어 저장을 중단했습니다.');
+            saveText.textContent = '적용';
+            return;
           }
+          targetWpNo = document.getElementById('select-watch-party')?.value || '';
+          isWp = !!targetWpNo;
+          if (!isWp || targetWpNo !== submissionStart.watchPartyNo) {
+            saveText.textContent = '적용';
+            return;
+          }
+          activeWatchParty = freshList.find(p => String(p.watchPartyNo) === String(targetWpNo)) || activeWatchParty;
           if (activeWatchParty && activeWatchParty.selectable === false) {
             validateAndFallbackWatchParty(availableWatchParties, true);
             saveText.textContent = '적용';
@@ -2396,27 +2401,14 @@ async function initConnection() {
           }
         }
 
-        // 같이보기+(RS) 선택 시 필수인 채팅 후원 자동 ON 동기화
-        if (isWp && activeWatchParty && activeWatchParty.watchPartyType === 'RS') {
+        // 같이보기+(RS) 선택 시 필수인 채팅 후원 자동 ON 동기화 (영상/미션 후원은 스위치 조작 시 개별 저장)
+        if (isWp && activeWatchParty && activeWatchParty.watchPartyType === 'RS' && !currentDonationState.chatDonationActive) {
           const elChat = document.getElementById('toggle-chat-donation');
           if (elChat && !elChat.checked) {
             elChat.checked = true;
           }
-        }
-
-        // 1. 후원 3종 설정 선행 저장 (같이보기+ RS 방송의 채팅 후원 필수 요구조건 충족을 위해 선행)
-        const chatActive = document.getElementById('toggle-chat-donation')?.checked ?? false;
-        const videoActive = document.getElementById('toggle-video-donation')?.checked ?? false;
-        const missionActive = document.getElementById('toggle-mission-donation')?.checked ?? false;
-
-        if (chatActive !== currentDonationState.chatDonationActive) {
-          await updateDonationSetting('CHAT', true);
-        }
-        if (videoActive !== currentDonationState.videoDonationActive) {
-          await updateDonationSetting('VIDEO', true);
-        }
-        if (missionActive !== currentDonationState.missionDonationActive) {
-          await updateDonationSetting('MISSION', true);
+          if (await updateDonationSetting('CHAT', true)) succeededParts.push('채팅 후원');
+          else failedParts.push('채팅 후원');
         }
 
         // 캠페인별 규칙 적용 (카테고리/클립/다시보기/성인/해외시청/응원전광판)
@@ -2490,7 +2482,9 @@ async function initConnection() {
           }
           if (!pendingBroadcastSave?.seenEvent) syncBroadcastFromDock(savedContent, submittedState);
           liveSuccess = true;
+          succeededParts.push('방송 정보');
         } else {
+          failedParts.push('방송 정보');
           let errorMsg = '치지직 서버 권한을 확인하세요.';
           try {
             const errData = await resLive.json();
@@ -2520,11 +2514,16 @@ async function initConnection() {
           }
         }
       } catch (err) {
+        if (!failedParts.includes('방송 정보')) failedParts.push('방송 정보');
         showToast('방송 정보 저장 오류', 'error', err.message);
       }
 
         // 2. 저장 성공 시 Chzzk 재조회로 폼이 덮어써지지 않도록 로컬 기준 상태만 즉시 확정
-        if (liveSuccess) {
+        if (succeededParts.length > 0 && failedParts.length > 0) {
+          saveText.textContent = '일부 적용됨';
+          showToast('일부 설정만 적용됨', 'warn', `적용됨: ${succeededParts.join(', ')} · 실패: ${failedParts.join(', ')}`);
+          if (liveSuccess) setTimeout(() => { checkBroadcastStateDirty(); }, 1500);
+        } else if (liveSuccess) {
           saveText.textContent = '✅ 적용 완료!';
           showToast('🎉 방송 설정 적용 완료!', 'success');
           setTimeout(() => { checkBroadcastStateDirty(); }, 1500);

@@ -2868,10 +2868,10 @@ async function updateDonationSetting(type, silent = false, retryValue) {
   type = type.toLowerCase();
   const config = DONATION_TYPES[type];
   const el = donationToggle(type);
-  if (!config || !el || donationSwitches.has(type)) return;
+  if (!config || !el || donationSwitches.has(type)) return false;
   const enabled = retryValue ?? el.checked;
   const channel = userChannelId;
-  if (!channel) return;
+  if (!channel) return false;
   const previous = type === 'sub' ? retryValue === undefined ? !enabled : el.checked : currentDonationState[type + 'DonationActive'];
   const errors = document.getElementById('donation-menu-failures');
   const switches = donationSwitches;
@@ -2883,29 +2883,31 @@ async function updateDonationSetting(type, silent = false, retryValue) {
   try {
     if (type === 'sub' && enabled) {
       const qualified = await checkChannelMonetization();
-      if (!valid()) return;
+      if (!valid()) return false;
       if (!qualified) {
         el.checked = false;
         donationFailure(errors, type);
         showToast('구독 설정 잠김', 'warn', '구독 알림은 프로 또는 파트너 등급 전용 기능입니다.');
-        return;
+        return false;
       }
     }
     const res = await chzzkApi.toggleDonation(config.target, enabled, channel);
     if (!res.ok) throw new Error('후원 설정 저장 실패');
     const don = await res.json();
-    if (!valid()) return;
+    if (!valid()) return false;
     const active = don[config.target];
     if (typeof active !== 'boolean') throw new Error('후원 상태 확인 실패');
     el.checked = active;
     if (type !== 'sub') currentDonationState[type + 'DonationActive'] = active;
     donationFailure(errors, type);
     if (!silent) showToast(config.name + (active ? ' 켜짐' : ' 꺼짐'), 'success');
+    return true;
   } catch {
-    if (!valid()) return;
+    if (!valid()) return false;
     el.checked = previous;
     if (!silent) donationFailure(errors, type, '저장 실패 · ' + config.name, '이전 상태로 되돌렸습니다.',
       () => valid() && updateDonationSetting(type, false, enabled));
+    return false;
   } finally {
     if (valid()) {
       donationRevision++;
