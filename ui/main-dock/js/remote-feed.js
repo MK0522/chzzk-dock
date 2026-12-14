@@ -6,9 +6,20 @@ window.remoteLive = (() => {
   const byId = id => document.getElementById(id);
   const isOpen = () => byId('remote-panel')?.classList.contains('open');
   let channel = '', online = false, refreshTimer, focusKey;
+  function donationKey(item) {
+    const id = item.donationId;
+    if (!(typeof id === 'string' && id.trim()) && !(Number.isSafeInteger(id) && id > 0)) return '';
+    return 'donation:' + item.newsFeedType + ':' + id;
+  }
   const key = item => item.newsFeedNo != null ? 'feed:' + item.newsFeedNo :
-    item.donationId ? 'donation:' + item.donationId :
-    JSON.stringify([item.newsFeedType, item.createdDate, item.user?.nickname, item.payAmount, item.donationText]);
+    donationKey(item) || JSON.stringify([item.newsFeedType, item.createdDate, item.user?.nickname, item.payAmount, item.donationText]);
+
+  // Socket and HTTP may differ in whether the same donation has a feed number.
+  function findFeed(items, item) {
+    const id = key(item), donation = donationKey(item);
+    return items.find(row => key(row) === id || (donation &&
+      (row.newsFeedNo == null) !== (item.newsFeedNo == null) && donationKey(row) === donation));
+  }
 
   function reset() {
     channel = '';
@@ -39,11 +50,17 @@ window.remoteLive = (() => {
 
   function merge(items) {
     const now = Date.now();
-    const keys = new Set(items.map(key));
     const recent = [];
     for (const [id, event] of pending) {
-      if (keys.has(id) || now - event.time > 15000) pending.delete(id);
+      const row = findFeed(items, event.item);
+      if (row || now - event.time > 15000) pending.delete(id);
       else if (matches(event.item)) recent.unshift(event.item);
+      if (row && key(row) !== id) {
+        const resolved = key(row);
+        if (focusKey === id) focusKey = resolved;
+        if (pulses.has(id)) pulses.set(resolved, pulses.get(id));
+        pulses.delete(id);
+      }
     }
     return recent.concat(items).slice(0, 20);
   }
@@ -118,11 +135,14 @@ window.remoteLive = (() => {
         return;
       }
       if (!matches(item)) return;
-      pending.set(id,{item,time:Date.now()});
-      if (pending.size > 20) pending.delete(pending.keys().next().value);
-      pulses.set(id,Date.now());
+      const existing = findFeed(cachedNewsFeeds, item);
+      if (!existing) {
+        pending.set(id,{item,time:Date.now()});
+        if (pending.size > 20) pending.delete(pending.keys().next().value);
+      }
+      pulses.set(existing ? key(existing) : id, Date.now());
       if (activeRemoteTab !== 'mission') {
-        cachedNewsFeeds = [item,...cachedNewsFeeds.filter(old=>key(old)!==id)].slice(0,20);
+        if (!existing) cachedNewsFeeds = [item,...cachedNewsFeeds].slice(0,20);
         renderRemoteFeed(cachedNewsFeeds);
       }
     }
