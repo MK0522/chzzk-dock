@@ -167,6 +167,7 @@
     }
     if (category) {
       el('category-search').dataset.confirmedValue = draft.confirmedValue || '';
+      if (typeof updateSelectedCategory === 'function') updateSelectedCategory();
       currentDropsCampaignNo = draft.dropsAvailable;
       isDropsActive = !!d.dropsCampaignNo;
       isDropsSupported = !!draft.dropsSupported;
@@ -251,9 +252,7 @@
     const dropdown = el('category-dropdown');
     if (dropdown) {
       if (state.categoryOpen) {
-        const query = el('category-search')?.value.trim();
-        if (query) await searchCategories(query);
-        else await renderFavoritesDropdown();
+        await refreshCategoryPicker();
       } else dropdown.style.display = 'none';
     }
     for (const area of document.querySelectorAll('[id]')) {

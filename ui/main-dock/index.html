@@ -197,6 +197,7 @@
               카테고리
               <span id="dot-dirty-category" class="dot-dirty" style="display:none;" title="카테고리 변경됨"></span>
             </label>
+            <span id="selected-category-stats" class="hidden tabular-nums"></span>
             <div class="flex items-center gap-1 leading-none">
               <div class="relative group inline-flex items-center">
           <div id="category-error-msg" class="category-error-inline text-rose-400 font-medium hidden items-center gap-1">
@@ -232,6 +233,7 @@
             </div>
           </div>
           <div class="relative">
+            <img id="selected-category-poster" alt="" hidden onerror="this.hidden=true" />
             <input id="category-search" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" class="chzzk-input transition-colors" placeholder="카테고리 검색..." />
             <input id="category-id" type="hidden" />
             <input id="category-type" type="hidden" />
@@ -1505,6 +1507,12 @@
                 <span class="toggle-slider"></span>
               </label>
             </div>
+            <label class="pt-2 border-t border-[#1E2738]/80 flex items-center justify-between cursor-pointer">
+              <span class="pr-2 text-xs font-bold text-slate-100">카테고리 통계 표시
+                <small class="block text-[11px] font-normal text-slate-400">선택한 카테고리의 시청자 수와 방송 수</small>
+              </span>
+              <span class="toggle-switch"><input type="checkbox" id="toggle-category-stats" aria-label="카테고리 통계 표시" onchange="saveAppSettingField('show_category_stats', this.checked)"><span class="toggle-slider"></span></span>
+            </label>
             <label class="pt-2 border-t border-[#1E2738]/80 flex items-center justify-between cursor-pointer">
               <span class="pr-2 text-xs font-bold text-slate-100">방송 옵션 두 줄로 표시
                 <small class="block text-[11px] font-normal text-slate-400">다시보기는 제목 옆에, 나머지는 제목 아래에</small>
