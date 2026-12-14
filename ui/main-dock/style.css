@@ -3818,6 +3818,40 @@ html body :is(#settings-panel .section-card, #remote-panel .remote-feed-card) {
 #settings-panel .api-disclaimer p { color: #ffc967; }
 html[data-theme="light"] #settings-panel .api-disclaimer p { color: #994c00; }
 
+/* 선택한 카테고리 */
+#category-dropdown .category-current { background: var(--dock-hover); }
+#category-dropdown .category-picker-heading {
+  padding: 6px 8px 3px;
+  border-top: 1px solid var(--dock-line);
+  color: var(--dock-muted);
+  font-size: 10px;
+  font-weight: 600;
+}
+#category-wrapper > div:first-child { height: auto; min-height: 20px; flex-wrap: wrap; row-gap: 4px; }
+#selected-category-poster {
+  position: absolute;
+  left: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 24px;
+  height: 24px;
+  object-fit: cover;
+  border-radius: 5px;
+  pointer-events: none;
+}
+#category-wrapper #selected-category-poster:not([hidden]) + #category-search { padding-left: 36px; }
+#selected-category-stats {
+  order: 1;
+  margin-left: auto;
+  padding-left: 4px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+#category-wrapper:has(#selected-category-stats:not(.hidden)) > div:first-child { justify-content: flex-start; column-gap: 4px; }
+@container main-dock (max-width: 405px) {
+  #broadcast-card-main .broadcast-pickers:has(#selected-category-stats:not(.hidden)) { grid-template-columns: 1fr; gap: 12px; }
+}
+
 /* 독의 모달, 목록, 팝오버 */
 :root { --dialog-action-ink: #062118; }
 html[data-theme="light"] { --dialog-action-ink: #fff; }

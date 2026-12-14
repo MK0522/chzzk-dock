@@ -114,9 +114,7 @@
             updateCategoryFavoriteToggleUI();
             const dropdown = document.getElementById('category-dropdown');
             if (dropdown && dropdown.style.display === 'block') {
-              const query = document.getElementById('category-search')?.value.trim();
-              if (query) searchCategories(query);
-              else renderFavoritesDropdown();
+              refreshCategoryPicker();
             }
           },
           onAppSettings: (s) => {
@@ -462,6 +460,7 @@
     }
 
     const savedToggleIds = {
+      show_category_stats: 'toggle-category-stats',
       show_viewer_count: 'toggle-show-viewer-count',
       popup_on_start: 'toggle-popup-on-start',
       notify_on_shutdown: 'toggle-shutdown-notify',
@@ -472,6 +471,7 @@
     };
 
     function applySavedDockControls(data) {
+      const categoryStatsChanged = typeof data?.show_category_stats === 'boolean' && categoryStatsEnabled() !== data.show_category_stats;
       if (typeof data.font_scale === 'number') setFontScale(data.font_scale, false);
       for (const [field, id] of Object.entries({
         ...savedToggleIds,
@@ -486,6 +486,10 @@
         }
       }
       if (data.donation_banner === false) document.getElementById('donation-banner')?.replaceChildren();
+      if (categoryStatsChanged) {
+        updateSelectedCategory();
+        if (document.getElementById('category-dropdown')?.style.display === 'block') refreshCategoryPicker();
+      }
       if (typeof data.split_stream_options === 'boolean') setStreamOptionsLayout(data.split_stream_options);
       if (typeof data.show_viewer_count === 'boolean') {
         showViewerCountState = data.show_viewer_count;
@@ -2301,12 +2305,7 @@
 
       const dropdown = document.getElementById('category-dropdown');
       if (dropdown && dropdown.style.display !== 'none') {
-        const curQuery = document.getElementById('category-search')?.value || '';
-        if (!curQuery.trim()) {
-          renderFavoritesDropdown();
-        } else {
-          searchCategories(curQuery);
-        }
+        refreshCategoryPicker();
       }
     }
 
@@ -2381,7 +2380,79 @@
       });
     }
 
+    let selectedCategoryKey = '';
+    let selectedCategoryTimer;
+    let selectedCategoryRevision = 0;
+
+    function categoryStatsEnabled() {
+      return document.getElementById('toggle-category-stats')?.defaultChecked === true;
+    }
+
+    function updateSelectedCategory(reset = false) {
+      const image = document.getElementById('selected-category-poster');
+      const stats = document.getElementById('selected-category-stats');
+      const input = document.getElementById('category-search');
+      if (!image || !stats || !input) return;
+      const id = document.getElementById('category-id').value;
+      const type = document.getElementById('category-type').value;
+      const name = input.value.trim();
+      const enabled = categoryStatsEnabled();
+      const selected = !reset && id && name && (input.disabled || name === input.dataset.confirmedValue || name === id);
+      const existingPoster = image.dataset.category === id && !image.hidden ? image.src : '';
+      const key = selected ? JSON.stringify([userChannelId, type, id, name, enabled]) : '';
+      if (key === selectedCategoryKey) return;
+      selectedCategoryKey = key;
+      const revision = ++selectedCategoryRevision;
+      clearTimeout(selectedCategoryTimer);
+      image.hidden = true;
+      image.removeAttribute('src');
+      applyCategoryRowStats(stats, null);
+      if (!selected) return;
+
+      const favorite = categoryFavoritesList.map(normalizeCategoryItem).find(item => item.id === id);
+      const poster = resolveCategoryPoster(id, name) || existingPoster || favorite?.poster || (id === 'talk' ? TALK_POSTER_URL : '');
+      function showPoster(url) {
+        const src = safeHttpUrl(url || '');
+        if (!src || revision !== selectedCategoryRevision) return;
+        image.dataset.category = id;
+        image.src = src;
+        image.hidden = false;
+      }
+      showPoster(poster);
+
+      async function refresh() {
+        if (revision !== selectedCategoryRevision) return;
+        if (!document.hidden) {
+          let data = getCategoryStats(id);
+          if (!data) {
+            try {
+              const response = await chzzkApi.getCategoryStats(type + ':' + id);
+              if (response.ok) data = (await response.json()).stats?.[id];
+            } catch (_) { /* 다음 주기에 재시도 */ }
+            if (revision !== selectedCategoryRevision) return;
+            if (data) rememberCategoryStats({ categoryId: id, ...data });
+          }
+          applyCategoryRowStats(stats, data);
+        }
+        selectedCategoryTimer = setTimeout(refresh, 30000);
+      }
+      // 프리셋이나 저장된 방송 설정에는 이미지가 없을 수 있다.
+      if (!poster) {
+        fetchCategoriesApi(name).then(items => {
+          if (revision !== selectedCategoryRevision) return;
+          const item = items.find(c => c.categoryId === id);
+          if (item) {
+            rememberCategoryPoster(id, name, item.posterImageUrl);
+            showPoster(item.posterImageUrl);
+            rememberCategoryStats(item);
+          }
+          if (enabled) refresh();
+        });
+      } else if (enabled) refresh();
+    }
+
     function updateCategoryFavoriteToggleUI() {
+      updateSelectedCategory();
       const elToggle = document.getElementById('category-favorite-toggle');
       const elId = document.getElementById('category-id');
       const elSearch = document.getElementById('category-search');
@@ -2439,9 +2510,9 @@
       return num.toLocaleString('ko-KR');
     }
 
-    function applyCategoryRowStats(subEl, _catType, stats) {
+    function applyCategoryRowStats(subEl, stats) {
       if (!subEl) return;
-      if (!stats || typeof stats.openLiveCount !== 'number') {
+      if (!categoryStatsEnabled() || typeof stats?.openLiveCount !== 'number') {
         subEl.textContent = '';
         subEl.classList.add('hidden');
         subEl.removeAttribute('title');
@@ -2476,11 +2547,10 @@
       const subEl = domEl('div', {
         className: 'text-[9.5px] text-chzzk-muted tabular-nums truncate',
         attrs: {
-          'data-cat-stat-row': catId || '',
-          'data-cat-stat-type': catType || ''
+          'data-cat-stat-row': catId || ''
         }
       });
-      applyCategoryRowStats(subEl, catType, stats);
+      applyCategoryRowStats(subEl, stats);
 
       const row = domEl('div', {
         className: 'category-item flex items-center justify-between',
@@ -2582,9 +2652,15 @@
     async function renderFavoritesDropdown() {
       const dropdown = document.getElementById('category-dropdown');
       if (!dropdown) return;
-      const favs = categoryFavoritesList || [];
-      const seenIds = new Set();
+      const seq = ++categorySearchSeq;
+      const favs = (categoryFavoritesList || []).map(normalizeCategoryItem);
+      const input = document.getElementById('category-search');
+      const currentId = document.getElementById('category-id')?.value;
+      const currentName = input?.value.trim();
+      const currentType = document.getElementById('category-type')?.value || 'ETC';
+      const seenIds = new Set(favs.flatMap(f => [f.id, f.name]));
       const nodes = [];
+      const missingStatTargets = [];
 
       const noneRow = domEl('div', {
         className: 'category-item flex items-center justify-between',
@@ -2606,54 +2682,36 @@
           )
         )
       );
+      function pickerRow({id, name, type, poster}, favorite) {
+        const src = poster || resolveCategoryPoster(id, name) || (id === 'talk' ? TALK_POSTER_URL : '');
+        const stats = getCategoryStats(id, livePopularCategories);
+        if (!stats && id && type) missingStatTargets.push(type + ':' + id);
+        return createCategoryRowEl(type, id, name, src, null, favorite, stats);
+      }
+
+      if (currentId && currentName) {
+        seenIds.add(currentId);
+        seenIds.add(currentName);
+        const selected = favs.find(f => f.id === currentId);
+        const row = pickerRow({id: currentId, name: currentName, type: currentType, poster: selected?.poster}, !!selected);
+        row.classList.add('category-current');
+        nodes.push(row);
+      }
+      const favoriteRows = favs.filter(f => f.id !== currentId).map(f => pickerRow(f, true));
+      if (favoriteRows.length) {
+        nodes.push(domEl('div', {className: 'category-picker-heading', text: '즐겨찾기'}), ...favoriteRows);
+      }
       nodes.push(noneRow);
+      dropdown.replaceChildren(...nodes);
+      dropdown.style.display = 'block';
+      nodes.length = 0;
 
-      if (favs.length > 0) {
-        favs.forEach(f => {
-          seenIds.add(normalizeCategoryItem(f).id);
-        });
-      }
-
-      // 추천 카테고리 (치지직 실시간 상위 인기 카테고리 풀에서 즐겨찾기 중복을 제외하고 상시 5개 유지)
       const [popList, dropsList] = await Promise.all([
-        (!livePopularCategories || livePopularCategories.length === 0)
-          ? fetchLivePopularCategories()
-          : Promise.resolve(livePopularCategories),
-        (typeof activeChannelDrops !== 'undefined' && activeChannelDrops.length === 0 && typeof userChannelId !== 'undefined' && userChannelId && typeof fetchChannelDropsCampaigns === 'function')
-          ? fetchChannelDropsCampaigns()
-          : Promise.resolve(typeof activeChannelDrops !== 'undefined' ? activeChannelDrops : []),
+        livePopularCategories?.length ? livePopularCategories : fetchLivePopularCategories(),
+        !activeChannelDrops.length && userChannelId ? fetchChannelDropsCampaigns() : activeChannelDrops,
       ]);
-
-      // 비동기 조회 중 사용자가 검색어를 입력한 경우 드롭다운 덮어쓰기 방지
-      const activeSearchEl = document.getElementById('category-search');
-      if (activeSearchEl && activeSearchEl.value.trim().length > 0) return;
-
-      if (Array.isArray(popList)) {
-        popList.forEach(c => rememberCategoryStats(c));
-      }
-      const missingStatTargets = [];
-
-      if (favs.length > 0) {
-        const favRows = [];
-        favs.forEach(f => {
-          const norm = normalizeCategoryItem(f);
-          const fId = norm.id;
-          const fVal = norm.name;
-          const fType = norm.type;
-          let poster = norm.poster;
-          if (!poster) {
-            poster = resolveCategoryPoster(fId, fVal, popList, dropsList);
-          } else {
-            rememberCategoryPoster(fId, fVal, poster);
-          }
-          const stats = getCategoryStats(fId, popList);
-          if (!stats && fId && fType) {
-            missingStatTargets.push(`${fType}:${fId}`);
-          }
-          favRows.push(createCategoryRowEl(fType, fId, fVal, poster, null, true, stats));
-        });
-        nodes.push(...createCategorySectionNodes('favorites', '⭐', '즐겨찾기 목록', 'text-amber-400', favRows, `${favs.length}/${MAX_CATEGORY_FAVORITES}`));
-      }
+      if (seq !== categorySearchSeq || dropdown.style.display !== 'block' || categoryPickerQuery()) return;
+      if (Array.isArray(popList)) popList.forEach(rememberCategoryStats);
 
       const recommendations = (popList || [])
         .filter(c => c && !seenIds.has(c.categoryId) && !seenIds.has(c.categoryValue))
@@ -2680,23 +2738,20 @@
         nodes.push(...createCategorySectionNodes('drops', '🎁', '드롭스 진행 중', 'text-emerald-400', dropRows, String(dropsList.length)));
       }
 
-      dropdown.replaceChildren(...nodes);
-      dropdown.style.display = 'block';
+      nodes.forEach(node => dropdown.appendChild(node));
 
-      if (missingStatTargets.length > 0 && typeof chzzkApi?.getCategoryStats === 'function') {
+      if (categoryStatsEnabled() && missingStatTargets.length) {
         const uniqueTargets = [...new Set(missingStatTargets)].slice(0, 10);
         chzzkApi.getCategoryStats(uniqueTargets.join(',')).then(async res => {
           if (!res.ok) return;
           const payload = await res.json().catch(() => null);
+          if (seq !== categorySearchSeq || dropdown.style.display !== 'block') return;
           const statMap = payload?.stats || {};
-          for (const [cid, st] of Object.entries(statMap)) {
-            rememberCategoryStats({ categoryId: cid, ...st });
-            dropdown.querySelectorAll('[data-cat-stat-row]').forEach(el => {
-              if (el.getAttribute('data-cat-stat-row') === cid) {
-                applyCategoryRowStats(el, el.getAttribute('data-cat-stat-type') || '', st);
-              }
-            });
-          }
+          for (const [cid, st] of Object.entries(statMap)) rememberCategoryStats({ categoryId: cid, ...st });
+          dropdown.querySelectorAll('[data-cat-stat-row]').forEach(el => {
+            const id = el.getAttribute('data-cat-stat-row');
+            if (Object.hasOwn(statMap, id)) applyCategoryRowStats(el, statMap[id]);
+          });
         }).catch(() => {});
       }
     }

@@ -42,6 +42,7 @@ type AppSettings struct {
 	OverlaySourceColumns       int                `json:"overlay_source_columns,omitempty"`        // 오버레이 소스 목록 열 배치 (1 또는 2)
 	DonationBanner       *bool              `json:"donation_banner,omitempty"`
 	RemoteCardPulse      *bool              `json:"remote_card_pulse,omitempty"`
+	ShowCategoryStats    bool               `json:"show_category_stats,omitempty"`
 	SplitStreamOptions   bool               `json:"split_stream_options,omitempty"`
 	ShowViewerCount      *bool              `json:"show_viewer_count,omitempty"`      // 상단 실시간 시청자 수 표시 여부 (기본값: false)
 	SkipUpdateVersion    string             `json:"skip_update_version,omitempty"`    // 건너뛴 업데이트 버전 태그

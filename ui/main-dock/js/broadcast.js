@@ -1046,6 +1046,7 @@ async function initConnection() {
     }
 
     function clearAccountCaches() {
+      if (typeof updateSelectedCategory === 'function') updateSelectedCategory(true);
       resetLiveStatus();
       updateLiveStatusUI(false);
       broadcastRevision = null;
@@ -1334,6 +1335,7 @@ async function initConnection() {
         categoryId: document.getElementById('category-id')?.value || '',
         categoryType: document.getElementById('category-type')?.value || '',
         categorySearch: document.getElementById('category-search')?.value || '',
+        categoryConfirmedValue: document.getElementById('category-search')?.dataset.confirmedValue,
         adult: document.getElementById('toggle-adult')?.checked ?? false,
         clip: document.getElementById('toggle-clip')?.checked ?? true,
         overseas: document.getElementById('toggle-overseas')?.checked ?? true,
@@ -1531,7 +1533,9 @@ async function initConnection() {
           if (elCatSearch) elCatSearch.value = 'talk';
         }
       }
+      if (elCatSearch && (categoryLocked || elCatId?.value === 'talk')) elCatSearch.dataset.confirmedValue = elCatSearch.value;
       setWatchPartyCategoryLock(categoryLocked);
+      if (typeof updateSelectedCategory === 'function') updateSelectedCategory();
 
       renderTags();
 
@@ -1621,9 +1625,13 @@ async function initConnection() {
       if (preWatchPartySnapshot) {
         if (elCatId) elCatId.value = preWatchPartySnapshot.categoryId || '';
         if (elCatType) elCatType.value = preWatchPartySnapshot.categoryType || '';
-        if (elCatSearch) elCatSearch.value = preWatchPartySnapshot.categorySearch || preWatchPartySnapshot.categoryId || '';
+        if (elCatSearch) {
+          elCatSearch.value = preWatchPartySnapshot.categorySearch || preWatchPartySnapshot.categoryId || '';
+          elCatSearch.dataset.confirmedValue = preWatchPartySnapshot.categoryConfirmedValue || '';
+        }
       }
       setWatchPartyCategoryLock(false);
+      if (preWatchPartySnapshot && typeof updateSelectedCategory === 'function') updateSelectedCategory();
 
       [
         ['toggle-overseas', preWatchPartySnapshot?.overseas],
@@ -1704,36 +1712,34 @@ async function initConnection() {
 
       const catSearch = document.getElementById('category-search');
       if (catSearch) {
-        let selectedCatIdx = -1;
+        const dropdown = document.getElementById('category-dropdown');
+        const openPicker = () => {
+          if (dropdown.style.display === 'block') return;
+          refreshCategoryPicker();
+          if (!categoryPickerQuery()) catSearch.select();
+        };
 
-        catSearch.addEventListener('input', (e) => {
+        catSearch.addEventListener('input', () => {
           clearTimeout(categorySearchTimeout);
-          selectedCatIdx = -1;
-          const query = e.target.value.trim();
+          categorySearchSeq++;
+          const query = categoryPickerQuery();
+          updateSelectedCategory();
           setCategoryErrorState(false);
           const clearBtn = document.getElementById('category-clear');
-          if (clearBtn) clearBtn.style.display = query ? 'block' : 'none';
-          if (query.length < 1) {
+          if (clearBtn) clearBtn.style.display = catSearch.value.trim() ? 'block' : 'none';
+          dropdown.replaceChildren();
+          dropdown.style.display = 'block';
+          if (!query) {
             renderFavoritesDropdown();
             return;
           }
-          categorySearchTimeout = setTimeout(() => searchCategories(query), 300);
+          categorySearchTimeout = setTimeout(() => {
+            if (dropdown.style.display === 'block' && categoryPickerQuery() === query) searchCategories(query);
+          }, 300);
         });
 
-        catSearch.addEventListener('focus', () => {
-          const dropdown = document.getElementById('category-dropdown');
-          if (dropdown && dropdown.style.display && dropdown.style.display !== 'none') {
-            // 웹뷰 창 재활성화 시 이미 열린 드롭다운 DOM을 다시 그려 오클릭·깜박임이 발생하지 않도록 유지
-            return;
-          }
-          const query = catSearch.value.trim();
-          selectedCatIdx = -1;
-          if (query.length >= 1) {
-            searchCategories(query);
-          } else {
-            renderFavoritesDropdown();
-          }
-        });
+        catSearch.addEventListener('focus', openPicker);
+        catSearch.addEventListener('click', openPicker);
 
         catSearch.addEventListener('blur', () => {
           // 웹뷰 창 바깥 클릭으로 OS 포커스가 빠져나간 경우에는 목록을 닫지 않음
@@ -1742,10 +1748,11 @@ async function initConnection() {
           }
           // 마우스 클릭 이벤트가 먼저 완료될 수 있도록 지연 후 자동 확정
           setTimeout(() => {
-            if (typeof document.hasFocus === 'function' && !document.hasFocus()) {
+            if (document.activeElement === catSearch || dropdown?.contains?.(document.activeElement) ||
+                document.getElementById('modal-custom-confirm')?.classList.contains('hidden') === false ||
+                (typeof document.hasFocus === 'function' && !document.hasFocus())) {
               return;
             }
-            const dropdown = document.getElementById('category-dropdown');
             if (dropdown && dropdown.style.display !== 'none') {
               autoConfirmOrValidateCategory();
               dropdown.style.display = 'none';
@@ -1767,28 +1774,21 @@ async function initConnection() {
         catSearch.addEventListener('keydown', (e) => {
           const dropdown = document.getElementById('category-dropdown');
           if (!dropdown || dropdown.style.display === 'none') return;
-          const items = dropdown.querySelectorAll('.category-item');
+          const items = Array.from(dropdown.querySelectorAll('.category-item')).filter(item => !item.closest('.hidden'));
           if (!items.length) return;
+          const current = items.findIndex(item => item.classList.contains('highlighted'));
 
-          if (e.key === 'ArrowDown') {
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
             e.preventDefault();
-            selectedCatIdx = (selectedCatIdx + 1) % items.length;
-            items.forEach((it, idx) => it.classList.toggle('highlighted', idx === selectedCatIdx));
-            items[selectedCatIdx]?.scrollIntoView({ block: 'nearest' });
-          } else if (e.key === 'ArrowUp') {
-            e.preventDefault();
-            selectedCatIdx = (selectedCatIdx - 1 + items.length) % items.length;
-            items.forEach((it, idx) => it.classList.toggle('highlighted', idx === selectedCatIdx));
-            items[selectedCatIdx]?.scrollIntoView({ block: 'nearest' });
+            const next = e.key === 'ArrowDown' ? (current + 1) % items.length :
+              (current < 0 ? items.length - 1 : (current - 1 + items.length) % items.length);
+            items.forEach((item, index) => item.classList.toggle('highlighted', index === next));
+            items[next].scrollIntoView({ block: 'nearest' });
           } else if (e.key === 'Enter') {
             e.preventDefault();
-            if (selectedCatIdx >= 0 && selectedCatIdx < items.length) {
-              selectCategoryItem(items[selectedCatIdx]);
-            } else if (items.length > 0) {
-              // 화살표로 선택하지 않았더라도 첫 번째 일치 항목 자동 선택
-              selectCategoryItem(items[0]);
-            }
-            selectedCatIdx = -1;
+            if (current >= 0) selectCategoryItem(items[current]);
+            else if (categoryPickerQuery()) selectCategoryItem(items[0]);
+            else dropdown.style.display = 'none';
           }
         });
       }
@@ -2489,6 +2489,8 @@ async function initConnection() {
         document.getElementById('category-id').value = catId;
         document.getElementById('category-type').value = catType;
         elCatSearch.value = catValue;
+        if (cat.posterImageUrl) rememberCategoryPoster(catId, catValue, cat.posterImageUrl);
+        if (typeof cat.openLiveCount === 'number') rememberCategoryStats(cat);
         elCatSearch.dataset.confirmedValue = catValue;
         elCatSearch.dataset.confirmedId = catId;
         const catClearBtn = document.getElementById('category-clear');
@@ -2743,6 +2745,22 @@ async function initConnection() {
     }
 
     let categorySearchSeq = 0;
+
+    function categoryPickerQuery() {
+      const input = document.getElementById('category-search');
+      const value = input?.value.trim() || '';
+      const selected = document.getElementById('category-id')?.value;
+      return selected && (value === input?.dataset.confirmedValue || value === selected) ? '' : value;
+    }
+
+    function refreshCategoryPicker() {
+      const dropdown = document.getElementById('category-dropdown');
+      if (!dropdown) return;
+      dropdown.style.display = 'block';
+      const query = categoryPickerQuery();
+      if (query) return searchCategories(query);
+      return renderFavoritesDropdown();
+    }
     async function searchCategories(query) {
       const seq = ++categorySearchSeq;
       if (!query || !query.trim()) {
@@ -2832,8 +2850,7 @@ async function initConnection() {
         });
 
         const dropdown = document.getElementById('category-dropdown');
-        const currentInput = document.getElementById('category-search')?.value?.trim() || '';
-        if (!dropdown || seq !== categorySearchSeq || !currentInput) return;
+        if (dropdown?.style.display !== 'block' || seq !== categorySearchSeq || categoryPickerQuery() !== qTrim) return;
 
         if (!mergedList.length) {
           dropdown.replaceChildren(
@@ -2990,6 +3007,8 @@ async function initConnection() {
         if (results && results.length > 0) {
           const match = results.find(item => (item.categoryValue && item.categoryValue.toLowerCase() === val.toLowerCase()) || item.categoryId === val) || results[0];
           const dropsCampaignNo = extractDropsCampaignNo(match);
+          rememberCategoryPoster(match.categoryId, match.categoryValue, match.posterImageUrl);
+          rememberCategoryStats(match);
           selectCategory(match.categoryType || 'GAME', match.categoryId || '', match.categoryValue || match.categoryId || '', dropsCampaignNo);
           setCategoryErrorState(false);
         } else {
