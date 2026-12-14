@@ -1574,7 +1574,8 @@ func handleChzzkWatchPartiesGet(w http.ResponseWriter, r *http.Request) {
 	path := fmt.Sprintf("/manage/v1/channels/%s/watch-parties", cid)
 	status, data, err := callChzzkCtx(r.Context(), "GET", path, nil, true)
 	if err != nil || status != http.StatusOK {
-		respondOK(w, map[string]any{"watchParties": []any{}})
+		core.LogWarn("[WatchParty] 같이보기 목록 조회 실패 (channel=%s, status=%d, err=%v)", cid, status, err)
+		respondErr(w, http.StatusBadGateway, "같이보기 목록 조회 실패")
 		return
 	}
 	var raw struct {
@@ -1582,7 +1583,14 @@ func handleChzzkWatchPartiesGet(w http.ResponseWriter, r *http.Request) {
 			WatchParties []json.RawMessage `json:"watchParties"`
 		} `json:"content"`
 	}
-	_ = json.Unmarshal(data, &raw)
+	if err := json.Unmarshal(data, &raw); err != nil {
+		core.LogWarn("[WatchParty] 같이보기 목록 응답 파싱 실패 (channel=%s, err=%v)", cid, err)
+		respondErr(w, http.StatusBadGateway, "같이보기 목록 응답 파싱 실패")
+		return
+	}
+	if raw.Content.WatchParties == nil {
+		raw.Content.WatchParties = []json.RawMessage{}
+	}
 	respondOK(w, map[string]any{"watchParties": raw.Content.WatchParties})
 }
 
