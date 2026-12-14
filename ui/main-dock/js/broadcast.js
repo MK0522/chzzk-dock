@@ -1196,6 +1196,7 @@ async function initConnection() {
 
     function updatePanelScrollLock() {
       const hasOpenPanel = document.querySelector('.settings-panel.open') !== null;
+      if (typeof syncDockBackground === 'function') syncDockBackground(hasOpenPanel);
       if (hasOpenPanel) {
         document.body.classList.add('panel-open');
       } else {

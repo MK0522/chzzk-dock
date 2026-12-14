@@ -1560,6 +1560,7 @@ body {
   z-index: 90;
 }
 .menu-drawer.open {
+  transition-property: transform;
   transform: translateX(0);
   visibility: visible;
   pointer-events: auto;
@@ -3868,6 +3869,7 @@ body :is(#menu-left-popover, #popover-chatmode).quick-switch { animation: quick-
 @keyframes quick-switch { from { opacity: 0; transform: translateY(5px); } }
 @keyframes quick-detail { from { opacity: 0; transform: translateY(8px); } }
 @media (prefers-reduced-motion: reduce) {
+  .menu-drawer, .menu-drawer * { transition: none !important; }
   body :is(#menu-left-popover, #popover-chatmode), .donation-detail .frame { animation: none !important; }
 }
 

@@ -155,7 +155,16 @@ function layoutQuickMenu() {
   const quick = document.getElementById('popover-chatmode')?.open ||
     document.getElementById('menu-left-popover')?.classList.contains('hidden') === false;
   document.body?.classList?.toggle('quick-side', side);
-  drawer.inert = Boolean(quick && !side);
+  const open = drawer.classList.contains('open');
+  drawer.inert = !open || Boolean(quick && !side);
+}
+
+function syncDockBackground(hasOpenPanel) {
+  const blocked = hasOpenPanel || document.getElementById('menu-drawer')?.classList.contains('open');
+  for (const id of ['main-view', 'dock-server-offline-banner']) {
+    const el = document.getElementById(id);
+    if (el) el.inert = Boolean(blocked);
+  }
 }
 
 if (typeof window !== 'undefined') window.addEventListener?.('resize', layoutQuickMenu);
@@ -185,6 +194,8 @@ function openMenuDrawer() {
   backdrop?.classList.add('open');
   drawer?.setAttribute('aria-hidden', 'false');
   btn?.setAttribute('aria-expanded', 'true');
+  layoutQuickMenu();
+  document.getElementById('menu-item-remote')?.focus?.({preventScroll:true});
   if (typeof updatePanelScrollLock === 'function') updatePanelScrollLock();
 }
 
@@ -220,12 +231,14 @@ function closeMenuDrawer() {
   const drawer = document.getElementById('menu-drawer');
   const backdrop = document.getElementById('menu-drawer-backdrop');
   const btn = document.getElementById('btn-menu-drawer');
+  const wasOpen = drawer?.classList.contains('open');
   drawer?.classList.remove('open');
   backdrop?.classList.remove('open');
-  drawer?.setAttribute('aria-hidden', 'true');
   btn?.setAttribute('aria-expanded', 'false');
   closeMenuLeftPopovers();
   if (typeof updatePanelScrollLock === 'function') updatePanelScrollLock();
+  if (wasOpen) btn?.focus?.({preventScroll:true});
+  drawer?.setAttribute('aria-hidden', 'true');
 }
 
 function toggleMenuDrawer() {
