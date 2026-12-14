@@ -397,15 +397,8 @@ async function initConnection() {
       btn.classList.remove('hidden');
       if (tooltip) tooltip.classList.remove('!hidden');
 
-      if (isDropsActive) {
-        btn.className = 'px-1.5 py-0.5 rounded text-[9.5px] font-bold transition-all flex items-center gap-1 leading-none cursor-pointer border bg-[#00FFA3]/15 text-[#00FFA3] border-[#00FFA3]/40 hover:bg-[#00FFA3]/25';
-        text.textContent = '드롭스 ON';
-        btn.title = '클릭해서 On/Off';
-      } else {
-        btn.className = 'px-1.5 py-0.5 rounded text-[9.5px] font-medium transition-all flex items-center gap-1 leading-none cursor-pointer border bg-[#161F2E] text-slate-400 border-[#243044] hover:bg-[#1E2738] hover:text-slate-300';
-        text.textContent = '드롭스 OFF';
-        btn.title = '클릭해서 On/Off';
-      }
+      btn.setAttribute('aria-pressed', String(isDropsActive));
+      text.textContent = isDropsActive ? '드롭스 ON' : '드롭스 OFF';
 
       const details = cachedDetails || (currentDropsCampaignNo ? dropsCampaignDetailsCache[currentDropsCampaignNo]?.details || null : null);
       if (tooltipTitle && details) {
@@ -421,7 +414,7 @@ async function initConnection() {
             extIcon.setAttribute('fill', 'none');
             extIcon.setAttribute('stroke', 'currentColor');
             extIcon.setAttribute('stroke-width', '2.5');
-            extIcon.setAttribute('class', 'shrink-0 text-[#00FFA3]');
+            extIcon.setAttribute('class', 'shrink-0');
             const p1 = document.createElementNS('http://www.w3.org/2000/svg', 'path');
             p1.setAttribute('d', 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6');
             const p2 = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
@@ -436,7 +429,7 @@ async function initConnection() {
             domEl('a', {
               href: safeLink,
               target: '_blank',
-              className: 'text-white hover:text-[#00FFA3] underline decoration-[#00FFA3]/50 hover:decoration-[#00FFA3] transition-colors truncate flex items-center gap-1 cursor-pointer',
+              className: 'underline truncate flex items-center gap-1 cursor-pointer',
               title: '드롭스 안내 페이지 열기 (기본 브라우저)',
               on: {
                 click: (e) => {
@@ -445,7 +438,7 @@ async function initConnection() {
                 }
               }
             },
-              domEl('span', { text: titleText }),
+              domEl('span', { className: 'truncate', text: titleText }),
               extIcon
             )
           );
@@ -461,16 +454,16 @@ async function initConnection() {
         } else {
           tooltipRewards.replaceChildren(...details.rewards.map(r => {
             const safeImg = safeHttpUrl(r.imageUrl || '');
-            return domEl('div', { className: 'flex items-center gap-2 p-1.5 rounded-lg bg-[#161F2E] border border-[#243044] hover:bg-[#1C283C] transition-colors' },
-              domEl('div', { className: 'w-8 h-8 rounded-md bg-[#0D1219] border border-[#243044] flex items-center justify-center p-0.5 shrink-0 overflow-hidden' },
+            return domEl('div', { className: 'flex items-center gap-2 p-1.5 rounded-lg drops-reward-card border' },
+              domEl('div', { className: 'w-8 h-8 rounded-md drops-reward-art border flex items-center justify-center p-0.5 shrink-0 overflow-hidden' },
                 safeImg
                   ? domEl('img', {
                       src: safeImg,
                       alt: '',
                       className: 'w-full h-full object-contain',
-                      on: { error: (e) => { if (e.currentTarget.parentElement) e.currentTarget.parentElement.textContent = '🎁'; } }
+                      on: { error: (e) => { if (e.currentTarget.parentElement) e.currentTarget.parentElement.textContent = '—'; } }
                     })
-                  : domEl('span', { className: 'text-xs', text: '🎁' })
+                  : domEl('span', { className: 'text-xs', text: '—' })
               ),
               domEl('div', { className: 'min-w-0 flex-1' },
                 r.conditionText ? domEl('div', { className: 'text-[9.5px] text-slate-400 font-medium leading-none mb-0.5', text: r.conditionText }) : null,
@@ -3287,8 +3280,4 @@ if (categoryPopover && categoryAnchor && typeof MutationObserver !== 'undefined'
     if (display !== previousDisplay) { previousDisplay = display; if (display === 'block') update(); }
   }).observe(categoryPopover, {attributes:true, attributeFilter:['style']});
   window.addEventListener('resize', update);
-}
-const dropsPopover = document.getElementById('drops-reward-tooltip');
-if (dropsPopover?.parentElement) {
-  dropsPopover.parentElement.addEventListener('pointerenter', () => fitCategoryPopover(dropsPopover, dropsPopover.parentElement));
 }

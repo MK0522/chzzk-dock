@@ -1611,7 +1611,9 @@
       const channel = document.getElementById('update-channel');
       if (!value || !channel) return;
       if (version) value.textContent = version;
-      channel.textContent = /-/.test(value.textContent.trim().split('+')[0]) ? '베타' : '안정';
+      const prerelease = /-/.test(value.textContent.trim().split('+')[0]);
+      channel.dataset.channel = prerelease ? 'beta' : 'stable';
+      channel.textContent = prerelease ? '베타' : '안정';
       channel.hidden = false;
     }
 
@@ -2654,50 +2656,29 @@
       if (!dropdown) return;
       const seq = ++categorySearchSeq;
       const favs = (categoryFavoritesList || []).map(normalizeCategoryItem);
-      const input = document.getElementById('category-search');
       const currentId = document.getElementById('category-id')?.value;
-      const currentName = input?.value.trim();
-      const currentType = document.getElementById('category-type')?.value || 'ETC';
+      const currentName = document.getElementById('category-search')?.value.trim();
       const seenIds = new Set(favs.flatMap(f => [f.id, f.name]));
+      if (currentId) {
+        seenIds.add(currentId);
+        if (currentName) seenIds.add(currentName);
+      }
       const nodes = [];
       const missingStatTargets = [];
 
-      const noneRow = domEl('div', {
-        className: 'category-item flex items-center justify-between',
-        attrs: {
-          'data-type': '',
-          'data-id': '',
-          'data-value': '',
-          'data-drops': ''
-        },
+      const noneRow = domEl('button', {
+        type: 'button',
+        className: 'category-item category-clear-row',
+        text: '카테고리 지우기',
+        attrs: { 'data-type': '', 'data-id': '', 'data-value': '', 'data-drops': '' },
         on: { click: () => selectCategoryItem(noneRow) }
-      },
-        domEl('div', { className: 'flex items-center gap-2 min-w-0 flex-1' },
-          domEl('div', { className: 'w-6 h-6 rounded bg-chzzk-border flex items-center justify-center text-[10px] text-chzzk-muted flex-shrink-0', text: '🚫' }),
-          domEl('div', { className: 'min-w-0 flex-1' },
-            domEl('div', { className: 'flex items-center gap-1.5' },
-              domEl('span', { className: 'text-slate-300 text-xs font-medium truncate', text: '없음' })
-            ),
-            domEl('div', { className: 'text-[9px] text-chzzk-muted', text: '카테고리 미지정' })
-          )
-        )
-      );
-      function pickerRow({id, name, type, poster}, favorite) {
+      });
+      const favoriteRows = favs.filter(f => f.id !== currentId).map(({id, name, type, poster}) => {
         const src = poster || resolveCategoryPoster(id, name) || (id === 'talk' ? TALK_POSTER_URL : '');
         const stats = getCategoryStats(id, livePopularCategories);
         if (!stats && id && type) missingStatTargets.push(type + ':' + id);
-        return createCategoryRowEl(type, id, name, src, null, favorite, stats);
-      }
-
-      if (currentId && currentName) {
-        seenIds.add(currentId);
-        seenIds.add(currentName);
-        const selected = favs.find(f => f.id === currentId);
-        const row = pickerRow({id: currentId, name: currentName, type: currentType, poster: selected?.poster}, !!selected);
-        row.classList.add('category-current');
-        nodes.push(row);
-      }
-      const favoriteRows = favs.filter(f => f.id !== currentId).map(f => pickerRow(f, true));
+        return createCategoryRowEl(type, id, name, src, null, true, stats);
+      });
       if (favoriteRows.length) {
         nodes.push(domEl('div', {className: 'category-picker-heading', text: '즐겨찾기'}), ...favoriteRows);
       }
@@ -2726,8 +2707,9 @@
       }
 
       // 드롭스 진행 중 목록 (백엔드 /chzzkdock/drops/campaigns에서 정제·중복 제거된 목록 직접 렌더링)
-      if (Array.isArray(dropsList) && dropsList.length > 0) {
-        const dropRows = dropsList.map(d => {
+      const otherDrops = Array.isArray(dropsList) ? dropsList.filter(d => d.categoryId !== currentId) : [];
+      if (otherDrops.length) {
+        const dropRows = otherDrops.map(d => {
           const dropPoster = d.posterImageUrl || resolveCategoryPoster(d.categoryId, d.categoryValue, popList, dropsList);
           const stats = getCategoryStats(d.categoryId, popList);
           if (!stats && d.categoryId) {
@@ -2735,7 +2717,7 @@
           }
           return createCategoryRowEl(d.categoryType || 'GAME', d.categoryId, d.categoryValue, dropPoster, d.campaignNo || null, isCategoryFavorite(d.categoryId || d.categoryValue), stats);
         });
-        nodes.push(...createCategorySectionNodes('drops', '🎁', '드롭스 진행 중', 'text-emerald-400', dropRows, String(dropsList.length)));
+        nodes.push(...createCategorySectionNodes('drops', '🎁', '드롭스 진행 중', 'text-emerald-400', dropRows, String(otherDrops.length)));
       }
 
       nodes.forEach(node => dropdown.appendChild(node));

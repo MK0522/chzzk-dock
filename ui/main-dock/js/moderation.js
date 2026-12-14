@@ -559,11 +559,9 @@ function syncPauseAlertButtonUI() {
   if (isRemoteAlertPaused) {
     if (iconEl) iconEl.textContent = '▶️';
     if (textEl) textEl.textContent = '알림 재개';
-    if (btnEl) btnEl.className = 'py-2 px-2 rounded-xl bg-amber-950/60 hover:bg-amber-900/80 border border-amber-600/50 text-amber-300 font-bold text-xs transition-colors cursor-pointer flex items-center justify-center gap-1.5 shadow-md';
   } else {
     if (iconEl) iconEl.textContent = '⏸️';
     if (textEl) textEl.textContent = '알림 정지';
-    if (btnEl) btnEl.className = 'py-2 px-2 rounded-xl bg-[#1E1936] hover:bg-[#28214A] border border-[#5C3BFF]/40 text-[#C4B5FD] font-bold text-xs transition-colors cursor-pointer flex items-center justify-center gap-1.5';
   }
 }
 
