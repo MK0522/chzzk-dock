@@ -1907,6 +1907,12 @@ SOFTWARE.</div>
   </div>
 
   <!-- 공통 확인 창 -->
+  <template id="notice-icon-party-exit">
+    <svg class="party-exit-notice-icon" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" focusable="false">
+      <circle cx="10" cy="10" r="8" />
+      <rect x="7.25" y="7.25" width="5.5" height="5.5" rx="1.25" fill="currentColor" stroke="none" />
+    </svg>
+  </template>
   <div id="modal-custom-confirm" class="fixed inset-0 bg-black/25 z-[9999] flex items-center justify-center p-3 hidden" onclick="if(event.target===this) window.__resolveConfirmModal(false)">
     <div role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title" aria-describedby="confirm-modal-message confirm-modal-submessage" class="unified-notice-dialog bg-[#131B26] border border-[#2A3B54] rounded-xl max-w-[290px] w-full p-3 shadow-[0_14px_40px_rgba(0,0,0,0.78)] space-y-2.5" onclick="event.stopPropagation()">
       <div class="unified-notice-header flex items-center justify-between border-b border-[#1E2738] pb-2">
