@@ -41,21 +41,22 @@
       if (scroller) scroller.scrollTop = 0;
     }
   }, true);
+  var images = typeof DEMO_IMAGES === 'undefined' ? {} : DEMO_IMAGES;
   var CH = 'dummy0000channel';
   var CATS = [
-    { categoryId: 'talk', categoryType: 'ETC', categoryValue: 'talk', posterImageUrl: '' },
+    { categoryId: 'talk', categoryType: 'ETC', categoryValue: 'talk', posterImageUrl: images.talk || '' },
     { categoryId: 'sample_game_a', categoryType: 'GAME', categoryValue: '샘플 게임 A', posterImageUrl: '' },
     { categoryId: 'sample_game_b', categoryType: 'GAME', categoryValue: '샘플 게임 B', posterImageUrl: '' },
     { categoryId: 'sample_music', categoryType: 'ETC', categoryValue: '샘플 음악', posterImageUrl: '' }
   ];
   var S = {
     sessions: [
-      { index: 0, channelId: CH, channel_id: CH, nickname: '띵판A', channel_name: '띵판A', active: true, expired: false, profile_image_url: '' },
+      { index: 0, channelId: CH, channel_id: CH, nickname: '띵판', channel_name: '띵판', active: true, expired: false, profile_image_url: images.profile || '' },
       { index: 1, channelId: 'dummy0001channel', channel_id: 'dummy0001channel', nickname: '띵판B', channel_name: '띵판B', active: false, expired: false, profile_image_url: '' }
     ],
     broadcast: {
       defaultLiveTitle: '금요일 합방 · 협동 게임 한 판',
-      category: { categoryId: 'talk', categoryType: 'ETC', categoryValue: 'talk' },
+      category: CATS[0],
       tags: ['합방', '협동게임'], adult: false, clipActive: true, paidPromotion: false,
       replayPublishType: 'ALL', krOnlyViewing: false
     },
@@ -113,13 +114,14 @@
   }
   window.__demoImageUrl = function (value) {
     if (!value) return '';
+    if (value === images.profile || value === images.talk) return value;
     var a = account();
     return (value === a.pendingImage || value === a.broadcast.defaultThumbnailImageUrl) && /^data:image\/jpeg;base64,/.test(value) ? value : '';
   };
   function cur() { return S.sessions.find(function (s) { return s.active; }) || S.sessions[0]; }
   function boot() {
     var c = cur();
-    return { loggedIn: true, channelId: c.channelId, nickname: c.nickname, profileImageUrl: '',
+    return { loggedIn: true, channelId: c.channelId, nickname: c.nickname, profileImageUrl: c.profile_image_url,
       config: { nid_aut: 'demo', nid_ses: 'demo', port: 8081 }, sessions: S.sessions };
   }
 

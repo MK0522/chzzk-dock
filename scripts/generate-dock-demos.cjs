@@ -14,6 +14,10 @@ function source(name) {
 const shim = fs.readFileSync(path.join(root, 'dock-demo-fixture.js'), 'utf8');
 const chat = fs.readFileSync(path.join(root, 'dock-demo-chat.js'), 'utf8');
 const policy = "default-src 'none'; connect-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; form-action 'none'; base-uri 'none'; object-src 'none'";
+function demoAsset(name, mime) {
+  return 'data:' + mime + ';base64,' + fs.readFileSync(path.join(root, '../images', name)).toString('base64');
+}
+const images = { profile: demoAsset('demo-channel-profile.jpg', 'image/jpeg'), talk: demoAsset('demo-category-talk.png', 'image/png') };
 function script(js) { return '<script>' + js.replace(/<\/script/gi, '<\\/script') + '</script>'; }
 function build(kind) {
   let html = source('ui/' + kind + '-dock/index.html');
@@ -33,7 +37,7 @@ function build(kind) {
       js = js.replace(/showToast\([^\r\n]*치지직에 반영[^\r\n]*\);/, "showToast('썸네일 준비 완료', 'success', '상단 [적용]을 누르면 현재 체험 계정에 저장돼요. 외부 전송은 하지 않아요.');");
     }
     return script(js);
-  }).replace('<head>', () => '<head>\n<meta http-equiv="Content-Security-Policy" content="' + policy + '">\n' + script('const DEMO_APP_VERSION = ' + JSON.stringify(version) + ';\n' + shim) + (kind === 'stats' ? '' : script(chat)));
+  }).replace('<head>', () => '<head>\n<meta http-equiv="Content-Security-Policy" content="' + policy + '">\n' + script('const DEMO_APP_VERSION = ' + JSON.stringify(version) + ';\nconst DEMO_IMAGES = ' + JSON.stringify(kind === 'main' ? images : {}) + ';\n' + shim) + (kind === 'stats' ? '' : script(chat)));
   if (/\{\{(?:OVERLAY_MANAGER|APP_VERSION)\}\}/.test(html)) throw new Error('Unresolved template in ' + kind);
   // Mini cannot set 5 minutes, but must display that valid main-dock choice.
   if (kind === 'mini') html = html.replace(/(<select id="select-slow"[\s\S]*?)(<\/select>)/, '$1<option value="300" disabled hidden>5분</option>$2');
