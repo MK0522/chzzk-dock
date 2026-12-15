@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -298,20 +299,6 @@ func OpenLogDir() error {
 	return openLogFolder(GetLogDir())
 }
 
-func OpenRemoteLogDir() error {
-	remoteLog.Lock()
-	failed := remoteLog.failed
-	remoteLog.Unlock()
-	if failed {
-		return fmt.Errorf("리모컨 로그 저장 실패")
-	}
-	dir := filepath.Join(GetLogDir(), "remote")
-	if _, err := os.Stat(filepath.Join(dir, "remote.log")); err != nil {
-		return err
-	}
-	return openLogFolder(dir)
-}
-
 func openLogFolder(dir string) error {
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return err
@@ -324,36 +311,42 @@ func openLogFolder(dir string) error {
 	return nil
 }
 
-// ViewLogsInNotepad: 메모리에 저장된 로그를 임시 파일로 작성 후 메모장(notepad.exe)으로 열람
-func ViewLogsInNotepad() error {
-	logText := appLogger.GetLogsText()
-	tempDir := os.TempDir()
-	logPath := filepath.Join(tempDir, "chzzk_dock_current_logs.txt")
+// diagnosticSnapshot은 열람용 사본만 가린다. 세션 기록과 기존 진단 리포트는 그대로 둔다.
+func (m *MemoryLogger) diagnosticSnapshot() string {
+	const limit = 500
+	m.mu.RLock()
+	entries := append([]LogEntry(nil), m.entries[max(0, len(m.entries)-limit):]...)
+	m.mu.RUnlock()
 
-	if err := os.WriteFile(logPath, []byte(logText), 0644); err != nil {
-		LogError("임시 로그 파일 생성 실패: %v", err)
-		return err
+	var text strings.Builder
+	for _, entry := range entries {
+		fmt.Fprintf(&text, "[%s] [%-5s] %s\n", entry.Timestamp.Format("2006-01-02 15:04:05"), entry.Level, redactDiagnosticMessage(entry))
 	}
-
-	cmd := exec.Command("notepad.exe", logPath)
-	if err := cmd.Start(); err != nil {
-		LogError("메모장 실행 실패: %v", err)
-		return err
-	}
-	_ = cmd.Process.Release()
-	return nil
+	return text.String()
 }
 
-// CopyLogsToClipboard: 진단 리포트 전체를 클립보드에 복사
-func CopyLogsToClipboard() error {
-	logText := appLogger.GetLogsText()
-	if err := SetClipboardText(logText); err != nil {
-		LogError("클립보드 복사 실패: %v", err)
-		return err
+// 일부 응답은 문자열 중간에서 잘리므로 필드 단위 파싱 대신 해당 지점부터 숨긴다.
+var diagnosticPrivateTail = regexp.MustCompile(
+	`(?i)[\r\n{]|(?:https?|wss?|rtmps?)://|[a-z]:[\\/]|\\\\|[?&][\w.-]+=|스트리머\s*['"]|스트림\s*키|채널\s*ID|초대\s*링크` +
+		`|\b(?:body|raw|msg|headers?|authorization|cookie|nid_aut|nid_ses|bearer|password|signature|(?:client[-_ ]?)?secret)\b` +
+		`|\b(?:[\w-]*token(?:id)?|(?:user|session|request)[-_ ]?id|channel[-_ ]?name|(?:api|stream)[-_ ]?key|invite(?:code|link|url)?|overlay[-_ ]?url)\b` +
+		`|(?:Broadcast PUT failed \(status \d+\)|단축키 ad-timeline 조회 실패|\[AdHUD\] 폴링 실패)[: (]`)
+
+var diagnosticIdentifier = regexp.MustCompile(
+	`(?i)\b(?:channel(?:[ _-]?id)?|cid|(?:party|member|setting)no)\s*[:=]\s*[^, )]+|[\w.%+\-]+@[\w.\-]+|\b[a-f0-9]{24,}\b`)
+
+func redactDiagnosticMessage(entry LogEntry) string {
+	message := entry.Message
+	// 로그인·웹뷰 하위 프로세스의 원문은 형식을 보장할 수 없다.
+	if strings.HasPrefix(message, "[Subprocess] ") || (entry.Level == LevelWarn && strings.HasPrefix(message, "[Watchdog] ")) {
+		category, _, _ := strings.Cut(message, " ")
+		return category + " [외부 출력 생략]"
 	}
-	LogInfo("진단 리포트 클립보드 복사 완료 (%d bytes)", len(logText))
-	if GlobalTray != nil {
-		GlobalTray.ShowNotification("CHZZK OBS Dock", "시스템 진단 리포트가 클립보드에 복사되었습니다.\n(개발자에게 그대로 붙여넣기 하시면 됩니다.)")
+	if len(message) > 1024 {
+		return "[긴 메시지 생략]"
 	}
-	return nil
+	if at := diagnosticPrivateTail.FindStringIndex(message); at != nil {
+		message = message[:at[0]] + "[가림]"
+	}
+	return diagnosticIdentifier.ReplaceAllString(message, "[가림]")
 }

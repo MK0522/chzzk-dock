@@ -1,0 +1,48 @@
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+html { color-scheme: dark; }
+body {
+  display: grid; grid-template-rows: auto minmax(0, 1fr);
+  color: var(--dock-ink); background: var(--dock-panel);
+  font: 13px/1.5 "Pretendard", system-ui, "맑은 고딕", sans-serif;
+}
+button {
+  color: inherit; font: inherit; background: transparent;
+  border: 1px solid transparent; cursor: pointer;
+}
+button:disabled { color: var(--dock-muted); cursor: not-allowed; }
+button:enabled:hover { background: var(--dock-hover); }
+:focus-visible { outline: 2px solid var(--dock-accent); outline-offset: -2px; }
+
+.window-bar {
+  display: flex; align-items: stretch; justify-content: space-between;
+  min-height: 36px; border-bottom: 1px solid var(--dock-line);
+  user-select: none; touch-action: none;
+}
+h1 { align-self: center; margin: 0; padding-inline: 12px; font-size: 13px; font-weight: 650; }
+.window-buttons { display: flex; flex: none; }
+.window-buttons button { display: grid; place-items: center; width: 42px; padding: 0; }
+.window-buttons svg {
+  width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round;
+}
+.window-buttons [data-window="close"]:hover { background: #ab2737; color: #fff; }
+
+main {
+  display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 8px;
+  min-width: 0; padding: 10px;
+}
+pre {
+  min-width: 0; margin: 0; overflow: auto; overscroll-behavior: contain;
+  padding: 9px; background: var(--dock-canvas); border: 1px solid var(--dock-line); border-radius: 8px;
+  font: 12px/1.6 Consolas, "맑은 고딕", monospace; scrollbar-color: var(--dock-muted) transparent;
+  white-space: pre-wrap; overflow-wrap: anywhere; user-select: text;
+}
+footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
+footer p { margin: 0; color: var(--dock-muted); font-size: 11px; }
+.log-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-inline-start: auto; }
+.log-actions button {
+  min-height: 32px; padding: 0 8px; white-space: nowrap;
+  border-color: var(--dock-line); border-radius: 6px; font-size: 12px; font-weight: 600;
+}
+.log-actions [data-action="copy"]:enabled { color: var(--dock-accent); }

@@ -739,8 +739,9 @@ html body #remote-panel {
 #remote-alert-state { margin-right:auto; color:#1de9af; font-size:11px; }
 #remote-alert-state.paused { color:#ffc76c; }
 .remote-tools .remote-official-btn { font-size:11px; color:#bfd1e4; }
-#remote-liquid-tabs { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); flex-shrink:0; border-radius:10px; }
-#remote-liquid-tabs .liquid-tab-btn { font-size:12px; padding:6px 0; }
+#remote-liquid-tabs { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); flex-shrink:0; border-bottom:1px solid var(--dock-line); }
+#remote-liquid-tabs .liquid-tab-btn { transition:none; font-size:13px; height:36px; padding:0; border-radius:6px 6px 0 0; }
+#remote-liquid-tabs .liquid-tab-btn.active { color:var(--dock-ink) !important; box-shadow:inset 0 -2px var(--dock-mint); }
 #remote-panel .liquid-tab-group,
 #remote-panel #filter-color-popover,
 #remote-panel :is(#remote-feed-list > .text-center, #remote-mission-active-list > .border, #remote-mission-completed-list > .border),
@@ -764,30 +765,46 @@ html body #remote-panel {
 #remote-panel #filter-color-target-label { color: var(--dock-ink) !important; }
 #remote-panel #remote-vol-drawer { background: var(--dock-canvas) !important; border-color: var(--dock-line) !important; }
 #remote-vol-drawer .vol-range { background: var(--dock-line) !important; }
-#remote-liquid-tabs .liquid-pill { border-radius:7px; box-shadow:none; }
-#remote-panel .remote-filter-chip { min-height:26px; }
 #remote-panel .remote-feed-card button { min-height:27px; font-size:11px; padding-inline:10px; border-radius:6px; }
 #remote-panel .remote-feed-card .break-words { font-size:12px; background:transparent; padding:2px 0; }
 #remote-panel :is(button, input[type=range]):disabled { opacity:.5; cursor:not-allowed; }
-#remote-panel .remote-controls { display: flex; flex: none; align-items: center; flex-wrap: wrap; gap: 6px; padding-top: 8px; border-top: 1px solid var(--dock-line); }
-#remote-panel .remote-controls button {
-  display: inline-flex;
+.remote-controls {
+  --keyline: color-mix(in srgb, var(--dock-muted) 24%, var(--dock-line));
+  display: grid;
+  grid-template-columns: repeat(3, minmax(max-content, 1fr));
+  flex: none;
+  gap: 9px 6px;
+  padding: 10px;
+  background: var(--dock-hover);
+  border: 1px solid var(--keyline);
+  border-radius: 10px;
+  box-shadow: 0 -4px 12px #0002;
+}
+.remote-controls strong, .remote-controls button {
+  display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 4px;
-  min-height: 34px;
-  padding: 0 9px;
+  gap: 6px;
   color: var(--dock-ink);
-  border: 1px solid transparent;
-  border-radius: 8px;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 700;
+  letter-spacing: -.035em;
   white-space: nowrap;
+}
+.remote-controls strong { grid-column: 1 / -1; line-height: 18px; }
+.remote-controls svg { width: 17px; height: 17px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.remote-controls strong svg { color:var(--dock-muted); }
+.remote-controls button {
+  justify-content: center;
+  min-height: 41px;
+  background: var(--dock-line);
+  border: 1px solid var(--keyline);
+  border-radius: 7px;
   cursor: pointer;
 }
-#remote-panel .remote-controls .remote-action { background: var(--dock-panel); border-color: var(--dock-line); }
-#remote-panel .remote-controls button:enabled:hover { background: var(--dock-hover); }
-#remote-panel #btn-remote-vol-open { margin-inline-start: auto; color: var(--dock-muted); }
+html[data-theme=light] .remote-controls { box-shadow:0 -4px 12px #22344a0c; }
+html[data-theme=light] .remote-controls button { background:var(--dock-panel); }
+#btn-remote-skip svg { color:var(--dock-mint); }
+.remote-controls button:enabled:hover { border-color:var(--dock-muted); }
 #remote-panel #btn-remote-pause-alert[aria-pressed=true] { color:#ffc76c; border-color:#946836; background:#352718; }
 #remote-panel button:active,.gift button:active { scale:.96; }
 .remote-empty { padding:38px 5px; text-align:center; color:#b9c8dc; font-size:12px; }
@@ -836,10 +853,19 @@ html[data-theme=light] .remote-gift button:first-of-type{background:#007457;colo
 @media (prefers-reduced-motion: reduce) {
   #remote-panel .remote-fresh::after, .remote-gift { animation: none; }
 }
+#remote-filter-bar { grid-template-columns:repeat(5, minmax(max-content, 1fr)); }
+@container remote (max-width: 350px) {
+  .remote-controls { grid-template-columns: 1fr 1.2fr .8fr; padding: 8px; gap: 7px 4px; }
+  .remote-controls button { min-height: 39px; font-size: 12px; gap: 4px; }
+  .remote-controls svg { width:15px; height:15px; }
+  #remote-panel .remote-filter-chip { font-size:11px; gap:3px; letter-spacing:-.045em; }
+}
 @container remote (max-width: 285px) {
-  #remote-panel .remote-controls { gap: 4px; }
-  #remote-panel .remote-controls button { padding-inline: 5px; font-size: 10.5px; }
-  #remote-filter-bar { grid-template-columns: 1.07fr .88fr .88fr .88fr 1.29fr; }
+  .remote-controls { padding: 6px; }
+  .remote-controls button { font-size:11px; gap:3px; }
+  .remote-controls button svg { width:13px; height:13px; }
+  #remote-panel .remote-filter-chip { font-size:10.5px; gap:2px; padding-inline:1px; }
+  #remote-filter-bar { gap: 2px; }
   #remote-panel .remote-tools:first-child { gap: 3px; white-space: nowrap; letter-spacing: -.03em; }
   #remote-panel #remote-alert-state { padding-inline: 3px; font-size: 10px; }
   #remote-panel .remote-feed-card:has(.msg-badge-accent) > div:first-child { flex-wrap: wrap; row-gap: 4px; }
@@ -847,14 +873,30 @@ html[data-theme=light] .remote-gift button:first-of-type{background:#007457;colo
   #remote-panel .remote-feed-card > div:first-child > div:has(.msg-tag-accent) { margin-inline-start: auto; }
 }
 @container remote (max-width: 238px) {
-  #remote-panel .remote-controls button > span[aria-hidden="true"] { display: none; }
-  #remote-panel .remote-filter-chip { padding-inline: 0; font-size: 10px; letter-spacing: -.04em; }
+  .remote-controls button svg { display: none; }
+  #remote-filter-bar { grid-template-columns:1.18fr .88fr .88fr .88fr 1.5fr; }
+  #remote-panel .remote-filter-chip { flex-direction:column; font-size:10.5px; border-radius:9px; padding:4px 1px; }
   #remote-panel .remote-feed-card button { padding-inline: 5px; }
   #remote-panel .remote-tools:first-child button { min-width: 24px; height: 24px; }
   #remote-panel .remote-tools:first-child strong { font-size: 13px !important; }
   #remote-panel .remote-official-btn { padding-inline: 3px; font-size: 10px; }
   #remote-panel .remote-feed-card[data-feed-cat="FOLLOW"] > div { display: grid; grid-template-columns: auto minmax(0, 1fr); row-gap: 0; }
   #remote-panel .remote-feed-card[data-feed-cat="FOLLOW"] > div > :last-child { grid-column: 2; white-space: normal; }
+}
+@container remote (max-width: 210px) {
+  .remote-controls { padding:4px; }
+  .remote-controls button { min-width:0; font-size:10.5px; white-space:normal; word-break:keep-all; letter-spacing:-.04em; }
+  #remote-panel .remote-tools:first-child { height:auto; flex-wrap:wrap; padding:6px 0 !important; }
+  #remote-panel .remote-tools:first-child strong { margin-right:auto; }
+  #remote-panel #remote-alert-state { order:1; flex:0 0 100%; text-align:center; }
+}
+@container remote (max-width: 182px) {
+  #remote-filter-bar:not(.hidden) { display:flex; flex-wrap:wrap; }
+  #remote-panel .remote-filter-chip { flex:1 0 29%; flex-direction:row; padding:3px 2px; }
+  #remote-panel .remote-tools:first-child { gap:2px; justify-content:center; }
+  #remote-panel .remote-tools:first-child strong { font-size:11px !important; }
+  #remote-panel .remote-tools:first-child button { min-width:21px; }
+  #remote-panel .remote-official-btn { padding-inline:1px; }
 }
 
 .remote-official-btn {
@@ -882,23 +924,46 @@ html[data-theme="light"] .remote-official-btn:hover {
 }
 
 .remote-filter-chip {
-  padding: 4px 2px;
-  border-radius: 7px;
-  font-size: 10.5px;
-  font-weight: 700;
-  text-align: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 30px;
+  padding-inline: 3px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
-  transition: all 0.15s ease;
   border: 1px solid var(--dock-line);
   background: var(--dock-canvas);
   color: var(--dock-muted);
   user-select: none;
 }
-.remote-filter-chip:hover:not(.on) {
-  color: var(--dock-ink);
-  border-color: var(--dock-muted);
+#remote-panel .remote-filter-chip:not(.on) { color: var(--dock-muted) !important; }
+.remote-filter-chip.on {
+  background: var(--dock-selected);
+  border-color: var(--dock-ring);
+  color: var(--dock-mint);
 }
+.remote-filter-chip span {
+  display: grid;
+  place-items: center;
+  width: 1.08em;
+  height: 1.08em;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+.remote-filter-chip.on span { background: currentColor; }
+.remote-filter-chip.on span::before {
+  content: "";
+  width: .61em;
+  height: .34em;
+  border: solid var(--dock-panel);
+  border-width: 0 0 1.8px 1.8px;
+  transform: translateY(-.08em) rotate(-45deg);
+}
+#remote-panel .remote-filter-chip:hover { border-color: var(--dock-muted) !important; }
 
 .vol-backdrop {
   position: absolute;
@@ -1550,6 +1615,39 @@ html[data-theme] #main-header-row .dock-header-tools > button:hover,
   white-space: nowrap;
 }
 #channel-popover-menu { right: 0; width: min(256px, 100%); background: var(--dock-panel); border-color: var(--dock-line); }
+#channel-popover-menu .channel-session-card {
+  background: var(--dock-canvas);
+  border-color: var(--dock-line);
+}
+#channel-popover-menu .channel-session-card:hover { background: var(--dock-hover); }
+#channel-popover-menu .channel-session-card.is-current {
+  border-color: color-mix(in srgb, var(--dock-accent) 42%, var(--dock-line));
+}
+#channel-popover-menu .channel-session-avatar:not(img) { background: var(--dock-hover) !important; }
+#channel-popover-menu .channel-session-name { color: var(--dock-ink); }
+#channel-popover-menu .channel-session-meta { color: var(--dock-muted); }
+#channel-popover-menu .channel-session-badge {
+  --badge-ink: var(--dock-accent);
+  color: var(--badge-ink);
+  background: color-mix(in srgb, var(--badge-ink) 10%, var(--dock-canvas));
+  border-color: color-mix(in srgb, var(--badge-ink) 35%, var(--dock-line));
+}
+#channel-popover-menu .channel-session-badge.is-expired { --badge-ink: var(--dock-warning); }
+#channel-popover-menu .channel-session-action {
+  background: var(--dock-canvas);
+  color: var(--dock-muted);
+  border-color: var(--dock-line);
+}
+#channel-popover-menu .channel-session-action:hover {
+  background: var(--dock-hover);
+  color: var(--dock-ink);
+  border-color: var(--dock-muted);
+}
+#channel-popover-menu .channel-session-action.is-destructive:hover {
+  background: color-mix(in srgb, var(--dock-error) 10%, var(--dock-canvas));
+  color: var(--dock-error);
+  border-color: var(--dock-error);
+}
 .dock-channel-status {
   flex-wrap: wrap;
   justify-content: flex-end;
@@ -3946,7 +4044,7 @@ html:root :is(#category-dropdown, #popover-replay-menu, #drops-reward-tooltip, #
 :is(#modal-preset-load, #modal-donation-board, #modal-updater) button.rounded-lg:not(.bg-transparent),
 #modal-preset-load > div > div:last-child button,
 #preset-load-list .preset-secondary,
-#channel-popover-menu button.border, #board-preset-chips button,
+#board-preset-chips button,
 :is(#modal-custom-confirm,#party-dist-confirm-overlay) .unified-notice-cancel-btn {
   background: var(--dock-hover) !important;
   color: var(--dock-ink) !important;
@@ -4049,21 +4147,11 @@ body :is(#settings-panel, #party-panel) input:checked + .toggle-slider:before {
   transform: translateX(16px);
 }
 
-html body #remote-panel .remote-filter-chip.on {
-  background: var(--dock-hover) !important;
-  border-color: var(--dock-line) !important;
-  color: var(--dock-ink) !important;
-}
-
-html body :is(#remote-liquid-tabs .active, #settings-nav .active) {
+html body #settings-nav .active {
   background: color-mix(in srgb, var(--dock-accent) 10%, var(--dock-panel)) !important;
   color: var(--dock-accent) !important;
   border-radius: 8px !important;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dock-accent) 48%, var(--dock-line)) !important;
-}
-
-body #remote-liquid-tabs .liquid-pill {
-  display: none;
 }
 
 body :is(#settings-panel, #remote-panel) :focus-visible {

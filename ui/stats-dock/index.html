@@ -1,8 +1,9 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="ko" class="stats-dock">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script>try{document.documentElement.setAttribute('data-theme',localStorage.getItem('chzzk_theme_mode')==='light'?'light':'dark');}catch(_){}</script>
   <title>OBS 실시간 방송 통계 대시보드 (Stream Stats Dock)</title>
   <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -10,13 +11,12 @@
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/ui/shared/tailwind.css" />
   <link rel="stylesheet" href="/ui/shared/theme.css" />
-  <script>try{document.documentElement.setAttribute('data-theme',localStorage.getItem('chzzk_theme_mode')==='light'?'light':'dark');}catch(_){}</script>
   <script src="/ui/shared/api.js"></script>
   <style>
+    html.stats-dock, html.stats-dock body { background: var(--dock-canvas) !important; }
     body {
       container-type: inline-size;
-      background-color: var(--dock-bg);
-      color: var(--dock-text);
+      color: var(--dock-ink);
       user-select: none;
       -webkit-user-select: none;
       font-feature-settings: "tnum" 1;
@@ -35,21 +35,21 @@
       border-radius: 9999px;
       font-size: 11px;
       font-weight: 600;
-      border: 1px solid #30363D;
-      background-color: var(--dock-surface);
-      color: var(--dock-sub);
+      border: 1px solid var(--dock-line);
+      background-color: var(--dock-panel);
+      color: var(--dock-muted);
       cursor: pointer;
       transition: all 0.15s ease;
     }
     .stats-detail-toggle-btn:hover {
-      border-color: #484F58;
-      color: #E6EDF3;
+      border-color: var(--dock-muted);
+      color: var(--dock-ink);
     }
     .stats-detail-toggle-btn .toggle-dot {
       width: 6px;
       height: 6px;
       border-radius: 9999px;
-      border: 1px solid #6E7681;
+      border: 1px solid var(--dock-muted);
       background-color: transparent;
       transition: all 0.15s ease;
     }
@@ -72,9 +72,10 @@
       border-color: #FB7185;
     }
     ::-webkit-scrollbar { width: 5px; height: 5px; }
-    ::-webkit-scrollbar-track { background: #0D1117; }
-    ::-webkit-scrollbar-thumb { background: #21262D; border-radius: 3px; }
-    ::-webkit-scrollbar-thumb:hover { background: #30363D; }
+    html.stats-dock, html.stats-dock body { scrollbar-color: var(--dock-line) transparent; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--dock-line); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--dock-muted); }
 
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
     /* 점(dot)만 반짝이는 펄스 애니메이션 (박스는 깜빡이지 않음) */
@@ -89,6 +90,12 @@
     header { position: relative; }
     header > div:last-child, .stats-detail-header > div:last-child { margin-left: auto; }
     #stats-connection-wrap { position: static; }
+    .stats-surface { background: var(--dock-panel); border-color: var(--dock-line); }
+    .stats-rule { border-color: var(--dock-line); }
+    #btn-reset-stats:not(:hover, [class~="bg-rose-500/30"]) {
+      background-color: var(--dock-panel) !important;
+      border-color: var(--dock-line) !important;
+    }
     #stats-conn-help-popover { width: min(360px, 100%); overflow-wrap: anywhere; }
     #stats-diag-obs, #stats-diag-port, #stats-diag-state { min-width: 0; white-space: normal; overflow-wrap: anywhere; word-break: keep-all; }
     .stats-health, .stats-outputs, .stats-storage {
@@ -163,8 +170,6 @@
     html[data-theme="light"] #badge-record-status.is-live { color: #aa2144; }
     .stats-output-badge > span:first-child { width: 6px; height: 6px; border-radius: 50%; border: 1px solid currentColor; }
     .stats-output-badge.is-live > span:first-child { background: currentColor; }
-    html[data-theme="light"] .stats-detail-toggle-btn { border-color: var(--dock-line); }
-    html[data-theme="light"] .stats-detail-toggle-btn:hover { color: var(--dock-ink); }
     html[data-theme="light"] .stats-detail-toggle-btn.is-active-stream { color: #067448; border-color: #70ab8f; }
     html[data-theme="light"] .stats-detail-toggle-btn.is-active-record { color: #aa2144; border-color: #d291a2; }
     html[data-theme="light"] .stats-detail-toggle-btn.is-active-stream .toggle-dot,
@@ -188,11 +193,11 @@
     }
   </style>
 </head>
-<body class="p-2.5 sm:p-3 bg-obsBg text-obsText antialiased text-xs flex flex-col justify-start">
+<body class="p-2.5 sm:p-3 antialiased text-xs flex flex-col justify-start">
 
-  <header class="flex items-center justify-between pb-2 mb-2 border-b border-obsBorderSubtle">
+  <header class="flex items-center justify-between pb-2 mb-2 border-b stats-rule">
     <div class="flex items-center space-x-2">
-      <div id="stats-title-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-obsCard border border-obsBorder shadow-sm">
+      <div id="stats-title-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border stats-surface shadow-sm">
         <svg class="w-3.5 h-3.5 text-obsAccent shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
         </svg>
@@ -202,8 +207,8 @@
       </div>
       <div id="stats-connection-wrap" class="relative inline-flex items-center">
         <span id="stats-connection" role="status" class="text-[10px] text-obsMuted inline-flex items-center gap-1">OBS 연결 중...</span>
-        <div id="stats-conn-help-popover" role="tooltip" class="hidden absolute left-0 top-full mt-1.5 z-50 rounded-lg border border-obsBorder bg-obsCard p-3 shadow-xl text-[11px] leading-relaxed text-obsText">
-          <div class="flex items-center justify-between gap-2 pb-1.5 mb-2 border-b border-obsBorderSubtle">
+        <div id="stats-conn-help-popover" role="tooltip" class="hidden absolute left-0 top-full mt-1.5 z-50 rounded-lg border stats-surface p-3 shadow-xl text-[11px] leading-relaxed text-obsText">
+          <div class="flex items-center justify-between gap-2 pb-1.5 mb-2 border-b stats-rule">
             <span id="stats-diag-title" class="font-bold text-rose-400">OBS 연결 진단 중...</span>
             <span class="text-[9.5px] text-obsMuted shrink-0">클릭 고정</span>
           </div>
@@ -221,14 +226,14 @@
               <span id="stats-diag-state" class="text-right font-mono text-obsText whitespace-nowrap">—</span>
             </div>
           </div>
-          <div id="stats-diag-summary" class="mt-2 pt-1.5 border-t border-obsBorderSubtle text-[10.5px] text-obsText leading-snug">연결 실패 원인을 확인하고 있습니다...</div>
+          <div id="stats-diag-summary" class="mt-2 pt-1.5 border-t stats-rule text-[10.5px] text-obsText leading-snug">연결 실패 원인을 확인하고 있습니다...</div>
           <div id="stats-diag-hint" class="mt-1 text-[10px] text-obsMuted leading-snug"></div>
         </div>
       </div>
     </div>
 
     <div class="flex items-center space-x-1.5">
-      <div class="inline-flex rounded p-0.5 bg-obsBorderSubtle border border-obsBorder/60 text-[10px] font-mono">
+      <div class="inline-flex rounded p-0.5 border stats-surface text-[10px] font-mono">
         <button id="btn-mb" type="button" onclick="setUnitMode('MB')" class="px-1.5 py-0.5 rounded font-semibold text-obsBg bg-obsAccent transition-all shadow-sm cursor-pointer">
           MB
         </button>
@@ -237,7 +242,7 @@
         </button>
       </div>
 
-      <button type="button" id="btn-reset-stats" onclick="resetStatsAction()" class="flex items-center space-x-1 px-2.5 py-0.5 rounded bg-obsBorderSubtle hover:bg-rose-950/40 hover:border-rose-500/50 hover:text-rose-300 text-obsText text-[11px] font-medium border border-obsBorder/60 transition-all shadow-sm cursor-pointer active:scale-95" title="통계 지표 초기화">
+      <button type="button" id="btn-reset-stats" onclick="resetStatsAction()" class="flex items-center space-x-1 px-2.5 py-0.5 rounded hover:bg-rose-950/40 hover:border-rose-500/50 hover:text-rose-300 text-obsText text-[11px] font-medium border transition-all shadow-sm cursor-pointer active:scale-95" title="통계 지표 초기화">
         <svg class="w-3 h-3 text-obsMuted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <polyline points="23 4 23 10 17 10"></polyline>
           <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>

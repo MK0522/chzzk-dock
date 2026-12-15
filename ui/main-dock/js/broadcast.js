@@ -940,7 +940,7 @@ async function initConnection() {
         const avatarStateCls = isAvatarLive ? 'is-live' : '';
         const safeAvatar = safeHttpUrl(s.profile_image_url || '');
         const fallbackAvatar = () => domEl('div', {
-          className: `channel-session-avatar ${avatarStateCls} w-10 h-10 rounded-full bg-[#161F2E] flex items-center justify-center text-sm flex-shrink-0`,
+          className: `channel-session-avatar ${avatarStateCls} w-10 h-10 rounded-full flex items-center justify-center text-sm flex-shrink-0`,
           text: '📺'
         });
         const avatarEl = safeAvatar
@@ -953,15 +953,11 @@ async function initConnection() {
           : fallbackAvatar();
 
         const activeBadge = isActive
-          ? domEl('span', { className: 'text-[8.5px] px-1 py-0.2 rounded font-bold bg-[#00FFA3]/15 text-[#00FFA3] border border-[#00FFA3]/30', text: '사용 중' })
+          ? domEl('span', { className: 'channel-session-badge text-[8.5px] px-1 py-0.2 rounded font-bold border', text: '사용 중' })
           : null;
         const expiredBadge = isExp
-          ? domEl('span', { className: 'text-[8.5px] px-1 py-0.2 rounded font-bold bg-amber-950 text-amber-400 border border-amber-800/60', text: '⚠️ 만료됨' })
+          ? domEl('span', { className: 'channel-session-badge is-expired text-[8.5px] px-1 py-0.2 rounded font-bold border', text: '⚠️ 만료됨' })
           : null;
-
-        const cardBorderClass = isActive
-          ? 'border-[#00FFA3]/40 bg-[#161F2E]'
-          : 'border-[#2E3F58] bg-[#0E131C] hover:border-slate-500 hover:bg-[#161F2E]';
 
         const followerText = (typeof s.follower_count === 'number')
           ? `팔로워 ${s.follower_count.toLocaleString()}`
@@ -969,20 +965,20 @@ async function initConnection() {
         const channelName = s.channel_name || '치지직 채널';
 
         return domEl('div', {
-          className: `flex items-center justify-between p-1.5 rounded-lg border ${cardBorderClass} transition-colors group cursor-pointer`,
+          className: `channel-session-card ${isActive ? 'is-current' : ''} flex items-center justify-between p-1.5 rounded-lg border transition-colors group cursor-pointer`,
           on: { click: () => handleSessionCardClick(s.index, isExp, isActive) }
         },
           domEl('div', { className: 'flex items-center gap-2 min-w-0 pr-1 flex-1' },
             avatarEl,
             domEl('div', { className: 'min-w-0 flex-1' },
               domEl('div', { className: 'flex items-center gap-1' },
-                domEl('span', { className: 'text-[14px] font-bold text-slate-100 truncate', text: channelName }),
+                domEl('span', { className: 'channel-session-name text-[14px] font-bold truncate', text: channelName }),
                 activeBadge,
                 expiredBadge
               ),
-              domEl('div', { className: 'flex items-center gap-1.5 text-[10px] text-slate-400 min-w-0' },
-                followerText ? domEl('span', { className: 'text-[#00FFA3] font-semibold tabular-nums shrink-0', text: followerText }) : null,
-                (followerText && s.channel_id) ? domEl('span', { className: 'text-slate-600 shrink-0', text: '·' }) : null,
+              domEl('div', { className: 'channel-session-meta flex items-center gap-1.5 text-[10px] min-w-0' },
+                followerText ? domEl('span', { className: 'font-semibold tabular-nums shrink-0', text: followerText }) : null,
+                (followerText && s.channel_id) ? domEl('span', { className: 'shrink-0', text: '·' }) : null,
                 domEl('span', { className: 'text-[9px] font-mono truncate', text: s.channel_id || (isExp ? '재로그인 필요' : '') })
               )
             )
@@ -993,13 +989,13 @@ async function initConnection() {
           },
             s.channel_id ? domEl('button', {
               type: 'button',
-              className: 'w-6 h-6 rounded-md bg-[#161F2E] hover:bg-[#202C3F] border border-[#26374D] hover:border-[#00FFA3]/50 flex items-center justify-center text-slate-300 hover:text-[#00FFA3] transition-colors cursor-pointer',
+              className: 'channel-session-action w-6 h-6 rounded-md border flex items-center justify-center transition-colors cursor-pointer',
               title: '방송 바로가기 (브라우저)',
               on: { click: () => openExternalUrl(`https://chzzk.naver.com/live/${encodeURIComponent(s.channel_id)}`, channelName) }
             }, domEl('span', { className: 'text-xs leading-none', text: '🌐' })) : null,
             domEl('button', {
               type: 'button',
-              className: 'w-6 h-6 rounded-md bg-[#161F2E] hover:bg-rose-950/60 border border-[#26374D] hover:border-rose-500/50 flex items-center justify-center text-slate-400 hover:text-rose-400 transition-colors cursor-pointer',
+              className: 'channel-session-action is-destructive w-6 h-6 rounded-md border flex items-center justify-center transition-colors cursor-pointer',
               title: '계정 연동 해제',
               on: { click: () => removeAccountSession(s.index) }
             }, domEl('span', { className: 'text-xs leading-none', text: '🗑️' }))

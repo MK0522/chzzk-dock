@@ -489,13 +489,18 @@ func respondRawJSON(w http.ResponseWriter, data []byte) {
 	sendBytes(w, trimmed, http.StatusOK, "application/json; charset=utf-8")
 }
 
-func handleChzzkDonationDetailChatPut(w http.ResponseWriter, r *http.Request) {
+func readDonationDetailUpdate(w http.ResponseWriter, r *http.Request) (string, map[string]any, bool) {
 	cid, ok := requireDonationChannel(w, r)
-	if !ok {
-		return
-	}
 	var body map[string]any
-	if !bindJSON(w, r, &body) {
+	if !ok || !bindJSON(w, r, &body) {
+		return "", nil, false
+	}
+	return cid, body, true
+}
+
+func handleChzzkDonationDetailChatPut(w http.ResponseWriter, r *http.Request) {
+	cid, body, ok := readDonationDetailUpdate(w, r)
+	if !ok {
 		return
 	}
 
@@ -529,12 +534,8 @@ func handleChzzkDonationDetailChatPut(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleChzzkDonationDetailVideoPut(w http.ResponseWriter, r *http.Request) {
-	cid, ok := requireDonationChannel(w, r)
+	cid, body, ok := readDonationDetailUpdate(w, r)
 	if !ok {
-		return
-	}
-	var body map[string]any
-	if !bindJSON(w, r, &body) {
 		return
 	}
 
@@ -553,12 +554,8 @@ func handleChzzkDonationDetailVideoPut(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleChzzkDonationDetailMissionPut(w http.ResponseWriter, r *http.Request) {
-	cid, ok := requireDonationChannel(w, r)
+	cid, body, ok := readDonationDetailUpdate(w, r)
 	if !ok {
-		return
-	}
-	var body map[string]any
-	if !bindJSON(w, r, &body) {
 		return
 	}
 	body["channelId"] = cid
@@ -578,12 +575,8 @@ func handleChzzkDonationDetailMissionPut(w http.ResponseWriter, r *http.Request)
 }
 
 func handleChzzkDonationDetailSubscriptionPatch(w http.ResponseWriter, r *http.Request) {
-	cid, ok := requireDonationChannel(w, r)
+	cid, body, ok := readDonationDetailUpdate(w, r)
 	if !ok {
-		return
-	}
-	var body map[string]any
-	if !bindJSON(w, r, &body) {
 		return
 	}
 

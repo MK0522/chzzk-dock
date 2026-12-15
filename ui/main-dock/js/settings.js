@@ -463,6 +463,7 @@
       show_category_stats: 'toggle-category-stats',
       show_viewer_count: 'toggle-show-viewer-count',
       popup_on_start: 'toggle-popup-on-start',
+      notify_on_startup: 'toggle-startup-notify',
       notify_on_shutdown: 'toggle-shutdown-notify',
       enable_gpu: 'toggle-enable-gpu',
       external_browser_guard: 'toggle-external-browser',
