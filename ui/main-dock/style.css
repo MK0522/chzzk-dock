@@ -3041,8 +3041,8 @@ body.party-page-open :is(#main-view, #main-view *, #dock-server-offline-banner) 
 #party-panel .party-remove-button:disabled { opacity: .55; cursor: not-allowed; }
 html[data-theme="light"] #party-panel .party-remove-button:enabled:hover { color: #791f33; background: #fceaf0; }
 #party-panel .party-remove-button:focus-visible { outline: 2px solid var(--ui-action); outline-offset: -2px; }
-#party-panel .party-remove-note { padding-top: 4px; font-size: 10.5px; color: var(--ui-muted); }
-#party-panel .party-remove-note[hidden] { display: none; }
+#party-panel :is(.party-remove-note, .party-exit-note) { padding-top: 4px; font-size: 10.5px; color: var(--ui-muted); }
+#party-panel :is(.party-remove-note, .party-exit-note)[hidden] { display: none; }
 .party-page-header {
   display: flex; flex: none; align-items: center; gap: 6px; min-height: 48px;
   padding-inline: 2px; border-bottom: 1px solid var(--ui-line);

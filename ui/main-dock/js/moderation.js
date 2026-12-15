@@ -1658,6 +1658,27 @@ function partyCanStart(data, channel) {
 
 let partyStartInFlight = false;
 let partyRemoveInFlight = false;
+let partyEndInFlight = false;
+
+function syncPartyExitButton() {
+  const button = document.getElementById('btn-party-exit');
+  if (!button) return;
+  const party = currentPartyInfo;
+  const status = partyStatusCode(party);
+  let reason = '';
+  if (partyHostForChannel(party, userChannelId) && status && status !== 'WAITING') {
+    const native = typeof nativePartyDonation === 'undefined' ? null : nativePartyDonation;
+    reason = native?.endBlockReason?.(party, userChannelId) ?? '파티 후원 상태를 확인한 뒤 종료할 수 있습니다.';
+  }
+  button.disabled = partyEndInFlight || !!reason;
+  const note = document.getElementById('party-exit-lock-note');
+  if (note) {
+    note.textContent = reason;
+    note.hidden = !reason;
+  }
+  if (reason) button.setAttribute?.('aria-describedby', 'party-exit-lock-note');
+  else button.removeAttribute?.('aria-describedby');
+}
 
 function partyGuestCanRemove(member, channel) {
   return isPartyGuest(member, channel) && /^[a-zA-Z0-9_-]{16,64}$/.test(member.channelId) &&
@@ -1829,6 +1850,7 @@ function renderActivePartyView(data, manualRefresh = false) {
       exitBtn.textContent = '파티 나가기';
       exitBtn.onclick = leavePartySubmit;
     }
+    syncPartyExitButton();
   }
 }
 
@@ -2322,8 +2344,10 @@ async function endPartySubmit(status) {
     party.partyNo === partyNo && partyStatusCode(party) === status;
   const stillCurrent = () => userChannelId === channel && broadcastLoadSequence === session && matches(currentPartyInfo);
   const button = document.getElementById('btn-party-exit');
+  syncPartyExitButton();
   if (!status || !button || button.disabled || !stillCurrent()) return;
-  button.disabled = true;
+  partyEndInFlight = true;
+  syncPartyExitButton();
   try {
     const confirmed = await showConfirmModal({
       title: label,
@@ -2356,12 +2380,18 @@ async function endPartySubmit(status) {
       await refreshPartyStatus(false, true);
     } else {
       const err = await res.json().catch(() => ({}));
-      if (stillCurrent()) showToast(label + ' 실패', 'error', waiting ? '파티 상태를 확인한 후 다시 시도해 주세요.' : err.message || '파티 종료 실패');
+      if (stillCurrent()) {
+        showToast(label + ' 실패', 'error', waiting ? '파티 상태를 확인한 후 다시 시도해 주세요.' : err.message || '파티 종료 실패');
+        if (!waiting && (res.status === 409 || res.status === 502) && typeof nativePartyDonation !== 'undefined') {
+          nativePartyDonation.sync(currentPartyInfo, channel, true);
+        }
+      }
     }
   } catch (e) {
     if (stillCurrent()) showToast(label + ' 실패', 'error', e.message);
   } finally {
-    button.disabled = false;
+    partyEndInFlight = false;
+    syncPartyExitButton();
     const startBtn = document.getElementById('btn-party-start');
     if (startBtn) startBtn.disabled = !partyCanStart(currentPartyInfo, userChannelId) || partyStartInFlight;
   }
