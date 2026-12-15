@@ -274,7 +274,10 @@ function showNoticeModal({
   const btnContainer = document.getElementById('confirm-modal-buttons');
 
   if (elTitle) elTitle.textContent = title;
-  if (elIcon) elIcon.textContent = icon;
+  if (elIcon) {
+    if (typeof DocumentFragment !== 'undefined' && icon instanceof DocumentFragment) elIcon.replaceChildren(icon);
+    else elIcon.textContent = icon;
+  }
   if (elMsg) { elMsg.textContent = message; elMsg.classList.toggle('hidden', !message); }
   if (elSub) { elSub.textContent = submessage; elSub.classList.toggle('hidden', !submessage); }
   if (elCustom) {

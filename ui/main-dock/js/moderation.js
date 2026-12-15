@@ -2332,7 +2332,7 @@ async function endPartySubmit(status) {
       confirmText: label,
       cancelText: '닫기',
       danger: true,
-      icon: '🛑'
+      icon: document.getElementById('notice-icon-party-exit')?.content.cloneNode(true) || '🛑'
     });
     if (!confirmed || !stillCurrent()) return;
 
