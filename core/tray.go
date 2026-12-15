@@ -128,6 +128,7 @@ type MenuItem struct {
 	IconKind    string
 	Danger      bool
 	Callback    func()
+	TrayThread  bool // WebView2 창은 COM과 메시지 루프가 있는 트레이 스레드에서 연다.
 	IsSeparator bool
 	SubItems    []MenuItem
 }
