@@ -2938,7 +2938,22 @@ function maskSourceUrls(root = document) {
   for (const input of root.querySelectorAll('.source-field input[type="text"]')) setSourceVisibility(input, false);
 }
 
+function setSourceChannelAvatar(url = '') {
+  const image = document.getElementById('source-channel-avatar');
+  image.hidden = true;
+  document.getElementById('source-channel-avatar-fallback').hidden = false;
+  if (url) image.src = url;
+  else image.removeAttribute('src');
+}
+
 function initSourceUrlFields() {
+  const avatar = document.getElementById('source-channel-avatar');
+  avatar.addEventListener('load', () => {
+    if (!sourceUrlCurrent(sourceUrlSession) || !avatar.src) return;
+    avatar.hidden = false;
+    document.getElementById('source-channel-avatar-fallback').hidden = true;
+  });
+  avatar.addEventListener('error', () => setSourceChannelAvatar());
   const template = document.getElementById('source-field-actions');
   for (const row of document.querySelectorAll('#tab-content-urls .source-field')) {
     const input = row.querySelector('input');
@@ -2984,6 +2999,7 @@ function resetSourceUrls() {
   sourceUrlSession = null;
   maskSourceUrls();
   document.getElementById('source-channel-name').textContent = '';
+  setSourceChannelAvatar();
   for (const count of document.querySelectorAll('.source-count')) count.textContent = '';
   for (const input of document.querySelectorAll('.source-field input')) setSourceValue(input, '', '');
   document.querySelectorAll('#tab-content-urls .source-done').forEach(clearSourceFeedback);
@@ -3018,6 +3034,7 @@ async function fetchStreamingInfo() {
     return;
   }
   document.getElementById('source-channel-name').textContent = currentChannelName || '내';
+  setSourceChannelAvatar(safeHttpUrl(currentChannelAvatarUrl));
   populateLocalDockUrlInputs();
   // 재발급 중 다시 열면 이전 키를 먼저 가져오지 않도록 요청 완료를 기다린다.
   if (pendingStreamKey) await pendingStreamKey;
