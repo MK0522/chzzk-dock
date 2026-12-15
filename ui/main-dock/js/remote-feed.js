@@ -95,8 +95,7 @@ window.remoteLive = (() => {
       if (channel !== userChannelId) return;
       focusKey = id;
       pending.set(id, {item, time:Date.now()});
-      remoteFilterChips.DONATION = true;
-      byId('feed-filter-donation')?.classList.add('on');
+      setRemoteFilterChip('DONATION', true);
       if (activeRemoteTab !== 'all') cachedNewsFeeds = [];
       activeRemoteTab = 'all';
       if (isOpen()) switchRemoteTab('all');

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>진단 로그 · CHZZK OBS Dock</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="/ui/shared/theme.css" />
+  <link rel="stylesheet" href="/ui/diagnostic-log/style.css" />
+  <script defer src="/ui/diagnostic-log/app.js"></script>
+</head>
+<body>
+  <header class="window-bar">
+    <h1>진단 로그</h1>
+    <div class="window-buttons">
+      <button type="button" data-window="minimize" title="최소화" aria-label="최소화">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9"/></svg>
+      </button>
+      <button type="button" data-window="maximize" title="최대화" aria-label="최대화">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5h9v9h-9z"/></svg>
+        <svg viewBox="0 0 16 16" aria-hidden="true" hidden><path d="M6 5.5V3.5h6.5V10h-2M3.5 6h6.5v6.5H3.5z"/></svg>
+      </button>
+      <button type="button" data-window="close" title="닫기" aria-label="닫기">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8m0-8-8 8"/></svg>
+      </button>
+    </div>
+  </header>
+  <main>
+    <pre tabindex="0" autofocus aria-label="최근 진단 로그"></pre>
+    <footer>
+      <p role="status">로그를 불러오는 중…</p>
+      <div class="log-actions">
+        <button type="button" data-action="copy" disabled>표시된 로그 복사</button>
+        <button type="button" data-action="save" disabled>파일로 저장</button>
+        <button type="button" data-action="folder">로그 폴더 열기</button>
+      </div>
+    </footer>
+  </main>
+</body>
+</html>

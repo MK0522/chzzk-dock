@@ -852,13 +852,9 @@ html[data-theme="light"] #chzzk-floating-toolbar button.is-active {
 
 /* 통계 독(Stats) 라이트 모드 시인성 & 대비 보정 (WCAG AA) */
 html[data-theme="light"] #stats-title-badge {
-  background-color: #FFFFFF !important;
-  border-color: #CBD5E1 !important;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05) !important;
 }
 html[data-theme="light"] #stats-conn-help-popover {
-  background-color: #FFFFFF !important;
-  border-color: #CBD5E1 !important;
   color: #0F172A !important;
   box-shadow: 0 10px 25px rgba(15, 23, 42, 0.14) !important;
 }

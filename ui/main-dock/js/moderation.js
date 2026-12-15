@@ -492,10 +492,6 @@ function openRemotePanelData() {
   switchRemoteTab(activeRemoteTab || 'all');
   startRemotePolling();
   openRemoteNoticeModal();
-  requestAnimationFrame(() => {
-    const activeBtn = document.getElementById(`remote-tab-btn-${activeRemoteTab || 'all'}`);
-    moveLiquidPill('remote-liquid-tabs', activeBtn, false);
-  });
 }
 
 function toggleRemotePanel() {
@@ -517,20 +513,18 @@ if (IS_STANDALONE_REMOTE_VIEW && typeof document !== 'undefined' && typeof docum
     document.body?.classList?.add('panel-open');
     document.getElementById('btn-custom-remote-popout')?.classList?.add('hidden');
     document.getElementById('btn-close-remote-panel')?.classList?.add('hidden');
-    requestAnimationFrame(() => {
-      const activeBtn = document.getElementById(`remote-tab-btn-${activeRemoteTab || 'all'}`);
-      moveLiquidPill('remote-liquid-tabs', activeBtn, false);
-    });
   });
 }
 
 function openRemoteVolumeDrawer() {
   loadRemoteState();
+  document.getElementById('btn-remote-vol-open')?.setAttribute('aria-expanded', 'true');
   document.getElementById('remote-vol-backdrop')?.classList.add('open');
   document.getElementById('remote-vol-drawer')?.classList.add('open');
 }
 
 function closeRemoteVolumeDrawer() {
+  document.getElementById('btn-remote-vol-open')?.setAttribute('aria-expanded', 'false');
   document.getElementById('remote-vol-backdrop')?.classList.remove('open');
   document.getElementById('remote-vol-drawer')?.classList.remove('open');
 }
@@ -551,18 +545,10 @@ function syncPauseAlertButtonUI() {
     btnEl.disabled = pauseSaving;
     btnEl.setAttribute('aria-pressed', String(isRemoteAlertPaused === true));
   }
-  if (unknown) {
-    if (iconEl) iconEl.textContent = '↻';
-    if (textEl) textEl.textContent = '다시 확인';
-    return;
-  }
-  if (isRemoteAlertPaused) {
-    if (iconEl) iconEl.textContent = '▶️';
-    if (textEl) textEl.textContent = '알림 재개';
-  } else {
-    if (iconEl) iconEl.textContent = '⏸️';
-    if (textEl) textEl.textContent = '알림 정지';
-  }
+  if (textEl) textEl.textContent = unknown ? '다시 확인' : isRemoteAlertPaused ? '알림 재개' : '알림 일시정지';
+  iconEl?.setAttribute('d', unknown ? 'M3 5v6h6M3 11a9 9 0 1 1 1.7 6.3' : isRemoteAlertPaused
+    ? 'M5 10a7 7 0 0 1 14 0c0 4 2 6 2 7H3c0-1 2-3 2-7ZM10 20a2.3 2.3 0 0 0 4 0M3 4l-1 2m19-2 1 2'
+    : 'M3 3l18 18M5.5 8.5A11 11 0 0 0 5 12c0 3-2 4-2 5h14M9 4a7 7 0 0 1 10 6.5c0 1.5.2 2.4.6 3.3M10 20a2.3 2.3 0 0 0 4 0');
 }
 
 const remoteVolumeFields = {
@@ -701,7 +687,7 @@ async function skipTTS() {
 }
 
 async function togglePauseAlert() {
-  if (typeof checkLoginGuard === 'function' && !checkLoginGuard('알림 정지/재개')) return;
+  if (typeof checkLoginGuard === 'function' && !checkLoginGuard('알림 일시정지/재개')) return;
   if (pauseSaving) return;
   if (isRemoteAlertPaused == null) return loadRemoteState();
   const channel = userChannelId;
@@ -771,11 +757,16 @@ async function sendFeedCommand(item, cmd) {
   if (activeRemoteTab !== 'mission') renderRemoteFeed(cachedNewsFeeds);
 }
 
+function setRemoteFilterChip(key, enabled) {
+  remoteFilterChips[key] = enabled;
+  const btn = document.getElementById(`feed-filter-${key.toLowerCase()}`);
+  btn?.classList.toggle('on', enabled);
+  btn?.setAttribute('aria-pressed', String(enabled));
+}
+
 function toggleRemoteFilterChip(key) {
   if (!(key in remoteFilterChips)) return;
-  remoteFilterChips[key] = !remoteFilterChips[key];
-  const btn = document.getElementById(`feed-filter-${key.toLowerCase()}`);
-  if (btn) btn.classList.toggle('on', remoteFilterChips[key]);
+  setRemoteFilterChip(key, !remoteFilterChips[key]);
   fetchNewsFeed();
 }
 
@@ -888,9 +879,10 @@ function switchRemoteTab(tab) {
   activeRemoteTab = tab;
   if (tab !== 'all') closeFilterColorPopover();
   ['all', 'video', 'mission', 'party'].forEach(t => {
-    document.getElementById(`remote-tab-btn-${t}`)?.classList.toggle('active', t === tab);
+    const btn = document.getElementById(`remote-tab-btn-${t}`);
+    btn?.classList.toggle('active', t === tab);
+    btn?.setAttribute('aria-pressed', String(t === tab));
   });
-  moveLiquidPill('remote-liquid-tabs', document.getElementById(`remote-tab-btn-${tab}`), true);
 
   const filterBar = document.getElementById('remote-filter-bar');
   const feedContent = document.getElementById('remote-tab-content-feed');
@@ -994,10 +986,7 @@ async function fetchNewsFeed(silent = false) {
     cachedNewsFeeds = [];
     isFetchingNewsFeed = false;
     remoteEmpty('모든 필터가 꺼져 있습니다.', '전체 켜기', () => {
-      for (const key of Object.keys(remoteFilterChips)) {
-        remoteFilterChips[key] = true;
-        document.getElementById('feed-filter-' + key.toLowerCase())?.classList.add('on');
-      }
+      for (const key of Object.keys(remoteFilterChips)) setRemoteFilterChip(key, true);
       fetchNewsFeed();
     });
     return;
@@ -1084,10 +1073,15 @@ function renderRemoteFeed(items) {
     STREAMER_SHOP_PURCHASE: { icon: '🛍️', label: '상품구매', color: 'text-emerald-300' }
   };
 
+  const actionLayout = 'hover:border-[#1E2738] transition-colors text-xs space-y-1.5';
   container.replaceChildren(...list.map(item => {
     const ex = parseExtraJson(item);
     const fType = item.newsFeedType || '';
     const feedCat = getFeedCategoryKey(fType);
+    const card = (padding, layout, ...children) => domEl('div', {
+      className: `remote-feed-card ${padding} rounded-lg bg-[#090D13] border border-[#1A2333] ${layout}`,
+      dataset: { feedCat, feedKey: window.remoteLive?.key(item) }
+    }, ...children);
     const itemTime = item.createdDate || item.createTime || item.donationTime || ex.createdDate;
     const timeStr = formatTimeAgo(itemTime);
     const nickname = item.anonymous ? '익명의 후원자' : item.user?.nickname || '시청자';
@@ -1137,10 +1131,7 @@ function renderRemoteFeed(items) {
       const btnCls = canPostpone
         ? 'remote-ad-btn-on px-2.5 py-0.5 rounded text-[10.5px] font-bold transition-all flex-shrink-0'
         : 'remote-ad-btn-off px-2.5 py-0.5 rounded text-[10.5px] font-bold flex-shrink-0';
-      return domEl('div', {
-        className: 'remote-feed-card p-2.5 rounded-lg bg-[#090D13] border border-[#1A2333] hover:border-[#1E2738] transition-colors text-xs space-y-1.5',
-        dataset: { feedCat, feedKey: window.remoteLive?.key(item) }
-      },
+      return card('p-2.5', actionLayout,
         domEl('div', { className: 'flex items-center justify-between gap-2' },
           domEl('div', { className: 'flex items-center gap-1.5 min-w-0' },
             domEl('span', { className: 'msg-badge-accent px-1.5 py-0.5 rounded bg-[#161F2E] text-slate-300 border border-[#243044] text-[9px] font-black flex-shrink-0', text: 'AD' }),
@@ -1162,10 +1153,7 @@ function renderRemoteFeed(items) {
     }
 
     if (fType === 'FOLLOW' || fType === 'FOLLOW_CHANNEL') {
-      return domEl('div', {
-        className: 'remote-feed-card p-2 rounded-lg bg-[#090D13] border border-[#1A2333] text-xs flex items-center justify-between gap-2',
-        dataset: { feedCat, feedKey: window.remoteLive?.key(item) }
-      },
+      return card('p-2', 'text-xs flex items-center justify-between gap-2',
         domEl('div', { className: 'flex items-center gap-1.5 min-w-0' },
           domEl('span', { text: '❤️' }),
           domEl('span', { className: 'msg-tag-accent font-bold text-slate-200 truncate max-w-[140px]', text: nickname }),
@@ -1176,10 +1164,7 @@ function renderRemoteFeed(items) {
     }
 
     if (fType === 'STREAMER_SHOP_PURCHASE') {
-      return domEl('div', {
-        className: 'remote-feed-card p-2 rounded-lg bg-[#090D13] border border-[#1A2333] text-xs space-y-1',
-        dataset: { feedCat, feedKey: window.remoteLive?.key(item) }
-      },
+      return card('p-2', 'text-xs space-y-1',
         domEl('div', { className: 'flex items-center justify-between gap-2' },
           domEl('div', { className: 'flex items-center gap-1.5 min-w-0' },
             domEl('span', { text: '🛍️' }),
@@ -1200,10 +1185,7 @@ function renderRemoteFeed(items) {
     const blocked = pauseSaving || isRemoteAlertPaused !== false;
     const actionKey = String(item.newsFeedNo ?? item.donationId);
     const replayBlocked = recentReplays.has(actionKey);
-    return domEl('div', {
-      className: 'remote-feed-card p-2 rounded-lg bg-[#090D13] border border-[#1A2333] hover:border-[#1E2738] transition-colors text-xs space-y-1.5',
-      dataset: { feedCat, feedKey: window.remoteLive?.key(item) }
-    },
+    return card('p-2', actionLayout,
       domEl('div', { className: 'flex items-center justify-between gap-2' },
         domEl('div', { className: 'flex items-center gap-1.5 min-w-0' },
           domEl('span', { text: meta.icon }),
@@ -3199,7 +3181,6 @@ function openRemoteNoticeModal() {
 // 초기 로드 시 로컬 독 URL 사전 바인딩 및 물방울 탭 알약 초기화
 function syncAllVisibleLiquidPills() {
   [
-    'remote-liquid-tabs',
     'mission-sort-group',
     'settings-liquid-nav'
   ].forEach(id => {

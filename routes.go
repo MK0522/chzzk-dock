@@ -1066,6 +1066,7 @@ func handleAppSettingsGet(w http.ResponseWriter, r *http.Request) {
 		"show_category_stats":           st.ShowCategoryStats,
 		"show_viewer_count":             st.IsShowViewerCount(),
 		"popup_on_start":                st.IsPopupOnStart(),
+		"notify_on_startup":             st.IsNotifyOnStartup(),
 		"notify_on_shutdown":            st.IsNotifyOnShutdown(),
 		"enable_gpu":                    st.IsEnableGPU(),
 		"external_browser_guard":        st.IsExternalBrowserGuard(),
@@ -1217,6 +1218,9 @@ func handleAppSettingsPut(w http.ResponseWriter, r *http.Request) {
 	if v, ok := patch["popup_on_start"].(bool); ok {
 		st.SetPopupOnStart(v)
 	}
+	if v, ok := patch["notify_on_startup"].(bool); ok {
+		st.SetNotifyOnStartup(v)
+	}
 	if v, ok := patch["notify_on_shutdown"].(bool); ok {
 		st.SetNotifyOnShutdown(v)
 	}
@@ -1265,6 +1269,7 @@ func handleAppSettingsPut(w http.ResponseWriter, r *http.Request) {
 		"show_category_stats":    st.ShowCategoryStats,
 		"show_viewer_count":      st.IsShowViewerCount(),
 		"popup_on_start":         st.IsPopupOnStart(),
+		"notify_on_startup":      st.IsNotifyOnStartup(),
 		"notify_on_shutdown":     st.IsNotifyOnShutdown(),
 		"enable_gpu":             st.IsEnableGPU(),
 		"external_browser_guard": st.IsExternalBrowserGuard(),

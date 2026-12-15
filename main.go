@@ -295,6 +295,16 @@ func waitForRestartParent() bool {
 	return reopen
 }
 
+func startupNotificationMessage(port int, fallbackPort, enabled bool) string {
+	if fallbackPort {
+		return fmt.Sprintf("기본 포트 충돌로 임시 포트(%d)로 시작되었습니다.\n독 URL: http://localhost:%d", port, port)
+	}
+	if !enabled {
+		return ""
+	}
+	return fmt.Sprintf("치지직 OBS 독 서버가 시작되었습니다.\n독 URL: http://localhost:%d", port)
+}
+
 func runTray(silentMode, reopenDock bool) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
@@ -312,11 +322,7 @@ func runTray(silentMode, reopenDock bool) {
 	core.EnsureDockWindow(activeHttpPort, APP_VERSION, showWindow)
 
 	tray.StartNotificationTitle = "CHZZK OBS Dock"
-	if isFallbackPort {
-		tray.StartNotificationMsg = fmt.Sprintf("기본 포트 충돌로 임시 포트(%d)로 시작되었습니다.\n독 URL: http://localhost:%d", activeHttpPort, activeHttpPort)
-	} else {
-		tray.StartNotificationMsg = fmt.Sprintf("치지직 OBS 독 서버가 시작되었습니다.\n독 URL: http://localhost:%d", activeHttpPort)
-	}
+	tray.StartNotificationMsg = startupNotificationMessage(activeHttpPort, isFallbackPort, core.LoadSettings().IsNotifyOnStartup())
 
 	tray.MenuItems = []core.MenuItem{
 		{
@@ -343,37 +349,10 @@ func runTray(silentMode, reopenDock bool) {
 		},
 		{IsSeparator: true},
 		{
-			Label:    "진단 및 로그",
+			Label:    "진단 로그",
 			IconKind: "diag",
-			SubItems: []core.MenuItem{
-				{
-					Label: "진단 리포트 복사",
-					Callback: func() {
-						_ = core.CopyLogsToClipboard()
-					},
-				},
-				{
-					Label: "로그 확인 (메모장)",
-					Callback: func() {
-						_ = core.ViewLogsInNotepad()
-					},
-				},
-				{
-					Label: "리모컨 로그 폴더",
-					Callback: func() {
-						if err := core.OpenRemoteLogDir(); os.IsNotExist(err) {
-							tray.ShowNotification("리모컨 진단", "기록이 없습니다. 리모컨에서 문제를 재현한 뒤 다시 열어 주세요.")
-						} else if err != nil {
-							tray.ShowErrorNotification("리모컨 진단", "최근 기록을 저장하지 못했거나 로그 폴더를 열 수 없습니다.")
-						}
-					},
-				},
-				{
-					Label: "오류·크래시 폴더",
-					Callback: func() {
-						_ = core.OpenLogDir()
-					},
-				},
+			Callback: func() {
+				core.ShowDiagnosticLogWindow(activeHttpPort)
 			},
 		},
 		{IsSeparator: true},

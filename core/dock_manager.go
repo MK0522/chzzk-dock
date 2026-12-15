@@ -28,6 +28,7 @@ type AppSettings struct {
 	WatchdogDisabled     bool              `json:"watchdog_disabled,omitempty"`     // OBS 자동 종료 비활성화 여부
 	HttpPort             int               `json:"http_port"`                        // 기본 HTTP 서버 포트 (기본값: 8081)
 	PopupOnStart         *bool             `json:"popup_on_start,omitempty"`         // 프로그램 시작 시 웹뷰 팝업창 자동 열기 (기본값: false)
+	NotifyOnStartup      *bool             `json:"notify_on_startup,omitempty"`      // 정상 시작 시 Windows 알림 (기본값: true)
 	NotifyOnShutdown     *bool             `json:"notify_on_shutdown,omitempty"`     // OBS 종료/미감지로 자동 종료 시 Windows 알림 표시 (기본값: true)
 	EnableGPU            *bool             `json:"enable_gpu,omitempty"`             // 웹뷰 창 GPU 하드웨어 가속 여부 (기본값: true)
 	ExternalBrowserGuard *bool             `json:"external_browser_guard,omitempty"` // 네이버 외 외부 링크 클릭 시 기본 브라우저로 열기 (기본값: true)
@@ -100,6 +101,14 @@ func (s AppSettings) IsPopupOnStart() bool {
 
 func (s *AppSettings) SetPopupOnStart(val bool) {
 	s.PopupOnStart = &val
+}
+
+func (s AppSettings) IsNotifyOnStartup() bool {
+	return s.NotifyOnStartup == nil || *s.NotifyOnStartup
+}
+
+func (s *AppSettings) SetNotifyOnStartup(val bool) {
+	s.NotifyOnStartup = &val
 }
 
 func (s AppSettings) IsNotifyOnShutdown() bool {

@@ -71,15 +71,15 @@
         </div>
       </div>
       <!-- 채널 팝오버 메뉴 -->
-      <div id="channel-popover-menu" class="absolute right-0 top-full mt-1.5 w-64 bg-[#121721] border border-[#2E3F58] rounded-xl shadow-[0_16px_36px_rgba(0,0,0,0.95)] z-50 p-2 space-y-1.5 hidden">
-        <div class="flex items-center justify-between px-1 pb-1 border-b border-[#1E2738]">
+      <div id="channel-popover-menu" class="absolute right-0 top-full mt-1.5 w-64 border rounded-xl z-50 p-2 space-y-1.5 hidden">
+        <div class="flex items-center justify-between px-1 pb-1 border-b">
           <span class="text-[10px] font-bold text-slate-400">채널 선택</span>
         </div>
         <div id="channel-list-items" class="space-y-1 max-h-52 overflow-y-auto pr-0.5">
         </div>
-        <div class="pt-1 border-t border-[#1E2738]">
-          <button onclick="startWebviewLogin(); toggleChannelMenu();" class="w-full py-1.5 px-2 rounded-lg bg-[#161F2E] hover:bg-[#202C3F] border border-[#26374D] hover:border-[#00FFA3]/50 text-[11px] font-bold text-slate-200 hover:text-[#00FFA3] transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-sm">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" class="flex-shrink-0" aria-hidden="true"><circle cx="9.5" cy="7.5" r="3.6" fill="#38BDF8"/><path d="M2.5 20a7 7 0 0 1 14 0" fill="#0284C7"/><circle cx="18.2" cy="15.2" r="4.2" fill="#10B981"/><path d="M18.2 13.2v4M16.2 15.2h4" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <div class="pt-1 border-t">
+          <button onclick="startWebviewLogin(); toggleChannelMenu();" class="channel-session-action w-full py-1.5 px-2 rounded-lg border text-[11px] font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-sm">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" class="flex-shrink-0" aria-hidden="true"><circle cx="9.5" cy="7.5" r="3.6" fill="currentColor"/><path d="M2.5 20a7 7 0 0 1 14 0" fill="currentColor" opacity=".7"/><circle cx="18.2" cy="15.2" r="4.2" fill="currentColor"/><path d="M18.2 13.2v4M16.2 15.2h4" stroke="var(--dock-canvas)" stroke-width="1.8" stroke-linecap="round"/></svg>
             <span>새 계정 연동</span>
           </button>
         </div>
@@ -1042,21 +1042,19 @@
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#5A6577" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
     </div>
-    <div id="remote-liquid-tabs" class="liquid-tab-group">
-      <div class="liquid-pill"></div>
-      <button type="button" id="remote-tab-btn-all" onclick="switchRemoteTab('all')" class="liquid-tab-btn active">전체</button>
-      <button type="button" id="remote-tab-btn-video" onclick="switchRemoteTab('video')" class="liquid-tab-btn">영상</button>
-      <button type="button" id="remote-tab-btn-mission" onclick="switchRemoteTab('mission')" class="liquid-tab-btn">미션</button>
-      <button type="button" id="remote-tab-btn-party" onclick="switchRemoteTab('party')" class="liquid-tab-btn">파티</button>
+    <div id="remote-liquid-tabs" role="group" aria-label="리모컨 탭">
+      <button type="button" id="remote-tab-btn-all" onclick="switchRemoteTab('all')" class="liquid-tab-btn active" aria-pressed="true">전체</button>
+      <button type="button" id="remote-tab-btn-video" onclick="switchRemoteTab('video')" class="liquid-tab-btn" aria-pressed="false">영상</button>
+      <button type="button" id="remote-tab-btn-mission" onclick="switchRemoteTab('mission')" class="liquid-tab-btn" aria-pressed="false">미션</button>
+      <button type="button" id="remote-tab-btn-party" onclick="switchRemoteTab('party')" class="liquid-tab-btn" aria-pressed="false">파티</button>
     </div>
 
-    <!-- 공식 5종 피드 인라인 컬러 On/Off 필터 (전체 탭 전용, 좌우 5등분 · 우클릭 색상 변경) -->
-    <div id="remote-filter-bar" class="grid grid-cols-5 gap-1 flex-shrink-0">
-      <button type="button" id="feed-filter-follow" onclick="toggleRemoteFilterChip('FOLLOW')" oncontextmenu="openFilterColorPopover(event, 'FOLLOW')" class="remote-filter-chip on" title="좌클릭: 필터 On/Off · 우클릭: 색상 변경">팔로우</button>
-      <button type="button" id="feed-filter-sub" onclick="toggleRemoteFilterChip('SUB')" oncontextmenu="openFilterColorPopover(event, 'SUB')" class="remote-filter-chip on" title="좌클릭: 필터 On/Off · 우클릭: 색상 변경">구독</button>
-      <button type="button" id="feed-filter-donation" onclick="toggleRemoteFilterChip('DONATION')" oncontextmenu="openFilterColorPopover(event, 'DONATION')" class="remote-filter-chip on" title="좌클릭: 필터 On/Off · 우클릭: 색상 변경">후원</button>
-      <button type="button" id="feed-filter-ad" onclick="toggleRemoteFilterChip('AD')" oncontextmenu="openFilterColorPopover(event, 'AD')" class="remote-filter-chip on" title="좌클릭: 필터 On/Off · 우클릭: 색상 변경">광고</button>
-      <button type="button" id="feed-filter-shop" onclick="toggleRemoteFilterChip('SHOP')" oncontextmenu="openFilterColorPopover(event, 'SHOP')" class="remote-filter-chip on" title="좌클릭: 필터 On/Off · 우클릭: 색상 변경">상품 구매</button>
+    <div id="remote-filter-bar" class="grid grid-cols-5 gap-1 flex-shrink-0" role="group" aria-label="표시할 알림">
+      <button type="button" id="feed-filter-follow" onclick="toggleRemoteFilterChip('FOLLOW')" oncontextmenu="openFilterColorPopover(event, 'FOLLOW')" class="remote-filter-chip on" aria-pressed="true" title="좌클릭: 필터 On/Off · 우클릭: 색상 변경"><span aria-hidden="true"></span>팔로우</button>
+      <button type="button" id="feed-filter-sub" onclick="toggleRemoteFilterChip('SUB')" oncontextmenu="openFilterColorPopover(event, 'SUB')" class="remote-filter-chip on" aria-pressed="true" title="좌클릭: 필터 On/Off · 우클릭: 색상 변경"><span aria-hidden="true"></span>구독</button>
+      <button type="button" id="feed-filter-donation" onclick="toggleRemoteFilterChip('DONATION')" oncontextmenu="openFilterColorPopover(event, 'DONATION')" class="remote-filter-chip on" aria-pressed="true" title="좌클릭: 필터 On/Off · 우클릭: 색상 변경"><span aria-hidden="true"></span>후원</button>
+      <button type="button" id="feed-filter-ad" onclick="toggleRemoteFilterChip('AD')" oncontextmenu="openFilterColorPopover(event, 'AD')" class="remote-filter-chip on" aria-pressed="true" title="좌클릭: 필터 On/Off · 우클릭: 색상 변경"><span aria-hidden="true"></span>광고</button>
+      <button type="button" id="feed-filter-shop" onclick="toggleRemoteFilterChip('SHOP')" oncontextmenu="openFilterColorPopover(event, 'SHOP')" class="remote-filter-chip on" aria-pressed="true" title="좌클릭: 필터 On/Off · 우클릭: 색상 변경"><span aria-hidden="true"></span>상품 구매</button>
     </div>
 
     <!-- 필터 칩 우클릭 색상 커스텀 팝오버 -->
@@ -1135,15 +1133,16 @@
       </div>
     </div>
 
-    <div class="remote-controls">
-      <button type="button" id="btn-remote-skip" class="remote-action" onclick="skipTTS()">
-        <span aria-hidden="true">⏭️</span> <span>TTS 넘기기</span>
+    <div class="remote-controls" role="group" aria-labelledby="remote-controls-title">
+      <strong id="remote-controls-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0m6 10a2 2 0 1 0 4 0 2 2 0 1 0-4 0"/></svg>알림 제어</strong>
+      <button type="button" id="btn-remote-skip" onclick="skipTTS()">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5.5a.7.7 0 0 1 1.1-.6l9.1 6.5a.75.75 0 0 1 0 1.2l-9.1 6.5a.7.7 0 0 1-1.1-.6ZM19 5v14"/></svg><span>TTS 넘기기</span>
       </button>
-      <button type="button" onclick="togglePauseAlert()" id="btn-remote-pause-alert" class="remote-action" aria-pressed="false">
-        <span id="icon-remote-pause" aria-hidden="true">⏸️</span> <span id="text-remote-pause">알림 정지</span>
+      <button type="button" onclick="togglePauseAlert()" id="btn-remote-pause-alert" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path id="icon-remote-pause"/></svg><span id="text-remote-pause">알림 일시정지</span>
       </button>
-      <button type="button" onclick="openRemoteVolumeDrawer()" id="btn-remote-vol-open">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Zm4 4a4 4 0 0 1 0 6m2.8-8a7 7 0 0 1 0 10"/></svg><span>볼륨</span>
+      <button type="button" onclick="openRemoteVolumeDrawer()" id="btn-remote-vol-open" aria-controls="remote-vol-drawer" aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3ZM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></svg><span>볼륨</span>
       </button>
     </div>
 
@@ -1342,6 +1341,17 @@
                     <span class="text-[11px] text-chzzk-muted">초</span>
                     <button onclick="saveCustomWatchdogTimeout()" class="sub-btn !bg-chzzk-card hover:!border-chzzk-accent text-chzzk-accent text-[10px] py-1 px-2 font-medium cursor-pointer">저장</button>
                   </div>
+                </div>
+
+                <div class="pt-2 border-t border-[#1E2738]/80 flex items-center justify-between">
+                  <div class="pr-2">
+                    <h3 class="settings-item-title">앱 시작 알림</h3>
+                    <div class="text-[9px] text-chzzk-muted leading-tight mt-0.5">정상 실행 알림만 끕니다. 오류와 포트 충돌은 계속 알려줍니다.</div>
+                  </div>
+                  <label class="toggle-switch">
+                    <input type="checkbox" id="toggle-startup-notify" aria-label="앱 시작 알림" checked onchange="saveAppSettingField('notify_on_startup', this.checked, this.checked ? '앱 시작 알림을 켰습니다.' : '앱 시작 알림을 껐습니다.')">
+                    <span class="toggle-slider"></span>
+                  </label>
                 </div>
 
                 <div class="pt-2 border-t border-[#1E2738]/80 flex items-center justify-between">

@@ -95,17 +95,12 @@ type trackMouseEventStruct struct {
 type trayPalette struct {
 	bg          uint32
 	border      uint32
-	divider     uint32
 	hoverBg     uint32
 	text        uint32
 	muted       uint32
 	danger      uint32
 	dangerHover uint32
-	dotGreen    uint32
-	iconDock    uint32
-	iconOverlay uint32
-	iconCopy    uint32
-	iconDiag    uint32
+	accent      uint32
 }
 
 // rgbColorref converts 0xRRGGBB into Win32 COLORREF (0x00BBGGRR).
@@ -116,38 +111,29 @@ func rgbColorref(rrggbb uint32) uint32 {
 	return (b << 16) | (g << 8) | r
 }
 
+// Keep the native popup in sync with ui/shared/theme.css (--dock-*).
 func getTrayPalette(isLight bool) trayPalette {
 	if isLight {
 		return trayPalette{
 			bg:          rgbColorref(0xFFFFFF),
-			border:      rgbColorref(0xCBD5E1),
-			divider:     rgbColorref(0xE2E8F0),
-			hoverBg:     rgbColorref(0xF1F5F9),
-			text:        rgbColorref(0x0F172A),
-			muted:       rgbColorref(0x475569),
-			danger:      rgbColorref(0xE11D48),
+			border:      rgbColorref(0xD8DCE4),
+			hoverBg:     rgbColorref(0xEEF0F4),
+			text:        rgbColorref(0x1B1F28),
+			muted:       rgbColorref(0x596174),
+			danger:      rgbColorref(0xB91C3A),
 			dangerHover: rgbColorref(0xFFF1F2),
-			dotGreen:    rgbColorref(0x059669),
-			iconDock:    rgbColorref(0x059669),
-			iconOverlay: rgbColorref(0x0284C7),
-			iconCopy:    rgbColorref(0x7C3AED),
-			iconDiag:    rgbColorref(0xD97706),
+			accent:      rgbColorref(0x4E41DB),
 		}
 	}
 	return trayPalette{
-		bg:          rgbColorref(0x101622),
-		border:      rgbColorref(0x263650),
-		divider:     rgbColorref(0x1E2A3D),
-		hoverBg:     rgbColorref(0x1B2538),
-		text:        rgbColorref(0xE2E8F0),
-		muted:       rgbColorref(0x94A3B8),
-		danger:      rgbColorref(0xFB7185),
-		dangerHover: rgbColorref(0x2A141E),
-		dotGreen:    rgbColorref(0x00FFA3),
-		iconDock:    rgbColorref(0x00FFA3),
-		iconOverlay: rgbColorref(0x38BDF8),
-		iconCopy:    rgbColorref(0xA78BFA),
-		iconDiag:    rgbColorref(0xFBBF24),
+		bg:          rgbColorref(0x1B1D20),
+		border:      rgbColorref(0x363A40),
+		hoverBg:     rgbColorref(0x26282C),
+		text:        rgbColorref(0xE7EAF0),
+		muted:       rgbColorref(0xABB2C0),
+		danger:      rgbColorref(0xFF8698),
+		dangerHover: rgbColorref(0x38262C),
+		accent:      rgbColorref(0x5FF5C0),
 	}
 }
 
@@ -628,7 +614,7 @@ func (s *trayPopupState) paintWindow(hwnd uintptr, width, height int32, rows []t
 			verRect := RECT{Left: r.rect.Right - s.dp(84), Top: r.rect.Top, Right: r.rect.Right - s.dp(8), Bottom: r.rect.Bottom}
 			s.drawText(memDC, s.tray.HeaderVersion, verRect, dtRight|dtSingleLine|dtVCenter|dtEndEllipsis)
 
-			divPen, _, _ := procCreatePen.Call(uintptr(psSolid), 1, uintptr(pal.divider))
+			divPen, _, _ := procCreatePen.Call(uintptr(psSolid), 1, uintptr(pal.border))
 			if divPen != 0 {
 				defer procDeleteObject.Call(divPen)
 			}
@@ -637,7 +623,7 @@ func (s *trayPopupState) paintWindow(hwnd uintptr, width, height int32, rows []t
 			procLineTo.Call(memDC, uintptr(r.rect.Right-s.dp(4)), uintptr(r.rect.Bottom+s.dp(1)))
 
 		case rowSeparator:
-			divPen, _, _ := procCreatePen.Call(uintptr(psSolid), 1, uintptr(pal.divider))
+			divPen, _, _ := procCreatePen.Call(uintptr(psSolid), 1, uintptr(pal.border))
 			if divPen != 0 {
 				defer procDeleteObject.Call(divPen)
 			}
@@ -671,13 +657,7 @@ func (s *trayPopupState) paintWindow(hwnd uintptr, width, height int32, rows []t
 				iconColor := pal.muted
 				switch r.item.IconKind {
 				case "dock":
-					iconColor = pal.iconDock
-				case "overlay":
-					iconColor = pal.iconOverlay
-				case "copy":
-					iconColor = pal.iconCopy
-				case "diag":
-					iconColor = pal.iconDiag
+					iconColor = pal.accent
 				case "exit":
 					iconColor = pal.danger
 				}
