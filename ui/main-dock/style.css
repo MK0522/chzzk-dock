@@ -1433,19 +1433,22 @@ html[data-theme="light"] .stream-opt-btn[data-tooltip]:not([aria-expanded="true"
 /* Connected default; the optional two-row layout keeps its own styling. */
 #main-view:not(.split-stream-options) #stream-option-buttons {
   gap: 0;
+  padding: 2px;
   border: 1px solid var(--dock-line);
   border-radius: 7px;
   background: var(--dock-panel);
 }
 #main-view:not(.split-stream-options) #stream-option-buttons .stream-opt-btn {
+  width: 27px;
   border: 0;
   border-radius: 0;
 }
 #main-view:not(.split-stream-options) #stream-option-buttons > .stream-opt-btn {
   border-inline-start: 1px solid var(--dock-line);
 }
-#main-view:not(.split-stream-options) #stream-option-buttons #btn-opt-replay { border-radius: 6px 0 0 6px; }
-#main-view:not(.split-stream-options) #stream-option-buttons > .stream-opt-btn:last-child { border-radius: 0 6px 6px 0; }
+#main-view:not(.split-stream-options) #stream-option-buttons #replay-picker-wrap { width: 34px; }
+#main-view:not(.split-stream-options) #stream-option-buttons #btn-opt-replay { width: 100%; gap: 2px; border-radius: 4px 0 0 4px; }
+#main-view:not(.split-stream-options) #stream-option-buttons > .stream-opt-btn:last-child { border-radius: 0 4px 4px 0; }
 #main-view:not(.split-stream-options) #stream-option-buttons .stream-opt-btn:not(:disabled):is(:hover,:focus-visible) {
   box-shadow: inset 0 0 0 1px currentColor;
 }
@@ -1706,7 +1709,7 @@ html[data-theme] #main-header-row .dock-header-tools > button:hover,
 #broadcast-card-main .space-y-2 > :not([hidden]) ~ :not([hidden]) { margin-top: 7px; }
 #broadcast-card-main .broadcast-pickers {
   display: grid;
-  grid-template-columns: minmax(0,1.28fr) minmax(0,1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   align-items: start;
 }
@@ -1770,6 +1773,7 @@ html[data-theme] #main-header-row .dock-header-tools > button:hover,
   #main-view:not(.split-stream-options) #stream-title-tools { width: 100%; }
   #main-view:not(.split-stream-options) #stream-option-buttons { width: 100%; }
   #main-view:not(.split-stream-options) #stream-option-buttons > * { flex: 1 1 0; }
+  #main-view:not(.split-stream-options) #stream-option-buttons #replay-picker-wrap { flex-grow: 1.25; }
   #main-view:not(.split-stream-options) #btn-opt-replay { width: 100%; }
 }
 @container main-dock (max-width: 215px) {
@@ -4030,9 +4034,10 @@ html[data-theme="light"] #settings-panel .api-disclaimer p { color: #994c00; }
 #selected-category-stats {
   order: 1;
   margin-left: auto;
-  padding-left: 4px;
+  max-width: 100%;
+  padding-inline: 4px 8px;
   font-size: 10px;
-  white-space: nowrap;
+  text-align: right;
 }
 #category-wrapper:has(#selected-category-stats:not(.hidden)) > div:first-child { justify-content: flex-start; column-gap: 4px; }
 @container main-dock (max-width: 405px) {
