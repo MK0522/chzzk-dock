@@ -56,6 +56,16 @@ const nativePartyDonation = (() => {
       scope.partyNo === draft.partyNo && (st === 'OFF' || st === 'DISTRIBUTION_CONFIRMED') && !scope.status.startLocked);
   }
 
+  function endBlockReason(party, channel) {
+    const s = scope;
+    if (!fresh(s) || s.busy || s.channel !== channel || s.partyNo !== party.partyNo) {
+      return '파티 후원 상태를 확인한 뒤 종료할 수 있습니다.';
+    }
+    if (isRunning(s.status)) return '파티 후원을 먼저 종료해 주세요.';
+    if (s.status.donationDisplayStatus === 'DISTRIBUTION_REQUIRED') return '후원금 분배를 먼저 완료해 주세요.';
+    return '';
+  }
+
   const cheese = value => Number.isSafeInteger(value) && value >= 0
     ? value.toLocaleString('ko-KR') + '치즈' : '확인되지 않음';
 
@@ -74,6 +84,7 @@ const nativePartyDonation = (() => {
   }
 
   function paint() {
+    if (typeof syncPartyExitButton === 'function') syncPartyExitButton();
     const s = scope;
     const trigger = document.getElementById('party-draft-trigger');
     const actions = document.getElementById('party-donation-actions');
@@ -797,5 +808,5 @@ const nativePartyDonation = (() => {
     void load(manual);
   }
 
-  return { sync, markUncertain, canStart, start };
+  return { sync, markUncertain, canStart, start, endBlockReason };
 })();
