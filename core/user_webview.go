@@ -178,7 +178,14 @@ func SetWindowTopmost(hwnd uintptr, topmost bool) {
 
 // applyDarkTheme: Windows 10/11 순정 DWM 다크 테마 적용
 func applyDarkTheme(hwnd uintptr) {
-	darkMode := int32(1)
+	setWindowDarkMode(hwnd, true)
+}
+
+func setWindowDarkMode(hwnd uintptr, dark bool) {
+	var darkMode int32
+	if dark {
+		darkMode = 1
+	}
 	r, _, _ := procDwmSetWindowAttribute.Call(
 		hwnd,
 		DWMWA_USE_IMMERSIVE_DARK_MODE,
