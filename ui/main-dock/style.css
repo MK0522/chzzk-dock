@@ -473,7 +473,9 @@ html[data-theme="light"] .source-url-page {
   font-size: 12px;
 }
 .source-bar { margin-bottom: 2px; }
-.source-bar > svg { width: 25px; height: 25px; padding: 4px; background: var(--src-high); border-radius: 50%; }
+.source-bar > :is(img, svg) { width: 25px; height: 25px; flex: none; background: var(--src-high); border-radius: 50%; }
+.source-bar > img { object-fit: cover; }
+.source-bar > svg { padding: 4px; }
 #source-channel-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--src-ink); }
 #urls-panel-refresh { margin-left: auto; flex: none; }
 #tab-content-urls button {
