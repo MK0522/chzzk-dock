@@ -2890,6 +2890,11 @@ func handleChzzkRemotePartyEndPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	donation := core.NewPartyDonationScope(ctx, cid, req.PartyNo, current, channelIdRegex.MatchString, request)
+	if failure := donation.CheckPartyEnd(); failure != nil {
+		writePartyDonationResponse(w, nil, failure)
+		return
+	}
 	finishPath := fmt.Sprintf("/manage/v1/channels/%s/party/finish", cid)
 	status, data, callErr := request(ctx, http.MethodPut, finishPath, strings.NewReader("{}"), "application/json")
 	if callErr != nil {

@@ -296,6 +296,21 @@ func (scope *PartyDonationScope) Status() (partyDonationStatus, *PartyDonationEr
 	return status, nil
 }
 
+func (scope *PartyDonationScope) CheckPartyEnd() *PartyDonationError {
+	status, err := scope.status(false)
+	if err != nil {
+		return &PartyDonationError{PartyDonationUpstream, "파티 후원 상태를 확인하지 못했습니다. 다시 확인해 주세요."}
+	}
+	switch status.State {
+	case partyDonationOff, partyDonationConfirmed:
+		return nil
+	case partyDonationReview:
+		return &PartyDonationError{PartyDonationConflict, "후원금 분배를 먼저 완료해 주세요."}
+	default:
+		return &PartyDonationError{PartyDonationConflict, "파티 후원을 먼저 종료해 주세요."}
+	}
+}
+
 func (scope *PartyDonationScope) Start(settings PartyDonationStart) (partyDonationStatus, *PartyDonationError) {
 	release, ok := BeginPartyMutation(scope.channel)
 	if !ok {
