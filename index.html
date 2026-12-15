@@ -50,16 +50,16 @@
               <div class="hero-stack__stage" id="hero-dock-faces">
                 <div class="hero-stack__card hero-stack__card--out">
                   <div class="x-hero__frame-bar">로그인 전</div>
-                  <div class="hero-stack__crop"><img src="images/dock-logged-out.png" alt="로그인 전 방송 정보 입력이 비활성화된 메인 독" width="540" height="712"></div>
+                  <div class="hero-stack__crop"><img src="images/dock-logged-out.png" alt="로그인 전 방송 정보 입력이 비활성화된 메인 독" width="920" height="816"></div>
                 </div>
                 <div class="hero-stack__card hero-stack__card--in" aria-hidden="true">
                   <div class="x-hero__frame-bar">로그인 후</div>
-                  <img src="images/dock-main.png" alt="로그인 후 방송 제목과 카테고리를 편집하는 메인 독" width="446" height="457">
+                  <img src="images/dock-main.png" alt="로그인 후 방송 제목과 카테고리를 편집하는 메인 독" width="920" height="816">
                 </div>
               </div>
             </div>
             <figcaption class="hero-stack__caption">
-              <span>메인 독 화면 · v0.7.8</span>
+              <span>메인 독 화면 · v0.7.14</span>
               <button class="x-demo-live__switch hero-stack__switch" type="button" role="switch" aria-label="미리보기 로그인" aria-checked="false" aria-controls="hero-dock-faces" hidden>
                 로그인 <span class="x-demo-live__track" aria-hidden="true"></span>
               </button>
@@ -104,7 +104,7 @@
                     <a class="x-shot-link" href="images/feature-party-host.webp" data-zoom aria-haspopup="dialog" title="크게 보기"><img class="x-feature-shot" src="images/feature-party-host.webp" alt="파티를 만든 뒤 초대 링크와 참여자를 관리하는 화면" loading="lazy"></a>
                   </div>
                   <div class="x-tile" data-feature="remote">
-                    <div><h4 class="x-a">리모컨 알림</h4><p class="x-q">팔로우와 후원 알림을 확인하고, 광고가 잡혀 있으면 리모컨에서 10분 미룰 수 있습니다.</p></div>
+                    <div><h4 class="x-a">리모컨 알림</h4><p class="x-q">팔로우와 후원 알림을 확인합니다. TTS 넘기기, 알림 일시정지, 볼륨은 아래에서 바로 조절합니다.</p></div>
                     <a class="x-shot-link" href="images/feature-remote-ad.webp" data-zoom aria-haspopup="dialog" title="크게 보기"><img class="x-feature-shot" src="images/feature-remote-ad.webp" alt="리모컨의 중간 광고 알림과 10분 미루기 버튼" loading="lazy"></a>
                   </div>
                   <div class="x-tile" data-feature="hud">
@@ -132,7 +132,7 @@
                     </div>
                   </div>
                   <div class="x-tile" data-feature="chat">
-                    <div><h4 class="x-a">채팅 모드</h4><p class="x-q">채팅을 이모티콘 전용이나 저속 모드로 바꿉니다.</p></div>
+                    <div><h4 class="x-a">채팅 모드</h4><p class="x-q">이모티콘 전용과 저속 모드를 바꾸고 채팅 규칙과 금칙어를 관리합니다.</p></div>
                     <a class="x-shot-link" href="images/feature-chat.webp" data-zoom aria-haspopup="dialog" title="크게 보기"><img class="x-feature-shot" src="images/feature-chat.webp" alt="채팅 참여 권한, 이모티콘 전용 모드와 저속 모드 설정" loading="lazy"></a>
                   </div>
                   <div class="x-tile" data-feature="support">
@@ -143,7 +143,10 @@
                 </div>
                 <div class="x-shot-nav x-feature-nav" role="group" aria-label="기능 카드 이동" hidden>
                   <button type="button" class="x-shot-arrow" data-slide="-1" aria-label="이전 기능 카드" aria-controls="feature-cards"></button>
-                  <span class="x-shot-counter" role="status">1 / 8</span>
+                  <div class="x-feature-nav__status">
+                    <span class="x-feature-nav__name" aria-hidden="true">기능 카드</span>
+                    <span class="x-shot-counter" role="status">1 / 8</span>
+                  </div>
                   <button type="button" class="x-shot-arrow" data-slide="1" aria-label="다음 기능 카드" aria-controls="feature-cards"></button>
                 </div>
                 <div class="x-feature-footer">
@@ -159,7 +162,7 @@
             <section class="x-sec" id="docks" aria-labelledby="docks-title" tabindex="-1">
               <div class="x-sec__head">
                 <h2 id="docks-title">OBS 독 체험</h2>
-                <p>v0.7.8 화면을 예시 데이터로 체험할 수 있습니다.</p>
+                <p>v0.7.14 화면을 예시 데이터로 체험할 수 있습니다.</p>
               </div>
               <div>
                <p class="x-demo-note">OBS에 등록할 기본 주소는 각 체험 화면 아래에 있습니다.</p>
@@ -168,6 +171,10 @@
                     <button class="x-tab" role="tab" id="tab-main" aria-controls="panel-main" aria-selected="true">메인 독</button>
                     <button class="x-tab" role="tab" id="tab-mini" aria-controls="panel-mini" aria-selected="false" tabindex="-1">미니 독</button>
                     <button class="x-tab" role="tab" id="tab-stats" aria-controls="panel-stats" aria-selected="false" tabindex="-1">통계 독</button>
+                  </div>
+                  <div class="x-demo-sizes" role="group" aria-label="체험 독 너비" hidden>
+                    <button class="x-demo-size" type="button" data-demo-size="narrow" aria-pressed="false">좁게</button>
+                    <button class="x-demo-size" type="button" data-demo-size="wide" aria-pressed="true">넓게</button>
                   </div>
                   <button class="x-demo-live__switch" id="demo-live-switch" type="button" role="switch" aria-label="방송" aria-checked="false" hidden>
                     <span>방송</span>
@@ -186,7 +193,7 @@
                       <div class="x-demo-display">
                         <div class="x-scroll">
                           <div class="x-dock x-dock--main" data-dock="main" data-title="메인 독 체험">
-                            <img class="x-dock__ph" src="images/dock-main.png" alt="메인 독 화면 미리보기" width="446" height="457" />
+                            <img class="x-dock__ph" src="images/dock-main.png" alt="메인 독 화면 미리보기" width="920" height="816" />
                           </div>
                         </div>
                       </div>
@@ -195,7 +202,7 @@
                       <p class="x-dock__url"><code class="x-code">http://127.0.0.1:8081</code></p>
                     </div>
                     <div>
-                      <p>방송 제목, 같이보기 또는 썸네일을 바꾼 뒤 메인 독의 ‘변경사항 적용’을 눌러 보세요.</p>
+                      <p>변경사항‘변경사항 적용’을 눌러 보세요.</p>
                       <p>중간 광고 알림을 보려면 오른쪽 위 메뉴에서 <strong>오버레이</strong>를 열고, <strong>＋ → 중간 광고 알림 (HUD)</strong>을 선택하세요.</p>
                     </div>
                   </div>
@@ -203,7 +210,7 @@
                     <div class="x-demo">
                       <div class="x-demo-display">
                         <div class="x-dock x-dock--mini" data-dock="mini" data-title="미니 독 체험">
-                          <img class="x-dock__ph" src="images/dock-mini.webp" alt="미니 독 화면 미리보기" width="1360" height="172" loading="lazy" />
+                          <img class="x-dock__ph" src="images/dock-mini.webp" alt="미니 독 화면 미리보기" width="1360" height="192" loading="lazy" />
                         </div>
                       </div>
                     </div>
@@ -219,7 +226,7 @@
                       <div class="x-demo-display">
                         <div class="x-stats-view">
                           <div class="x-dock x-dock--stats" data-dock="stats" data-title="통계 독 체험">
-                            <img class="x-dock__ph" src="images/dock-stats.webp" alt="통계 독 화면 미리보기" width="1800" height="650" loading="lazy" />
+                            <img class="x-dock__ph" src="images/dock-stats.webp" alt="통계 독 화면 미리보기" width="1800" height="702" loading="lazy" />
                           </div>
                         </div>
                       </div>
@@ -228,7 +235,7 @@
                       <p class="x-dock__url"><code class="x-code">http://127.0.0.1:8081/stats</code></p>
                     </div>
                     <div>
-                      <p>MB와 GB를 눌러 표시 단위를 바꿔 보세요. CPU·메모리, 프레임 손실, 저장 공간과 방송·녹화 상태를 볼 수 있습니다.</p>
+                      <p>방송과 녹화 상세를 따로 열어 보세요. 녹화 드라이브의 막대는 사용한 만큼 차고, 남은 공간에 따라 색이 바뀝니다.</p>
                     </div>
                   </div>
                 </div>
@@ -243,7 +250,7 @@
                   <li>
                     <div>
                       <b>앱 설치</b>
-                      <p class="x-desktop-only"><a class="quick-start__download-link" href="https://github.com/MK0522/chzzk-dock/releases/latest/download/chzzk-dock-setup.exe" aria-label="설치 파일 다운로드">설치 파일</a>을 내려받아 실행하세요.</p>
+                      <p class="x-desktop-only"><a class="quick-start__download-link" href="https://github.com/MK0522/chzzk-dock/releases/latest/download/chzzk-dock-setup.exe">다운로드</a> 후 설치 파일을 실행하세요.</p>
                       <p class="x-mobile-only">Windows PC에서 이 페이지를 열어 설치하세요.</p>
                     </div>
                   </li>
@@ -272,6 +279,10 @@
                 <details class="x-details quick-start__detail">
                   <summary>로그인 창이 열리지 않을 때</summary>
                   <p>WebView2 런타임 설치 여부를 확인하세요. 처음 연결하는 경우 <strong class="quick-start__login-label">로그인 필요</strong>, 계정을 추가하는 경우 <strong>새 계정 연동</strong>을 다시 누르세요.</p>
+                </details>
+                <details class="x-details quick-start__detail">
+                  <summary>진단 로그와 시작 알림</summary>
+                  <p>트레이의 <strong>진단 로그</strong>에서 로그를 복사·저장하거나 폴더를 열 수 있습니다. 정상 시작 알림은 앱의 설정 → 일반 → OBS 연동에서 끌 수 있습니다.</p>
                 </details>
                 <p class="quick-start__release"><a class="link" href="https://github.com/MK0522/chzzk-dock/releases">릴리즈 노트 보기 ↗</a></p>
               </div>

@@ -1,17 +1,18 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const version = 'v0.7.8';
+const version = 'v0.7.14';
+const sourceRef = 'e7ef8d2df887ac787fa2a5eeca1e223806375422';
 const repo = process.argv[2];
 if (!repo) throw new Error('Usage: node scripts/generate-dock-demos.cjs <app repository>');
 const root = __dirname;
+const productVersion = JSON.parse(source('versioninfo.json')).StringFileInfo.ProductVersion;
+if (version !== 'v' + productVersion) throw new Error('Demo source version does not match ' + version);
 function source(name) {
-  return execFileSync('git', ['-C', repo, 'show', version + ':' + name], { encoding: 'utf8' }).replace(/^\uFEFF/, '');
+  return execFileSync('git', ['-C', repo, 'show', sourceRef + ':' + name], { encoding: 'utf8' }).replace(/^\uFEFF/, '');
 }
 const shim = fs.readFileSync(path.join(root, 'dock-demo-fixture.js'), 'utf8');
 const chat = fs.readFileSync(path.join(root, 'dock-demo-chat.js'), 'utf8');
-const statsCss = fs.readFileSync(path.join(root, 'dock-demo-stats.css'), 'utf8');
-const statsJs = fs.readFileSync(path.join(root, 'dock-demo-stats.js'), 'utf8');
 const policy = "default-src 'none'; connect-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; form-action 'none'; base-uri 'none'; object-src 'none'";
 function script(js) { return '<script>' + js.replace(/<\/script/gi, '<\\/script') + '</script>'; }
 function build(kind) {
@@ -36,9 +37,18 @@ function build(kind) {
   if (/\{\{(?:OVERLAY_MANAGER|APP_VERSION)\}\}/.test(html)) throw new Error('Unresolved template in ' + kind);
   // Mini cannot set 5 minutes, but must display that valid main-dock choice.
   if (kind === 'mini') html = html.replace(/(<select id="select-slow"[\s\S]*?)(<\/select>)/, '$1<option value="300" disabled hidden>5분</option>$2');
-  if (kind === 'stats') {
-    html = html.replace('</head>', () => '<style>' + statsCss + '</style></head>');
-    html = html.replace('</body>', () => script(statsJs) + '</body>');
+  if (kind === 'mini') {
+    html = html.replace('</head>', '<style>.mini-layout{display:none!important}</style></head>');
+    html = html.replace('</body>', () => script(`
+      (() => {
+        const fit = () => {
+          const width = window.innerWidth, height = window.innerHeight;
+          if (width > 0 && height > 0) setMiniLayout(width >= 470 && width / height >= 1.25 ? 'wide' : 'compact');
+        };
+        window.addEventListener('resize', fit);
+        fit();
+      })();
+    `) + '</body>');
   }
   return html;
 }

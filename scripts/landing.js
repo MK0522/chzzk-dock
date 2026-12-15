@@ -125,34 +125,18 @@ function updatePagerNav(prev, next, count, index, length) {
     }
     ["main", "mini"].forEach(k => sendSettings(demoFrames.get(k)));
   });
-  const fittedDocks = [
-    { kind: "mini", box: document.querySelector(".x-dock--mini"), minWidth: 440, height: 120, maxScale: 1.5 },
-    { kind: "stats", box: document.querySelector(".x-dock--stats"), minWidth: 320, height: 460 }
-  ];
-  function fitDocks() {
-    for (const { kind, box, minWidth, height, maxScale = 1 } of fittedDocks) {
-      const frame = demoFrames.get(kind);
-      if (!frame || !box?.clientWidth || !box.clientHeight) continue;
-      const scale = Math.min(maxScale, box.clientWidth / minWidth, box.clientHeight / height);
-      const width = kind === "mini" ? box.clientWidth / scale : Math.max(minWidth, box.clientWidth);
-      frame.style.setProperty("--fit-width", width + "px");
-      frame.style.setProperty("--fit-height", height + "px");
-      frame.style.setProperty("--fit-scale", scale);
-    }
+  const demoSection = document.getElementById("docks");
+  const sizeControl = demoSection?.querySelector(".x-demo-sizes");
+  if (sizeControl && typeof window.decodeDockDemo === "function") {
+    const sizeButtons = [...sizeControl.querySelectorAll("[data-demo-size]")];
+    sizeControl.hidden = false;
+    const setSize = (size) => {
+      demoSection.dataset.demoSize = size;
+      for (const button of sizeButtons) button.setAttribute("aria-pressed", String(button.dataset.demoSize === size));
+    };
+    for (const button of sizeButtons) button.addEventListener("click", () => setSize(button.dataset.demoSize));
+    setSize("wide");
   }
-  if ("ResizeObserver" in window) {
-    const observer = new ResizeObserver(fitDocks);
-    fittedDocks.forEach(({ box }) => { if (box) observer.observe(box); });
-  }
-  window.addEventListener("resize", fitDocks);
-  window.addEventListener("message", event => {
-    const stats = demoFrames.get("stats");
-    const eventData = event.data;
-    if (!stats || event.source !== stats.contentWindow || eventData?.type !== "chzzk-demo-stats-height") return;
-    if (!Number.isFinite(eventData.height) || eventData.height < 80 || eventData.height > 4000) return;
-    fittedDocks[1].height = Math.ceil(eventData.height) + 2;
-    fitDocks();
-  });
   let demoLive = false;
   function syncLive(frame) {
     // srcdoc frames are sandboxed and have an opaque origin; send only the demo flag.
@@ -196,7 +180,6 @@ function updatePagerNav(prev, next, count, index, length) {
       box.classList.add("is-live");
     });
     box.appendChild(f);
-    fitDocks();
   }
 
   function current() {

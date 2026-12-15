@@ -138,15 +138,23 @@
   var watchParties = [{ watchPartyNo: 101, watchPartyTitle: '주말 같이보기 (예시)', selectable: true,
     category: CATS[0], clipActive: true, allowReplayVideo: true, krOnlyViewing: false }];
   var party = { participating: false };
+  var chatPolicies = new Map(), nextWordNo = 2;
+  function demoPolicy() {
+    var id = cur().channelId;
+    if (!chatPolicies.has(id)) chatPolicies.set(id, { rule: '서로 존중하면서 채팅해 주세요.', words: [
+      { prohibitWordNo: 1, prohibitWord: '도배', matchType: 'LIKE' }
+    ] });
+    return chatPolicies.get(id);
+  }
   var chatRule;
   useAccount();
   function makeParty(name, isHost) {
     var me = cur();
     var other = S.sessions.find(function (session) { return session !== me; });
-    return { participating: true, partyNo: 1, partyName: name, isHost: isHost, memberCount: 2, inviteToken: 'demo-party',
+    return { participating: true, partyNo: 1, partyName: name, isHost: isHost, channelId: isHost ? me.channelId : other.channelId, status: isHost ? 'WAITING' : 'STARTED', memberCount: 2, inviteToken: 'demo-party',
       members: [
-        { channelId: me.channelId, channelName: me.nickname, isMe: true, isHost: isHost },
-        { channelId: other.channelId, channelName: other.nickname, isMe: false, isHost: !isHost }
+        { channelId: me.channelId, channelName: me.nickname, partyMemberNo: 1, isMe: true, isHost: isHost },
+        { channelId: other.channelId, channelName: other.nickname, partyMemberNo: 2, isMe: false, isHost: !isHost }
       ].sort(function (a, b) { return Number(b.isHost) - Number(a.isHost); }) };
   }
 
@@ -264,12 +272,16 @@
         }) };
       case '/chzzkdock/remote/party':
         if (method === 'POST' && body && body.partyName) party = makeParty(body.partyName, true);
-        return party;
+        return { ...party, myChannelId: cur().channelId };
       case '/chzzkdock/remote/party/join':
         party = makeParty('금요일 합방', false);
         return party;
       case '/chzzkdock/remote/party/name':
         if (party.participating && party.isHost && body && body.partyName) party.partyName = body.partyName;
+        return party;
+      case '/chzzkdock/remote/party/start':
+        if (method !== 'POST' || !party.isHost || party.status !== 'WAITING') return { code: 409 };
+        party.status = 'STARTED';
         return party;
       case '/chzzkdock/remote/party/token': return party;
       case '/chzzkdock/remote/party/leave':
@@ -280,6 +292,9 @@
         var kw = (q.get('keyword') || '').toLowerCase();
         return CATS.filter(function (c) { return !kw || c.categoryValue.toLowerCase().indexOf(kw) >= 0; });
       case '/chzzkdock/categories/recommended': return { categories: CATS };
+      case '/chzzkdock/categories/stats':
+        return { stats: Object.fromEntries(CATS.map((category, index) => [category.categoryId,
+          { openLiveCount: 21 + index, concurrentUserCount: 381 + index * 56 }])) };
       case '/chzzkdock/watch-parties': return { watchParties: watchParties };
       case '/chzzkdock/drops/campaigns': return [];
       case '/broadcast-presets': return { code: 200, presets: S.presets };
@@ -296,9 +311,43 @@
       case '/update-status': return { current_version: DEMO_APP_VERSION };
       case '/obs-script-status': return { installed: true, should_prompt: false, latest_version: 2, installed_version: 2 };
       case '/api/disk-total': return { totalBytes: 512 * 1024 * 1024 * 1024 };
-      case '/chzzkdock/revenue/summary': return {};
-      case '/chzzkdock/streaming-urls': return {};
+      case '/chzzkdock/mypage':
+        return { channelId: cur().channelId, grade: 'PRO', joinedDate: '2025-07-04',
+          summary: { followerCount: 240, subscriberCount: 12, totalLiveDurationSeconds: 270000 },
+          history: [{ grade: 'PRO', createdDate: '2025-09-01', isAvailableToEarnProfit: true }] };
+      case '/chzzkdock/revenue/summary':
+        return { summaryList: [{ yearMonth: q.get('yearMonth'), totalRevenue: 24000,
+          totalSettlement: 16800, donationCount: 8, settlementStatus: 'WAITING' }] };
+      case '/chzzkdock/chat-rules':
+        if (method === 'GET') return { rule: demoPolicy().rule };
+        if (method !== 'PUT' || typeof body?.rule !== 'string') return { code: 400 };
+        demoPolicy().rule = body.rule;
+        return { code: 200 };
+      case '/chzzkdock/streaming-urls':
+        return { streamKey: 'demo-key-not-for-broadcast',
+          chatUrl: 'https://example.invalid/chat', donationUrl: 'https://example.invalid/donation',
+          videoUrl: 'https://example.invalid/video', missionUrl: 'https://example.invalid/mission',
+          partyAmountUrl: 'https://example.invalid/party/amount', partyTickerUrl: 'https://example.invalid/party/ticker',
+          giftUrl: 'https://example.invalid/gift', shopUrl: 'https://example.invalid/shop' };
       case '/chzzkdock/streamkey': return { streamKey: 'demo-xxxx-xxxx-xxxx' };
+    }
+    var words = path.match(new RegExp("^/chzzkdock/prohibit-words(?:/([0-9]+))?$"));
+    if (words) {
+      var policy = demoPolicy(), no = Number(words[1]);
+      if (method === 'GET') return policy.words;
+      if (method === 'DELETE') {
+        var ids = no ? [no] : body?.prohibitWordNoList;
+        if (!Array.isArray(ids)) return { code: 400 };
+        policy.words = policy.words.filter(word => !ids.includes(word.prohibitWordNo));
+        return { code: 200 };
+      }
+      if (!['POST', 'PUT'].includes(method) || typeof body?.prohibitWord !== 'string' ||
+          !['EXACT','LIKE'].includes(body?.matchType)) return { code: 400 };
+      if (method === 'PUT' && !policy.words.some(word => word.prohibitWordNo === no)) return { code: 404 };
+      var entry = { prohibitWordNo: no || nextWordNo++, prohibitWord: body.prohibitWord, matchType: body.matchType };
+      policy.words = method === 'POST' ? policy.words.concat(entry) :
+        policy.words.map(word => word.prohibitWordNo === no ? entry : word);
+      return { code: 200 };
     }
     var detail = path.match(/^\/chzzkdock\/donations\/details\/(chat|video|mission|subscription)$/);
     if (detail && method === (detail[1] === 'subscription' ? 'PATCH' : 'PUT') && body) {
@@ -341,7 +390,7 @@
       });
     }
     var writeAccount = cur().index, writeEpoch = accountEpoch;
-    var moderationWrite = method !== 'GET' && /^\/chzzkdock\/(?:chat-mode|donations)\//.test(u.pathname);
+    var moderationWrite = method !== 'GET' && /^\/chzzkdock\/(?:chat-mode\/|donations\/|chat-rules(?:\/|$)|prohibit-words(?:\/|$))/.test(u.pathname);
     return new Promise(function (res) {
       setTimeout(function () {
         var staleWrite = moderationWrite && (writeAccount !== cur().index || writeEpoch !== accountEpoch);
