@@ -2670,7 +2670,7 @@
       const noneRow = domEl('button', {
         type: 'button',
         className: 'category-item category-clear-row',
-        text: '카테고리 지우기',
+        text: '없음',
         attrs: { 'data-type': '', 'data-id': '', 'data-value': '', 'data-drops': '' },
         on: { click: () => selectCategoryItem(noneRow) }
       });
