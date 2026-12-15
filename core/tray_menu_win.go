@@ -177,7 +177,7 @@ type trayPopupState struct {
 	subTrackingLeave bool
 	rows             []trayLayoutRow
 	subRows          []trayLayoutRow
-	chosenCb         func()
+	chosen           *MenuItem
 }
 
 var (
@@ -738,7 +738,7 @@ func (s *trayPopupState) handleSubWndProc(hwnd, msg, wParam, lParam uintptr) uin
 		if idx >= 0 && idx < len(s.subRows) {
 			r := s.subRows[idx]
 			if r.item != nil && r.item.Callback != nil {
-				s.chosenCb = r.item.Callback
+				s.chosen = r.item
 				s.destroyPopups()
 				return 0
 			}
@@ -825,7 +825,7 @@ func trayPopupWndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 				return 0
 			}
 			if r.item != nil && r.item.Callback != nil {
-				s.chosenCb = r.item.Callback
+				s.chosen = r.item
 				s.destroyPopups()
 				return 0
 			}
@@ -974,8 +974,12 @@ func (t *PureWinTrayIcon) showCustomMenu() bool {
 		procDispatchMessageW.Call(uintptr(unsafe.Pointer(&msg)))
 	}
 
-	if state.chosenCb != nil {
-		go state.chosenCb()
+	if item := state.chosen; item != nil {
+		if item.TrayThread {
+			item.Callback()
+		} else {
+			go item.Callback()
+		}
 	}
 	return true
 }

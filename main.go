@@ -349,8 +349,9 @@ func runTray(silentMode, reopenDock bool) {
 		},
 		{IsSeparator: true},
 		{
-			Label:    "진단 로그",
-			IconKind: "diag",
+			Label:      "진단 로그",
+			IconKind:   "diag",
+			TrayThread: true,
 			Callback: func() {
 				core.ShowDiagnosticLogWindow(activeHttpPort)
 			},
