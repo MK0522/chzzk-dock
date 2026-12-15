@@ -84,7 +84,7 @@ func ShowDiagnosticLogWindow(port int) {
 	}
 	if !w.open {
 		w.open = true
-		w.theme = ""
+		w.syncFrameTheme()
 		setWebViewMemoryTarget(w.browser, false)
 		_ = w.browser.Show()
 		if err := w.view.Navigate(w.target); err != nil {
@@ -187,11 +187,29 @@ func (w *diagnosticLogWindow) eval(script string) {
 	}
 }
 
-func (w *diagnosticLogWindow) syncTheme() {
+func (w *diagnosticLogWindow) syncFrameTheme() {
 	theme := LoadSettings().GetThemeMode()
-	if theme != w.theme {
-		w.theme = theme
-		w.eval(fmt.Sprintf("window.applyDiagnosticLogTheme?.(%q)", theme))
+	if theme == w.theme {
+		return
+	}
+	w.theme = theme
+
+	// Windows가 그리는 상단 크기 조절 영역을 WebView 제목 배경과 맞춘다.
+	const dwmCaptionColor = 35 // DWMWA_CAPTION_COLOR (Windows 11+)
+	color := rgbColorref(0x1b1d20)
+	if theme == "light" {
+		color = rgbColorref(0xf3f5f8)
+	}
+	if hr, _, _ := procDwmSetWindowAttribute.Call(w.hwnd, dwmCaptionColor, uintptr(unsafe.Pointer(&color)), unsafe.Sizeof(color)); hr != 0 {
+		setWindowDarkMode(w.hwnd, theme == "dark")
+	}
+}
+
+func (w *diagnosticLogWindow) syncTheme() {
+	previous := w.theme
+	w.syncFrameTheme()
+	if !w.ready || previous != w.theme {
+		w.eval(fmt.Sprintf("window.applyDiagnosticLogTheme?.(%q)", w.theme))
 	}
 }
 
@@ -215,8 +233,8 @@ func (w *diagnosticLogWindow) message(message string) {
 	command, revision, _ := strings.Cut(message, ":")
 	switch command {
 	case "ready":
-		w.ready = true
 		w.syncTheme()
+		w.ready = true
 		w.eval(fmt.Sprintf("window.updateDiagnosticLogWindowState?.(%v)", w.maximized))
 	case "read":
 		if iconic, _, _ := procDiagnosticIsIconic.Call(w.hwnd); iconic != 0 {
