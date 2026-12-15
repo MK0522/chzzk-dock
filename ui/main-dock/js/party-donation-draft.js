@@ -584,8 +584,9 @@ const syncPartyDonationDraft = (() => {
     const entries = teams ? draft.names.map((_, index) => {
       const members = draft.members.filter(member => teamOf(draft, member) === index);
       return domEl('span', { className: 'party-share-team' },
-        domEl('b', { text: teamName(draft, index) }),
-        members.some(m => m.id === draft.channel) ? domEl('span', { className: 'party-pill-me', text: '내 팀' }) : null,
+        domEl('span', { className: 'party-share-team-label' },
+          domEl('b', { text: teamName(draft, index) }),
+          members.some(m => m.id === draft.channel) ? domEl('span', { className: 'party-pill-me', text: '내 팀' }) : null),
         avatarStack(draft, members));
     }) : draft.members.map(member => drawPill(draft, member, true));
     list.replaceChildren(...entries.map(entry => domEl('li', {}, entry,

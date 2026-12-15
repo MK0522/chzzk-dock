@@ -3110,6 +3110,9 @@ html[data-theme="light"] #party-panel .party-remove-button:enabled:hover { color
   #party-stack-faces > * + * { margin-left: -6px; }
 }
 
+.party-exit-notice-icon { display: block; color: #ff8a91; }
+html[data-theme="light"] .party-exit-notice-icon { color: #b83243; }
+
 #modal-custom-confirm[data-notice-variant="party-studio"] { background: rgb(0 0 0 / .55); }
 [data-notice-variant="party-studio"] .unified-notice-dialog {
   max-width: 360px; max-height: 100%; overflow: auto; padding: 16px;
@@ -3623,8 +3626,10 @@ html[data-theme="light"] dialog.party-donation-draft .party-rank-share input[rea
 #party-draft-page-1 .party-draft-roster-notice { border: none; margin: 0; padding: 0; }
 .party-draft-fee .party-fee-switch { margin-left: auto; }
 .party-share-team, #party-draft-review-members { display: flex; align-items: center; gap: 7px; font-size: 12px; }
-.party-share-team b { overflow-wrap: anywhere; }
-.party-share-team .party-preview-stack { margin-left: 0; flex-shrink: 0; }
+.party-share-team { display: grid; grid-template-columns: minmax(0, min(55%, 8.5em)) minmax(0, 1fr); }
+.party-share-team-label { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.party-share-team-label b { overflow-wrap: anywhere; }
+.party-share-team .party-preview-stack { justify-self: start; }
 .party-share-team .party-pill-me { white-space: nowrap; }
 .party-preview-stack > * { width: 22px; height: 22px; border: 1px solid var(--party-line); }
 .party-band { display: flex; height: 7px; border-radius: 5px; overflow: hidden; margin: 12px 0; }
