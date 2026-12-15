@@ -1430,6 +1430,28 @@ html[data-theme="light"] .stream-opt-btn[data-tooltip]:not([aria-expanded="true"
 }
 
 /* 화면 설정: 다시보기는 제목 옆, 즉시 전환하는 네 옵션은 입력란 아래 */
+/* Connected default; the optional two-row layout keeps its own styling. */
+#main-view:not(.split-stream-options) #stream-option-buttons {
+  gap: 0;
+  border: 1px solid var(--dock-line);
+  border-radius: 7px;
+  background: var(--dock-panel);
+}
+#main-view:not(.split-stream-options) #stream-option-buttons .stream-opt-btn {
+  border: 0;
+  border-radius: 0;
+}
+#main-view:not(.split-stream-options) #stream-option-buttons > .stream-opt-btn {
+  border-inline-start: 1px solid var(--dock-line);
+}
+#main-view:not(.split-stream-options) #stream-option-buttons #btn-opt-replay { border-radius: 6px 0 0 6px; }
+#main-view:not(.split-stream-options) #stream-option-buttons > .stream-opt-btn:last-child { border-radius: 0 6px 6px 0; }
+#main-view:not(.split-stream-options) #stream-option-buttons .stream-opt-btn:not(:disabled):is(:hover,:focus-visible) {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+#main-view:not(.split-stream-options) #stream-option-buttons .replay-chevron { display: block; width: 8px; height: 8px; }
+#main-view:not(.split-stream-options) #stream-option-buttons #btn-opt-replay[aria-expanded="true"] .replay-chevron { transform: rotate(180deg); }
+
 .stream-opt-btn .opt-label { display: none; }
 .split-stream-options .opt-label { display: block; }
 .split-stream-options #stream-title {
