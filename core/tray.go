@@ -26,7 +26,7 @@ var (
 	procTrackPopupMenu      = user32.NewProc("TrackPopupMenu")
 	procDestroyMenu         = user32.NewProc("DestroyMenu")
 	procDestroyWindow       = user32.NewProc("DestroyWindow")
-	procSetForegroundWindow  = user32.NewProc("SetForegroundWindow")
+	procSetForegroundWindow = user32.NewProc("SetForegroundWindow")
 	procGetCursorPos        = user32.NewProc("GetCursorPos")
 	procPostMessageW        = user32.NewProc("PostMessageW")
 	procGetMessageW         = user32.NewProc("GetMessageW")
@@ -400,6 +400,14 @@ func (t *PureWinTrayIcon) Run() {
 	wndProcCallback := syscall.NewCallback(func(hwnd syscall.Handle, msg uint32, wparam, lparam uintptr) uintptr {
 		if showDockMsg != 0 && msg == showDockMsg && wparam == 0 && lparam == 0 {
 			ShowDockWindow()
+			return 0
+		}
+		if msg == deckDockOpenMsg {
+			showDeckMainWindow()
+			return 0
+		}
+		if msg == dockRemoteMsg {
+			showDockRemote(wparam != 0)
 			return 0
 		}
 		if handled, result := handleOverlayTrayMessage(msg, wparam); handled {

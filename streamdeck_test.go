@@ -1,0 +1,400 @@
+package main
+
+import (
+	"bytes"
+	"chzzk-dock/core"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func TestDeckCaptureOne(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	if err := core.SaveOverlayLayers([]core.OverlayLayer{{ID: "chzzk", Name: "a"}, {ID: "ad-hud", Name: "b"}}); err != nil {
+		t.Fatal(err)
+	}
+	trigger := func() int {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest("POST", "http://127.0.0.1/overlay-layers/action", bytes.NewBufferString(`{"id":"chzzk","action":"layerCapture","excludeFromCapture":false}`))
+		r.Header.Set("X-Requested-With", "ChzzkDock")
+		buildRouter().ServeHTTP(w, r)
+		return w.Code
+	}
+	if trigger() != http.StatusConflict {
+		t.Fatal("must block changes while global capture exclusion is on")
+	}
+	if err := core.SaveOverlayCaptureExclude(false); err != nil {
+		t.Fatal(err)
+	}
+	if n := trigger(); n != 200 {
+		t.Fatalf("expected successful change, got %d", n)
+	}
+	b, err := os.ReadFile(filepath.Join(os.Getenv("LOCALAPPDATA"), "ChzzkObsDock", "overlay_settings.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var after struct{ Layers []core.OverlayLayer }
+	if json.Unmarshal(b, &after) != nil || len(after.Layers) != 2 || after.Layers[0].CaptureExcluded() || !after.Layers[1].CaptureExcluded() {
+		t.Fatal("capture changed wrong layer")
+	}
+}
+
+func TestDeckEditorPreservesConcurrentSettings(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	if err := core.SaveOverlayLayers([]core.OverlayLayer{{ID: "chzzk", Name: "A", Enabled: true, RestoreChannel: "active"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := core.SaveOverlayCaptureExclude(false); err != nil {
+		t.Fatal(err)
+	}
+	update := func(query string) {
+		r := httptest.NewRequest("PUT", "http://127.0.0.1/overlay-layers?preserveRuntime=1"+query, bytes.NewBufferString(`[{"id":"chzzk","name":"renamed","excludeFromCapture":false}]`))
+		r.Header.Set("X-Requested-With", "ChzzkDock")
+		w := httptest.NewRecorder()
+		buildRouter().ServeHTTP(w, r)
+		if w.Code != 200 {
+			t.Fatalf("PUT status %d", w.Code)
+		}
+	}
+	update("")
+	layers, err := core.LoadOverlayLayers()
+	if err != nil || len(layers) != 1 || layers[0].Name != "renamed" || !layers[0].Enabled || layers[0].RestoreChannel != "active" || !layers[0].CaptureExcluded() {
+		t.Fatal("stale editor overwrote runtime")
+	}
+	update("&captureId=chzzk")
+	layers, err = core.LoadOverlayLayers()
+	if err != nil || len(layers) != 1 || layers[0].CaptureExcluded() {
+		t.Fatal("explicit capture edit rejected")
+	}
+}
+
+func TestDeckRouteUnavailableWithoutBridge(t *testing.T) {
+	r := httptest.NewRequest("POST", "http://127.0.0.1/streamdeck/v1", nil)
+	w := httptest.NewRecorder()
+	buildRouter().ServeHTTP(w, r)
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("uninitialized bridge status=%d, want 404", w.Code)
+	}
+}
+
+func TestDeckExplicitCaptureTarget(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	const id = "deck-test-isolated-z85D"
+	if err := core.SaveOverlayLayers([]core.OverlayLayer{{ID: id, Name: "not running", URL: "https://example.invalid/"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := core.SaveOverlayCaptureExclude(false); err != nil {
+		t.Fatal(err)
+	}
+	cmd := core.DeckCommand{Action: "overlay.capture", ID: id}
+	ctx := context.Background()
+	if got := deckOverlay(ctx, cmd, ""); got != "invalid_action" {
+		t.Fatalf("blind toggle should be refused, got %q", got)
+	}
+	on := true
+	cmd.Enabled = &on
+	for i := 0; i < 2; i++ {
+		if got := deckOverlay(ctx, cmd, ""); got != "" {
+			t.Fatalf("set exclusion: %q", got)
+		}
+		layers, err := core.LoadOverlayLayers()
+		if err != nil || len(layers) != 1 || !layers[0].CaptureExcluded() {
+			t.Fatal("stale key exposed the source")
+		}
+	}
+	if err := core.SaveOverlayCaptureExclude(true); err != nil {
+		t.Fatal(err)
+	}
+	on = false
+	if got := deckOverlay(ctx, cmd, ""); got != "capture_locked" {
+		t.Fatalf("override global lock: %q", got)
+	}
+}
+
+func TestDeckWindowResultRequiresObservation(t *testing.T) {
+	no := func() bool { return false }
+	noStart := func() string { t.Fatal("should not spawn an existing window"); return "" }
+	bg := func() string { return "background" }
+	front := func() string { return "foreground" }
+	closed := func() string { return "closed" }
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, failure := confirmToolWindow(ctx, "restored", noStart, bg, no); failure != "unconfirmed" {
+		t.Fatalf("restore ACK alone must not mean done: %q", failure)
+	}
+	if _, failure := confirmToolWindow(ctx, "closed", noStart, front, no); failure != "unconfirmed" {
+		t.Fatalf("close ACK alone must not mean done: %q", failure)
+	}
+	if stopped, failure := confirmToolWindow(ctx, "closed", noStart, closed, no); !stopped || failure != "" {
+		t.Fatalf("close observation: %v %q", stopped, failure)
+	}
+	if _, failure := confirmToolWindow(ctx, "restored", noStart, front, func() bool { return true }); failure != "window_blocked" {
+		t.Fatalf("modal must not confirm an actionable tool: %q", failure)
+	}
+
+	started := time.Now()
+	startCalls := 0
+	ready := func() string {
+		if time.Since(started) < 100*time.Millisecond {
+			return "closed"
+		}
+		return "foreground"
+	}
+	if stopped, failure := confirmToolWindow(context.Background(), "absent", func() string {
+		startCalls++
+		return ""
+	}, ready, no); stopped || failure != "" || startCalls != 1 {
+		t.Fatalf("first open must wait for native visibility: %v %q %d", stopped, failure, startCalls)
+	}
+}
+
+func TestDeckOBSReadiness(t *testing.T) {
+	originalPort := activeHttpPort
+	originalArgs := os.Args
+	t.Cleanup(func() { activeHttpPort = originalPort; os.Args = originalArgs })
+	activeHttpPort = 55715
+	os.Args = []string{"chzzk-dock.exe", "--obs-launch"}
+	if !isObsLaunchMode() {
+		t.Fatal("OBS launch mode was not recognized")
+	}
+
+	for _, tc := range []struct {
+		name, host, remote, header string
+		want                       int
+	}{
+		{"OBS", "127.0.0.1:55715", "127.0.0.1:55716", "ChzzkDock", 200},
+		{"missing header", "127.0.0.1:55715", "127.0.0.1:55716", "", 403},
+		{"invalid host", "example.invalid:55715", "127.0.0.1:55716", "ChzzkDock", 403},
+		{"nonlocal peer", "127.0.0.1:55715", "192.0.2.9:55716", "ChzzkDock", 403},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := httptest.NewRequest("GET", "http://"+tc.host+"/obs-plugin/ready", nil)
+			r.RemoteAddr = tc.remote
+			r.Header.Set("X-Requested-With", tc.header)
+			w := httptest.NewRecorder()
+			buildRouter().ServeHTTP(w, r)
+			if w.Code != tc.want {
+				t.Fatalf("status=%d want %d", w.Code, tc.want)
+			}
+			if tc.want == 200 && (w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("Content-Type") != "text/plain; charset=utf-8" || w.Body.String() != fmt.Sprintf("CHZZK-DOCK/1 %d %d\n", os.Getpid(), activeHttpPort)) {
+				t.Fatal("OBS plugin requires exact PID/port readiness response without caching")
+			}
+		})
+	}
+}
+
+func TestDeckBroadcastStatus(t *testing.T) {
+	prev := chzzkApiBaseURL
+	t.Cleanup(func() { chzzkApiBaseURL = prev })
+	for _, tc := range []struct {
+		status int
+		body   string
+		want   string
+	}{
+		{200, `{"code":200,"content":{"status":"OPEN"}}`, "true"},
+		{200, `{"code":200,"content":{"status":"CLOSE"}}`, "false"},
+		{200, `{"code":200,"content":{"status":"CLOSED"}}`, "false"},
+		{200, `{"code":200,"content":{"status":"UNKNOWN"}}`, "null"},
+		{200, `{"code":200,"content":{}}`, "null"},
+		{403, `{"code":403,"content":{"status":"CLOSE"}}`, "null"},
+		{200, `not-json`, "null"},
+	} {
+		svr := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/polling/v2/channels/test/live-status" || r.Method != "GET" || r.Header.Get("Cookie") != "" {
+				t.Errorf("wrong request or cookies sent")
+			}
+			w.WriteHeader(tc.status)
+			fmt.Fprint(w, tc.body)
+		}))
+		chzzkApiBaseURL = svr.URL
+		got, _ := json.Marshal(deckBroadcastStatus(context.Background(), "test"))
+		svr.Close()
+		if string(got) != tc.want {
+			t.Fatalf("%s: got %s want %s", tc.body, got, tc.want)
+		}
+	}
+}
+
+func TestDeckThemeCommandChangesSettingAndEvent(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	original := core.LoadSettings()
+	t.Cleanup(func() { _ = core.SaveSettings(original) })
+	st := original
+	st.SetThemeMode("dark")
+	if err := core.SaveSettings(st); err != nil {
+		t.Fatal(err)
+	}
+	ch := make(chan dockEvent, 2)
+	dockEventsMu.Lock()
+	dockEventSubs[ch] = false
+	dockEventsMu.Unlock()
+	defer func() { dockEventsMu.Lock(); delete(dockEventSubs, ch); dockEventsMu.Unlock() }()
+	d := &deckController{}
+	c := d.run(context.Background(), core.DeckCommand{Action: "theme.set", Theme: "light", ExpectedTheme: "dark"}).(deckSnapshot)
+	if !c.OK || c.Theme != "light" || core.LoadSettings().GetThemeMode() != "light" {
+		t.Fatalf("theme not reflected: %+v", c)
+	}
+	select {
+	case ev := <-ch:
+		if ev.name != "theme" || ev.data != "light" {
+			t.Fatal("wrong update")
+		}
+	default:
+		t.Fatal("theme update not broadcast")
+	}
+	r := d.run(context.Background(), core.DeckCommand{Action: "theme.set", Theme: "light", ExpectedTheme: "dark"}).(deckSnapshot)
+	if r.OK {
+		t.Fatal("stale theme was accepted")
+	}
+}
+
+func TestDeckSavedProfileSwitchRefreshesAndRejectsStaleRevision(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	const a, b = "fixture-channel-alpha", "fixture-channel-beta"
+	tokens := []core.SessionToken{{NidAut: "fixture-only-a", NidSes: "fixture-cookie-a"}, {NidAut: "fixture-only-b", NidSes: "fixture-cookie-b"}, {NidAut: "fixture-expired", NidSes: "fixture-cookie-c"}}
+	t.Setenv("CHZZK_CRED_TARGET", "ChzzkDockStreamDeckTest/"+filepath.Base(filepath.Dir(t.TempDir())))
+	target := core.GetTargetName()
+	defer func() { core.CredDelete(target); core.InvalidateConfigCache(); SetCachedActiveChannelId("") }()
+	if !core.CredWriteSessions(target, tokens) {
+		t.Fatal("isolated fixture unavailable")
+	}
+	core.InvalidateConfigCache()
+	status := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, _ := r.Cookie("NID_AUT")
+		s := struct{ Content map[string]any }{}
+		switch c.Value {
+		case tokens[0].NidAut:
+			s.Content = map[string]any{"loggedIn": true, "nickname": "Alpha", "userIdHash": a, "profileImageUrl": "https://nng-phinf.pstatic.net/20261216/A-1_2.png"}
+		case tokens[1].NidAut:
+			s.Content = map[string]any{"loggedIn": true, "nickname": "Beta", "userIdHash": b, "profileImageUrl": "https://nng-phinf.pstatic.net/path.jpg?key=private-test"}
+		default:
+			s.Content = map[string]any{"loggedIn": false}
+		}
+		_ = json.NewEncoder(w).Encode(s)
+	}))
+	defer status.Close()
+	before := naverGameApiBaseURL
+	naverGameApiBaseURL = status.URL
+	defer func() { naverGameApiBaseURL = before }()
+	SetCachedActiveChannelId(a)
+	d := &deckController{}
+	call := func(cmd core.DeckCommand) deckSnapshot { return d.run(context.Background(), cmd).(deckSnapshot) }
+	get := func() deckSnapshot { return call(core.DeckCommand{Action: "state", Groups: []string{"profiles"}}) }
+	alpha := get()
+	if !alpha.OK || len(alpha.Profiles) != 2 || alpha.Profiles[0].Name != "Alpha" || alpha.ProfileID != alpha.Profiles[0].ID || alpha.AccountRevision == "" {
+		t.Fatalf("wrong profile listing: %+v", alpha)
+	}
+	raw, _ := json.Marshal(alpha)
+	if !bytes.Contains(raw, []byte("https://nng-phinf.pstatic.net/20261216/A-1_2.png")) || bytes.Contains(raw, []byte("private-test")) {
+		t.Error("missing safe avatar or leaked query in signed profile view")
+	}
+	if unrequested := call(core.DeckCommand{Action: "state"}); unrequested.Profiles != nil {
+		t.Error("profile metadata exposed outside the profiles group")
+	}
+	for _, s := range tokens {
+		if bytes.Contains(raw, []byte(s.NidAut)) || bytes.Contains(raw, []byte(s.NidSes)) {
+			t.Fatal("credential leaked")
+		}
+	}
+	if alpha.Profiles[1].ID == b {
+		t.Fatal("selector exposed raw channel ID")
+	}
+	ch := make(chan dockEvent, 4)
+	dockEventsMu.Lock()
+	dockEventSubs[ch] = false
+	dockEventsMu.Unlock()
+	defer func() { dockEventsMu.Lock(); delete(dockEventSubs, ch); dockEventsMu.Unlock() }()
+	switchTo := func(from deckSnapshot, target string) deckSnapshot {
+		return call(core.DeckCommand{Action: "profile.switch", ProfileID: target, ChannelID: from.ChannelID, AccountRevision: from.AccountRevision})
+	}
+	unknown := switchTo(alpha, "bad")
+	if unknown.OK || core.LoadConfig().Sessions[0] != tokens[0] {
+		t.Fatal("unverified target activated")
+	}
+	beta := switchTo(alpha, alpha.Profiles[1].ID)
+	if !beta.OK || beta.ChannelID != b || beta.AccountRevision == alpha.AccountRevision || beta.Paused != nil || beta.IsLive != nil || core.LoadConfig().Sessions[0] != tokens[1] {
+		t.Fatalf("profile transition not confirmed: %+v", beta)
+	}
+	for _, route := range []string{"switch-session", "remove-session", "logout"} {
+		body, _ := json.Marshal(map[string]any{"index": 1, "listRevision": alpha.AccountRevision})
+		req := httptest.NewRequest("POST", "http://127.0.0.1/"+route, bytes.NewReader(body))
+		req.Header.Set("X-Requested-With", "ChzzkDock")
+		res := httptest.NewRecorder()
+		buildRouter().ServeHTTP(res, req)
+		if res.Code != http.StatusConflict || len(core.LoadConfig().Sessions) != 3 || core.LoadConfig().Sessions[0] != tokens[1] {
+			t.Fatalf("stale native %s request accepted: %d", route, res.Code)
+		}
+	}
+	select {
+	case ev := <-ch:
+		if ev.name != "session-changed" || ev.data != b {
+			t.Fatal("bad session event")
+		}
+	default:
+		t.Fatal("no session event")
+	}
+	beta = get()
+	back := switchTo(beta, alpha.ProfileID)
+	if !back.OK || back.ChannelID != a || back.AccountRevision == alpha.AccountRevision {
+		t.Fatalf("profile switch-back: %+v", back)
+	}
+	if stale := switchTo(alpha, alpha.Profiles[1].ID); stale.OK || stale.Error != "channel_changed" || core.LoadConfig().Sessions[0] != tokens[0] {
+		t.Fatal("old command worked after A→B→A")
+	}
+}
+
+func TestDeckAvatarURL(t *testing.T) {
+	const prefix = "https://nng-phinf.pstatic.net/"
+	for _, good := range []string{prefix + "a.jpg", prefix + "A-b/c_D.PNG", prefix + "a.webp", prefix + "a.gif", prefix + "a.JPEG"} {
+		if deckAvatarURL(good) != good {
+			t.Fatalf("rejected %q", good)
+		}
+	}
+	for _, bad := range []string{"", "http://nng-phinf.pstatic.net/a.jpg", "https://nng-phinf.pstatic.net.example.com/a.jpg", "https://nng-phinf.pstatic.net@other.com/a.jpg", "https://nng-phinf.pstatic.net:443/a.png", prefix + "a.jpg?token=x", prefix + "a.png#x", prefix + "/a.png", prefix + "../a.jpg", prefix + "a/%20.jpg", prefix + "a.svg", prefix + "a.JPEG\n", prefix + "a.jpg/x", prefix + string(bytes.Repeat([]byte("a"), 1024)) + ".jpg"} {
+		if deckAvatarURL(bad) != "" {
+			t.Fatalf("untrusted: %q", bad)
+		}
+	}
+}
+
+func TestDeckMainWindowClosed(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	ctrl := &deckController{}
+	snap := func(cmd core.DeckCommand) deckSnapshot { return ctrl.run(context.Background(), cmd).(deckSnapshot) }
+	pin := true
+	s := snap(core.DeckCommand{Action: "dock.pin", Enabled: &pin})
+	if s.OK || s.Error != "window_closed" {
+		t.Errorf("closed pin must not act, got %q", s.Error)
+	}
+	s = snap(core.DeckCommand{Action: "dock.pin"})
+	if s.OK || s.Error != "invalid_action" {
+		t.Errorf("missing pin value must not act, got %q", s.Error)
+	}
+	if got := snap(core.DeckCommand{Action: "state"}); !got.OK {
+		t.Fatalf("state failed: %+v", got)
+	} else {
+		raw, _ := json.Marshal(got)
+		var fields map[string]any
+		if err := json.Unmarshal(raw, &fields); err != nil {
+			t.Fatal(err)
+		}
+		if fields["dockToggle"] != true || deckAccountScoped("dock.toggle") {
+			t.Fatal("dock toggle must be advertised without a channel")
+		}
+		if state := fields["dockWindow"]; state != "closed" {
+			t.Errorf("unopened dock state must be closed, got %v", state)
+		}
+		if actual, ok := fields["dockTopmost"]; !ok || actual != nil {
+			t.Errorf("unopened dock must report null, got %v/%t", actual, ok)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(os.Getenv("LOCALAPPDATA"), "ChzzkObsDock", "dock_window.json")); !os.IsNotExist(err) {
+		t.Errorf("closed pin persisted settings: %v", err)
+	}
+}
