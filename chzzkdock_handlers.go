@@ -172,7 +172,7 @@ func callChzzkCtx(ctx context.Context, method, path string, bodyBytes []byte, wi
 // 채팅 모드
 
 func fetchChatModeFromChzzk(channelId string) (*CleanChatMode, error) {
-	path := fmt.Sprintf("/manage/v1/channels/%s/live-setting/chat-mode", channelId)
+	path := core.ManagementPath(channelId, core.ManageChatMode)
 	status, data, err := callChzzk("GET", path, nil, true)
 	if err != nil || status != http.StatusOK {
 		if err != nil {
@@ -181,17 +181,12 @@ func fetchChatModeFromChzzk(channelId string) (*CleanChatMode, error) {
 		return nil, fmt.Errorf("채팅 설정 조회 실패 (status: %d)", status)
 	}
 
-	var raw struct {
-		Content struct {
-			ChatEmojiMode   *bool `json:"chatEmojiMode"`
-			ChatSlowModeSec *int  `json:"chatSlowModeSec"`
-		} `json:"content"`
-	}
+	var raw struct{ Content core.ChatModeFields }
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return nil, fmt.Errorf("채팅 설정 파싱 실패: %w", err)
 	}
 
-	if raw.Content.ChatEmojiMode == nil || raw.Content.ChatSlowModeSec == nil {
+	if !raw.Content.Complete() {
 		return nil, fmt.Errorf("채팅 설정 응답에 상태가 없습니다")
 	}
 	return &CleanChatMode{
@@ -200,22 +195,11 @@ func fetchChatModeFromChzzk(channelId string) (*CleanChatMode, error) {
 	}, nil
 }
 
-func updateChatEmojiOnChzzk(channelId string, emojiOnly bool) error {
-	path := fmt.Sprintf("/manage/v1/channels/%s/live-setting/chat-mode/emoji", channelId)
-	body, _ := json.Marshal(map[string]bool{"chatEmojiMode": emojiOnly})
-	status, _, err := callChzzk("PATCH", path, body, true)
+func updateChatModeOnChzzk(channelID, field string, patch core.ChatModeFields, failure string) error {
+	body, _ := json.Marshal(patch)
+	status, _, err := callChzzk("PATCH", core.ManagementPath(channelID, core.ManageChatMode+field), body, true)
 	if err != nil || status != http.StatusOK {
-		return fmt.Errorf("이모티콘 전용 모드 변경 실패 (status: %d)", status)
-	}
-	return nil
-}
-
-func updateChatSlowOnChzzk(channelId string, slowSec int) error {
-	path := fmt.Sprintf("/manage/v1/channels/%s/live-setting/chat-mode/slow", channelId)
-	body, _ := json.Marshal(map[string]int{"chatSlowModeSec": slowSec})
-	status, _, err := callChzzk("PATCH", path, body, true)
-	if err != nil || status != http.StatusOK {
-		return fmt.Errorf("저속 모드 변경 실패 (status: %d)", status)
+		return fmt.Errorf("%s (status: %d)", failure, status)
 	}
 	return nil
 }
@@ -312,7 +296,7 @@ func handleChzzkChatEmojiPut(w http.ResponseWriter, r *http.Request) {
 	if !bindJSON(w, r, &req) {
 		return
 	}
-	if err := updateChatEmojiOnChzzk(cid, req.Enabled); err != nil {
+	if err := updateChatModeOnChzzk(cid, "/emoji", core.ChatModeFields{ChatEmojiMode: &req.Enabled}, "이모티콘 전용 모드 변경 실패"); err != nil {
 		respondErr(w, http.StatusBadGateway, err.Error())
 		return
 	}
@@ -330,7 +314,7 @@ func handleChzzkChatSlowPut(w http.ResponseWriter, r *http.Request) {
 	if !bindJSON(w, r, &req) {
 		return
 	}
-	if err := updateChatSlowOnChzzk(cid, req.SlowSec); err != nil {
+	if err := updateChatModeOnChzzk(cid, "/slow", core.ChatModeFields{ChatSlowModeSec: &req.SlowSec}, "저속 모드 변경 실패"); err != nil {
 		respondErr(w, http.StatusBadGateway, err.Error())
 		return
 	}
@@ -874,6 +858,7 @@ func handleChzzkLiveStatusGet(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleChzzkUserStatusGet(w http.ResponseWriter, r *http.Request) {
+	_, revision := dockAccountSnapshot()
 	cfg := core.LoadConfig()
 	if cfg.NidAut == "" || cfg.NidSes == "" {
 		respondOK(w, map[string]any{
@@ -888,7 +873,10 @@ func handleChzzkUserStatusGet(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	SetCachedActiveChannelId(cid)
+	if !cacheVerifiedChannel(cfg, revision, cid) {
+		respondErr(w, http.StatusConflict, "계정이 변경되었습니다.")
+		return
+	}
 	respondOK(w, map[string]any{
 		"loggedIn":        true,
 		"channelId":       cid,
@@ -899,6 +887,7 @@ func handleChzzkUserStatusGet(w http.ResponseWriter, r *http.Request) {
 
 // 프론트엔드 기동 시 단 1회 왕복으로 인증 상태, 서버 설정 마스크, 세션 목록, 채널 프로필을 일괄 제공
 func handleChzzkSessionBootstrap(w http.ResponseWriter, r *http.Request) {
+	_, revision := dockAccountSnapshot()
 	core.InvalidateConfigCache()
 	cfg := core.LoadConfig()
 	configMap := buildMaskedConfigResponse(cfg)
@@ -927,8 +916,9 @@ func handleChzzkSessionBootstrap(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	if loggedIn && channelID != "" {
-		SetCachedActiveChannelId(channelID)
+	if loggedIn && channelID != "" && !cacheVerifiedChannel(cfg, revision, channelID) {
+		respondErr(w, http.StatusConflict, "계정이 변경되었습니다.")
+		return
 	}
 
 	if loggedIn && (channelName == "" || profileImageURL == "") && channelID != "" {
@@ -946,6 +936,10 @@ func handleChzzkSessionBootstrap(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if !tagDockSessionList(views, cfg) {
+		respondErr(w, http.StatusConflict, "계정 목록이 변경되었습니다.")
+		return
+	}
 	resp := map[string]any{
 		"loggedIn":        loggedIn,
 		"channelId":       channelID,
@@ -2033,15 +2027,10 @@ func handleChzzkRemoteStateGet(w http.ResponseWriter, r *http.Request) {
 }
 
 func remoteCall(w http.ResponseWriter, r *http.Request, request core.PartyRequest, current func() bool, method, path string, body []byte, fallback string) (json.RawMessage, bool) {
-	var reader io.Reader
-	contentType := ""
-	if len(body) > 0 {
-		reader, contentType = bytes.NewReader(body), "application/json"
-	}
 	if !current() {
 		return nil, false
 	}
-	status, data, err := request(r.Context(), method, path, reader, contentType)
+	status, data, err := core.RequestManagementJSON(r.Context(), request, method, path, body)
 	if !current() {
 		return nil, false
 	}
@@ -2049,15 +2038,13 @@ func remoteCall(w http.ResponseWriter, r *http.Request, request core.PartyReques
 		respondErr(w, status, extractChzzkMessage(data, fallback))
 		return nil, false
 	}
-	var result struct {
-		Code    int
-		Content json.RawMessage
+	if err == nil && status == http.StatusOK {
+		if content, ok := core.ManagementContent(data); ok {
+			return content, true
+		}
 	}
-	if err != nil || status != http.StatusOK || json.Unmarshal(data, &result) != nil || result.Code != http.StatusOK {
-		respondErr(w, http.StatusBadGateway, fallback)
-		return nil, false
-	}
-	return result.Content, true
+	respondErr(w, http.StatusBadGateway, fallback)
+	return nil, false
 }
 
 func handleChzzkRemoteFeedsGet(w http.ResponseWriter, r *http.Request) {
@@ -2107,8 +2094,8 @@ func handleChzzkRemotePausePut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	body, _ := json.Marshal(map[string]bool{"active": req.Active})
-	path := fmt.Sprintf("/manage/v1/channels/%s/donations/pause-active", cid)
+	body, _ := json.Marshal(core.DonationPauseFields{Active: &req.Active})
+	path := core.ManagementPath(cid, core.ManageDonationPause)
 	if _, ok := remoteCall(w, r, request, current, "PUT", path, body, "알림 정지/재개 변경 실패"); !ok {
 		return
 	}
@@ -2199,9 +2186,9 @@ func handleChzzkRemoteCommandPost(w http.ResponseWriter, r *http.Request) {
 	var subPath string
 	switch cmd {
 	case "DONATION_TTS_REPLAY", "SUBSCRIPTION_TTS_REPLAY":
-		subPath = "tts/replay-command"
+		subPath = "/tts/replay-command"
 	case "SKIP", "PLAY", "STOP", "IGNORE":
-		subPath = "donations/command"
+		subPath = core.ManageDonationCommand
 	default:
 		respondErr(w, http.StatusBadRequest, "지원하지 않는 리모컨 명령입니다.")
 		return
@@ -2211,25 +2198,17 @@ func handleChzzkRemoteCommandPost(w http.ResponseWriter, r *http.Request) {
 		respondErr(w, http.StatusBadRequest, "대상 알림을 확인해 주세요.")
 		return
 	}
-	state, ok := remoteCall(w, r, request, current, http.MethodGet, "/manage/v1/channels/"+cid+"/donations/pause-active", nil, "알림 상태 조회 실패")
+	state, ok := remoteCall(w, r, request, current, http.MethodGet, core.ManagementPath(cid, core.ManageDonationPause), nil, "알림 상태 조회 실패")
 	if !ok {
 		return
 	}
-	var pause struct{ Active *bool }
+	var pause core.DonationPauseFields
 	if json.Unmarshal(state, &pause) != nil || pause.Active == nil || *pause.Active {
 		respondErr(w, http.StatusConflict, "알림이 정지 중이거나 상태를 확인할 수 없습니다.")
 		return
 	}
-	payload := map[string]any{"command": cmd}
-	if strings.TrimSpace(req.DonationID) != "" {
-		payload["donationId"] = strings.TrimSpace(req.DonationID)
-	}
-	if req.NewsFeedNo != nil {
-		payload["newsFeedNo"] = req.NewsFeedNo
-	}
-
-	body, _ := json.Marshal(payload)
-	path := fmt.Sprintf("/manage/v1/channels/%s/%s", cid, subPath)
+	body, _ := json.Marshal(core.DonationCommandFields{Command: cmd, DonationID: strings.TrimSpace(req.DonationID), NewsFeedNo: req.NewsFeedNo})
+	path := core.ManagementPath(cid, subPath)
 	if _, ok := remoteCall(w, r, request, current, "POST", path, body, "리모컨 명령 전송 실패"); !ok {
 		return
 	}
@@ -2416,12 +2395,14 @@ func handleChzzkRemotePartyGet(w http.ResponseWriter, r *http.Request) {
 
 // Pin each party request to its original credentials; never follow a redirect with them.
 func partySession(cid string) (core.PartyRequest, func() bool) {
+	_, revision := dockAccountSnapshot()
 	cfg := core.LoadConfig()
 	client := *httpClient
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	current := func() bool {
 		active := core.LoadConfig()
-		return GetCachedActiveChannelId() == cid && cfg.NidAut != "" && cfg.NidSes != "" &&
+		activeID, activeRevision := dockAccountSnapshot()
+		return activeID == cid && activeRevision == revision && cfg.NidAut != "" && cfg.NidSes != "" &&
 			active.NidAut == cfg.NidAut && active.NidSes == cfg.NidSes
 	}
 	request := func(ctx context.Context, method, path string, body io.Reader, contentType string) (int, []byte, error) {

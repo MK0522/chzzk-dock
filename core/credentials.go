@@ -193,7 +193,6 @@ func CredReadSessions(targetName string) []SessionToken {
 	return sessions
 }
 
-
 // CredDelete: Windows Credential Manager 시스템 보안 금고에서 대상 자격 증명 삭제
 func CredDelete(targetName string) bool {
 	credLock.Lock()
@@ -292,10 +291,11 @@ func SaveConfig(newData map[string]interface{}) (Config, bool) {
 }
 
 // SwitchSession: index번째 세션을 활성(0번) 세션으로 전환
-func SwitchSession(index int) bool {
+func SwitchSession(index int, expected *[2]SessionToken) bool {
 	target := GetTargetName()
 	sessions := CredReadSessions(target)
-	if index < 0 || index >= len(sessions) {
+	if index < 0 || index >= len(sessions) ||
+		expected != nil && (sessions[0] != expected[0] || sessions[index] != expected[1]) {
 		return false
 	}
 	if index != 0 {
@@ -585,4 +585,3 @@ func CheckAndRefreshSessionOnStartup(nidAut, nidSes string) (userIdHash string, 
 	}
 	return "", false
 }
-
