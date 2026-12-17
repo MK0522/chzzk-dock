@@ -1086,7 +1086,7 @@ async function initConnection() {
       livePopularCategories = [];
       livePopularCategoriesLastFetch = 0;
       if (typeof categoryPosterCache !== 'undefined' && categoryPosterCache) {
-        Object.keys(categoryPosterCache).forEach(k => delete categoryPosterCache[k]);
+        categoryPosterCache.clear();
       }
       if (typeof categoryStatsCache !== 'undefined' && categoryStatsCache) {
         categoryStatsCache.clear();
@@ -1804,6 +1804,7 @@ async function initConnection() {
         });
 
         catSearch.addEventListener('keydown', (e) => {
+          if (e.isComposing || e.keyCode === 229) return;
           const dropdown = document.getElementById('category-dropdown');
           if (!dropdown || dropdown.style.display === 'none') return;
           const items = Array.from(dropdown.querySelectorAll('.category-item')).filter(item => !item.closest('.hidden'));
@@ -2191,7 +2192,7 @@ async function initConnection() {
           // 드롭스(Drops) 상태 동기화: 카테고리의 캠페인 지원 여부와 서버의 실제 ON/OFF(content.dropsCampaignNo) 분리 보존
           const cat = content.category || {};
           const catId = cat.categoryId || content.liveCategory || '';
-          const catValue = catId ? (cat.categoryValue || catId) : '';
+          const catValue = catId ? categoryDisplayName(cat.categoryValue || catId) : '';
           const serverDropsActive = Boolean(content.dropsCampaignNo);
           const stillSelected = guardDropsSelection();
           const revisionBeforeDrops = broadcastRevision;
@@ -2320,7 +2321,15 @@ async function initConnection() {
 
         // 검색어가 입력되어 있는데 카테고리가 미확정인 경우 자동 확정 1회 시도 (빈 값은 "없음"으로 허용)
         if (catSearchVal && !categoryInput?.disabled && (!catId || (categoryInput.dataset.confirmedValue !== catSearchVal && catId !== catSearchVal))) {
-          if (await autoConfirmOrValidateCategory() === false) { emphasizeCategoryError(); return; }
+          const result = await autoConfirmOrValidateCategory();
+          if (result === 'unavailable') {
+            showCategorySearchFailure();
+            return;
+          }
+          if (result === false) {
+            if (categoryPickerQuery() === catSearchVal) emphasizeCategoryError();
+            return;
+          }
           catSearchVal = (document.getElementById('category-search')?.value || '').trim();
           catId = (document.getElementById('category-id')?.value || '').trim();
           catType = (document.getElementById('category-type')?.value || '').trim();
@@ -2526,7 +2535,7 @@ async function initConnection() {
         const cat = content.category || {};
         const catId = cat.categoryId || content.liveCategory || '';
         const catType = catId ? (cat.categoryType || content.categoryType || 'ETC') : '';
-        const catValue = catId ? (cat.categoryValue || catId) : '';
+        const catValue = catId ? categoryDisplayName(cat.categoryValue || catId) : '';
         const elCatId = document.getElementById('category-id');
         if (elCatId.value !== catId || elCatSearch.value !== catValue) dropsSelectionRevision++;
         elCatId.value = catId;
@@ -2617,7 +2626,7 @@ async function initConnection() {
         const oldCategoryValue = baseline.categoryValue;
         baseline.categoryId = id;
         baseline.categoryType = id ? (cat.categoryType || content.categoryType || 'ETC') : '';
-        baseline.categoryValue = id ? (cat.categoryValue || (id === current.categoryId ? current.categoryValue : id === oldCategoryId ? oldCategoryValue : id)) : '';
+        baseline.categoryValue = id ? categoryDisplayName(cat.categoryValue || (id === current.categoryId ? current.categoryValue : id === oldCategoryId ? oldCategoryValue : id)) : '';
         if (current.categoryId === previous.categoryId && current.categoryValue === previous.categoryValue && current.categoryType === previous.categoryType &&
             current.dropsCampaignNo === previous.dropsCampaignNo &&
             (!pendingBroadcastSave || (current.categoryId === pendingBroadcastSave.state.categoryId && current.categoryValue === pendingBroadcastSave.state.categoryValue && current.categoryType === pendingBroadcastSave.state.categoryType))) {
@@ -2682,6 +2691,15 @@ async function initConnection() {
     }
 
     // 인기 방송 카테고리 및 약칭/은어 자동 완성 매핑 사전
+    function categoryDisplayName(name) {
+      return /^minecraft$/i.test(name) ? '마인크래프트' : name;
+    }
+
+    function categorySearchAlias(query) {
+      const alias = CATEGORY_ALIAS_MAP[query];
+      return alias === '마인크래프트' && query !== 'minecraft' ? 'Minecraft' : alias;
+    }
+
     const CATEGORY_ALIAS_MAP = {
       '롤': '리그 오브 레전드',
       'lol': '리그 오브 레전드',
@@ -2710,9 +2728,9 @@ async function initConnection() {
       '소통': 'talk',
       'chat': 'talk',
       'talk': 'talk',
-      '마크': 'Minecraft',
-      'minecraft': 'Minecraft',
-      '마인크래프트': 'Minecraft',
+      '마크': '마인크래프트',
+      'minecraft': '마인크래프트',
+      '마인크래프트': '마인크래프트',
       '메플': '메이플스토리',
       '메이플': '메이플스토리',
       '메이플스토리': '메이플스토리',
@@ -2773,18 +2791,46 @@ async function initConnection() {
       return livePopularCategories;
     }
 
-    async function fetchCategoriesApi(keyword) {
-      if (!keyword || !keyword.trim()) return [];
-      try {
-        const res = await chzzkApi.searchCategories(keyword.trim(), 50);
-        if (res.ok) {
-          const results = await res.json();
-          return Array.isArray(results) ? results : (results?.content?.results || []);
-        }
-      } catch (err) {
-        console.error('fetchCategoriesApi 에러', err);
+    const categoryRequests = new Map();
+
+    async function fetchCategoriesApi(keyword, reportFailure = false) {
+      const query = keyword?.trim();
+      if (!query) return [];
+      const key = JSON.stringify([dropsAccountRevision, userChannelId, query]);
+      if (!categoryRequests.has(key)) {
+        const request = requestCategories(query).finally(() => categoryRequests.delete(key));
+        categoryRequests.set(key, request);
       }
-      return [];
+      const results = await categoryRequests.get(key);
+      return reportFailure ? results : (results ?? []);
+    }
+
+    async function requestCategories(query) {
+      try {
+        const res = await chzzkApi.searchCategories(query, 50);
+        if (!res.ok) return null;
+        const data = await res.json();
+        const items = Array.isArray(data) ? data : data?.content?.results;
+        return Array.isArray(items) ? items : null;
+      } catch {
+        return null;
+      }
+    }
+
+    function showCategorySearchFailure() {
+      const dropdown = document.getElementById('category-dropdown');
+      const retry = domEl('button', {
+        type: 'button', text: '↻ 다시 시도',
+        on: { click: () => {
+          retry.disabled = true;
+          document.getElementById('category-search').focus();
+          refreshCategoryPicker();
+        } }
+      });
+      setCategoryErrorState(false);
+      dropdown.replaceChildren(domEl('div', { className: 'category-search-failure' },
+        domEl('span', { text: '검색에 실패했어요', attrs: { role: 'status' } }), retry));
+      dropdown.style.display = 'block';
     }
 
     let categorySearchSeq = 0;
@@ -2814,16 +2860,16 @@ async function initConnection() {
 
       const qTrim = query.trim();
       const qLower = qTrim.toLowerCase();
-      const mappedAlias = CATEGORY_ALIAS_MAP[qLower];
+      const mappedAlias = categorySearchAlias(qLower);
 
       try {
         if (activeChannelDrops.length === 0 && userChannelId) {
           fetchChannelDropsCampaigns().catch(() => {});
         }
         // 별칭 매핑이 있는 경우, 별칭 검색과 원본 검색을 병렬로 동시 요청
-        const reqs = [fetchCategoriesApi(qTrim)];
+        const reqs = [fetchCategoriesApi(qTrim, true)];
         if (mappedAlias && mappedAlias.toLowerCase() !== qLower) {
-          reqs.push(fetchCategoriesApi(mappedAlias));
+          reqs.push(fetchCategoriesApi(mappedAlias, true));
         }
 
         const responses = await Promise.all(reqs);
@@ -2833,7 +2879,7 @@ async function initConnection() {
 
         // 매핑된 별칭 결과가 있으면 최우선 배치
         if (responses.length > 1) {
-          for (const item of responses[1]) {
+          for (const item of responses[1] || []) {
             if (item && item.categoryId && !seenIds.has(item.categoryId)) {
               seenIds.add(item.categoryId);
               mergedList.push(item);
@@ -2841,7 +2887,7 @@ async function initConnection() {
           }
         }
 
-        for (const item of responses[0]) {
+        for (const item of responses[0] || []) {
           if (item && item.categoryId && !seenIds.has(item.categoryId)) {
             seenIds.add(item.categoryId);
             mergedList.push(item);
@@ -2861,7 +2907,7 @@ async function initConnection() {
         }
 
         const cleanStr = s => (s || '').replace(/\s+/g, '').toLowerCase();
-        const targetClean = cleanStr(mappedAlias || qTrim);
+        const targetClean = cleanStr(categoryDisplayName(mappedAlias || qTrim));
 
         mergedList.sort((a, b) => {
           const aId = a.categoryId || '';
@@ -2870,9 +2916,9 @@ async function initConnection() {
           const bFav = isCategoryFavorite(bId) ? 1 : 0;
           if (aFav !== bFav) return bFav - aFav; // 즐겨찾기 등록 항목 최우선
 
-          const aVal = (a.categoryValue || a.categoryId || '').toLowerCase();
-          const bVal = (b.categoryValue || b.categoryId || '').toLowerCase();
-          const target = (mappedAlias || qTrim).toLowerCase();
+          const aVal = categoryDisplayName(a.categoryValue || a.categoryId || '').toLowerCase();
+          const bVal = categoryDisplayName(b.categoryValue || b.categoryId || '').toLowerCase();
+          const target = categoryDisplayName(mappedAlias || qTrim).toLowerCase();
 
           // 1단계: 띄어쓰기 무관 완전 일치
           const aCleanExact = cleanStr(aVal) === targetClean ? 1 : 0;
@@ -2895,6 +2941,7 @@ async function initConnection() {
         const dropdown = document.getElementById('category-dropdown');
         if (dropdown?.style.display !== 'block' || seq !== categorySearchSeq || categoryPickerQuery() !== qTrim) return;
 
+        if (!mergedList.length && responses.includes(null)) return showCategorySearchFailure();
         if (!mergedList.length) {
           dropdown.replaceChildren(
             domEl('div', { className: 'px-2.5 py-3 text-[11px] text-chzzk-muted text-center', text: '검색 결과 없음' })
@@ -2906,7 +2953,7 @@ async function initConnection() {
         dropdown.replaceChildren(...mergedList.map(cat => {
           const catType = cat.categoryType || 'GAME';
           const catId = cat.categoryId || '';
-          const catVal = cat.categoryValue || catId;
+          const catVal = categoryDisplayName(cat.categoryValue || catId);
           const poster = cat.posterImageUrl || '';
           if (poster && typeof rememberCategoryPoster === 'function') {
             rememberCategoryPoster(catId, catVal, poster);
@@ -2944,6 +2991,7 @@ async function initConnection() {
     }
 
     function selectCategory(type, id, value, dropsCampaignNo = null) {
+      value = categoryDisplayName(value);
       dropsSelectionRevision++;
       if ((id && id.toLowerCase() === 'talk') || (value && value.toLowerCase() === 'talk')) {
         id = 'talk';
@@ -3006,7 +3054,21 @@ async function initConnection() {
       else updateDropsBadgeUI();
     }
 
-    async function autoConfirmOrValidateCategory() {
+    let pendingCategoryConfirmation;
+
+    function autoConfirmOrValidateCategory() {
+      const input = document.getElementById('category-search');
+      const id = document.getElementById('category-id');
+      const key = JSON.stringify([dropsAccountRevision, userChannelId, input?.value.trim(), id?.value]);
+      if (pendingCategoryConfirmation?.key === key) return pendingCategoryConfirmation.promise;
+      const promise = confirmCategoryInput().finally(() => {
+        if (pendingCategoryConfirmation?.promise === promise) pendingCategoryConfirmation = null;
+      });
+      pendingCategoryConfirmation = { key, promise };
+      return promise;
+    }
+
+    async function confirmCategoryInput() {
       const elSearch = document.getElementById('category-search');
       const elId = document.getElementById('category-id');
       const dropdown = document.getElementById('category-dropdown');
@@ -3046,10 +3108,19 @@ async function initConnection() {
 
       // 3. 드롭다운이 안 떴거나 비어있었다면 직접 API로 1위 항목 검색 후 자동 매핑
       try {
-        const results = await fetchCategoriesApi(val);
+        const account = dropsAccountRevision;
+        const channel = userChannelId;
+        const alias = categorySearchAlias(valLower);
+        const queries = CATEGORY_ALIAS_MAP[valLower] === '마인크래프트' ? [val, alias] : [val];
+        const responses = await Promise.all(queries.map(q => fetchCategoriesApi(q, true)));
+        const results = responses.filter(Boolean).flat();
+        if (account !== dropsAccountRevision || channel !== userChannelId) return false;
         if (elSearch.value.trim() !== val || (elId?.value || '') !== initialId) return false;
-        if (results && results.length > 0) {
-          const match = results.find(item => (item.categoryValue && item.categoryValue.toLowerCase() === val.toLowerCase()) || item.categoryId === val) || results[0];
+        if (!results.length && responses.includes(null)) return 'unavailable';
+        if (results.length > 0) {
+          const match = results.find(item => queries.length > 1
+            ? categoryDisplayName(item.categoryValue || item.categoryId) === '마인크래프트'
+            : item.categoryValue?.toLowerCase() === valLower || item.categoryId === val) || results[0];
           const dropsCampaignNo = extractDropsCampaignNo(match);
           rememberCategoryPoster(match.categoryId, match.categoryValue, match.posterImageUrl);
           rememberCategoryStats(match);

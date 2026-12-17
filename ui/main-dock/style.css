@@ -120,6 +120,27 @@ html[data-theme="light"] #preset-load-list::-webkit-scrollbar-track { background
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.75);
   margin-top: 4px;
 }
+.category-search-failure {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 9px 10px;
+  font-size: 12px;
+  color: #ffb876;
+}
+html[data-theme="light"] .category-search-failure { color: #a94811; }
+.category-search-failure button {
+  color: var(--dock-accent);
+  font-weight: 600;
+  border: 1px solid var(--dock-line);
+  border-radius: 7px;
+  padding: 5px 9px;
+  cursor: pointer;
+}
+.category-search-failure button:hover { background: var(--dock-hover); }
+.category-search-failure button:disabled { opacity: .6; cursor: wait; }
+
 .category-item {
   padding: 7px 10px;
   cursor: pointer;
