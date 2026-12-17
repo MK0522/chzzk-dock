@@ -32,10 +32,13 @@
   }
   window.updateWatchPartyViewerNotice = updateViewerNotice;
 
-  function render() {
+  let renderedValue;
+  function render(force = true) {
     updateViewerNotice();
     trigger.textContent = select.selectedOptions[0]?.textContent || '사용 안 함 (일반 방송)';
     trigger.disabled = select.disabled;
+    if (list.classList.contains('hidden') || (!force && renderedValue === select.value)) return;
+    renderedValue = select.value;
     const fragment = document.createDocumentFragment();
     const scrollTop = document.getElementById('watch-party-programs')?.scrollTop || 0;
     const programs = document.createElement('div');
@@ -80,15 +83,16 @@
   }
   window.setWatchPartyListHover = value => {
     list.dataset.hover = value;
+    if (list.classList.contains('hidden')) return;
     for (const row of list.querySelectorAll('.watch-party-option')) row.classList.toggle('is-hover', row.dataset.value === value && value !== '');
   };
   window.setWatchPartyListOpen = open => {
-    if (open && select.disabled) return;
+    open = open && !select.disabled;
+    const wasClosed = list.classList.contains('hidden');
     list.classList.toggle('hidden',!open);
     trigger.setAttribute('aria-expanded',String(open));
-    if (open) render();
+    render(wasClosed);
   };
-  window.renderWatchPartyList = render;
   trigger.addEventListener('click',() => { if (select.disabled) return; select.dispatchEvent(new Event('focus')); window.setWatchPartyListOpen(list.classList.contains('hidden')); });
   trigger.addEventListener('keydown',event => { if (event.key === 'ArrowDown') { event.preventDefault(); window.setWatchPartyListOpen(true); list.querySelector('button:not(:disabled)')?.focus(); } });
   list.addEventListener('keydown',event => {
@@ -98,8 +102,8 @@
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); window.setWatchPartyListOpen(false); trigger.focus(); }
   });
   list.addEventListener('pointerleave',() => window.setWatchPartyListHover(''));
-  document.addEventListener('click',event => { if (!list.contains(event.target) && event.target !== trigger) window.setWatchPartyListOpen(false); });
-  select.addEventListener('change',render);
-  new MutationObserver(render).observe(select,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled']});
+  document.addEventListener('click',event => { if (!list.classList.contains('hidden') && !list.contains(event.target) && event.target !== trigger) window.setWatchPartyListOpen(false); });
+  select.addEventListener('change', () => render());
+  new MutationObserver(() => render()).observe(select,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled']});
   render();
 })();
