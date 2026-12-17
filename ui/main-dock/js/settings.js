@@ -2112,7 +2112,8 @@
       const { path, plugin, error, approval_cancelled: cancelled } = currentObsStatus;
       const heading = document.getElementById('obs-script-heading');
       const supported = !!path && canLinkObsPlugin(plugin);
-      const linked = supported && plugin.linked;
+      const linked = supported && plugin.linked === true;
+      const changing = supported && !linked && plugin.installed && !plugin.upgrade_required && !!plugin.linked_executable;
       const intro = document.getElementById('obs-connect-intro');
       if (!intro.hidden && intro.dataset.action !== obsConnectIntroMode(currentObsStatus)) intro.hidden = true;
       if (obsLegacyWarningPath && obsLegacyWarningPath !== path) obsLegacyWarningPath = '';
@@ -2122,7 +2123,10 @@
       document.getElementById('obs-legacy-later').disabled = obsPluginBusy;
       btn.hidden = !supported || linked || legacyWarning;
       btn.disabled = btn.hidden || obsPluginBusy;
-      btn.textContent = '연결';
+      btn.textContent = changing ? '연결 변경' : '연결';
+      document.getElementById('obs-link-paths').hidden = !changing;
+      document.getElementById('obs-link-current').textContent = changing ? plugin.linked_executable : '';
+      document.getElementById('obs-link-next').textContent = changing ? plugin.executable : '';
       if (browse) {
         browse.disabled = obsPluginBusy;
         browse.textContent = path ? '폴더 변경' : '폴더 선택';
@@ -2131,7 +2135,6 @@
       status.textContent = linked ? '연결 설정 완료' : '';
       status.dataset.state = linked ? 'installed' : 'missing';
       const autoStart = document.getElementById('toggle-obs-auto-start');
-      document.getElementById('obs-auto-start').hidden = !linked;
       autoStart.checked = linked && plugin.auto_start === true;
       autoStart.disabled = !linked || obsPluginBusy;
       let title = 'OBS와 함께 독 시작';
@@ -2149,8 +2152,8 @@
         description = '자동 시작이 꺼져 있어요. 앱을 직접 열면 OBS 독이 연결돼요.';
       } else if (linked && currentObsStatus.justLinked) {
         description = 'OBS를 다시 시작해 주세요.';
-      } else if (supported && !linked && plugin.installed) {
-        title = '현재 앱으로 연결';
+      } else if (!linked) {
+        description = '연결하면 자동 시작을 켜거나 끌 수 있어요.';
       }
       heading.textContent = title;
       heading.dataset.warning = String((!supported && !!(path || error)) || !!cancelled);
@@ -2228,6 +2231,7 @@
         const upgrade = plugin.upgrade_required === true;
         const install = !plugin.installed && !upgrade;
         const request = { custom_dir: path, install, upgrade, portable: plugin.portable };
+        if (!install && !upgrade) request.expected_linked_executable = plugin.linked_executable || '';
         const precheck = await apiFetch('/obs-plugin/link', {
           method: 'POST', body: JSON.stringify({ ...request, check_only: true }),
         });
@@ -2236,26 +2240,27 @@
         if (!precheck.ok || precheckData.code !== 200) throw new Error(precheckData.message || 'OBS 연결 상태를 다시 확인해 주세요.');
         obsLegacyWarningPath = '';
         updateObsPluginUI();
-        const needsClose = install || upgrade;
-        const needsApproval = needsClose && !plugin.portable;
-        const confirmed = await showConfirmModal({
-          variant: 'obs-connect',
-          title: 'OBS에 연결할까요?',
-          icon: '',
-          message: needsClose ? '먼저 OBS를 닫아 주세요. 다음부터 OBS를 켜면 치지직 독이 함께 열려요.' : 'OBS를 켜면 치지직 독이 함께 열려요.',
-          submessage: needsApproval ? 'Windows 관리자 승인 전 앱 경로를 확인하세요. 다르거나 확실하지 않으면 취소하세요.' : '',
-          html: `
-            <details>
-              <summary>경로 확인</summary>
-              ${needsApproval ? '<p>개발 버전은 ‘알 수 없는 게시자’로 표시될 수 있어요.</p>' : ''}
-              앱 경로<code>${escapeHtml(plugin.executable)}</code>
-              OBS 폴더<code>${escapeHtml(path)}</code>
-              ${needsClose ? '연결 파일<code>' + escapeHtml(plugin.dll) + '</code>' : ''}
-            </details>`,
-          confirmText: '연결',
-          cancelText: '취소',
-        });
-        if (!confirmed) return;
+        if (install || upgrade) {
+          const needsApproval = !plugin.portable;
+          const confirmed = await showConfirmModal({
+            variant: 'obs-connect',
+            title: upgrade ? 'OBS 연결 파일을 업데이트할까요?' : 'OBS 연결 파일을 추가할까요?',
+            icon: '',
+            message: '먼저 OBS를 닫아 주세요. 다음부터 OBS를 켜면 치지직 독이 함께 열려요.',
+            submessage: needsApproval ? 'Windows 관리자 승인 전 앱 경로를 확인하세요. 다르거나 확실하지 않으면 취소하세요.' : '',
+            html: `
+              <details>
+                <summary>경로 확인</summary>
+                ${needsApproval ? '<p>개발 버전은 ‘알 수 없는 게시자’로 표시될 수 있어요.</p>' : ''}
+                앱 경로<code>${escapeHtml(plugin.executable)}</code>
+                OBS 폴더<code>${escapeHtml(path)}</code>
+                연결 파일<code>${escapeHtml(plugin.dll)}</code>
+              </details>`,
+            confirmText: upgrade ? '업데이트 및 연결' : '연결',
+            cancelText: '취소',
+          });
+          if (!confirmed) return;
+        }
         currentObsStatus = { ...currentObsStatus, error: '', approval_cancelled: false };
         updateObsPluginUI();
         const btn = document.getElementById('btn-obs-script-action');
