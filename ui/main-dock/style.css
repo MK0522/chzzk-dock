@@ -592,13 +592,16 @@ html[data-theme="light"] .source-url-page {
 .source-field input[type="password"] ~ .source-exposure { display: none; }
 .source-card input:placeholder-shown { grid-column: 2 / -1; width: 86px; text-align: right; }
 .source-card input[type="text"] { grid-column: 1 / -1; grid-row: 2; }
+.source-key .source-field input,
 .source-field input[type="text"] {
   height: 30px;
   padding: 0 7px;
-  border: 1px solid var(--src-warn);
+  border: 1px solid var(--src-line);
   border-radius: 6px;
+  background: var(--src-window);
   font-family: Consolas, monospace;
 }
+.source-field input[type="text"] { border-color: var(--src-warn); }
 .source-eye { width: 30px; color: var(--src-sub); }
 .source-eye svg { width: 17px; height: 17px; }
 .source-eye[aria-pressed="false"] svg:last-child, .source-eye[aria-pressed="true"] svg:first-child { display: none; }
