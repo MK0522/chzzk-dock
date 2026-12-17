@@ -1088,20 +1088,7 @@
         const data = await res.json();
         if (data && data.stream && data.record) {
           obsBitrateTarget = data;
-          applyBitrateColor(
-            document.getElementById('val-stream-bitrate'),
-            document.getElementById('label-stream-bitrate-unit'),
-            lastStreamKbps,
-            lastStreamActive,
-            obsBitrateTarget.stream
-          );
-          applyBitrateColor(
-            document.getElementById('val-record-bitrate'),
-            document.getElementById('label-rec-bitrate-unit'),
-            lastRecordKbps,
-            lastRecordActive,
-            obsBitrateTarget.record
-          );
+          refreshBitrateColors();
         }
       } catch (_) {}
     }
@@ -1453,6 +1440,10 @@
       if (lastActiveFps !== null) {
         applyFpsThreshold(document.getElementById('val-fps'), lastActiveFps, targetFps);
       }
+      refreshBitrateColors();
+    }
+
+    function refreshBitrateColors() {
       applyBitrateColor(
         document.getElementById('val-stream-bitrate'),
         document.getElementById('label-stream-bitrate-unit'),
@@ -1468,12 +1459,9 @@
         obsBitrateTarget.record
       );
     }
-    var syncStatsDockTheme = typeof initDockThemeSync === 'function'
-      ? initDockThemeSync({ onApply: applyStatsDockThemeColors })
-      : (mode) => {
-          document.documentElement.setAttribute('data-theme', mode === 'light' ? 'light' : 'dark');
-          applyStatsDockThemeColors();
-        };
+    if (typeof initDockThemeSync === 'function') {
+      initDockThemeSync({ onApply: applyStatsDockThemeColors });
+    }
 
     connectOBS();
   </script>
