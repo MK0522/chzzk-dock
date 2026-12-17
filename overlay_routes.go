@@ -3,6 +3,8 @@ package main
 import (
 	"errors"
 	"net/http"
+	"os"
+	"sync"
 
 	"chzzk-dock/core"
 )
@@ -61,7 +63,13 @@ func handleShortcutRoute(w http.ResponseWriter, r *http.Request, isAdPostpone bo
 	respondOK(w, shortcut)
 }
 
+var overlayChanges sync.Mutex
+
 func handleOverlayLayers(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodPut {
+		overlayChanges.Lock()
+		defer overlayChanges.Unlock()
+	}
 	layers, err := core.LoadOverlayLayers()
 	if err != nil {
 		core.LogError("[Overlay] 레이어 설정 조회 실패: %v", err)
@@ -79,6 +87,21 @@ func handleOverlayLayers(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
 		if !bindJSON(w, r, &next) {
 			return
+		}
+		// An open editor may still contain the old capture choice or enabled flag.
+		if r.URL.Query().Get("preserveRuntime") == "1" {
+			for i := range next {
+				for _, before := range layers {
+					if before.ID != next[i].ID {
+						continue
+					}
+					next[i].Enabled, next[i].RestoreChannel = before.Enabled, before.RestoreChannel
+					if globalExclude || !core.SupportsExcludeFromCapture() || before.ID != r.URL.Query().Get("captureId") {
+						next[i].ExcludeFromCapture = before.ExcludeFromCapture
+					}
+					break
+				}
+			}
 		}
 		if err := core.SaveOverlayLayers(next); err != nil {
 			respondOverlayWriteErr(w, "레이어 설정 저장", err, "오버레이 레이어 설정을 저장하지 못했습니다.")
@@ -137,6 +160,31 @@ func handleOverlayLayers(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func changeOverlayVisibility(layer core.OverlayLayer, show bool, channel string) error {
+	if show && layer.IsAdHud() {
+		core.CloseAdHudPreview()
+		globalAdMonitor.ClearPendingPreview()
+	}
+	if show && core.OverlayLayerOpen(layer.ID) {
+		return nil
+	}
+	if err := core.SetOverlayLayerEnabled(layer.ID, show, channel); err != nil {
+		return err
+	}
+	if show {
+		if err := startToolWebview("--chat-overlay", channel, layer.ID); err != nil {
+			if rollback := core.SetOverlayLayerEnabled(layer.ID, false, ""); rollback != nil {
+				core.LogWarn("[Overlay] 실행 실패 후 활성화 되돌림 실패: %v", rollback)
+			}
+			return err
+		}
+	} else {
+		core.CloseOverlayLayer(layer.ID)
+	}
+	globalAdMonitor.NotifyConfigChanged()
+	return nil
+}
+
 func handleOverlayAction(w http.ResponseWriter, r *http.Request) {
 	var action struct {
 		ID                        string
@@ -167,6 +215,28 @@ func handleOverlayAction(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		respondOK(w, map[string]any{"ok": true})
+		return
+	}
+	if action.Action == "layerCapture" || action.Action == "captureExclude" || action.Action == "show" || action.Action == "hide" {
+		overlayChanges.Lock()
+		defer overlayChanges.Unlock()
+	}
+	if action.Action == "layerCapture" {
+		if action.ExcludeFromCapture == nil {
+			respondErr(w, http.StatusBadRequest, "캡처 제외 설정 값이 필요합니다.")
+			return
+		}
+		exclude, err := core.SetOverlayLayerCapture(action.ID, *action.ExcludeFromCapture)
+		switch {
+		case errors.Is(err, core.ErrOverlayCaptureLocked):
+			respondErr(w, http.StatusConflict, err.Error())
+		case errors.Is(err, os.ErrNotExist):
+			respondErr(w, http.StatusNotFound, "레이어를 찾을 수 없습니다.")
+		case err != nil:
+			respondOverlayWriteErr(w, "레이어 캡처 제외", err, "캡처 제외 설정을 저장하지 못했습니다.")
+		default:
+			respondOK(w, map[string]any{"ok": true, "excludeFromCapture": exclude})
+		}
 		return
 	}
 	if action.Action == "captureExclude" {
@@ -245,7 +315,7 @@ func handleOverlayAction(w http.ResponseWriter, r *http.Request) {
 		respondErr(w, http.StatusInternalServerError, "오버레이 레이어 설정을 불러오지 못했습니다.")
 		return
 	}
-	for layerIndex, layer := range layers {
+	for _, layer := range layers {
 		if layer.ID != action.ID {
 			continue
 		}
@@ -272,43 +342,19 @@ func handleOverlayAction(w http.ResponseWriter, r *http.Request) {
 				respondErr(w, http.StatusConflict, "열린 채팅이나 브라우저 소스를 선택해 주세요.")
 				return
 			}
-		case "hide":
-			layers[layerIndex].Enabled = false
-			if err := core.SaveOverlayLayers(layers); err != nil {
-				core.LogError("[Overlay] 레이어 설정 저장 실패: %v", err)
-				respondErr(w, http.StatusInternalServerError, "오버레이 레이어 설정을 저장하지 못했습니다.")
+		case "show", "hide":
+			show := action.Action == "show"
+			channel := ""
+			if show && layer.ID == "chzzk" && layer.URL == "" && !core.OverlayLayerOpen(layer.ID) {
+				channel = resolveChannelIdFromRequest(r)
+				if channel == "" {
+					respondErr(w, http.StatusBadRequest, "기본 치지직 채팅을 열려면 로그인하고 채널을 선택해 주세요.")
+					return
+				}
+			}
+			if err := changeOverlayVisibility(layer, show, channel); err != nil {
+				respondOverlayWriteErr(w, "레이어 표시 변경", err, "오버레이 표시 설정을 변경하지 못했습니다.")
 				return
-			}
-			core.CloseOverlayLayer(layer.ID)
-			globalAdMonitor.NotifyConfigChanged()
-		case "show":
-			if layer.IsAdHud() {
-				core.CloseAdHudPreview()
-				globalAdMonitor.ClearPendingPreview()
-			}
-			if !core.OverlayLayerOpen(layer.ID) {
-				channel := ""
-				if layer.ID == "chzzk" && layer.URL == "" {
-					channel = resolveChannelIdFromRequest(r)
-					if channel == "" {
-						respondErr(w, http.StatusBadRequest, "기본 치지직 채팅을 열려면 로그인하고 채널을 선택해 주세요.")
-						return
-					}
-				}
-				layers[layerIndex].Enabled = true
-				layers[layerIndex].RestoreChannel = channel
-				if err := core.SaveOverlayLayers(layers); err != nil {
-					core.LogError("[Overlay] 레이어 설정 저장 실패: %v", err)
-					respondErr(w, http.StatusInternalServerError, "오버레이 레이어 설정을 저장하지 못했습니다.")
-					return
-				}
-				if err := startToolWebview("--chat-overlay", channel, layer.ID); err != nil {
-					layers[layerIndex].Enabled = false
-					_ = core.SaveOverlayLayers(layers)
-					respondErr(w, http.StatusInternalServerError, "레이어를 열 수 없습니다.")
-					return
-				}
-				globalAdMonitor.NotifyConfigChanged()
 			}
 		default:
 			respondErr(w, http.StatusBadRequest, "지원하지 않는 작업입니다.")

@@ -163,8 +163,8 @@
         const capBtn = button('', () => {
           if (globalCaptureExclude) return;
           perform(async () => {
-            const next = layers.map(item => item.id === layer.id ? { ...item, excludeFromCapture: !(item.excludeFromCapture ?? true) } : item);
-            await save(next);
+            await request('/action', 'POST', { id: layer.id, action: 'layerCapture', excludeFromCapture: !isLayerExcluded });
+            await refresh();
           });
         });
         capBtn.className = 'capture-toggle';
@@ -388,7 +388,9 @@
     if (Boolean(previous) !== expected) announce('창의 상태가 아직 바뀌지 않았습니다. 잠시 뒤 다시 확인해 주세요.');
   }
 
-  async function save(next) { update(await request('', 'PUT', next)); }
+  async function save(next, captureId = '') {
+    update(await request('?preserveRuntime=1&captureId=' + encodeURIComponent(captureId), 'PUT', next));
+  }
 
   async function perform(action, reportError = message => announce(message, true)) {
     if (busy) return;
@@ -796,7 +798,7 @@
       const layer = { ...before, ...values, ...hudExtra, css: '', url: resolvedUrl, id: targetId ?? crypto.randomUUID() };
       const next = editing ? layers.map(item => item.id === editing ? layer : item) : [...layers, layer];
       await flushPreview();
-      await save(next);
+      await save(next, editing && values.excludeFromCapture !== editingLayerExclude ? editing : '');
       previewOriginal = null;
       select(layer.id);
       if (dialog.open) dialog.close();
