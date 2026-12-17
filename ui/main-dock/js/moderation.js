@@ -2943,7 +2943,7 @@ function switchUrlsPanelTab(tab) {
     resetSourceUrls();
     layersPanel.querySelector('.overlay-manager')?.dispatchEvent(new Event('overlay-activated'));
   } else if (!sourceUrlSession) {
-    for (const group of document.querySelectorAll('#tab-content-urls details')) group.open = group.id === 'source-docks';
+    for (const group of document.querySelectorAll('#tab-content-urls details')) group.open = group.classList.contains('source-key');
     fetchStreamingInfo();
   }
 }
