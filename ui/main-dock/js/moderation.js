@@ -362,11 +362,19 @@ if (typeof window !== 'undefined') {
   }
 }
 
+function setToolWindowPending(id, pending) {
+  const button = document.getElementById(id);
+  if (!button || (pending && button.disabled)) return false;
+  button.disabled = pending;
+  button.setAttribute('aria-busy', String(pending));
+  return true;
+}
+
 async function openChatWebview() {
   if (typeof checkLoginGuard === 'function' && !checkLoginGuard('채팅창 열기')) return;
+  if (!setToolWindowPending('header-btn-chat', true)) return;
   try {
-    if (!userChannelId) await resolveChannelId();
-    const res = await chzzkApi.openChatWebview(userChannelId, { toggle: true });
+    const res = await chzzkApi.openChatWebview(userChannelId || '', { toggle: true });
     if (res.ok) {
       const data = await res.json();
       setChatButtonActive(data.status !== 'closed' && (data.open ?? data.status === 'started'));
@@ -378,15 +386,20 @@ async function openChatWebview() {
         showToast('채팅창 알림', 'info', data.message || '채팅창이 실행되었습니다.');
       }
     } else {
-      showToast('채팅창 실행 실패', 'error', res.status === 409 ? '로그인 상태와 선택한 채널을 확인해 주세요.' : '서버에서 채팅창을 열지 못했습니다.');
+      const data = await res.json().catch(() => ({}));
+      showToast('채팅창 실행 실패', 'error', data.message || '서버에서 채팅창을 열지 못했습니다.');
     }
   } catch (e) {
     showToast('실행 오류', 'error', e.message);
+  } finally {
+    setToolWindowPending('header-btn-chat', false);
+    void syncChatWindowBtnState();
   }
 }
 
 async function openCustomRemoteWebview() {
   if (typeof checkLoginGuard === 'function' && !checkLoginGuard('커스텀 리모컨 새 창')) return;
+  if (!setToolWindowPending('btn-custom-remote-popout', true)) return;
   try {
     const res = await chzzkApi.openCustomRemoteWebview();
     if (res.ok) {
@@ -398,10 +411,13 @@ async function openCustomRemoteWebview() {
         toggleRemotePanel();
       }
     } else {
-      showToast('리모컨 실행 실패', 'error', '서버에서 커스텀 리모컨 창을 열지 못했습니다.');
+      const data = await res.json().catch(() => ({}));
+      showToast('리모컨 실행 실패', 'error', data.message || '서버에서 커스텀 리모컨 창을 열지 못했습니다.');
     }
   } catch (e) {
     showToast('실행 오류', 'error', e.message);
+  } finally {
+    setToolWindowPending('btn-custom-remote-popout', false);
   }
 }
 

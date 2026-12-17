@@ -85,15 +85,15 @@ const (
 )
 
 var (
-	APP_VERSION         = loadAppVersionFromEmbed()
-	activeHttpPort      = DEFAULT_HTTP_PORT
-	isFallbackPort      = false
-	portFallbackReason  = ""
-	webviewProcess      *exec.Cmd
-	webviewWaitCh       chan struct{}
-	webviewLock         sync.Mutex
-	trayInstance        *core.PureWinTrayIcon
-	httpClient = &http.Client{
+	APP_VERSION        = loadAppVersionFromEmbed()
+	activeHttpPort     = DEFAULT_HTTP_PORT
+	isFallbackPort     = false
+	portFallbackReason = ""
+	webviewProcess     *exec.Cmd
+	webviewWaitCh      chan struct{}
+	webviewLock        sync.Mutex
+	trayInstance       *core.PureWinTrayIcon
+	httpClient         = &http.Client{
 		Timeout:       10 * time.Second,
 		CheckRedirect: checkChzzkRedirect,
 		Transport: &http.Transport{
@@ -244,6 +244,7 @@ func fetchSessionUserStatus(aut, ses string) (channelID, channelName, profileIma
 }
 
 func exitApp() {
+	deckBridge.Close()
 	core.DestroyDockWindow()
 	if trayInstance != nil {
 		trayInstance.Stop()
@@ -580,6 +581,11 @@ func initWatchdog(silentMode bool) {
 
 func triggerStartupSessionCheck() {
 	go func() {
+		dockAccountMu.Lock()
+		defer dockAccountMu.Unlock()
+		if dockLoginPending() {
+			return
+		}
 		cfg := core.LoadConfig()
 		if cfg.NidAut == "" {
 			return
@@ -692,6 +698,7 @@ func startHttpServer(listener net.Listener) {
 	fmt.Println(strings.Repeat("=", 60))
 
 	go func() {
+		defer deckBridge.Close()
 		if err := server.Serve(listener); err != nil && err != http.ErrServerClosed {
 			fmt.Printf("[HTTP Server Error] %v\n", err)
 		}
@@ -730,6 +737,8 @@ func main() {
 	cliPort := parseCliPort()
 	listener := bindServerListener(cliPort, silentMode, user32)
 
+	enableDeckBridge()
+	defer deckBridge.Close()
 	startHttpServer(listener)
 	globalAdMonitor.Start()
 	go func() {
@@ -754,5 +763,3 @@ func main() {
 
 	runTray(silentMode, reopenDock)
 }
-
-

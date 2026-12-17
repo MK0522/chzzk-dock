@@ -203,10 +203,10 @@ func setWindowDarkMode(hwnd uintptr, dark bool) {
 }
 
 type ToolWindowState struct {
-	X                 int                 `json:"x"`
-	Y                 int                 `json:"y"`
-	Width             int                 `json:"width"`
-	Height            int                 `json:"height"`
+	X           int                 `json:"x"`
+	Y           int                 `json:"y"`
+	Width       int                 `json:"width"`
+	Height      int                 `json:"height"`
 	Topmost     bool                `json:"topmost"`
 	OverlayCrop *overlayCrop        `json:"overlay_crop,omitempty"`
 	OverlayHome *overlayMonitorHome `json:"overlay_home,omitempty"`
@@ -230,6 +230,7 @@ var (
 	dockHwndMu         sync.Mutex
 	dockRegisteredMsg  uint32
 	toggleDockTopmost  func()
+	setDockTopmost     func(bool)
 )
 
 // GetShowDockMessageId: 전역 고유 등록 윈도우 메시지 ID 조회 (RegisterWindowMessageW)
@@ -278,7 +279,7 @@ func captureDockWindowState(hwnd uintptr) DockWindowState {
 }
 
 var (
-	savedDockPort        int
+	savedDockPort              int
 	savedDockVersion           string
 	dockShutdownCallback       func()
 	dockClassMu                sync.Mutex
@@ -316,6 +317,15 @@ func GetOverlayBrowserArgs() []string {
 	return args
 }
 
+func hideDockWindow(hwnd uintptr) {
+	saveDockWindowState(captureDockWindowState(hwnd))
+	if activeDockChromium != nil {
+		_ = activeDockChromium.Hide()
+		setWebViewMemoryTarget(activeDockChromium, true)
+	}
+	procShowWindow.Call(hwnd, 0 /* SW_HIDE */)
+}
+
 func dockWndProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintptr {
 	// 전역 등록 윈도우 메시지 수신 시 (중복 실행 프로세스에서 창 열기 요청)
 	if dockRegisteredMsg != 0 && msg == dockRegisteredMsg {
@@ -333,6 +343,25 @@ func dockWndProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintpt
 	}
 
 	switch msg {
+	case deckDockHideMsg:
+		// Only use the title bar's hide-to-tray path. WM_CLOSE shuts down the server.
+		if windowState(uintptr(hwnd)) == "foreground" {
+			hideDockWindow(uintptr(hwnd))
+		}
+		return 0
+	case deckDockPinMsg:
+		applyDeckWindowPin(uintptr(hwnd), wParam, true, setDockTopmost)
+		return 0
+	case dockToolRaiseMsg:
+		if !windowBlocked(uintptr(hwnd)) {
+			restoreTool(uintptr(hwnd))
+			if activeDockChromium != nil {
+				setWebViewMemoryTarget(activeDockChromium, false)
+				_ = activeDockChromium.Show()
+				activeDockChromium.Resize()
+			}
+		}
+		return 0
 	case WM_MOVE_WV:
 		if activeDockChromium != nil {
 			_ = activeDockChromium.NotifyParentWindowPositionChanged()
@@ -360,12 +389,7 @@ func dockWndProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintpt
 		}
 		// [사용자 창 닫기] X 버튼이나 Alt+F4는 WM_SYSCOMMAND의 SC_CLOSE로 유입 -> 프로세스 유지하고 창만 숨김
 		if (wParam & 0xFFF0) == 0xF060 /* SC_CLOSE */ {
-			saveDockWindowState(captureDockWindowState(uintptr(hwnd)))
-			if activeDockChromium != nil {
-				_ = activeDockChromium.Hide()
-				setWebViewMemoryTarget(activeDockChromium, true)
-			}
-			procShowWindow.Call(uintptr(hwnd), 0 /* SW_HIDE */)
+			hideDockWindow(uintptr(hwnd))
 			return 0
 		}
 
@@ -569,8 +593,14 @@ func InitDockWindow(port int, version string, showInitially bool) uintptr {
 	activeDockChromium = chromium
 
 	toggleDockTopmost = func() {
-		isDockTopmost = !isDockTopmost
-		SetWindowTopmost(hwnd, isDockTopmost)
+		setDockTopmost(!isDockTopmost)
+	}
+	setDockTopmost = func(pin bool) {
+		SetWindowTopmost(hwnd, pin)
+		if actual := nativeDockPin(hwnd); actual == nil || *actual != pin {
+			return
+		}
+		isDockTopmost = pin
 		updateWindowTitle(hwnd, baseDockTitle, isDockTopmost)
 		updateSystemMenuTopmost(hwnd, isDockTopmost, IDM_DOCK_TOPMOST)
 		if activeDockChromium != nil {
@@ -602,6 +632,14 @@ func InitDockWindow(port int, version string, showInitially bool) uintptr {
 			_ = activeDockChromium.Show()
 			activeDockChromium.Resize()
 			activeDockChromium.Eval(dockToolbarScript)
+			if isTrustedWebMessageSource(src, dockUrl) {
+				remotePanelState.Store(0)
+				activeDockChromium.Eval(dockRemoteScript)
+				if pendingRemote {
+					pendingRemote = false
+					activeDockChromium.Eval("window.__dockRemote?.(true);")
+				}
+			}
 			activeDockChromium.Eval(fmt.Sprintf("if (window.__updateTopmostUI) window.__updateTopmostUI(%v);", isDockTopmost))
 			if pendingOpenOverlaySettings.Swap(false) {
 				activeDockChromium.Eval("if (typeof openOverlaySettingsPanel === 'function') openOverlaySettingsPanel();")
@@ -623,6 +661,7 @@ func InitDockWindow(port int, version string, showInitially bool) uintptr {
 		dockHwnd = 0
 		dockHwndMu.Unlock()
 		activeDockChromium = nil
+		toggleDockTopmost, setDockTopmost = nil, nil
 		return 0
 	}
 
@@ -643,6 +682,10 @@ func InitDockWindow(port int, version string, showInitially bool) uintptr {
 			if toggleDockTopmost != nil {
 				toggleDockTopmost()
 			}
+		case "remote-panel:open":
+			remotePanelState.Store(2)
+		case "remote-panel:closed":
+			remotePanelState.Store(1)
 		case "get-topmost-state":
 			chromium.Eval(fmt.Sprintf("if (window.__updateTopmostUI) window.__updateTopmostUI(%v);", isDockTopmost))
 		default:
@@ -1003,6 +1046,9 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
+	isDeckTool := cfg.ClassName == string(ChatWindow) || cfg.ClassName == string(CustomRemoteWindow)
+	toolReady := false
+
 	// 1. 단일 인스턴스 Mutex 검사
 	mutexNamePtr, _ := syscall.UTF16PtrFromString(cfg.MutexName)
 	mutexHandle, _, errCall := procCreateMutexW.Call(0, 0, uintptr(unsafe.Pointer(mutexNamePtr)))
@@ -1014,6 +1060,8 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 		if existingHwnd != 0 {
 			if cfg.ChatOverlay {
 				procPostMessageW.Call(existingHwnd, overlayActivateMessage, 0, 0)
+			} else if isDeckTool {
+				procPostMessageW.Call(existingHwnd, dockToolRaiseMsg, 0, 0)
 			} else {
 				procShowWindow.Call(existingHwnd, 9 /* SW_RESTORE */)
 				ForceForegroundWindow(existingHwnd, false)
@@ -1054,6 +1102,7 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 	var activeHwnd uintptr
 	var activeChromium *edge.Chromium
 	var toggleTopmost func()
+	var setToolTopmost func(bool)
 	var closing int32
 	var overlay *chatOverlayWindow
 	if cfg.ChatOverlay {
@@ -1092,6 +1141,14 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 			}
 		}
 		switch msg {
+		case deckToolPinMsg:
+			applyDeckWindowPin(uintptr(hwnd), wParam, isDeckTool && toolReady, setToolTopmost)
+			return 0
+		case dockToolRaiseMsg:
+			if isDeckTool && toolReady {
+				restoreTool(uintptr(hwnd))
+			}
+			return 0
 		case WM_MOVE_WV:
 			if activeChromium != nil {
 				_ = activeChromium.NotifyParentWindowPositionChanged()
@@ -1236,8 +1293,13 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 	activeChromium = chromium
 
 	toggleTopmost = func() {
-		isTopmost = !isTopmost
-		SetWindowTopmost(activeHwnd, isTopmost)
+		setToolTopmost(!isTopmost)
+	}
+	setToolTopmost = func(pin bool) {
+		if !setToolWindowPin(activeHwnd, pin) {
+			return
+		}
+		isTopmost = pin
 		updateWindowTitle(activeHwnd, cfg.Title, isTopmost)
 		updateSystemMenuTopmost(activeHwnd, isTopmost, IDM_REMOTE_TOPMOST)
 		if activeChromium != nil {
@@ -1381,6 +1443,9 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 		if tray := overlayTrayWindow(); tray != 0 {
 			procPostMessageW.Call(tray, overlayOrderMessage, 0, 0)
 		}
+	} else if isDeckTool {
+		toolReady = true
+		restoreTool(hwnd)
 	} else {
 		procShowWindow.Call(hwnd, 5 /* SW_SHOW */)
 		ForceForegroundWindow(hwnd, isTopmost)
@@ -1532,7 +1597,6 @@ func findWindowByClass(className string) uintptr {
 func bringWindowByClass(className string) bool {
 	hwnd := findWindowByClass(className)
 	if hwnd != 0 {
-		procShowWindow.Call(hwnd, 9 /* SW_RESTORE */)
 		ForceForegroundWindow(hwnd, false)
 		return true
 	}
@@ -1541,22 +1605,7 @@ func bringWindowByClass(className string) bool {
 
 // IsChatWindowOpen: 치지직 채팅창이 현재 열려 있는지 확인
 func IsChatWindowOpen() bool {
-	return findWindowByClass("ChzzkChatWindowClass") != 0
-}
-
-// CloseChatWindow: 이미 켜져 있는 채팅창이 있으면 닫기
-func CloseChatWindow() bool {
-	hwnd := findWindowByClass("ChzzkChatWindowClass")
-	if hwnd != 0 {
-		procPostMessageW.Call(hwnd, uintptr(WM_CLOSE_VAL), 0, 0)
-		return true
-	}
-	return false
-}
-
-// BringChatWindowToFront: 이미 켜져 있는 채팅창을 최상단으로 복원
-func BringChatWindowToFront() bool {
-	return bringWindowByClass("ChzzkChatWindowClass")
+	return ChatWindow.State() != "closed"
 }
 
 // 공식·커스텀 리모컨 창
@@ -1585,11 +1634,6 @@ func RunRemoteWebview(channelId string) {
 		ProfileDir:     profileDir,
 		CookieInjector: injectUserSessionCookies,
 	})
-}
-
-// BringCustomRemoteWindowToFront: 이미 켜져 있는 커스텀 리모컨 창을 최상단으로 복원
-func BringCustomRemoteWindowToFront() bool {
-	return bringWindowByClass("ChzzkCustomRemoteWindowClass")
 }
 
 // RunCustomRemoteWebview: 커스텀 리모컨 독립 웹뷰 창 실행

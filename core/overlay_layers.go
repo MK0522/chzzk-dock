@@ -281,6 +281,72 @@ func SaveOverlayCaptureExclude(exclude bool) error {
 	return updateOverlaySettings(func(settings *overlaySettings) { settings.ExcludeFromCapture = &exclude })
 }
 
+// Update one layer under the same lock as global capture. Never persist a stale
+// list from the Stream Deck or relaunch an unrelated window.
+func SetOverlayLayerCapture(id string, next bool) (bool, error) {
+	overlaySettingsLock.Lock()
+	defer overlaySettingsLock.Unlock()
+	settings, err := loadOverlaySettingsLocked()
+	if err != nil {
+		return false, err
+	}
+	if !SupportsExcludeFromCapture() || settings.ExcludeFromCapture == nil || *settings.ExcludeFromCapture {
+		return false, ErrOverlayCaptureLocked
+	}
+	for i := range settings.Layers {
+		layer := &settings.Layers[i]
+		if layer.ID != id {
+			continue
+		}
+		layer.ExcludeFromCapture = &next
+		if err := saveOverlaySettingsLocked(settings); err != nil {
+			return false, err
+		}
+		ApplyOverlayCaptureExclusions(false, []OverlayLayer{*layer})
+		return next, nil
+	}
+	return false, os.ErrNotExist
+}
+
+var ErrOverlayCaptureLocked = errors.New("캡처에서 전체 숨김 중이거나 Windows에서 개별 설정을 지원하지 않습니다.")
+
+func OverlayCaptureApplied(id string) *bool {
+	hwnd := overlayWindow(id)
+	if hwnd == 0 {
+		return nil
+	}
+	var affinity uint32
+	ok, _, _ := getOverlayDisplayAffinity.Call(hwnd, uintptr(unsafe.Pointer(&affinity)))
+	if ok == 0 {
+		return nil
+	}
+	excluded := affinity == wdaExcludeFromCapture
+	return &excluded
+}
+
+var getOverlayDisplayAffinity = user32.NewProc("GetWindowDisplayAffinity")
+
+func SetOverlayLayerEnabled(id string, enabled bool, channel string) error {
+	overlaySettingsLock.Lock()
+	defer overlaySettingsLock.Unlock()
+	settings, err := loadOverlaySettingsLocked()
+	if err != nil {
+		return err
+	}
+	for i := range settings.Layers {
+		layer := &settings.Layers[i]
+		if layer.ID != id {
+			continue
+		}
+		layer.Enabled = enabled
+		if enabled {
+			layer.RestoreChannel = channel
+		}
+		return saveOverlaySettingsLocked(settings)
+	}
+	return os.ErrNotExist
+}
+
 func SaveOverlayMode(mode uint32) error {
 	if mode > uint32(overlayInteract) {
 		return errors.New("잘못된 오버레이 모드입니다.")

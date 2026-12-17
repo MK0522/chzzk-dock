@@ -1,9 +1,13 @@
 
 
+let sessionBootstrapSequence = 0;
+
 async function fetchSessionBootstrap() {
+  const sequence = ++sessionBootstrapSequence;
   const res = await chzzkApi.getSessionBootstrap();
   if (!res.ok) throw new Error(`부트스트랩 실패 (HTTP ${res.status})`);
   const data = await res.json();
+  if (sequence !== sessionBootstrapSequence) return userChannelId;
 
   if (data.config) {
     serverConfig = data.config;
@@ -966,7 +970,7 @@ async function initConnection() {
 
         return domEl('div', {
           className: `channel-session-card ${isActive ? 'is-current' : ''} flex items-center justify-between p-1.5 rounded-lg border transition-colors group cursor-pointer`,
-          on: { click: () => handleSessionCardClick(s.index, isExp, isActive) }
+          on: { click: () => handleSessionCardClick(s.index, isExp, isActive, s.list_revision) }
         },
           domEl('div', { className: 'flex items-center gap-2 min-w-0 pr-1 flex-1' },
             avatarEl,
@@ -997,7 +1001,7 @@ async function initConnection() {
               type: 'button',
               className: 'channel-session-action is-destructive w-6 h-6 rounded-md border flex items-center justify-center transition-colors cursor-pointer',
               title: '계정 연동 해제',
-              on: { click: () => removeAccountSession(s.index) }
+              on: { click: () => removeAccountSession(s.index, s.list_revision) }
             }, domEl('span', { className: 'text-xs leading-none', text: '🗑️' }))
           )
         );
@@ -1070,13 +1074,23 @@ async function initConnection() {
       userChannelId = "";
       currentChannelName = "";
       currentChannelAvatarUrl = "";
+      const sequence = sessionBootstrapSequence + 1;
       const channelId = await updateConnectionStatus();
+      if (sequence !== sessionBootstrapSequence) return userChannelId;
       if (channelId) await loadCurrentSettings(true);
       if (!channelId) window.closeMyPageModal?.();
       return channelId;
     }
 
-    async function handleSessionCardClick(index, isExpired, isActive) {
+    function refreshChangedSessionList(res) {
+      if (res.status !== 409) return false;
+      cachedSessions = null;
+      renderChannelPopoverList();
+      showToast('계정 목록이 바뀌었어요', 'warn', '목록을 확인하고 다시 선택해 주세요.');
+      return true;
+    }
+
+    async function handleSessionCardClick(index, isExpired, isActive, listRevision) {
       if (isActive && !isExpired) {
         toggleChannelMenu();
         return;
@@ -1091,13 +1105,13 @@ async function initConnection() {
         const res = await apiFetch('/switch-session', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ index })
+          body: JSON.stringify({ index, listRevision })
         });
         if (res.ok) {
           showToast('계정 전환 완료', 'success', '선택한 계정으로 전환되었습니다.');
           toggleChannelMenu();
           await refreshActiveSession();
-        } else {
+        } else if (!refreshChangedSessionList(res)) {
           showToast('계정 전환 실패', 'error', '세션을 전환할 수 없습니다.');
         }
       } catch (e) {
@@ -1105,8 +1119,8 @@ async function initConnection() {
       }
     }
 
-    async function removeAccountSession(index) {
-      if (index === 0) return handleLogout();
+    async function removeAccountSession(index, listRevision) {
+      if (index === 0) return handleLogout(listRevision);
       const ok = await showConfirmModal({
         title: '계정 연동 해제',
         message: '해당 치지직 계정 연동을 해제하시겠습니까?',
@@ -1122,7 +1136,7 @@ async function initConnection() {
         const res = await apiFetch('/remove-session', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ index })
+          body: JSON.stringify({ index, listRevision })
         });
         if (res.ok) {
           clearAccountCaches();
@@ -1131,7 +1145,7 @@ async function initConnection() {
           await updateConnectionStatus();
           await loadCurrentSettings(true);
           renderChannelPopoverList();
-        } else {
+        } else if (!refreshChangedSessionList(res)) {
           showToast('삭제 실패', 'error', '계정 삭제에 실패했습니다.');
         }
       } catch (e) {
@@ -1938,7 +1952,7 @@ async function initConnection() {
       openExternalUrl(url, 'GitHub 릴리즈');
     }
 
-    async function handleLogout() {
+    async function handleLogout(listRevision) {
       const ok = await showConfirmModal({
         title: '치지직 연동 해제',
         message: '치지직 계정 연동을 해제(로그아웃)하시겠습니까?',
@@ -1950,7 +1964,11 @@ async function initConnection() {
       });
       if (!ok) return;
       try {
-        const res = await apiFetch('/logout', { method: 'POST' });
+        const res = await apiFetch('/logout', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ listRevision })
+        });
         if (res.ok) {
           clearAccountCaches();
           document.getElementById('channel-popover-menu')?.classList.add('hidden');
@@ -1962,7 +1980,7 @@ async function initConnection() {
           } else {
             showToast('로그아웃 완료', 'info');
           }
-        } else {
+        } else if (!refreshChangedSessionList(res)) {
           showToast('로그아웃 실패', 'error', '서버에서 로그아웃 처리에 실패했습니다.');
         }
       } catch (e) {

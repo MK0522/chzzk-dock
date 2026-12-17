@@ -9,10 +9,12 @@ import (
 	"mime"
 	"mime/multipart"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -47,6 +49,9 @@ func respondErr(w http.ResponseWriter, status int, msg string) {
 
 func buildRouter() http.Handler {
 	mux := http.NewServeMux()
+	if deckBridge != nil {
+		mux.Handle("POST /streamdeck/v1", deckBridge)
+	}
 
 	// 공통 미들웨어 가드 (보안 헤더, CORS, API 인증)
 	wrap := func(pattern string, handler http.HandlerFunc, isApi bool) {
@@ -100,6 +105,16 @@ func buildRouter() http.Handler {
 	wrap("POST /dock-ui", handleDockUI, true)
 
 	// OBS 연동 & 업데이트 라우트
+	wrap("GET /obs-plugin/ready", func(w http.ResponseWriter, r *http.Request) {
+		peer, err := netip.ParseAddrPort(r.RemoteAddr)
+		if err != nil || !peer.Addr().Unmap().IsLoopback() {
+			respondErr(w, http.StatusForbidden, "Local access only.")
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		fmt.Fprintf(w, "CHZZK-DOCK/1 %d %d\n", os.Getpid(), activeHttpPort)
+	}, true)
 	wrap("GET /obs-script-status", handleObsScriptStatus, true)
 	wrap("POST /browse-obs-folder", handleBrowseObsFolder, true)
 	wrap("POST /install-obs-script", handleInstallObsScript, true)
@@ -223,6 +238,7 @@ func handleConfig(w http.ResponseWriter, r *http.Request) {
 
 type SessionView struct {
 	Index                 int    `json:"index"`
+	ListRevision          string `json:"list_revision"`
 	Active                bool   `json:"active"`
 	ChannelID             string `json:"channel_id"`
 	ChannelName           string `json:"channel_name"`
@@ -268,7 +284,24 @@ func handleSessions(w http.ResponseWriter, r *http.Request) {
 	core.InvalidateConfigCache()
 	cfg := core.LoadConfig()
 	views := buildSessionViews(cfg)
+	if !tagDockSessionList(views, cfg) {
+		respondErr(w, http.StatusConflict, "계정 목록이 변경되었습니다.")
+		return
+	}
 	respondOK(w, map[string]any{"sessions": views})
+}
+
+func tagDockSessionList(views []SessionView, cfg core.Config) bool {
+	dockAccountMu.RLock()
+	defer dockAccountMu.RUnlock()
+	if !slices.Equal(cfg.Sessions, core.LoadConfig().Sessions) || dockLoginPending() {
+		return false
+	}
+	_, revision := dockAccountSnapshot()
+	for i := range views {
+		views[i].ListRevision = strconv.FormatUint(revision, 10)
+	}
+	return true
 }
 
 func closeToolWebviewsLocked() {
@@ -279,49 +312,87 @@ func closeToolWebviewsLocked() {
 	}
 }
 
+var dockAccountMu sync.RWMutex
+
 func handleSwitchSession(w http.ResponseWriter, r *http.Request) {
+	dockAccountMu.Lock()
+	defer dockAccountMu.Unlock()
+	if dockLoginPending() {
+		respondErr(w, http.StatusConflict, "로그인이 진행 중입니다.")
+		return
+	}
 	var req struct {
-		Index int `json:"index"`
+		Index        int    `json:"index"`
+		ListRevision string `json:"listRevision"`
 	}
 	if !bindJSON(w, r, &req) {
 		return
 	}
-	if !core.SwitchSession(req.Index) {
+	if !requireDockSessionList(w, req.ListRevision) {
+		return
+	}
+	if !core.SwitchSession(req.Index, nil) {
 		respondErr(w, http.StatusNotFound, "해당 세션을 찾을 수 없습니다.")
 		return
 	}
+	SetCachedActiveChannelId("")
+	cfg := core.LoadConfig()
+	cid, _, _, _, _, _ := verifySessionUserStatusCtx(r.Context(), cfg.NidAut, cfg.NidSes)
+	applyDockSessionChange(cid)
+	respondOK(w, map[string]any{"code": 200, "message": "계정 전환 완료"})
+}
+
+func applyDockSessionChange(cid string) {
 	SetCachedActiveChannelId("")
 	invalidateAdReminderCache("")
 	toolWebviews.Lock()
 	closeToolWebviewsLocked()
 	toolWebviews.Unlock()
-
-	cfg := core.LoadConfig()
-	cid, cname, _, ok := fetchSessionUserStatus(cfg.NidAut, cfg.NidSes)
-	if ok && cid != "" {
-		SetCachedActiveChannelId(cid)
-	}
-	if ok && cname != "" {
-		core.LogInfo("[Auth] 계정 전환 완료 -> 스트리머 '%s' (채널 ID: %s)", cname, cid)
-	} else {
-		core.LogInfo("[Auth] 계정 전환 완료 (인덱스: %d)", req.Index)
-	}
+	SetCachedActiveChannelId(cid)
 	broadcastDockEvent("session-changed", cid)
-	respondOK(w, map[string]any{"code": 200, "message": "계정 전환 완료"})
+}
+
+func requireDockSessionList(w http.ResponseWriter, received string) bool {
+	_, revision := dockAccountSnapshot()
+	if received != strconv.FormatUint(revision, 10) {
+		respondErr(w, http.StatusConflict, "계정 목록이 변경되었습니다. 목록을 다시 확인해 주세요.")
+		return false
+	}
+	return true
+}
+
+func dockLoginPending() bool {
+	webviewLock.Lock()
+	defer webviewLock.Unlock()
+	return webviewProcess != nil
 }
 
 func handleRemoveSession(w http.ResponseWriter, r *http.Request) {
+	dockAccountMu.Lock()
+	defer dockAccountMu.Unlock()
+	if dockLoginPending() {
+		respondErr(w, http.StatusConflict, "로그인이 진행 중입니다.")
+		return
+	}
 	var req struct {
-		Index int `json:"index"`
+		Index        int    `json:"index"`
+		ListRevision string `json:"listRevision"`
 	}
 	if !bindJSON(w, r, &req) {
+		return
+	}
+	if !requireDockSessionList(w, req.ListRevision) {
 		return
 	}
 	if !core.RemoveSession(req.Index) {
 		respondErr(w, http.StatusNotFound, "해당 세션을 찾을 수 없습니다.")
 		return
 	}
-	if req.Index == 0 {
+	if req.Index != 0 {
+		activeChannelIdLock.Lock()
+		cachedAccountRevision++
+		activeChannelIdLock.Unlock()
+	} else {
 		SetCachedActiveChannelId("")
 		invalidateAdReminderCache("")
 		toolWebviews.Lock()
@@ -334,6 +405,18 @@ func handleRemoveSession(w http.ResponseWriter, r *http.Request) {
 
 // [보안/UX 설계] 네이버 2차 인증 기기 기억(NID_JST) 토큰을 보존하기 위해 webview_profile 폴더는 삭제하지 않습니다.
 func handleLogout(w http.ResponseWriter, r *http.Request) {
+	dockAccountMu.Lock()
+	defer dockAccountMu.Unlock()
+	if dockLoginPending() {
+		respondErr(w, http.StatusConflict, "로그인이 진행 중입니다.")
+		return
+	}
+	var req struct {
+		ListRevision string `json:"listRevision"`
+	}
+	if !bindJSON(w, r, &req) || !requireDockSessionList(w, req.ListRevision) {
+		return
+	}
 	toolWebviews.Lock()
 	if !core.ClearConfig() {
 		toolWebviews.Unlock()
@@ -430,6 +513,8 @@ func startWebview(cmd *exec.Cmd) error {
 }
 
 func handleLoginWebview(w http.ResponseWriter, r *http.Request) {
+	dockAccountMu.Lock()
+	defer dockAccountMu.Unlock()
 	core.LogInfo("[Auth] /login-webview 요청 수신")
 	webviewLock.Lock()
 	if webviewProcess != nil {
@@ -469,6 +554,8 @@ func handleLoginWebview(w http.ResponseWriter, r *http.Request) {
 		if waitErr != nil {
 			core.LogError("[Auth] /login-webview: 로그인 서브프로세스 비정상 종료: %v", waitErr)
 		}
+		dockAccountMu.Lock()
+		defer dockAccountMu.Unlock()
 		webviewLock.Lock()
 		lastLoginCompleted = loginOutput.loginCompleted
 		lastLoginError = loginOutput.loginError
@@ -489,7 +576,11 @@ func handleLoginWebview(w http.ResponseWriter, r *http.Request) {
 		cfg := core.LoadConfig()
 		if cfg.NidAut != "" && cfg.NidSes != "" {
 			if cid, _, _, ok := fetchSessionUserStatus(cfg.NidAut, cfg.NidSes); ok && cid != "" {
-				SetCachedActiveChannelId(cid)
+				if loginOutput.loginCompleted {
+					applyDockSessionChange(cid)
+				} else {
+					SetCachedActiveChannelId(cid)
+				}
 			}
 		}
 	}()
@@ -755,35 +846,58 @@ var (
 	channelIdRegex        = regexp.MustCompile(`^[a-zA-Z0-9_-]{16,64}$`)
 	activeChannelIdLock   sync.RWMutex
 	cachedActiveChannelId string
+	cachedAccountRevision uint64
 )
 
 // SetCachedActiveChannelId: 현재 활성 계정의 채널 ID를 백엔드 메모리에 캐시
 func SetCachedActiveChannelId(cid string) {
 	activeChannelIdLock.Lock()
-	cachedActiveChannelId = cid
+	if cachedActiveChannelId != cid || cid == "" {
+		cachedActiveChannelId = cid
+		cachedAccountRevision++
+	}
 	activeChannelIdLock.Unlock()
 }
 
 // GetCachedActiveChannelId: 백엔드 메모리에 캐시된 활성 계정의 채널 ID 반환
 func GetCachedActiveChannelId() string {
+	cid, _ := dockAccountSnapshot()
+	return cid
+}
+
+func dockAccountSnapshot() (string, uint64) {
 	activeChannelIdLock.RLock()
 	defer activeChannelIdLock.RUnlock()
-	return cachedActiveChannelId
+	return cachedActiveChannelId, cachedAccountRevision
+}
+
+func cacheVerifiedChannel(cfg core.Config, revision uint64, cid string) bool {
+	activeChannelIdLock.Lock()
+	defer activeChannelIdLock.Unlock()
+	active := core.LoadConfig()
+	if cachedAccountRevision != revision || active.NidAut != cfg.NidAut || active.NidSes != cfg.NidSes {
+		return false
+	}
+	if cachedActiveChannelId != cid {
+		cachedActiveChannelId = cid
+		cachedAccountRevision++
+	}
+	return true
 }
 
 // resolveActiveChannelId: 백엔드 캐시 또는 활성 세션 쿠키에서 채널 ID를 단일 경로로 조회·캐싱
 func resolveActiveChannelId() string {
-	if cached := GetCachedActiveChannelId(); cached != "" {
+	if cached, revision := dockAccountSnapshot(); cached != "" {
 		return cached
-	}
-	cfg := core.LoadConfig()
-	if cfg.NidAut != "" && cfg.NidSes != "" {
-		if cid, _, _, ok := fetchSessionUserStatus(cfg.NidAut, cfg.NidSes); ok && cid != "" {
-			SetCachedActiveChannelId(cid)
-			return cid
+	} else {
+		cfg := core.LoadConfig()
+		if cfg.NidAut != "" && cfg.NidSes != "" {
+			if cid, _, _, ok := fetchSessionUserStatus(cfg.NidAut, cfg.NidSes); ok && cid != "" && cacheVerifiedChannel(cfg, revision, cid) {
+				return cid
+			}
 		}
 	}
-	return ""
+	return GetCachedActiveChannelId()
 }
 
 // resolveChannelIdFromRequest: 클라이언트 전달 channelId 또는 백엔드 캐시된 활성 채널 ID 해석 (외부 통신 지연 제거)
@@ -880,18 +994,31 @@ func handleRemoteWebview(w http.ResponseWriter, r *http.Request) {
 	respondOK(w, map[string]any{"status": "started", "message": "치지직 리모컨 창이 열렸습니다."})
 }
 
-func handleCustomRemoteWebview(w http.ResponseWriter, r *http.Request) {
-	core.LogInfo("[Remote] /custom-remote-webview 요청 수신 (port: %d)", activeHttpPort)
-	if core.BringCustomRemoteWindowToFront() {
-		respondOK(w, map[string]any{
-			"status":  "started",
-			"message": "이미 실행 중인 커스텀 리모컨 창을 앞으로 가져왔습니다.",
-		})
-		return
+func toolWindowError(w http.ResponseWriter, failure string) {
+	switch failure {
+	case "login_required":
+		respondErr(w, http.StatusConflict, "로그인 상태와 선택한 채널을 확인해 주세요.")
+	case "busy":
+		respondErr(w, http.StatusConflict, "다른 창을 여는 중이에요. 잠시 후 다시 눌러 주세요.")
+	case "window_blocked":
+		respondErr(w, http.StatusConflict, "열려 있는 안내창을 닫고 다시 눌러 주세요.")
+	case "unconfirmed":
+		respondErr(w, http.StatusConflict, "창이 앞으로 표시됐는지 확인하지 못했어요. 작업 표시줄을 확인해 주세요.")
+	default:
+		respondErr(w, http.StatusInternalServerError, "창을 실행하지 못했습니다.")
 	}
-	if err := startToolWebview("--custom-remote", fmt.Sprintf("%d", activeHttpPort)); err != nil {
-		core.LogError("[Remote] /custom-remote-webview start failed: %v", err)
-		respondErr(w, http.StatusInternalServerError, "커스텀 리모컨 창을 시작할 수 없습니다.")
+}
+
+func handleCustomRemoteWebview(w http.ResponseWriter, r *http.Request) {
+	_, failure := runToolWindow(r.Context(), core.CustomRemoteWindow, false, func() string {
+		if err := startToolWebview("--custom-remote", strconv.Itoa(activeHttpPort)); err != nil {
+			core.LogError("[Remote] /custom-remote-webview start failed: %v", err)
+			return "unavailable"
+		}
+		return ""
+	})
+	if failure != "" {
+		toolWindowError(w, failure)
 		return
 	}
 	respondOK(w, map[string]any{"status": "started", "message": "커스텀 리모컨 창이 열렸습니다."})
@@ -902,38 +1029,27 @@ func handleChatWebview(w http.ResponseWriter, r *http.Request) {
 		respondOK(w, map[string]any{"open": core.IsChatWindowOpen()})
 		return
 	}
-	toggle := r.URL.Query().Get("toggle") == "1"
-	if toggle && core.CloseChatWindow() {
-		core.LogInfo("[Chat] /chat-webview 토글 닫기 실행")
-		respondOK(w, map[string]any{
-			"status":  "closed",
-			"open":    false,
-			"message": "실시간 채팅창을 닫았습니다.",
-		})
+	closed, failure := runToolWindow(r.Context(), core.ChatWindow, r.URL.Query().Get("toggle") == "1", func() string {
+		channelID := resolveChannelIdFromRequest(r)
+		if channelID == "" {
+			return "login_required"
+		}
+		if err := startToolWebview("--chat", channelID); err != nil {
+			core.LogError("[Chat] /chat-webview start failed: %v", err)
+			return "unavailable"
+		}
+		return ""
+	})
+	if failure != "" {
+		toolWindowError(w, failure)
 		return
 	}
-	channelId := resolveChannelIdFromRequest(r)
-	if channelId == "" {
-		respondErr(w, http.StatusConflict, "로그인 상태와 선택한 채널을 확인해 주세요.")
-		return
-	}
-	core.LogInfo("[Chat] /chat-webview 요청 수신 (toggle: %v)", toggle)
-	if !toggle && core.BringChatWindowToFront() {
-		respondOK(w, map[string]any{
-			"status":  "started",
-			"open":    true,
-			"message": "이미 실행 중인 치지직 채팅창을 앞으로 가져왔습니다.",
-		})
-		return
-	}
-	if err := startToolWebview("--chat", channelId); err != nil {
-		core.LogError("[Chat] /chat-webview start failed: %v", err)
-		respondErr(w, http.StatusInternalServerError, "채팅 창을 시작할 수 없습니다.")
+	if closed {
+		respondOK(w, map[string]any{"status": "closed", "open": false, "message": "실시간 채팅창을 닫았습니다."})
 		return
 	}
 	respondOK(w, map[string]any{"status": "started", "open": true, "message": "치지직 채팅 창이 열렸습니다."})
 }
-
 func validateDockPort(w http.ResponseWriter, port int) bool {
 	if core.ValidDockPort(port) {
 		return true
@@ -1173,11 +1289,15 @@ func handleDockEvents(w http.ResponseWriter, r *http.Request) {
 }
 
 // 부분 설정(JSON map)을 기존 설정에 안전하게 머지하고 %LOCALAPPDATA%\ChzzkObsDock\settings.json에 즉시 디스크 영속화
+var dockSettingsPatchMu sync.Mutex
+
 func handleAppSettingsPut(w http.ResponseWriter, r *http.Request) {
 	var patch map[string]any
 	if !bindJSON(w, r, &patch) {
 		return
 	}
+	dockSettingsPatchMu.Lock()
+	defer dockSettingsPatchMu.Unlock()
 	st := core.LoadSettings()
 	themeUpdated := false
 
