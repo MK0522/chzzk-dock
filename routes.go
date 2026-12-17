@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -16,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"chzzk-dock/core"
@@ -100,9 +100,15 @@ func buildRouter() http.Handler {
 	wrap("POST /dock-ui", handleDockUI, true)
 
 	// OBS 연동 & 업데이트 라우트
-	wrap("GET /obs-script-status", handleObsScriptStatus, true)
+	wrap("GET /obs-plugin/ready", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		fmt.Fprintf(w, "CHZZK-DOCK/1 %d %d\n", os.Getpid(), activeHttpPort)
+	}, true)
+	wrap("GET /obs-plugin/status", handleOBSPluginStatus, true)
 	wrap("POST /browse-obs-folder", handleBrowseObsFolder, true)
-	wrap("POST /install-obs-script", handleInstallObsScript, true)
+	wrap("POST /obs-plugin/link", handleLinkOBSPlugin, true)
+	wrap("POST /obs-plugin/auto-start", handleOBSAutoStart, true)
 	wrap("GET /check-update", handleCheckUpdate, true)
 	wrap("GET /update-status", handleUpdateStatus, true)
 	wrap("POST /execute-update", handleExecuteUpdate, true)
@@ -1042,6 +1048,8 @@ func handleSavePort(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+var obsConnectIntroSnoozed atomic.Bool
+
 // settings.json의 모든 일반 설정 및 런타임 상태(포트, 기본 브라우저)를 단일 JSON 객체로 반환
 func handleAppSettingsGet(w http.ResponseWriter, r *http.Request) {
 	st := core.LoadSettings()
@@ -1058,6 +1066,8 @@ func handleAppSettingsGet(w http.ResponseWriter, r *http.Request) {
 		"remote_filter_colors":          st.RemoteFilterColors,
 		"dismissed_watch_party_notices": st.DismissedWatchPartyNotices,
 		"dismissed_beta_notices":        st.DismissedBetaNotices,
+		"obs_connect_intro_hidden":      st.OBSConnectIntroHidden,
+		"obs_connect_intro_snoozed":     obsConnectIntroSnoozed.Load(),
 		"collapsed_category_sections":   st.CollapsedCategorySections,
 		"overlay_source_columns":        st.OverlaySourceColumns,
 		"donation_banner":               st.DonationBanner == nil || *st.DonationBanner,
@@ -1178,6 +1188,11 @@ func handleAppSettingsPut(w http.ResponseWriter, r *http.Request) {
 	if !bindJSON(w, r, &patch) {
 		return
 	}
+	if len(patch) == 1 && patch["obs_connect_intro_snoozed"] == true {
+		obsConnectIntroSnoozed.Store(true)
+		respondOK(w, map[string]any{"code": 200})
+		return
+	}
 	st := core.LoadSettings()
 	themeUpdated := false
 
@@ -1233,14 +1248,14 @@ func handleAppSettingsPut(w http.ResponseWriter, r *http.Request) {
 	if v, ok := patch["skip_update_version"].(string); ok {
 		st.SetSkipUpdateVersion(v)
 	}
-	if v, ok := patch["skip_script_version"].(float64); ok {
-		st.SkipScriptVersion = int(v)
-	}
 	if rawColors, exists := patch["remote_filter_colors"]; exists {
 		st.RemoteFilterColors = sanitizeRemoteFilterColors(rawColors)
 	}
 	if rawDismissed, exists := patch["dismissed_watch_party_notices"]; exists {
 		st.DismissedWatchPartyNotices = sanitizeBoolFlagMap(rawDismissed)
+	}
+	if v, ok := patch["obs_connect_intro_hidden"].(bool); ok {
+		st.OBSConnectIntroHidden = v
 	}
 	if rawBeta, exists := patch["dismissed_beta_notices"]; exists {
 		st.DismissedBetaNotices = sanitizeBoolFlagMap(rawBeta)
@@ -1360,51 +1375,98 @@ func handleClipboardImage(w http.ResponseWriter, r *http.Request) {
 }
 
 var (
-	detectObsScriptsDir = core.DetectObsScriptsDir
-	updateShutdownFn    = exitApp
+	updateShutdownFn     = exitApp
+	obsPluginMu          sync.Mutex
+	selectedOBSPluginDir string
 )
 
-func handleObsScriptStatus(w http.ResponseWriter, r *http.Request) {
-	autoDir, _ := detectObsScriptsDir()
-	st := core.LoadSettings()
-	savedDir := strings.TrimSpace(st.ObsScriptsDir)
-	scriptsDir := core.ResolveExistingObsScriptsDir(savedDir)
-	if scriptsDir == "" {
-		scriptsDir = core.ResolveExistingObsScriptsDir(autoDir)
+func currentOBSRoot() string {
+	if saved := core.ResolveExistingOBSRoot(core.LoadSettings().ObsScriptsDir); saved != "" {
+		return saved
 	}
-	detected := scriptsDir != ""
-	previousDir := scriptsDir
-	if detected && savedDir != "" && strings.EqualFold(core.DeriveObsRootDir(savedDir), core.DeriveObsRootDir(scriptsDir)) {
-		previousDir = savedDir
-	}
-	var installed, needsUpdate, needsRelocation bool
-	var installedVer, latestVer int
-	if detected {
-		installed, needsUpdate, installedVer, latestVer = core.CheckScriptStatusWithVersion(scriptsDir, embeddedLauncherScript)
-		needsRelocation = !installed && core.DetectObs33PathMigration(scriptsDir, previousDir)
-	}
-	valid, warning := detected, ""
-	shouldPrompt := needsRelocation || installed && needsUpdate && st.SkipScriptVersion < latestVer
+	root, _ := core.DetectOBSRoot()
+	return root
+}
 
+func respondOBSPluginStatus(w http.ResponseWriter, root string) {
 	respondOK(w, map[string]any{
-		"code":              200,
-		"detected":          detected,
-		"valid":             valid,
-		"warning":           warning,
-		"path":              scriptsDir,
-		"install_root":      core.DeriveObsRootDir(scriptsDir),
-		"installed":         installed,
-		"needs_update":      needsUpdate,
-		"needs_relocation":  needsRelocation,
-		"previous_path":     previousDir,
-		"installed_version": installedVer,
-		"latest_version":    latestVer,
-		"should_prompt":     shouldPrompt,
+		"code":     200,
+		"detected": root != "",
+		"path":     root,
+		"plugin":   core.OBSPluginFor(root),
 	})
 }
 
+func handleOBSPluginStatus(w http.ResponseWriter, r *http.Request) {
+	respondOBSPluginStatus(w, currentOBSRoot())
+}
+
+func handleOBSAutoStart(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Dir     string `json:"custom_dir"`
+		Enabled *bool  `json:"enabled"`
+	}
+	if !bindJSON(w, r, &req) {
+		return
+	}
+	obsPluginMu.Lock()
+	defer obsPluginMu.Unlock()
+	if req.Enabled == nil || req.Dir == "" || (req.Dir != currentOBSRoot() && req.Dir != selectedOBSPluginDir) {
+		respondErr(w, http.StatusBadRequest, "OBS 연결 상태를 다시 확인해 주세요.")
+		return
+	}
+	if err := core.SetOBSAutoStart(req.Dir, *req.Enabled); err != nil {
+		respondErr(w, http.StatusConflict, "자동 시작을 변경하지 못했어요.")
+		return
+	}
+	respondOBSPluginStatus(w, req.Dir)
+}
+
+func handleLinkOBSPlugin(w http.ResponseWriter, r *http.Request) {
+	var req core.OBSPluginRequest
+	if !bindJSON(w, r, &req) {
+		return
+	}
+	// 사용자가 Windows 권한 요청에 응답하는 동안 기본 15초 제한을 연장합니다.
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(190 * time.Second))
+	obsPluginMu.Lock()
+	defer obsPluginMu.Unlock()
+	if req.Dir == "" || (req.Dir != selectedOBSPluginDir && req.Dir != currentOBSRoot()) {
+		respondErr(w, http.StatusBadRequest, "설정에서 OBS 폴더를 다시 선택해 주세요.")
+		return
+	}
+	p := core.OBSPluginFor(req.Dir)
+	if p == nil || !p.Supported || p.InstallBlocked || p.Portable != req.Portable {
+		respondErr(w, http.StatusConflict, "OBS 연결 상태를 다시 확인해 주세요.")
+		return
+	}
+	if collections := core.OBSLegacyRegistrations(req.Dir, p.Portable); len(collections) > 0 {
+		sendJSON(w, map[string]any{"code": http.StatusConflict, "legacy_collections": collections}, http.StatusConflict)
+		return
+	}
+	if req.CheckOnly {
+		respondOK(w, map[string]any{"code": http.StatusOK})
+		return
+	}
+	if err := core.LinkOBSPlugin(req); err != nil {
+		sendJSON(w, map[string]any{
+			"code": http.StatusConflict, "message": err.Error(), "approval_cancelled": err == core.ErrOBSApprovalCancelled,
+		}, http.StatusConflict)
+		return
+	}
+	st := core.LoadSettings()
+	st.ObsScriptsDir = req.Dir
+	if err := core.SaveSettings(st); err != nil {
+		respondErr(w, http.StatusInternalServerError, "연결했지만 OBS 폴더를 저장하지 못했어요. 설정을 확인하세요.")
+		return
+	}
+	selectedOBSPluginDir = ""
+	respondOBSPluginStatus(w, req.Dir)
+}
+
 func handleBrowseObsFolder(w http.ResponseWriter, r *http.Request) {
-	selected, err := core.BrowseForObsFolder("OBS 설치 폴더 선택 (bin과 data가 들어 있는 obs-studio 폴더)")
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(190 * time.Second))
+	selected, err := core.BrowseForObsFolder("OBS 폴더 선택")
 	if err != nil {
 		core.LogError("[OBS] [%s] 선택한 폴더 경로를 읽지 못했습니다.", core.ErrSysObsFolderReadFailed)
 		sendJSON(w, map[string]any{
@@ -1418,81 +1480,15 @@ func handleBrowseObsFolder(w http.ResponseWriter, r *http.Request) {
 		respondOK(w, map[string]any{"code": 200, "cancelled": true})
 		return
 	}
-	resolved := core.ResolveExistingObsScriptsDir(selected)
+	resolved := core.ResolveExistingOBSRoot(selected)
 	if resolved == "" {
-		respondErr(w, http.StatusBadRequest, "OBS 실행 파일과 기존 스크립트 폴더를 찾지 못했습니다. OBS 설치 폴더를 선택해 주세요.")
+		respondErr(w, http.StatusBadRequest, "OBS를 찾지 못했어요. OBS 폴더를 다시 선택해 주세요.")
 		return
 	}
-	installed, needsUpdate, _, _ := core.CheckScriptStatusWithVersion(resolved, embeddedLauncherScript)
-	respondOK(w, map[string]any{
-		"code":              200,
-		"cancelled":         false,
-		"selected_path":     selected,
-		"resolved_path":     resolved,
-		"install_root":      core.DeriveObsRootDir(resolved),
-		"valid":             true,
-		"already_installed": installed && !needsUpdate,
-		"installed":         installed,
-		"needs_update":      needsUpdate,
-	})
-}
-
-func handleInstallObsScript(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		CustomDir   string `json:"custom_dir"`
-		PreviousDir string `json:"previous_dir"`
-	}
-	if r.Body != nil && r.ContentLength != 0 {
-		bodyBytes, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
-		if err != nil {
-			respondErr(w, http.StatusBadRequest, "요청 본문을 읽을 수 없습니다.")
-			return
-		}
-		if len(bytes.TrimSpace(bodyBytes)) > 0 {
-			if err := json.Unmarshal(bodyBytes, &req); err != nil {
-				respondErr(w, http.StatusBadRequest, "잘못된 요청 형식입니다.")
-				return
-			}
-		}
-	}
-
-	st := core.LoadSettings()
-	var prevDirs []string
-	if strings.TrimSpace(req.PreviousDir) != "" {
-		prevDirs = append(prevDirs, req.PreviousDir)
-	}
-	if strings.TrimSpace(st.ObsScriptsDir) != "" {
-		prevDirs = append(prevDirs, st.ObsScriptsDir)
-	}
-
-	targetDir := core.ResolveExistingObsScriptsDir(req.CustomDir)
-	if targetDir == "" || !strings.EqualFold(filepath.Clean(req.CustomDir), targetDir) {
-		respondErr(w, http.StatusBadRequest, "확인한 OBS 스크립트 폴더가 없거나 변경되었습니다. 폴더를 다시 선택해 주세요.")
-		return
-	}
-	obs33Migrated := core.DetectObs33PathMigration(targetDir, prevDirs...)
-
-	installedPath, err := core.InstallLauncherScriptToObs(req.CustomDir, embeddedLauncherScript, prevDirs...)
-	if err != nil {
-		respondErr(w, http.StatusInternalServerError, "OBS 스크립트 설치에 실패했습니다.")
-		return
-	}
-
-	installedDir := filepath.Dir(installedPath)
-	st.ObsScriptsDir = installedDir
-	_ = core.SaveSettings(st)
-
-	valid, warning := true, ""
-	respondOK(w, map[string]any{
-		"code":           200,
-		"message":        "OBS 스크립트 폴더에 성공적으로 추가되었습니다.",
-		"path":           installedPath,
-		"dir":            installedDir,
-		"install_root":   core.DeriveObsRootDir(installedDir),
-		"valid":          valid,
-		"warning":        warning,
-		"obs33_migrated": obs33Migrated,
-	})
+	obsPluginMu.Lock()
+	selectedOBSPluginDir = resolved
+	obsPluginMu.Unlock()
+	respondOBSPluginStatus(w, resolved)
 }
 
 func handleCheckUpdate(w http.ResponseWriter, r *http.Request) {

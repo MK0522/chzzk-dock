@@ -654,6 +654,7 @@ func InitDockWindow(port int, version string, showInitially bool) uintptr {
 
 	// 외부 링크 가드 및 플로팅 핀 툴바 스크립트 적용
 	chromium.Init(ExternalLinkGuardScript)
+	chromium.Init("if (window.top === window) window.__chzzkMainDock = true;")
 	chromium.Init(dockToolbarScript)
 
 	// 초기 백색 화면 방지 (배경 다크 테마)

@@ -1,6 +1,6 @@
 # <img src="icon.png" width="40" alt=""> CHZZK OBS Dock
 
-OBS Studio 안에서 사용자 브라우저 독을 추가하면 치지직(CHZZK) 방송 정보와 설정을 편하게 제어할 수 있는 로컬 서버 및 독 위젯 애플리케이션입니다.
+OBS Studio 안에서 독을 연결하면 치지직(CHZZK) 방송 정보와 설정을 편하게 제어할 수 있는 로컬 서버 및 독 위젯 애플리케이션입니다.
 
 스트리머들이 매번 치지직 스튜디오 웹에 접속하지 않고도 OBS 화면 안에서 방송 설정, 채팅, 후원, 오버레이를 바로 다룰 수 있도록 돕습니다.
 
@@ -28,14 +28,16 @@ OBS Studio 안에서 사용자 브라우저 독을 추가하면 치지직(CHZZK)
 
 ### 1. 권장 사양
 - **OS**: Windows 10 / 11 (64-bit) *(화면 캡처 제외 기능은 Windows 10 2004 이상)*
-- **OBS Studio**: v28.0 이상 권장 *(OBS 33 스크립트 경로 자동 대응)*
+- **OBS Studio**: 33.x 64비트에서 플러그인으로 연결할 수 있습니다. 이전 버전은 사용자 지정 브라우저 독을 사용하세요.
 - **WebView2 런타임**: 앱의 독립 창과 네이버 로그인에 필요
 
 ### 2. 설치 및 실행
 1. [릴리즈 페이지](https://github.com/MK0522/chzzk-dock/releases)에서 `chzzk-dock-setup.exe`를 내려받아 설치하고 실행합니다.
-2. OBS Studio의 **독 → 사용자 지정 브라우저 독**에서 메인 독 주소 `http://127.0.0.1:8081/`를 등록합니다. 미니 독은 `/mini`, 통계 독은 `/stats`를 사용합니다. 포트가 다르면 앱의 **설정 → 일반 → 포트**에서 현재 포트를 확인합니다. OBS 밖에서는 트레이 아이콘을 더블클릭해 독을 열 수 있습니다.
+2. OBS Studio 33에서 앱의 **설정 → 일반 → OBS 연결**을 열고 **연결**을 누릅니다. 필요하면 설치된 `obs-studio` 폴더를 지정하고, 연결이 끝나면 OBS를 다시 엽니다. 이후 **OBS와 함께 독 시작**을 따로 끄거나 켤 수 있습니다.
 3. 메인 독 상단의 계정 메뉴에서 **새 계정 연동**을 선택해 로그인합니다.
-4. OBS와 함께 독을 시작하려면 **설정 → 일반 → OBS 연동**에서 스크립트를 설치하고 **OBS 등록 방법**을 따라 등록합니다. OBS 폴더를 직접 지정할 때는 `obs-studio` 폴더를 선택합니다.
+4. 이전 OBS 버전에서는 앱 메뉴의 **소스 URL**에서 주소를 복사해 OBS의 **독 → 사용자 지정 브라우저 독**에 추가합니다. 이 경우 앱은 직접 실행합니다.
+
+이전 버전의 Lua 자동 시작을 사용했다면 연결하기 전에 OBS의 **도구 → 스크립트**에서 `chzzk_dock_launcher.lua`만 제거하세요. 여러 장면 모음에 등록한 경우 해당 모음마다 제거합니다. 다른 스크립트는 그대로 둡니다.
 
 ---
 
@@ -54,7 +56,7 @@ chzzk-dock/
 │   ├── obs_ws_diag.go            # OBS WebSocket 설정 조회 및 연결 진단
 │   ├── overlay_layers.go         # 오버레이 소스 목록 저장 및 실행/배치 관리
 │   ├── overlay_window.go         # 멀티 모니터 위치 복원, 전역 단축키, 리사이즈·자르기 계산
-│   ├── process.go                # OBS 프로세스 감지 및 런처 스크립트 설치
+│   ├── process.go                # OBS 프로세스 감지 및 기동 상태 확인
 │   ├── security.go               # 로컬 Host 검증, 요청 인증 헤더 및 GET 캐시
 │   ├── sysinfo.go                # 시스템 사양 수집 및 진단 리포트 생성
 │   ├── tray.go                   # Windows 시스템 트레이 아이콘 및 메뉴
@@ -66,9 +68,10 @@ chzzk-dock/
 │   ├── README.md                 # 프로젝트 안내 문서
 │   ├── RELEASE_NOTES.md          # 최신 릴리즈 노트
 │   └── twitch.png                # Twitch Info Dock 비교 이미지
-├── scripts/                      # 빌드·자동화·OBS 연동 스크립트
+├── obs-plugin/                   # OBS 33 네이티브 플러그인 및 Go 임베드
+├── scripts/                      # 빌드·자동화 스크립트
 │   ├── bump_version.ps1          # 버전 문자열 일괄 갱신 스크립트
-│   ├── chzzk_dock_launcher.lua   # OBS 실행/종료 연동 Lua 스크립트
+│   ├── chzzk_dock_launcher.lua   # 구버전 Lua 자동 시작 스크립트 (새 배포에는 포함하지 않음)
 │   └── prepare_release_notes.ps1 # 릴리즈 노트 제목/본문 분리 스크립트
 ├── ui/                           # 웹 프론트엔드 UI
 │   ├── ad-hud/                   # 중간 광고 알림 HUD 오버레이 페이지
@@ -106,6 +109,8 @@ go run github.com/josephspurrier/goversioninfo/cmd/goversioninfo@v1.7.0 -64 -o r
 # 2. 단일 바이너리 빌드 (콘솔 창 숨김, 심볼 및 로컬 경로 제거)
 go build -trimpath -ldflags="-H windowsgui -s -w" -o chzzk-dock.exe .
 ```
+
+위 기본 빌드에는 OBS 플러그인이 포함되지 않습니다. 플러그인 포함 빌드에서는 네이티브 Release DLL을 `obs-plugin/build/plugin/Release/chzzk-dock.dll`에 만든 뒤 Go 빌드에 `-tags obsplugin`을 추가합니다.
 
 ---
 

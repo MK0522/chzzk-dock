@@ -54,7 +54,7 @@ var (
 	procWaitForSingleObject      = kernel32.NewProc("WaitForSingleObject")
 	procGetProcessTimes          = kernel32.NewProc("GetProcessTimes")
 
-	versionDLL                  = syscall.NewLazyDLL("version.dll")
+	versionDLL                  = windows.NewLazySystemDLL("version.dll")
 	procGetFileVersionInfoSizeW = versionDLL.NewProc("GetFileVersionInfoSizeW")
 	procGetFileVersionInfoW     = versionDLL.NewProc("GetFileVersionInfoW")
 	procVerQueryValueW          = versionDLL.NewProc("VerQueryValueW")

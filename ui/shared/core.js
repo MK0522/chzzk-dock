@@ -19,6 +19,7 @@ async function handleSessionExpired() {
   } catch (e) {}
 
   userChannelId = "";
+  window.resetThumbnailAccountState?.();
   window.chatSettings?.reset();
   if (typeof resetDonationAccountState === 'function') resetDonationAccountState();
   currentChannelName = "";
@@ -356,12 +357,14 @@ function showBetaNoticeModal(betaKey, options = {}) {
   });
 }
 
-function showConfirmModal({ title = '확인', message = '', submessage = '', confirmText = '확인', cancelText = '취소', danger = false, icon = '⚠️' } = {}) {
+function showConfirmModal({ title = '확인', message = '', submessage = '', html = '', variant = '', confirmText = '확인', cancelText = '취소', danger = false, icon = '⚠️' } = {}) {
   return new Promise((resolve) => {
     showNoticeModal({
       title,
       message,
       submessage,
+      html,
+      variant,
       icon,
       buttons: [
         {
