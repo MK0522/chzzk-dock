@@ -9,25 +9,21 @@ echo   CHZZK Dock - Fast Binary and Installer Build
 echo ======================================================
 echo.
 
+if /i "%~1"=="--refresh-css" goto :refresh_css
+set "OBS_DLL=obs-plugin\build\plugin\Release\chzzk-dock.dll"
+if not exist "%OBS_DLL%" goto :missing_obs_dll
+if exist "%OBS_DLL%\" goto :missing_obs_dll
+for %%F in ("%OBS_DLL%") do if "%%~zF"=="0" goto :missing_obs_dll
+
+if not exist "ui\shared\tailwind.css" (
+    echo [ERROR] Missing static CSS. Run build.bat --refresh-css first.
+    goto :fail
+)
+echo [*] Using existing ui\shared\tailwind.css
+
 echo [*] Dependencies tidy...
 call go mod tidy
 if errorlevel 1 goto :fail
-
-where tailwindcss.exe >nul 2>&1
-if not errorlevel 1 (
-    echo [*] Compiling static Tailwind CSS via tailwindcss.exe...
-    call tailwindcss.exe -i ui\shared\tailwind.input.css -o ui\shared\tailwind.css --minify
-    if errorlevel 1 goto :fail
-) else (
-    where npx.cmd >nul 2>&1
-    if not errorlevel 1 (
-        echo [*] Compiling static Tailwind CSS via npx tailwindcss...
-        call npx.cmd --yes tailwindcss@3.4.17 -i ui\shared\tailwind.input.css -o ui\shared\tailwind.css --minify
-        if errorlevel 1 echo [WARNING] Tailwind CSS rebuild skipped ^(using committed ui\shared\tailwind.css^).
-    ) else (
-        echo [*] Using committed static ui\shared\tailwind.css
-    )
-)
 
 echo [*] Generating Windows PE Resource (Icon and Manifest)...
 del /f /q resource_windows_amd64.syso rsrc_*.syso >nul 2>&1
@@ -35,7 +31,7 @@ call go run github.com/josephspurrier/goversioninfo/cmd/goversioninfo@v1.7.0 -64
 if errorlevel 1 goto :fail
 
 echo [*] Building chzzk-dock.exe for fast testing...
-call go build -trimpath -ldflags="-H windowsgui" -o chzzk-dock.exe .
+call go build -tags obsplugin -trimpath -ldflags="-H windowsgui" -o chzzk-dock.exe .
 if errorlevel 1 goto :fail
 
 echo [SUCCESS] chzzk-dock.exe build completed!
@@ -94,6 +90,39 @@ echo.
 popd
 pause
 exit /b 0
+
+:refresh_css
+where npx.cmd >nul 2>&1
+if errorlevel 1 (
+    echo [ERROR] npx is required to refresh Tailwind CSS.
+    popd
+    exit /b 1
+)
+set "CSS_TMP=ui\shared\tailwind.css.%RANDOM%.tmp"
+if exist "%CSS_TMP%" (
+    echo [ERROR] Temporary CSS path already exists. Try again.
+    popd
+    exit /b 1
+)
+call npx.cmd --yes tailwindcss@3.4.17 -i ui\shared\tailwind.input.css -o "%CSS_TMP%" --minify
+if errorlevel 1 goto :css_fail
+if not exist "%CSS_TMP%" goto :css_fail
+move /y "%CSS_TMP%" "ui\shared\tailwind.css" >nul || goto :css_fail
+echo [SUCCESS] ui\shared\tailwind.css refreshed.
+popd
+exit /b 0
+
+:css_fail
+if exist "%CSS_TMP%" del /q "%CSS_TMP%" >nul 2>&1
+echo [ERROR] Tailwind CSS refresh failed.
+popd
+exit /b 1
+
+:missing_obs_dll
+echo [ERROR] Missing or empty OBS plugin DLL: "%OBS_DLL%"
+echo         Build the native OBS plugin in Release mode first.
+echo         See .github\workflows\release.yml ^(Build OBS Plugin from Source^).
+goto :fail
 
 :fail
 echo.
