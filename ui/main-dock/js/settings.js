@@ -2430,23 +2430,35 @@
     }
 
     const CATEGORY_CACHE_TTL_MS = 5000;
-    var categoryPosterCache = {};
+    const CATEGORY_CACHE_LIMIT = 200;
+    const categoryPosterCache = new Map();
+
+    function cacheCategoryEntry(cache, key, entry, limit) {
+      // Keep insertion order aligned with refresh time so pruning stops at the first fresh key.
+      cache.delete(key);
+      cache.set(key, entry);
+      for (const [oldKey, old] of cache) {
+        if (cache.size <= limit && entry.ts - old.ts < CATEGORY_CACHE_TTL_MS) break;
+        cache.delete(oldKey);
+      }
+    }
+
     function rememberCategoryPoster(catId, catVal, poster) {
       const safe = safeHttpUrl(poster || '');
       if (!safe) return;
       const entry = { url: safe, ts: Date.now() };
-      if (catId) categoryPosterCache[String(catId).toLowerCase()] = entry;
-      if (catVal) categoryPosterCache[String(catVal).toLowerCase()] = entry;
+      if (catId) cacheCategoryEntry(categoryPosterCache, String(catId).toLowerCase(), entry, CATEGORY_CACHE_LIMIT * 2);
+      if (catVal) cacheCategoryEntry(categoryPosterCache, String(catVal).toLowerCase(), entry, CATEGORY_CACHE_LIMIT * 2);
     }
 
     function resolveCategoryPoster(catId, catVal, popList, dropsList) {
       const now = Date.now();
       const keys = [catId, catVal].filter(Boolean).map(k => String(k).toLowerCase());
       for (const k of keys) {
-        const hit = categoryPosterCache[k];
+        const hit = categoryPosterCache.get(k);
         if (hit) {
           if (now - hit.ts < CATEGORY_CACHE_TTL_MS) return hit.url;
-          delete categoryPosterCache[k];
+          categoryPosterCache.delete(k);
         }
       }
       const pools = [
@@ -2582,11 +2594,11 @@
 
     function rememberCategoryStats(cat) {
       if (!cat || !cat.categoryId || typeof cat.openLiveCount !== 'number') return;
-      categoryStatsCache.set(cat.categoryId, {
+      cacheCategoryEntry(categoryStatsCache, cat.categoryId, {
         openLiveCount: cat.openLiveCount,
         concurrentUserCount: Number(cat.concurrentUserCount || 0),
         ts: Date.now()
-      });
+      }, CATEGORY_CACHE_LIMIT);
     }
 
     function getCategoryStats(catId, popList = null) {
@@ -2645,6 +2657,7 @@
     }
 
     function createCategoryRowEl(catType, catId, catVal, poster, dropsCampaignNo, isFav, stats = null) {
+      catVal = categoryDisplayName(catVal);
       // 드롭스 실제 진행 여부 검증 (활성 캠페인에 매칭될 때만 🎁 표시)
       const activeDrop = (typeof findActiveDropsCampaign === 'function') ? findActiveDropsCampaign(catId, catVal) : null;
       const verifiedDropsNo = activeDrop ? (activeDrop.campaignNo || dropsCampaignNo) :
