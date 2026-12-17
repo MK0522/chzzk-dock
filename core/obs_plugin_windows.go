@@ -5,9 +5,12 @@ import (
 	"debug/pe"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 	"unsafe"
 
 	obsplugin "chzzk-dock/obs-plugin"
@@ -15,25 +18,27 @@ import (
 )
 
 type OBSPluginRequest struct {
-	Dir       string `json:"custom_dir"`
-	CheckOnly bool   `json:"check_only"`
-	Install   bool   `json:"install"`
-	Upgrade   bool   `json:"upgrade"`
-	Portable  bool   `json:"portable"`
+	Dir                      string  `json:"custom_dir"`
+	CheckOnly                bool    `json:"check_only"`
+	Install                  bool    `json:"install"`
+	Upgrade                  bool    `json:"upgrade"`
+	Portable                 bool    `json:"portable"`
+	ExpectedLinkedExecutable *string `json:"expected_linked_executable"`
 }
 
 type OBSPluginStatus struct {
-	UpgradeRequired bool   `json:"upgrade_required"`
-	Supported       bool   `json:"supported"`
-	Installed       bool   `json:"installed"`
-	Linked          bool   `json:"linked"`
-	AutoStart       bool   `json:"auto_start"`
-	Portable        bool   `json:"portable"`
-	InstallBlocked  bool   `json:"install_blocked"`
-	Warning         string `json:"warning,omitempty"`
-	DLL             string `json:"dll,omitempty"`
-	Executable      string `json:"executable,omitempty"`
-	launcher        string
+	UpgradeRequired  bool   `json:"upgrade_required"`
+	Supported        bool   `json:"supported"`
+	Installed        bool   `json:"installed"`
+	Linked           bool   `json:"linked"`
+	AutoStart        bool   `json:"auto_start"`
+	Portable         bool   `json:"portable"`
+	InstallBlocked   bool   `json:"install_blocked"`
+	Warning          string `json:"warning,omitempty"`
+	DLL              string `json:"dll,omitempty"`
+	Executable       string `json:"executable,omitempty"`
+	LinkedExecutable string `json:"linked_executable,omitempty"`
+	launcher         string
 }
 
 var (
@@ -212,18 +217,43 @@ func OBSPluginFor(root string) *OBSPluginStatus {
 	p.UpgradeRequired = module == obsModulePrevious
 	p.Installed = module == obsModuleCurrent
 	if p.Installed {
-		if info, err := os.Stat(p.launcher); err == nil && info.Mode().IsRegular() && info.Size() <= 4096 {
-			b, err := os.ReadFile(p.launcher)
-			p.Linked = err == nil && strings.EqualFold(string(b), app)
+		if launcher := readOBSLauncher(p.launcher); launcher != "" {
+			p.Linked = strings.EqualFold(launcher, app)
 			p.AutoStart = p.Linked && obsAutoStart(p.launcher)
+			if !p.Linked && validOBSLauncherDisplay(launcher) {
+				p.LinkedExecutable = launcher
+			}
 		}
 	}
 	return p
 }
 
+func readOBSLauncher(path string) string {
+	if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() || info.Size() > 4096 {
+		return ""
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, 4097))
+	if err != nil || len(b) > 4096 {
+		return ""
+	}
+	return string(b)
+}
+
+func validOBSLauncherDisplay(path string) bool {
+	return utf8.ValidString(path) && !strings.ContainsAny(path, "<>|?*") &&
+		!strings.ContainsFunc(path, func(c rune) bool { return unicode.IsControl(c) || unicode.Is(unicode.Cf, c) }) &&
+		strings.EqualFold(filepath.Base(path), "chzzk-dock.exe") && localOBSPath(path) && filepath.IsLocal(path[3:])
+}
+
 func (p *OBSPluginStatus) matches(req OBSPluginRequest) bool {
 	return !p.InstallBlocked && req.Portable == p.Portable && req.Upgrade == p.UpgradeRequired &&
-		req.Install == (!p.Installed && !p.UpgradeRequired)
+		req.Install == (!p.Installed && !p.UpgradeRequired) &&
+		(req.ExpectedLinkedExecutable == nil || strings.EqualFold(p.LinkedExecutable, *req.ExpectedLinkedExecutable))
 }
 
 func LinkOBSPlugin(req OBSPluginRequest) error {

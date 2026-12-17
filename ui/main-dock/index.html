@@ -1312,7 +1312,7 @@
                 <div class="obs-script-controls">
                   <h3 id="obs-script-heading" class="settings-item-title">OBS와 함께 독 시작</h3>
                   <span id="obs-script-status" class="obs-script-status" role="status">연결 확인 중…</span>
-                  <div id="obs-auto-start" hidden>
+                  <div id="obs-auto-start">
                     <label class="toggle-switch"><input type="checkbox" role="switch" id="toggle-obs-auto-start" aria-labelledby="obs-script-heading" onchange="setObsAutoStart(this.checked)" disabled><span class="toggle-slider"></span></label>
                   </div>
                 </div>
@@ -1320,6 +1320,10 @@
                 <div class="obs-folder-line">
                   <code id="obs-script-path-info">OBS 폴더 확인 중…</code>
                   <button type="button" id="obs-folder-change" onclick="linkObsPlugin(true)" class="obs-folder-action">폴더 변경</button>
+                </div>
+                <div id="obs-link-paths" class="obs-script-next-step" hidden>
+                  <div>현재 연결: <code id="obs-link-current"></code></div>
+                  <div>변경 후: <code id="obs-link-next"></code></div>
                 </div>
                 <div id="obs-script-warning-box" class="hidden" role="alert"></div>
                   <section id="obs-legacy-warning" class="obs-legacy-warning" hidden aria-labelledby="obs-legacy-heading">
