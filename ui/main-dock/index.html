@@ -1346,13 +1346,9 @@
                   <label class="settings-item-title" for="select-watchdog-timeout">OBS 종료 시 독 닫기</label>
                   <select id="select-watchdog-timeout" aria-label="OBS 종료 후 독 종료 시간" class="chzzk-input text-[11px] py-1 flex-1" onchange="onWatchdogTimeoutChange(this.value)">
                     <option value="0">즉시 종료</option>
-                    <option value="10">10초 뒤 종료</option>
-                    <option value="30">30초 뒤 종료</option>
-                    <option value="60" selected>1분 뒤 종료</option>
-                    <option value="300">5분 뒤 종료</option>
-                    <option value="600">10분 뒤 종료</option>
                     <option value="-1">사용 안 함</option>
-                    <option value="custom">직접 입력</option>
+                    <option value="10">10초 뒤 종료</option>
+                    <option value="custom" selected>직접 입력</option>
                   </select>
                   <div id="custom-watchdog-container" class="hidden flex items-center gap-1.5 flex-1">
                     <input id="input-custom-watchdog" type="number" min="1" max="86400" class="chzzk-input text-[11px] py-1 w-20 text-center" placeholder="초(sec)" />
