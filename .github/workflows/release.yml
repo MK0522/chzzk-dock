@@ -8,7 +8,9 @@ on:
 
 jobs:
   build-and-release:
-    runs-on: windows-latest
+    # Keep the tested VS 2026 toolchain for OBS 33.0.3 while this image remains available.
+    # Revalidate on a supported successor before switching off this retiring label.
+    runs-on: windows-2025-vs2026
     permissions:
       contents: write
 
@@ -31,8 +33,59 @@ jobs:
       - name: Generate PE Resource
         run: go run github.com/josephspurrier/goversioninfo/cmd/goversioninfo@v1.7.0 -64 -o resource_windows_amd64.syso
 
-      - name: Build Windows Executable
-        run: go build -trimpath -ldflags="-H windowsgui" -o chzzk-dock.exe .
+      - name: Build OBS Plugin from Source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $generator = 'Visual Studio 18 2026'
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -version '[18.0,19.0)' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $cmakeInfo = cmake -E capabilities | ConvertFrom-Json
+          if (!$vs -or $generator -notin $cmakeInfo.generators.name) {
+            throw 'OBS Studio 33.0.3 build requires Visual Studio 2026 with x64 C++ and a compatible CMake.'
+          }
+          $vsArgs = @('-G', $generator, '-A', 'x64', "-DCMAKE_GENERATOR_INSTANCE=$vs")
+
+          # Work from a clean pinned upstream release. Its CMake verifies obs-deps/Qt archives.
+          $work = Join-Path $env:RUNNER_TEMP 'chzzk-obs-sdk'
+          $obs = Join-Path $work 'obs'
+          $sdkBuild = Join-Path $work 'sdk-build'
+          $sdk = Join-Path $work 'sdk'
+          git clone --depth 1 --branch 33.0.3 https://github.com/obsproject/obs-studio.git $obs
+          if ((git -C $obs rev-parse HEAD) -ne 'f2aa9ce69caa7239ef26660b5889de4f53d9880e') {
+            throw 'Pinned OBS Studio source commit did not match.'
+          }
+          cmake -S $obs -B $sdkBuild @vsArgs -DENABLE_PLUGINS=OFF -DENABLE_FRONTEND=OFF -DENABLE_BROWSER=OFF -DENABLE_SCRIPTING=OFF '-DOBS_VERSION_OVERRIDE=33.0.3'
+          cmake --build $sdkBuild --config Release --target obs-frontend-api --parallel
+          cmake --install $sdkBuild --config Release --component Development --prefix $sdk
+
+          # obs-plugin/CMakeLists.txt verifies this pinned panel ABI header.
+          $panel = Join-Path $work 'browser-panel'
+          New-Item -ItemType Directory -Path $panel | Out-Null
+          Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/obsproject/obs-browser/08a0ada1d77b7003735823ff07cf1be1fb427ac1/panel/browser-panel.hpp' -OutFile (Join-Path $panel 'browser-panel.hpp')
+          $prefix = "$sdk;$obs/.deps/obs-deps-qt6-2026-10-23-x64;$obs/.deps/obs-deps-2026-10-23-x64"
+          $pluginBuild = Join-Path $work 'plugin'
+          cmake -S obs-plugin -B $pluginBuild @vsArgs "-DCMAKE_PREFIX_PATH=$prefix" "-DOBS_BROWSER_PANEL_DIR=$panel"
+          cmake --build $pluginBuild --config Release --target chzzk-dock --parallel
+          $dll = Join-Path $pluginBuild 'Release/chzzk-dock.dll'
+          if (!(Test-Path -LiteralPath $dll -PathType Leaf) -or (Get-Item -LiteralPath $dll).Length -le 0) {
+            throw 'Native OBS plugin build did not produce a non-empty chzzk-dock.dll.'
+          }
+          $payload = 'obs-plugin/build/plugin/Release/chzzk-dock.dll'
+          if (Test-Path -LiteralPath $payload) { throw 'Refusing to use a pre-existing OBS plugin payload.' }
+          New-Item -ItemType Directory -Path (Split-Path -Parent $payload) -Force | Out-Null
+          Copy-Item -LiteralPath $dll -Destination $payload
+
+      - name: Test and Build Windows Executable
+        shell: pwsh
+        env:
+          GOARCH: amd64
+          CGO_ENABLED: '0'
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          go test -tags obsplugin ./...
+          go build -tags obsplugin -trimpath -ldflags="-H windowsgui" -o chzzk-dock.exe .
 
       - name: Build Inno Setup Installer
         run: |
