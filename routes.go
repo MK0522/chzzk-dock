@@ -936,8 +936,9 @@ func startToolWebviewLocked(mode, channelID string, retries int, extra ...string
 	}
 	args = append(args, extra...)
 	cmd := exec.Command(exePath, args...)
+	cmd.Env = append(os.Environ(), "CHZZK_DOCK_TOOL_CHILD=1")
 	if activeHttpPort > 0 {
-		cmd.Env = append(os.Environ(), fmt.Sprintf("CHZZK_DOCK_PORT=%d", activeHttpPort))
+		cmd.Env = append(cmd.Env, fmt.Sprintf("CHZZK_DOCK_PORT=%d", activeHttpPort))
 	}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {

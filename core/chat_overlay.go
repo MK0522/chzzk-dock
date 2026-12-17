@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sync/atomic"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"github.com/wailsapp/go-webview2/pkg/edge"
@@ -38,6 +39,9 @@ const (
 	overlayHudSnapMessage      = 0x8000 + 88
 	adPostponeShortcutMessage  = 0x8000 + 89
 	overlayReloadMessage       = 0x8000 + 90
+	overlayWarmMessage         = 0x8000 + 91
+	overlayWarmTimer           = 0x4345
+	overlayWarmDuration        = 45 * time.Second
 	overlayLayered             = 0x00080000
 	overlayToolWindow          = 0x00000080
 	overlayTransparent         = 0x00000020
@@ -67,6 +71,10 @@ var (
 	extendOverlayFrame        = dwmapiDLL.NewProc("DwmExtendFrameIntoClientArea")
 	redrawOverlayWindow       = user32.NewProc("RedrawWindow")
 	setOverlayDisplayAffinity = user32.NewProc("SetWindowDisplayAffinity")
+	setOverlayProperty        = user32.NewProc("SetPropW")
+	getOverlayProperty        = user32.NewProc("GetPropW")
+	removeOverlayProperty     = user32.NewProc("RemovePropW")
+	overlayParkedProperty, _  = syscall.UTF16PtrFromString("ChzzkDockOverlayParked")
 	rtlGetVersionProc         = syscall.NewLazyDLL("ntdll.dll").NewProc("RtlGetVersion")
 )
 
@@ -113,6 +121,8 @@ type chatOverlayWindow struct {
 	isAdHud                   bool
 	hudActive                 bool
 	hudPreviewOnly            bool
+	warmChat                  bool
+	parkedUntil               time.Time
 }
 
 func overlayNeedsLayered(mode overlayMode, opacity int) bool {
@@ -281,11 +291,52 @@ func (o *chatOverlayWindow) updatePage() {
 	}
 }
 
+func overlayWindowParked(hwnd uintptr) bool {
+	value, _, _ := getOverlayProperty.Call(hwnd, uintptr(unsafe.Pointer(overlayParkedProperty)))
+	return value != 0
+}
+
+// Park only trusted chat and the local HUD preview. Third-party overlays still close on OFF.
+func (o *chatOverlayWindow) park() bool {
+	if o.chromium == nil || o.chromium.GetController() == nil {
+		return false
+	}
+	hwnd := o.hwnd
+	if ok, _, _ := setOverlayProperty.Call(hwnd, uintptr(unsafe.Pointer(overlayParkedProperty)), 1); ok == 0 {
+		return false
+	}
+	if ok, _, _ := setOverlayMonitorTimer.Call(hwnd, overlayWarmTimer, uintptr(overlayWarmDuration.Milliseconds()), 0); ok == 0 {
+		removeOverlayProperty.Call(hwnd, uintptr(unsafe.Pointer(overlayParkedProperty)))
+		return false
+	}
+	o.parkedUntil = time.Now().Add(overlayWarmDuration)
+	if o.resizeDrag != nil {
+		o.finishResizeDrag(false)
+	}
+	_ = o.chromium.Hide()
+	procShowWindow.Call(hwnd, 0 /* SW_HIDE */)
+	return true
+}
+
+func (o *chatOverlayWindow) unpark() {
+	if !o.parkedUntil.IsZero() {
+		killOverlayMonitorTimer.Call(o.hwnd, overlayWarmTimer)
+		removeOverlayProperty.Call(o.hwnd, uintptr(unsafe.Pointer(overlayParkedProperty)))
+		o.parkedUntil = time.Time{}
+	}
+}
+
 func (o *chatOverlayWindow) handleMessage(hwnd uintptr, msg uint32, wParam, lParam uintptr) (bool, uintptr) {
 	switch msg {
 	case 0x007E: // WM_DISPLAYCHANGE
 		setOverlayMonitorTimer.Call(hwnd, overlayMonitorTimer, 300, 0)
 	case 0x0113: // WM_TIMER
+		if wParam == overlayWarmTimer {
+			if !o.parkedUntil.IsZero() && !time.Now().Before(o.parkedUntil) {
+				procSendMessageW.Call(hwnd, WM_CLOSE_VAL, 0, 0)
+			}
+			return true, 0
+		}
 		if wParam == overlayMonitorTimer {
 			killOverlayMonitorTimer.Call(hwnd, overlayMonitorTimer)
 			o.restoreMonitorPosition()
@@ -365,14 +416,37 @@ func (o *chatOverlayWindow) handleMessage(hwnd uintptr, msg uint32, wParam, lPar
 		o.excludeFromCapture = wParam != 0
 		o.applyCaptureExclusion()
 		return true, 0
+	case overlayWarmMessage:
+		if !o.warmChat {
+			return true, 0
+		}
+		if wParam == 0 {
+			if o.park() {
+				return true, 1
+			}
+			return true, 0
+		}
+		if o.parkedUntil.IsZero() {
+			return true, 0
+		}
+		o.unpark()
+		o.setMode(o.mode)
+		_ = o.chromium.Show()
+		procShowWindow.Call(hwnd, 4 /* SW_SHOWNOACTIVATE */)
+		return true, 1
 	case overlayHudVisibleMessage:
 		o.hudActive = wParam != 0
 		if !o.isAdHud {
 			return true, 0
 		}
-		if o.hudPreviewOnly && !o.hudActive {
-			procPostMessageW.Call(hwnd, WM_CLOSE_VAL, 0, 0)
-			return true, 0
+		if o.hudPreviewOnly {
+			if !o.hudActive {
+				if !o.park() {
+					procPostMessageW.Call(hwnd, WM_CLOSE_VAL, 0, 0)
+				}
+				return true, 0
+			}
+			o.unpark()
 		}
 		if o.hudActive || (!o.hudPreviewOnly && o.mode == overlayArrange) {
 			if o.chromium != nil {
@@ -403,6 +477,9 @@ func (o *chatOverlayWindow) handleMessage(hwnd uintptr, msg uint32, wParam, lPar
 		redrawOverlayWindow.Call(hwnd, 0, 0, 0x0181 /* INVALIDATE | ALLCHILDREN | UPDATENOW */)
 		return true, 0
 	case overlayActivateMessage:
+		if !o.parkedUntil.IsZero() {
+			return true, 0
+		}
 		if o.chromium != nil {
 			if o.isAdHud {
 				setWebViewMemoryTarget(o.chromium, false)
@@ -417,6 +494,10 @@ func (o *chatOverlayWindow) handleMessage(hwnd uintptr, msg uint32, wParam, lPar
 		}
 		return true, 0
 	case overlayFailureMessage:
+		if !o.parkedUntil.IsZero() {
+			procSendMessageW.Call(hwnd, WM_CLOSE_VAL, 0, 0)
+			return true, 0
+		}
 		if wParam == 1 && !o.reloaded && o.chromium != nil {
 			o.reloaded = true
 			o.chromium.Navigate(o.target)
@@ -453,6 +534,8 @@ func (o *chatOverlayWindow) handleWebMessage(message string) {
 			}
 			procPostMessageW.Call(o.hwnd, overlayDragMessage, flag, 0)
 		}
+	case "ad-hud:show":
+		procPostMessageW.Call(o.hwnd, overlayHudVisibleMessage, 1, 0)
 	case "ad-hud:hide":
 		procPostMessageW.Call(o.hwnd, overlayHudVisibleMessage, 0, 0)
 	}

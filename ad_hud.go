@@ -451,7 +451,6 @@ func (m *AdMonitor) dispatchHudEvent(ev AdHudEvent) {
 	core.LogInfo("[AdHUD] HUD 표시 (type=%s state=%s reason=%s title=%q rem=%s count=%s dur=%ds shake=%t gen=%d preview=%t)",
 		ev.Type, ev.State, ev.Reason, ev.Title, formatIntPtrLog(ev.RemainingSec), formatIntPtrLog(ev.PostponeCount), ev.DurationSec, ev.Shake, ev.Gen, ev.Preview)
 	broadcastDockEvent("ad-hud", string(b))
-	core.SetOverlayHudVisible(ev.Type != "hide")
 }
 
 func (m *AdMonitor) emitHud(ev AdHudEvent, layer core.OverlayLayer) {

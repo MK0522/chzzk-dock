@@ -302,6 +302,7 @@
         activeUntil = Date.now() + durMs;
 
         pill.classList.add('visible');
+        postWebMessage('ad-hud:show');
         if (ev.shake) {
           triggerShake();
         } else {
@@ -438,6 +439,7 @@
           applyAppearance(payload.bgOpacity, payload.crispAccent);
           return;
         }
+        if (forcePreviewPass && !payload.preview) return;
         if (payload.type === 'hide') {
           hideHudNow();
           return;

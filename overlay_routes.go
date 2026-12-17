@@ -130,6 +130,8 @@ func handleOverlayLayers(w http.ResponseWriter, r *http.Request) {
 				if core.OverlayLayerOpen(layer.ID) {
 					restartedOpen[layer.ID] = true
 					core.RestartOverlayLayer(layer.ID)
+				} else {
+					core.DiscardParkedOverlayLayer(layer.ID)
 				}
 			} else {
 				core.ApplyOverlayAppearance(updated)
@@ -171,14 +173,22 @@ func changeOverlayVisibility(layer core.OverlayLayer, show bool, channel string)
 	if err := core.SetOverlayLayerEnabled(layer.ID, show, channel); err != nil {
 		return err
 	}
+	warmChat := layer.ID == "chzzk" && layer.URL == ""
 	if show {
+		if warmChat && channel == layer.RestoreChannel && core.SetWarmChatOverlayVisible(true) {
+			globalAdMonitor.NotifyConfigChanged()
+			return nil
+		}
+		if warmChat {
+			core.DiscardParkedOverlayLayer(layer.ID)
+		}
 		if err := startToolWebview("--chat-overlay", channel, layer.ID); err != nil {
 			if rollback := core.SetOverlayLayerEnabled(layer.ID, false, ""); rollback != nil {
 				core.LogWarn("[Overlay] 실행 실패 후 활성화 되돌림 실패: %v", rollback)
 			}
 			return err
 		}
-	} else {
+	} else if !warmChat || !core.SetWarmChatOverlayVisible(false) {
 		core.CloseOverlayLayer(layer.ID)
 	}
 	globalAdMonitor.NotifyConfigChanged()
@@ -217,7 +227,11 @@ func handleOverlayAction(w http.ResponseWriter, r *http.Request) {
 		respondOK(w, map[string]any{"ok": true})
 		return
 	}
-	if action.Action == "layerCapture" || action.Action == "captureExclude" || action.Action == "show" || action.Action == "hide" {
+	if action.Action == "show" || action.Action == "hide" {
+		dockAccountMu.RLock()
+		defer dockAccountMu.RUnlock()
+	}
+	if action.Action == "layerCapture" || action.Action == "captureExclude" || action.Action == "show" || action.Action == "hide" || action.Action == "adHudPreview" {
 		overlayChanges.Lock()
 		defer overlayChanges.Unlock()
 	}
