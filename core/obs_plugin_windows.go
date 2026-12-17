@@ -164,9 +164,6 @@ func OBSPluginFor(root string) *OBSPluginStatus {
 	if root == "" {
 		return nil
 	}
-	if len(obsplugin.DLL) == 0 {
-		return &OBSPluginStatus{Warning: "이 버전은 OBS 자동 연결을 지원하지 않아요."}
-	}
 	exe := canonicalOBSExe(filepath.Join(root, "bin", "64bit", "obs64.exe"))
 	if exe == "" || !trustedOBSHost(exe) {
 		return &OBSPluginStatus{Warning: "자동 연결에는 공식 OBS Studio 33(64비트)이 필요해요."}
@@ -214,8 +211,11 @@ func OBSPluginFor(root string) *OBSPluginStatus {
 			return p
 		}
 	}
-	p.UpgradeRequired = module == obsModulePrevious
-	p.Installed = module == obsModuleCurrent
+	if len(obsplugin.DLL) == 0 && module != obsModuleCompatible {
+		return &OBSPluginStatus{Warning: "이 빌드에는 OBS 연결 파일이 없어요."}
+	}
+	p.UpgradeRequired = len(obsplugin.DLL) != 0 && module.canUpgrade()
+	p.Installed = module == obsModuleCurrent || module == obsModuleCompatible
 	if p.Installed {
 		if launcher := readOBSLauncher(p.launcher); launcher != "" {
 			p.Linked = strings.EqualFold(launcher, app)
@@ -251,9 +251,16 @@ func validOBSLauncherDisplay(path string) bool {
 }
 
 func (p *OBSPluginStatus) matches(req OBSPluginRequest) bool {
-	return !p.InstallBlocked && req.Portable == p.Portable && req.Upgrade == p.UpgradeRequired &&
-		req.Install == (!p.Installed && !p.UpgradeRequired) &&
-		(req.ExpectedLinkedExecutable == nil || strings.EqualFold(p.LinkedExecutable, *req.ExpectedLinkedExecutable))
+	if p.InstallBlocked || req.Portable != p.Portable || (req.Install && req.Upgrade) {
+		return false
+	}
+	if req.Upgrade {
+		return p.UpgradeRequired
+	}
+	if req.Install {
+		return !p.Installed && !p.UpgradeRequired
+	}
+	return p.Installed && (req.ExpectedLinkedExecutable == nil || strings.EqualFold(p.LinkedExecutable, *req.ExpectedLinkedExecutable))
 }
 
 func LinkOBSPlugin(req OBSPluginRequest) error {
@@ -271,7 +278,7 @@ func LinkOBSPlugin(req OBSPluginRequest) error {
 	if !p.matches(req) {
 		return errors.New("연결 상태가 바뀌었어요. 설정을 다시 열어 주세요.")
 	}
-	if !p.Installed {
+	if req.Install || req.Upgrade {
 		if IsProcessRunning("obs64.exe") || IsProcessRunning("obs32.exe") {
 			return errors.New("OBS를 닫고 다시 연결해 주세요.")
 		}
@@ -292,7 +299,7 @@ func LinkOBSPlugin(req OBSPluginRequest) error {
 			}
 		}
 		installed := OBSPluginFor(root)
-		if installed == nil || !installed.Installed || installed.DLL != p.DLL || installed.launcher != p.launcher {
+		if installed == nil || !installed.Installed || installed.UpgradeRequired || installed.DLL != p.DLL || installed.launcher != p.launcher {
 			return errors.New("필요한 파일을 확인할 수 없어 연결하지 않았어요.")
 		}
 		p = installed

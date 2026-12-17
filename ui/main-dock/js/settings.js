@@ -2113,7 +2113,8 @@
       const heading = document.getElementById('obs-script-heading');
       const supported = !!path && canLinkObsPlugin(plugin);
       const linked = supported && plugin.linked === true;
-      const changing = supported && !linked && plugin.installed && !plugin.upgrade_required && !!plugin.linked_executable;
+      const changing = supported && !linked && plugin.installed && !!plugin.linked_executable;
+      const upgrading = supported && plugin.upgrade_required === true && !changing;
       const intro = document.getElementById('obs-connect-intro');
       if (!intro.hidden && intro.dataset.action !== obsConnectIntroMode(currentObsStatus)) intro.hidden = true;
       if (obsLegacyWarningPath && obsLegacyWarningPath !== path) obsLegacyWarningPath = '';
@@ -2121,9 +2122,9 @@
       document.getElementById('obs-legacy-warning').hidden = !legacyWarning;
       document.getElementById('obs-legacy-retry').disabled = obsPluginBusy;
       document.getElementById('obs-legacy-later').disabled = obsPluginBusy;
-      btn.hidden = !supported || linked || legacyWarning;
+      btn.hidden = !supported || (linked && !upgrading) || legacyWarning;
       btn.disabled = btn.hidden || obsPluginBusy;
-      btn.textContent = changing ? '연결 변경' : '연결';
+      btn.textContent = changing ? '연결 변경' : upgrading ? '연결 파일 업데이트' : '연결';
       document.getElementById('obs-link-paths').hidden = !changing;
       document.getElementById('obs-link-current').textContent = changing ? plugin.linked_executable : '';
       document.getElementById('obs-link-next').textContent = changing ? plugin.executable : '';
@@ -2226,9 +2227,11 @@
           return;
         }
         const { path, plugin } = currentObsStatus;
-        if (!path || !canLinkObsPlugin(plugin) || plugin.linked) return;
+        if (!path || !canLinkObsPlugin(plugin)) return;
 
-        const upgrade = plugin.upgrade_required === true;
+        const changing = !plugin.linked && plugin.installed && !!plugin.linked_executable;
+        const upgrade = plugin.upgrade_required === true && !changing;
+        if (plugin.linked && !upgrade) return;
         const install = !plugin.installed && !upgrade;
         const request = { custom_dir: path, install, upgrade, portable: plugin.portable };
         if (!install && !upgrade) request.expected_linked_executable = plugin.linked_executable || '';

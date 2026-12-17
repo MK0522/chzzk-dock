@@ -131,7 +131,16 @@ const (
 	obsModuleMissing
 	obsModuleCurrent
 	obsModulePrevious
+	obsModuleCompatible
 )
+
+// This verified earlier build uses the same launcher file and readiness protocol.
+const compatibleOBSModuleSize = 256000
+const compatibleOBSModuleSHA = "25627f65c281beea4e908f95579f422e89a8199e9334f5917bbc57fe6bb24c01"
+
+func (m obsModuleState) canUpgrade() bool {
+	return m == obsModulePrevious || m == obsModuleCompatible
+}
 
 func obsModuleAt(path string) obsModuleState {
 	h, err := windows.CreateFile(windowsPath(path), windows.GENERIC_READ, windows.FILE_SHARE_READ, nil, windows.OPEN_EXISTING, windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
@@ -150,7 +159,7 @@ func identifyOBSModule(f *os.File) obsModuleState {
 	var info windows.ByHandleFileInformation
 	if windows.GetFileInformationByHandle(windows.Handle(f.Fd()), &info) != nil || info.NumberOfLinks != 1 ||
 		info.FileAttributes&(windows.FILE_ATTRIBUTE_REPARSE_POINT|windows.FILE_ATTRIBUTE_DIRECTORY) != 0 ||
-		info.FileSizeHigh != 0 || len(obsplugin.DLL) == 0 || (int(info.FileSizeLow) != len(obsplugin.DLL) && len(previousOBSModules[info.FileSizeLow]) == 0) {
+		info.FileSizeHigh != 0 || (int(info.FileSizeLow) != len(obsplugin.DLL) && info.FileSizeLow != compatibleOBSModuleSize && len(previousOBSModules[info.FileSizeLow]) == 0) || info.FileSizeLow == 0 {
 		return obsModuleConflict
 	}
 	b := make([]byte, info.FileSizeLow)
@@ -160,7 +169,11 @@ func identifyOBSModule(f *os.File) obsModuleState {
 	if bytes.Equal(b, obsplugin.DLL) {
 		return obsModuleCurrent
 	}
-	if info.FileAttributes&windows.FILE_ATTRIBUTE_READONLY == 0 && slices.Contains(previousOBSModules[info.FileSizeLow], fmt.Sprintf("%x", sha256.Sum256(b))) {
+	digest := fmt.Sprintf("%x", sha256.Sum256(b))
+	if info.FileSizeLow == compatibleOBSModuleSize && digest == compatibleOBSModuleSHA {
+		return obsModuleCompatible
+	}
+	if len(obsplugin.DLL) != 0 && info.FileAttributes&windows.FILE_ATTRIBUTE_READONLY == 0 && slices.Contains(previousOBSModules[info.FileSizeLow], digest) {
 		return obsModulePrevious
 	}
 	return obsModuleConflict
@@ -261,7 +274,7 @@ func RunOBSPluginInstaller(upgrade bool) int {
 	if module == obsModuleCurrent {
 		return 0
 	}
-	if upgrade != (module == obsModulePrevious) {
+	if upgrade != module.canUpgrade() {
 		return 12
 	}
 	sd, err := windows.SecurityDescriptorFromString("O:BAG:SYD:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FRFX;;;BU)")
@@ -340,7 +353,7 @@ func publishOBSModule(stage windows.Handle, path, backup string, protected, upgr
 	}
 	old := os.NewFile(uintptr(h), path)
 	defer old.Close()
-	if (protected && !protectedOBSHandle(h)) || identifyOBSModule(old) != obsModulePrevious {
+	if (protected && !protectedOBSHandle(h)) || !identifyOBSModule(old).canUpgrade() {
 		return errors.New(obsFileConflict)
 	}
 	if err := renameOBSModule(h, backup); err != nil {
