@@ -32,6 +32,7 @@ function applyBootstrapState(content) {
     // 새 계정을 웹뷰로 추가한 경우에도 이전 채널의 편집 기준을 넘기지 않는다.
     if (broadcastSettingsLoaded) clearAccountCaches();
     else {
+      resetDropsAccount();
       window.resetThumbnailAccountState?.();
       resetLiveStatus();
       window.chatSettings?.reset();
@@ -241,6 +242,20 @@ async function initConnection() {
 
     const DROPS_CACHE_TTL_MS = 5000;
     const dropsCampaignDetailsCache = {};
+    let dropsAccountRevision = 0;
+    let dropsSelectionRevision = 0;
+
+    function guardDropsSelection(
+      categoryId = document.getElementById('category-id')?.value || '',
+      categoryValue = document.getElementById('category-search')?.value || ''
+    ) {
+      const channel = userChannelId;
+      const account = dropsAccountRevision;
+      const selection = dropsSelectionRevision;
+      return () => account === dropsAccountRevision && channel === userChannelId && selection === dropsSelectionRevision &&
+        (document.getElementById('category-id')?.value || '') === categoryId &&
+        (document.getElementById('category-search')?.value || '').trim() === categoryValue.trim();
+    }
 
     function extractDropsCampaignNo(cat) {
       if (!cat) return null;
@@ -262,10 +277,10 @@ async function initConnection() {
 
     async function fetchDropsCampaignDetails(campaignNo) {
       if (!campaignNo) return null;
+      const stillSelected = guardDropsSelection();
       const now = Date.now();
       const cached = dropsCampaignDetailsCache[campaignNo];
       if (cached && (now - cached.ts < DROPS_CACHE_TTL_MS)) {
-        applyDropsCampaignDetails(cached.details);
         return cached.details;
       }
       delete dropsCampaignDetailsCache[campaignNo];
@@ -273,7 +288,7 @@ async function initConnection() {
         const res = await chzzkApi.matchDropsCampaign(campaignNo);
         if (res.ok) {
           const matchData = await res.json();
-          if (matchData && matchData.supported) {
+          if (stillSelected() && matchData?.supported) {
             const details = {
               campaignNo: matchData.campaignNo || campaignNo,
               title: matchData.title || '드롭스 캠페인',
@@ -282,7 +297,6 @@ async function initConnection() {
               linkUrl: matchData.linkUrl
             };
             dropsCampaignDetailsCache[campaignNo] = { details, ts: Date.now() };
-            updateDropsBadgeUI(details);
             return details;
           }
         }
@@ -292,15 +306,31 @@ async function initConnection() {
       return null;
     }
 
+    async function refreshSelectedDrops(campaignNo, stillSelected) {
+      await fetchDropsCampaignDetails(campaignNo);
+      if (stillSelected() && String(currentDropsCampaignNo) === String(campaignNo)) {
+        updateDropsBadgeUI();
+      }
+    }
+
     let activeChannelDrops = []; // 채널별 실시간 활성 드롭스 캠페인 목록 캐시
+
+    function resetDropsAccount() {
+      dropsAccountRevision++;
+      Object.keys(dropsCampaignDetailsCache).forEach(k => delete dropsCampaignDetailsCache[k]);
+      activeChannelDrops = [];
+      clearDropsSelection();
+      updateDropsBadgeUI();
+    }
 
     async function fetchChannelDropsCampaigns() {
       const requestedChannel = userChannelId;
+      const account = dropsAccountRevision;
       try {
         const res = await chzzkApi.getDropsCampaigns();
         if (res.ok) {
           const data = await res.json();
-          if (requestedChannel !== userChannelId) return activeChannelDrops;
+          if (account !== dropsAccountRevision || requestedChannel !== userChannelId) return activeChannelDrops;
           activeChannelDrops = Array.isArray(data) ? data : (data?.content?.campaignList || []);
           return activeChannelDrops;
         }
@@ -332,9 +362,7 @@ async function initConnection() {
 
     async function checkCategoryDropsSupport(keyword, targetId, activate = true) {
       if (!keyword && !targetId) return;
-      const requestedChannel = userChannelId;
-      const stillSelected = () => requestedChannel === userChannelId && (document.getElementById('category-id')?.value || '') === (targetId || '') &&
-        (document.getElementById('category-search')?.value || '').trim() === (keyword || '').trim();
+      const stillSelected = guardDropsSelection(targetId || '', keyword || '');
       try {
         if (activeChannelDrops.length === 0 && userChannelId) {
           await fetchChannelDropsCampaigns();
@@ -347,8 +375,8 @@ async function initConnection() {
           isDropsSupported = true;
           if (activate) isDropsActive = true;
           updateDropsBadgeUI();
-          await fetchDropsCampaignDetails(matched.campaignNo);
           checkBroadcastStateDirty();
+          await refreshSelectedDrops(matched.campaignNo, stillSelected);
           return;
         }
 
@@ -381,7 +409,7 @@ async function initConnection() {
 
     // ── 드롭스(Drops) 캠페인 원클릭 토글 뱃지 & 보상 툴팁 UI ──
 
-    function updateDropsBadgeUI(cachedDetails = null) {
+    function updateDropsBadgeUI() {
       const btn = document.getElementById('badge-drops-toggle');
       if (!document.getElementById('category-error-msg')?.classList.contains('hidden')) {
         btn?.classList.add('hidden');
@@ -405,10 +433,10 @@ async function initConnection() {
       btn.setAttribute('aria-pressed', String(isDropsActive));
       text.textContent = isDropsActive ? '드롭스 ON' : '드롭스 OFF';
 
-      const details = cachedDetails || (currentDropsCampaignNo ? dropsCampaignDetailsCache[currentDropsCampaignNo]?.details || null : null);
-      if (tooltipTitle && details) {
-        const titleText = details.title || '드롭스 보상';
-        const safeLink = safeHttpUrl(details.linkUrl || '');
+      const details = dropsCampaignDetailsCache[currentDropsCampaignNo]?.details;
+      if (tooltipTitle) {
+        const titleText = details?.title || '드롭스 보상';
+        const safeLink = safeHttpUrl(details?.linkUrl || '');
         if (safeLink) {
           let extIcon = null;
           if (typeof document.createElementNS === 'function') {
@@ -1054,8 +1082,7 @@ async function initConnection() {
       currentLiveSetting.defaultThumbnailImageUrl = null;
       updateThumbnailToolbarButton();
       window.myPageAccountChanged?.('');
-      Object.keys(dropsCampaignDetailsCache).forEach(k => delete dropsCampaignDetailsCache[k]);
-      activeChannelDrops = [];
+      resetDropsAccount();
       livePopularCategories = [];
       livePopularCategoriesLastFetch = 0;
       if (typeof categoryPosterCache !== 'undefined' && categoryPosterCache) {
@@ -2166,6 +2193,9 @@ async function initConnection() {
           const catId = cat.categoryId || content.liveCategory || '';
           const catValue = catId ? (cat.categoryValue || catId) : '';
           const serverDropsActive = Boolean(content.dropsCampaignNo);
+          const stillSelected = guardDropsSelection();
+          const revisionBeforeDrops = broadcastRevision;
+          const currentDropsLoad = () => currentLoad() && stillSelected() && broadcastRevision === revisionBeforeDrops;
           const matchedDrop = findActiveDropsCampaign(catId, catValue);
           if (matchedDrop && matchedDrop.campaignNo) {
             currentDropsCampaignNo = matchedDrop.campaignNo;
@@ -2179,10 +2209,11 @@ async function initConnection() {
             const catDropsNo = extractDropsCampaignNo(cat);
             const targetDropsNo = catDropsNo || content.dropsCampaignNo || null;
             if (targetDropsNo) {
-              const revisionBeforeDrops = broadcastRevision;
+              const dropsBeforeLoad = currentDropsCampaignNo;
+              const activeBeforeLoad = isDropsActive;
               const details = await fetchDropsCampaignDetails(targetDropsNo);
-              const currentCategory = document.getElementById('category-id')?.value || '';
-              if (currentLoad() && broadcastRevision === revisionBeforeDrops && currentCategory === catId) {
+              if (currentDropsLoad() && (document.getElementById('category-id')?.value || '') === catId &&
+                  dropsBeforeLoad === currentDropsCampaignNo && activeBeforeLoad === isDropsActive) {
                 if (details && !details.isTerminated) {
                   currentDropsCampaignNo = targetDropsNo;
                   isDropsSupported = true;
@@ -2198,8 +2229,10 @@ async function initConnection() {
               savedBroadcastBaseline.dropsCampaignNo = null;
             }
           }
-          updateDropsBadgeUI();
-          checkBroadcastStateDirty();
+          if (currentDropsLoad()) {
+            updateDropsBadgeUI();
+            checkBroadcastStateDirty();
+          }
         }
 
         if (!currentLoad()) return;
@@ -2494,7 +2527,9 @@ async function initConnection() {
         const catId = cat.categoryId || content.liveCategory || '';
         const catType = catId ? (cat.categoryType || content.categoryType || 'ETC') : '';
         const catValue = catId ? (cat.categoryValue || catId) : '';
-        document.getElementById('category-id').value = catId;
+        const elCatId = document.getElementById('category-id');
+        if (elCatId.value !== catId || elCatSearch.value !== catValue) dropsSelectionRevision++;
+        elCatId.value = catId;
         document.getElementById('category-type').value = catType;
         elCatSearch.value = catValue;
         if (cat.posterImageUrl) rememberCategoryPoster(catId, catValue, cat.posterImageUrl);
@@ -2909,6 +2944,7 @@ async function initConnection() {
     }
 
     function selectCategory(type, id, value, dropsCampaignNo = null) {
+      dropsSelectionRevision++;
       if ((id && id.toLowerCase() === 'talk') || (value && value.toLowerCase() === 'talk')) {
         id = 'talk';
         value = 'talk';
@@ -2932,7 +2968,7 @@ async function initConnection() {
         currentDropsCampaignNo = targetDropNo;
         isDropsSupported = true;
         isDropsActive = true;
-        fetchDropsCampaignDetails(targetDropNo);
+        void refreshSelectedDrops(targetDropNo, guardDropsSelection());
       } else {
         clearDropsSelection();
         if (value || id) {
@@ -3045,6 +3081,7 @@ async function initConnection() {
     }
 
     function clearCategory(showNotify = false) {
+      dropsSelectionRevision++;
       const elSearch = document.getElementById('category-search');
       if (elSearch) {
         elSearch.value = '';
