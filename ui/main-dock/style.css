@@ -2774,6 +2774,7 @@ html[data-theme="light"] #btn-preset-manage.border-amber-400 {
   line-height: 1.35;
   margin: 0 0 8px;
 }
+#settings-panel .section-card + .settings-group-title { margin-top: 16px; }
 #settings-panel .settings-group-title + :is(.section-card, .group-rows, .shortcut-list) { margin-top: 0; }
 #settings-panel .settings-item-title {
   color: var(--ui-text);
