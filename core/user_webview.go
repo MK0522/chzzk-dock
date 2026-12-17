@@ -1119,6 +1119,7 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 			excludeFromCapture:        EffectiveCaptureExcluded(globalExclude, cfg.OverlayLayer),
 			isAdHud:                   cfg.OverlayLayer.IsAdHud(),
 			hudPreviewOnly:            cfg.AdHudPreviewOnly,
+			warmChat:                  cfg.OverlayLayer.ID == "chzzk" && cfg.OverlayLayer.URL == "",
 			hudActive:                 cfg.AdHudPreviewOnly,
 		}
 		if cfg.OverlayLayer.ChatScale != nil {
@@ -1184,6 +1185,9 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 		case WM_DESTROY_WV:
 			atomic.StoreInt32(&closing, 1)
 			if overlay != nil {
+				if !overlay.parkedUntil.IsZero() {
+					overlay.unpark()
+				}
 				killOverlayMonitorTimer.Call(uintptr(hwnd), overlayMonitorTimer)
 				if overlay.resizeDrag != nil {
 					overlay.finishResizeDrag(false)
@@ -1464,7 +1468,7 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 	// 독의 로그아웃 요청은 창이 뜨기 전에 도착해도 stdin에 남아 있습니다.
 	go func() {
 		var signal [1]byte
-		if n, _ := os.Stdin.Read(signal[:]); n == 1 && signal[0] == 1 {
+		if n, _ := os.Stdin.Read(signal[:]); (n == 1 && signal[0] == 1) || (n == 0 && overlay != nil && os.Getenv("CHZZK_DOCK_TOOL_CHILD") == "1") {
 			procPostMessageW.Call(hwnd, uintptr(WM_CLOSE_VAL), 0, 0)
 		}
 	}()

@@ -456,7 +456,31 @@ func overlayWindow(id string) uintptr {
 	return hwnd
 }
 
-func OverlayLayerOpen(id string) bool { return overlayWindow(id) != 0 }
+func OverlayLayerOpen(id string) bool {
+	hwnd := overlayWindow(id)
+	return hwnd != 0 && !overlayWindowParked(hwnd)
+}
+
+var sendOverlayMessage = user32.NewProc("SendMessageTimeoutW")
+
+func SetWarmChatOverlayVisible(show bool) bool {
+	hwnd := overlayWindow("chzzk")
+	if hwnd == 0 {
+		return false
+	}
+	var result, flag uintptr
+	if show {
+		flag = 1
+	}
+	ok, _, _ := sendOverlayMessage.Call(hwnd, overlayWarmMessage, flag, 0, 0x0002, 350, uintptr(unsafe.Pointer(&result)))
+	return ok != 0 && result == 1
+}
+
+func DiscardParkedOverlayLayer(id string) {
+	if hwnd := overlayWindow(id); hwnd != 0 && overlayWindowParked(hwnd) {
+		sendOverlayMessage.Call(hwnd, WM_CLOSE_VAL, 0, 0, 0x0002, 350, 0)
+	}
+}
 
 func ApplyOverlayAppearance(layer OverlayLayer) {
 	if hwnd := overlayWindow(layer.ID); hwnd != 0 {
@@ -546,21 +570,6 @@ func CloseAdHudPreview() { CloseOverlayLayer("ad-hud-preview") }
 func OverlayLayerStateExists(id string) bool {
 	_, err := os.Stat(filepath.Join(appDataDir(), overlayLayerStateFile(id)))
 	return err == nil
-}
-
-func SetOverlayHudVisible(visible bool) {
-	flag := uintptr(0)
-	if visible {
-		flag = 1
-	}
-	if hwnd := overlayWindow("ad-hud"); hwnd != 0 {
-		procPostMessageW.Call(hwnd, overlayHudVisibleMessage, flag, 0)
-	}
-	if visible {
-		if hwnd := overlayWindow("ad-hud-preview"); hwnd != 0 {
-			procPostMessageW.Call(hwnd, overlayHudVisibleMessage, flag, 0)
-		}
-	}
 }
 
 func hudSnapCoords(work RECT, width int32, posCode int) (int32, int32) {
