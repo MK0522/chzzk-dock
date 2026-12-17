@@ -241,7 +241,6 @@
     }
     const timeout = el('select-watchdog-timeout');
     if (timeout && state.controls?.[timeout.id]) syncWatchdogTimeoutControls(timeout.value);
-    window.renderWatchPartyList?.();
     syncStreamOptionIconButtons();
     setCategoryErrorState(Boolean(state.categoryError));
     checkBroadcastStateDirty();
