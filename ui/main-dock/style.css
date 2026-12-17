@@ -4385,6 +4385,7 @@ body :is(#menu-left-popover, #popover-chatmode).quick-switch { animation: quick-
 }
 .policy-row { justify-content: space-between; flex-wrap: wrap; }
 .policy-actions { justify-content: flex-end; flex-wrap: wrap; }
+#policy-clear { margin-right: auto; }
 .policy-card :is(small,p), .policy-message {
   font-size: 11px; line-height: 1.55; color: var(--dock-muted); font-variant-numeric: tabular-nums;
 }

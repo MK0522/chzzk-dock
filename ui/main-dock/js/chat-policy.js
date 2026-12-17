@@ -174,6 +174,7 @@ window.chatPolicy = (() => {
     message.textContent = state.busy ? (state.check ? '변경 확인 중…' : '불러오는 중…') : state.error || '';
     if (tab === 'rules') {
       rule.disabled = locked;
+      el('clear').disabled = locked || !rule.value;
       if (!locked && state.conflict) message.textContent = '다른 곳에서 규칙을 변경했습니다. 초안을 유지했습니다.';
       el('undo').disabled = locked || !dirtyRule();
       el('undo').textContent = state.conflict ? '최신 내용 사용' : '되돌리기';
@@ -195,6 +196,11 @@ window.chatPolicy = (() => {
     active.rules.error = '';
     if (!dirtyRule()) active.rules.conflict = false;
     render();
+  };
+  el('clear').onclick = () => {
+    rule.value = '';
+    rule.oninput();
+    rule.focus();
   };
   el('undo').onclick = async () => {
     const s = active;
