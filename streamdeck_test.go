@@ -347,6 +347,30 @@ func TestDeckSavedProfileSwitchRefreshesAndRejectsStaleRevision(t *testing.T) {
 	if stale := switchTo(alpha, alpha.Profiles[1].ID); stale.OK || stale.Error != "channel_changed" || core.LoadConfig().Sessions[0] != tokens[0] {
 		t.Fatal("old command worked after A→B→A")
 	}
+	for _, route := range []string{"switch-session", "remove-session"} {
+		for _, index := range []any{nil, -1, "missing"} {
+			fields := map[string]any{"listRevision": back.AccountRevision}
+			if index != "missing" {
+				fields["index"] = index
+			}
+			body, _ := json.Marshal(fields)
+			req := httptest.NewRequest("POST", "http://127.0.0.1/"+route, bytes.NewReader(body))
+			req.Header.Set("X-Requested-With", "ChzzkDock")
+			res := httptest.NewRecorder()
+			buildRouter().ServeHTTP(res, req)
+			if res.Code != http.StatusBadRequest || len(core.LoadConfig().Sessions) != 3 || core.LoadConfig().Sessions[0] != tokens[0] {
+				t.Fatalf("%s accepted invalid index %v: %d", route, index, res.Code)
+			}
+		}
+	}
+	body, _ := json.Marshal(map[string]any{"index": 1, "listRevision": back.AccountRevision})
+	req := httptest.NewRequest("POST", "http://127.0.0.1/remove-session", bytes.NewReader(body))
+	req.Header.Set("X-Requested-With", "ChzzkDock")
+	res := httptest.NewRecorder()
+	buildRouter().ServeHTTP(res, req)
+	if sessions := core.LoadConfig().Sessions; res.Code != http.StatusOK || len(sessions) != 2 || sessions[0] != tokens[0] || sessions[1] != tokens[2] {
+		t.Fatalf("inactive session removal failed: %d", res.Code)
+	}
 }
 
 func TestDeckAvatarURL(t *testing.T) {

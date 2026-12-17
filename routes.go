@@ -315,24 +315,36 @@ func closeToolWebviewsLocked() {
 
 var dockAccountMu sync.RWMutex
 
-func handleSwitchSession(w http.ResponseWriter, r *http.Request) {
-	dockAccountMu.Lock()
-	defer dockAccountMu.Unlock()
+func readDockSessionIndex(w http.ResponseWriter, r *http.Request) (int, bool) {
 	if dockLoginPending() {
 		respondErr(w, http.StatusConflict, "로그인이 진행 중입니다.")
-		return
+		return 0, false
 	}
 	var req struct {
-		Index        int    `json:"index"`
+		Index        *int   `json:"index"`
 		ListRevision string `json:"listRevision"`
 	}
 	if !bindJSON(w, r, &req) {
-		return
+		return 0, false
+	}
+	if req.Index == nil || *req.Index < 0 {
+		respondErr(w, http.StatusBadRequest, "계정 번호가 올바르지 않습니다.")
+		return 0, false
 	}
 	if !requireDockSessionList(w, req.ListRevision) {
+		return 0, false
+	}
+	return *req.Index, true
+}
+
+func handleSwitchSession(w http.ResponseWriter, r *http.Request) {
+	dockAccountMu.Lock()
+	defer dockAccountMu.Unlock()
+	index, ok := readDockSessionIndex(w, r)
+	if !ok {
 		return
 	}
-	if !core.SwitchSession(req.Index, nil) {
+	if !core.SwitchSession(index, nil) {
 		respondErr(w, http.StatusNotFound, "해당 세션을 찾을 수 없습니다.")
 		return
 	}
@@ -371,25 +383,15 @@ func dockLoginPending() bool {
 func handleRemoveSession(w http.ResponseWriter, r *http.Request) {
 	dockAccountMu.Lock()
 	defer dockAccountMu.Unlock()
-	if dockLoginPending() {
-		respondErr(w, http.StatusConflict, "로그인이 진행 중입니다.")
+	index, ok := readDockSessionIndex(w, r)
+	if !ok {
 		return
 	}
-	var req struct {
-		Index        int    `json:"index"`
-		ListRevision string `json:"listRevision"`
-	}
-	if !bindJSON(w, r, &req) {
-		return
-	}
-	if !requireDockSessionList(w, req.ListRevision) {
-		return
-	}
-	if !core.RemoveSession(req.Index) {
+	if !core.RemoveSession(index) {
 		respondErr(w, http.StatusNotFound, "해당 세션을 찾을 수 없습니다.")
 		return
 	}
-	if req.Index != 0 {
+	if index != 0 {
 		activeChannelIdLock.Lock()
 		cachedAccountRevision++
 		activeChannelIdLock.Unlock()
