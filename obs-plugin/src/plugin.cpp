@@ -46,7 +46,7 @@ class WaitingPanel final : public QScrollArea {
     QRadioButton *linked = new QRadioButton(QStringLiteral("OBS에 연결된 앱 · 기본"));
     QPlainTextEdit *runningPath = new QPlainTextEdit;
     QPlainTextEdit *linkedPath = new QPlainTextEdit;
-    QCheckBox *remember = new QCheckBox(QStringLiteral("앞으로 자동 시작할 버전으로 지정"));
+    QCheckBox *sessionOnly = new QCheckBox(QStringLiteral("이번만 연결"));
     QPushButton *apply = new QPushButton;
     AppStatus shown;
 
@@ -54,8 +54,8 @@ class WaitingPanel final : public QScrollArea {
     {
         const bool useRunning = running->isChecked();
         if (!useRunning || shown.switching)
-            remember->setChecked(false);
-        remember->setEnabled(useRunning && !shown.switching);
+            sessionOnly->setChecked(false);
+        sessionOnly->setEnabled(useRunning && !shown.switching);
         const bool dark = palette().color(QPalette::Window).lightness() < 128;
         auto style = [dark](bool selected) {
             return QStringLiteral("QPlainTextEdit { font-family: 'Segoe UI'; font-size: 12px; padding: 4px;"
@@ -69,15 +69,8 @@ class WaitingPanel final : public QScrollArea {
                        useRunning ? QStringLiteral("연결") : QStringLiteral("앱 전환"));
     }
 
-    void resizeEvent(QResizeEvent *event) override
-    {
-        QScrollArea::resizeEvent(event);
-        remember->setText(viewport()->width() < 270 ? QStringLiteral("앞으로 자동 시작할\n버전으로 지정")
-                                                   : QStringLiteral("앞으로 자동 시작할 버전으로 지정"));
-    }
-
 signals:
-    void chosen(QString running, QString linked, bool useRunning, bool remember, bool cancel);
+    void chosen(QString running, QString linked, bool useRunning, bool sessionOnly, bool cancel);
 
 public:
     QPushButton *const openButton = new QPushButton(QStringLiteral("치지직 독 다시 실행"));
@@ -135,10 +128,11 @@ public:
         };
         addChoice(running, runningPath);
         addChoice(linked, linkedPath);
-        remember->setCursor(Qt::PointingHandCursor);
-        remember->setStyleSheet("font-size: 13px;");
-        remember->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-        options->addWidget(remember);
+        sessionOnly->setCursor(Qt::PointingHandCursor);
+        sessionOnly->setToolTip(QStringLiteral("체크하지 않으면 선택한 앱을 다음에 자동 시작할 버전으로 저장해요."));
+        sessionOnly->setStyleSheet("font-size: 13px;");
+        sessionOnly->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        options->addWidget(sessionOnly);
         apply->setCursor(Qt::PointingHandCursor);
         apply->setStyleSheet(openButton->styleSheet());
         options->addWidget(apply, 0, Qt::AlignHCenter);
@@ -146,7 +140,7 @@ public:
         connect(running, &QRadioButton::toggled, this, [this] { updateChoice(); });
         connect(apply, &QPushButton::clicked, this, [this] {
             apply->setEnabled(false);
-            emit chosen(shown.running, shown.linked, running->isChecked(), remember->isChecked(), shown.switching);
+            emit chosen(shown.running, shown.linked, running->isChecked(), sessionOnly->isChecked(), shown.switching);
         });
         column->addStretch();
         setWidget(content);
@@ -173,7 +167,7 @@ public:
             running->setEnabled(!status.running.isEmpty() && !status.switching);
             linked->setEnabled(!status.switching);
             (running->isEnabled() ? running : linked)->setChecked(true);
-            remember->setChecked(false);
+            sessionOnly->setChecked(false);
             updateChoice();
         }
         apply->setEnabled(!status.running.isEmpty());
@@ -632,7 +626,7 @@ public:
             QObject::connect(p.dock, &QDockWidget::visibilityChanged, &timer,
                              [&timer](bool) { timer.start(75); }, Qt::QueuedConnection);
             QObject::connect(p.notice, &WaitingPanel::chosen, &timer,
-                             [&](const QString &running, const QString &linked, bool useRunning, bool remember, bool cancel) {
+                             [&](const QString &running, const QString &linked, bool useRunning, bool sessionOnly, bool cancel) {
                 const AppStatus pair{running, linked};
                 if (isInterruptionRequested() || running.isEmpty() || pair != conflict)
                     return;
@@ -649,11 +643,11 @@ public:
                     pending = pair;
                     return;
                 }
-                if (remember ? saveSelectedApp(path, pair) : bool(linkedEndpoint(path, nullptr, pair).port)) {
-                    session = remember ? AppStatus{} : pair;
+                if (sessionOnly ? bool(linkedEndpoint(path, nullptr, pair).port) : saveSelectedApp(path, pair)) {
+                    session = sessionOnly ? pair : AppStatus{};
                     conflict = {};
                 } else {
-                    choiceError = remember ? QStringLiteral("자동 시작할 앱을 변경하지 못했어요.\n연결을 지원하는 앱인지, 저장할 수 있는지 확인하세요.")
+                    choiceError = !sessionOnly ? QStringLiteral("자동 시작할 앱을 변경하지 못했어요.\n연결을 지원하는 앱인지, 저장할 수 있는지 확인하세요.")
                                            : QStringLiteral("이 앱에 연결하지 못했어요.\n앱이 연결을 지원하는지 확인한 뒤 다시 시도하세요.");
                 }
             }, Qt::QueuedConnection);
