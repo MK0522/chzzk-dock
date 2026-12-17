@@ -28,6 +28,7 @@ function applyBootstrapState(content) {
     // 새 계정을 웹뷰로 추가한 경우에도 이전 채널의 편집 기준을 넘기지 않는다.
     if (broadcastSettingsLoaded) clearAccountCaches();
     else {
+      window.resetThumbnailAccountState?.();
       resetLiveStatus();
       window.chatSettings?.reset();
     }
@@ -1035,6 +1036,7 @@ async function initConnection() {
     }
 
     function clearAccountCaches() {
+      window.resetThumbnailAccountState?.();
       if (typeof updateSelectedCategory === 'function') updateSelectedCategory(true);
       resetLiveStatus();
       updateLiveStatusUI(false);
@@ -1865,10 +1867,9 @@ async function initConnection() {
         }
       } catch (_) {}
       initConnection();
-      if (typeof loadAllDockSettings === 'function') {
-        loadAllDockSettings();
-      }
-      checkObsScriptStatus();
+      const settings = loadAllDockSettings();
+      const obs = checkObsScriptStatus();
+      if (window.__chzzkMainDock) Promise.all([settings, obs]).then(showObsConnectIntro);
       loadBroadcastPresets();
       loadCategoryFavorites();
       checkForUpdate(false);

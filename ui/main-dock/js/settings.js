@@ -396,6 +396,7 @@
       }
       if (!data) return;
       applyDockSettings(data);
+      return data;
     }
 
     function applyDockSettings(data) {
@@ -659,6 +660,109 @@
     let cropDragStart = { mouseX: 0, mouseY: 0, panX: 0, panY: 0, boxW: 0, boxH: 0 };
 
     let thumbnailRequest = 0;
+
+    let obsThumbnail = null;
+
+    function sendObsThumbnailDecision(id, decision) {
+      const previousTitle = document.title;
+      const eventTitle = '__chzzk_thumbnail_' + decision + ':' + id;
+      document.title = eventTitle;
+      setTimeout(() => {
+        if (document.title === eventTitle) document.title = previousTitle;
+      }, 120);
+    }
+
+    function cancelObsThumbnailCountdown(id, reason) {
+      const job = obsThumbnail;
+      if (!job || (id !== undefined && id !== job.id)) return;
+      obsThumbnail = null;
+      clearTimeout(job.timer);
+      job.panel.classList.add('hidden');
+      document.removeEventListener('keydown', handleObsThumbnailKey, true);
+      if (id === undefined) sendObsThumbnailDecision(job.id, 'cancel');
+      if (reason) {
+        const message = reason === 'scene' ? '장면을 바꿨어요. 다시 캡처해 주세요.' :
+          '미리보기를 캡처하지 못했어요. 다시 시도해 주세요.';
+        showToast('썸네일 캡처 취소됨', 'warn', message);
+      }
+    }
+
+    function resetThumbnailAccountState() {
+      cancelObsThumbnailCountdown();
+      closeThumbnailModal();
+    }
+
+    function handleObsThumbnailKey(event) {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      cancelObsThumbnailCountdown();
+    }
+
+    function startObsThumbnailCountdown(id, target, seconds = 3) {
+      if (!/^[0-9a-f]{32}$/.test(id) || obsThumbnail) return;
+      if (!Number.isInteger(seconds) || seconds < 0 || seconds > 30 || !['current', 'preview', 'program'].includes(target)) {
+        sendObsThumbnailDecision(id, 'cancel');
+        return;
+      }
+      const panel = document.getElementById('obs-thumbnail-countdown');
+      const label = target === 'preview' ? '미리보기' : target === 'program' ? '프로그램(송출 화면)' : '현재 미리보기';
+      if (!panel || !checkLoginGuard('썸네일 캡처')) {
+        sendObsThumbnailDecision(id, 'cancel');
+        return;
+      }
+      if (!document.getElementById('modal-thumbnail')?.classList.contains('hidden')) {
+        showToast('썸네일 편집 중', 'info', '편집을 마친 뒤 다시 캡처해 주세요.');
+        sendObsThumbnailDecision(id, 'cancel');
+        return;
+      }
+      const job = { id, channel: userChannelId, request: thumbnailRequest, panel, ready: false, timer: 0 };
+      obsThumbnail = job;
+      if (seconds === 0) {
+        job.ready = true;
+        sendObsThumbnailDecision(id, 'ready');
+        return;
+      }
+      const number = panel.querySelector('[data-countdown-number]');
+      const finishAt = performance.now() + seconds * 1000;
+      panel.querySelector('[data-countdown-target]').textContent = label;
+      panel.classList.remove('hidden');
+      panel.querySelector('button').focus({ preventScroll: true });
+      document.addEventListener('keydown', handleObsThumbnailKey, true);
+      const tick = () => {
+        if (obsThumbnail !== job) return;
+        if (job.channel !== userChannelId || job.request !== thumbnailRequest) {
+          cancelObsThumbnailCountdown();
+          return;
+        }
+        const remaining = finishAt - performance.now();
+        const seconds = Math.max(0, Math.ceil(remaining / 1000));
+        number.textContent = seconds ? String(seconds) : '캡처 중';
+        if (remaining > 0) {
+          sendObsThumbnailDecision(id, 'tick:' + seconds);
+          job.timer = setTimeout(tick, remaining - (seconds - 1) * 1000);
+        } else {
+          job.ready = true;
+          sendObsThumbnailDecision(id, 'ready');
+        }
+      };
+      tick();
+    }
+
+    function receiveObsThumbnail(id, encoded) {
+      if (!obsThumbnail?.ready || id !== obsThumbnail.id) return;
+      const { channel, request } = obsThumbnail;
+      cancelObsThumbnailCountdown(id);
+      if (channel !== userChannelId || request !== thumbnailRequest || !checkLoginGuard('썸네일 캡처')) return;
+      if (!encoded || encoded.length > 4 * Math.ceil(5 * 1024 * 1024 / 3)) return;
+      try {
+        const bytes = Uint8Array.fromBase64 ? Uint8Array.fromBase64(encoded) :
+          Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
+        loadThumbnailFile(new Blob([bytes], { type: 'image/jpeg' }));
+      } catch (_) {
+        showToast('썸네일 오류', 'warn', '미리보기를 다시 캡처해 주세요.');
+      }
+    }
 
     function editThumbnail() {
       if (safeHttpUrl(currentLiveSetting.defaultThumbnailImageUrl || '')) openThumbnailModal();
@@ -1927,263 +2031,255 @@
       }
     }
 
-    function updateObsScriptUI() {
+    function canLinkObsPlugin(plugin) {
+      return plugin?.supported === true && !plugin.install_blocked;
+    }
+
+    function obsConnectIntroMode(status) {
+      if (status?.code !== 200 || status.error) return '';
+      const plugin = status.plugin;
+      if (status.detected === false && status.path === '' && plugin === null) return 'folder';
+      if (status.detected !== true || !status.path || !canLinkObsPlugin(plugin) ||
+          plugin.linked || plugin.installed || plugin.upgrade_required || plugin.warning) return '';
+      return 'connect';
+    }
+
+    function showObsConnectIntro([settings, status]) {
+      if (document.hidden || settings?.obs_connect_intro_hidden !== false ||
+          settings.obs_connect_intro_snoozed || status !== currentObsStatus) return;
+      const mode = obsConnectIntroMode(status);
+      if (!mode) return;
+      const intro = document.getElementById('obs-connect-intro');
+      intro.dataset.action = mode;
+      if (mode === 'folder') {
+        document.getElementById('obs-connect-intro-message').textContent = 'OBS를 찾지 못했어요.';
+        document.getElementById('obs-connect-intro-action').textContent = '폴더 선택';
+      }
+      intro.hidden = false;
+    }
+
+    async function dismissObsConnectIntro(button) {
+      const optOut = document.getElementById('obs-connect-intro-opt-out');
+      const field = optOut.checked ? 'obs_connect_intro_hidden' : 'obs_connect_intro_snoozed';
+      button.disabled = optOut.disabled = true;
+      if (await saveAppSettingField(field, true)) document.getElementById('obs-connect-intro').hidden = true;
+      button.disabled = optOut.disabled = false;
+    }
+
+    function openObsConnectSettings() {
+      const intro = document.getElementById('obs-connect-intro');
+      intro.hidden = true;
+      switchSettingsTab('general');
+      toggleSettings();
+      document.getElementById('settings-scroll').scrollTop = 0;
+      document.getElementById('tab-btn-general').focus({ preventScroll: true });
+      if (intro.dataset.action === 'folder') return linkObsPlugin(true);
+    }
+
+    const obsManualHelp = '메뉴 → 소스 URL에서 메인 독 주소를 복사해 OBS의 독 → 사용자 지정 브라우저 독에 추가하세요. 앱은 직접 실행해 주세요.';
+    let obsPluginBusy = false;
+    let obsStatusRequest = 0;
+    let obsLegacyWarningPath = '';
+
+    function renderOBSLegacyWarning(path, collections) {
+      if (!Array.isArray(collections) || !collections.length) return false;
+      obsLegacyWarningPath = path;
+      document.getElementById('obs-legacy-collections').replaceChildren(...collections.map(name => {
+        const li = document.createElement('li');
+        li.textContent = name;
+        return li;
+      }));
+      updateObsPluginUI();
+      document.getElementById('obs-legacy-heading').focus();
+      return true;
+    }
+
+    function dismissOBSLegacyWarning() {
+      obsLegacyWarningPath = '';
+      updateObsPluginUI();
+      document.getElementById('btn-obs-script-action').focus();
+    }
+
+    function updateObsPluginUI() {
       const btn = document.getElementById('btn-obs-script-action');
+      const browse = document.getElementById('obs-folder-change');
       const status = document.getElementById('obs-script-status');
       const nextStep = document.getElementById('obs-script-next-step');
       const pathInfo = document.getElementById('obs-script-path-info');
       const warningBox = document.getElementById('obs-script-warning-box');
       if (!btn || !status || !nextStep) return;
 
-      const requiresUpdate = currentObsStatus.needs_update || currentObsStatus.needs_relocation;
-      const installed = currentObsStatus.installed;
-      status.textContent = requiresUpdate ? '업데이트 필요' : installed ? '파일 설치됨' : '파일 미설치';
-      status.dataset.state = requiresUpdate ? 'update' : installed ? 'installed' : 'missing';
-      btn.textContent = requiresUpdate ? '업데이트' : installed ? '다시 설치' : '설치';
-      btn.disabled = false;
-      nextStep.hidden = !obsRegistrationNeeded || !installed || !!requiresUpdate;
-      nextStep.textContent = nextStep.hidden ? '' : '이제 OBS의 도구 → 스크립트에서 등록하세요.';
+      const { path, plugin, error, approval_cancelled: cancelled } = currentObsStatus;
+      const heading = document.getElementById('obs-script-heading');
+      const supported = !!path && canLinkObsPlugin(plugin);
+      const linked = supported && plugin.linked;
+      const intro = document.getElementById('obs-connect-intro');
+      if (!intro.hidden && intro.dataset.action !== obsConnectIntroMode(currentObsStatus)) intro.hidden = true;
+      if (obsLegacyWarningPath && obsLegacyWarningPath !== path) obsLegacyWarningPath = '';
+      const legacyWarning = supported && !linked && obsLegacyWarningPath === path;
+      document.getElementById('obs-legacy-warning').hidden = !legacyWarning;
+      document.getElementById('obs-legacy-retry').disabled = obsPluginBusy;
+      document.getElementById('obs-legacy-later').disabled = obsPluginBusy;
+      btn.hidden = !supported || linked || legacyWarning;
+      btn.disabled = btn.hidden || obsPluginBusy;
+      btn.textContent = '연결';
+      if (browse) {
+        browse.disabled = obsPluginBusy;
+        browse.textContent = path ? '폴더 변경' : '폴더 선택';
+      }
+      status.hidden = !linked;
+      status.textContent = linked ? '연결 설정 완료' : '';
+      status.dataset.state = linked ? 'installed' : 'missing';
+      const autoStart = document.getElementById('toggle-obs-auto-start');
+      document.getElementById('obs-auto-start').hidden = !linked;
+      autoStart.checked = linked && plugin.auto_start === true;
+      autoStart.disabled = !linked || obsPluginBusy;
+      let title = 'OBS와 함께 독 시작';
+      let description = 'OBS를 켜면 치지직 독이 자동으로 열려요.';
+      if (cancelled) {
+        title = '관리자 승인을 취소했어요';
+        description = '연결하려면 Windows 관리자 승인이 필요해요.';
+      } else if (!path) {
+        if (error) title = 'OBS 연결 확인 필요';
+        description = error ? '' : 'OBS를 찾지 못했어요.';
+      } else if (!supported) {
+        title = 'OBS 연결 확인 필요';
+        description = error ? '' : obsManualHelp;
+      } else if (linked && !plugin.auto_start) {
+        description = '자동 시작이 꺼져 있어요. 앱을 직접 열면 OBS 독이 연결돼요.';
+      } else if (linked && currentObsStatus.justLinked) {
+        description = 'OBS를 다시 시작해 주세요.';
+      } else if (supported && !linked && plugin.installed) {
+        title = '현재 앱으로 연결';
+      }
+      heading.textContent = title;
+      heading.dataset.warning = String((!supported && !!(path || error)) || !!cancelled);
+      nextStep.textContent = description;
+      nextStep.hidden = !description;
       if (pathInfo) {
-        pathInfo.textContent = currentObsStatus.detected ? currentObsStatus.install_root || currentObsStatus.path || 'OBS 설치 폴더 미확인' : 'OBS 설치 폴더 미확인';
-        pathInfo.title = currentObsStatus.detected ? currentObsStatus.path || '' : '';
+        pathInfo.hidden = !path;
+        pathInfo.textContent = path || '';
       }
-
       if (warningBox) {
-        if (currentObsStatus.detected === false) {
-          warningBox.textContent = 'OBS를 찾지 못했습니다. [폴더 변경]을 눌러 OBS 설치 폴더를 선택하세요.';
-          warningBox.classList.remove('hidden');
-        } else if (currentObsStatus.valid === false && currentObsStatus.warning) {
-          warningBox.textContent = `⚠️ ${currentObsStatus.warning}`;
-          warningBox.classList.remove('hidden');
-        } else {
-          warningBox.classList.add('hidden');
-        }
+        const warning = error || plugin?.warning || '';
+        warningBox.textContent = warning;
+        warningBox.classList.toggle('hidden', !warning);
       }
     }
 
-    let hasPromptedObsScriptUpdate = false;
-    let obsRegistrationNeeded = false;
-
-    let obsScriptInstallInProgress = false;
-    let obsScriptPromptInProgress = false;
-
+    // broadcast.js에서 시작할 때와 설정을 열 때 호출합니다.
     async function checkObsScriptStatus() {
-      if (obsScriptInstallInProgress || obsScriptPromptInProgress) return;
+      if (obsPluginBusy) return;
+      const request = ++obsStatusRequest;
       try {
-        const res = await apiFetch('/obs-script-status');
-        if (!res.ok) return;
+        const res = await apiFetch('/obs-plugin/status');
         const data = await res.json();
-        if (obsScriptInstallInProgress || obsScriptPromptInProgress) return;
+        if (request !== obsStatusRequest) return;
+        if (!res.ok || data.code !== 200) throw new Error();
         currentObsStatus = data;
-        updateObsScriptUI();
-
-        if (data.should_prompt && !hasPromptedObsScriptUpdate) {
-          hasPromptedObsScriptUpdate = true;
-          if (data.needs_relocation) {
-            const confirmed = await showConfirmModal({
-              title: 'OBS 33 스크립트 업데이트',
-              message: 'OBS 33 이상에서 스크립트 폴더가 바뀌었습니다. 새 경로에 설치하시겠습니까?',
-              submessage: obsScriptInstallPath(data.path),
-              confirmText: '업데이트',
-              cancelText: '나중에'
-            });
-            if (confirmed) await handleObsScriptAction(data);
-          } else {
-            promptObsScriptUpdate(data);
-          }
-        }
-      } catch (e) {
-        console.warn('OBS script status check error:', e);
+      } catch {
+        if (request !== obsStatusRequest) return;
+        currentObsStatus = { path: currentObsStatus.path, error: '연결 상태를 확인하지 못했습니다. 설정을 다시 열어 주세요.' };
       }
+      updateObsPluginUI();
+      return currentObsStatus;
     }
 
-    function promptObsScriptUpdate(data) {
-      const latestVer = data.latest_version || 2;
-      const installedVer = data.installed_version || 0;
-      const chkId = 'chk-skip-obs-script-' + latestVer;
-      const submessage = installedVer > 0
-        ? `현재 설치된 스크립트(v${installedVer})에서 최신 버전(v${latestVer})으로 업데이트합니다.`
-        : 'OBS 시작 시 백그라운드 멈춤 방지 및 실행 안정성이 개선되었습니다.';
-
-      showNoticeModal({
-        title: 'OBS 연동 스크립트 업데이트',
-        message: `OBS 연동 스크립트의 새로운 버전(v${latestVer})이 있습니다. 지금 업데이트하시겠습니까?`,
-        submessage: submessage + ' ' + obsScriptInstallPath(data.path),
-        icon: '🔄',
-        onDismiss: () => {
-          if (document.getElementById(chkId)?.checked) {
-            saveAppSettingField('skip_script_version', latestVer).catch(() => {});
-          }
-        },
-        html: `
-          <div class="mt-3 pt-2.5 border-t border-zinc-800/80 flex items-center justify-start">
-            <label class="flex items-center gap-2 cursor-pointer select-none text-[12px] text-zinc-400 hover:text-zinc-300">
-              <input type="checkbox" id="${chkId}" class="rounded border-zinc-700 bg-zinc-800 text-[#00FFA3] focus:ring-0 focus:outline-none w-3.5 h-3.5 cursor-pointer">
-              <span>현재 버전(v${latestVer})은 다시 표시하지 않음</span>
-            </label>
-          </div>
-        `,
-        buttons: [
-          {
-            text: '나중에',
-            className: 'px-3.5 py-1.5 rounded-lg bg-[#1C1C26] hover:bg-[#282837] text-zinc-300 text-xs font-medium transition-colors cursor-pointer',
-            onClick: () => {
-              window.__resolveConfirmModal(false);
-            }
-          },
-          {
-            text: '업데이트 진행',
-            className: 'px-3.5 py-1.5 rounded-lg bg-[#00FFA3] hover:bg-[#00E591] text-black text-xs font-bold transition-all cursor-pointer shadow-lg shadow-[#00FFA3]/20',
-            onClick: async () => {
-              window.__resolveConfirmModal(true);
-              await handleObsScriptAction(data);
-            }
-          }
-        ]
-      });
-    }
-
-    function obsScriptInstallPath(dir) {
-      return dir ? `${dir}\\chzzk_dock_launcher.lua` : '';
-    }
-
-    async function confirmObsScriptAction(target, previousDir = '') {
-      if (!target?.path || !target.detected || target.valid === false) {
-        showToast('OBS 폴더 확인 필요', 'error', 'OBS 설치 폴더를 다시 선택해 주세요.');
-        return;
-      }
-      const mode = target.needs_update || target.needs_relocation ? '업데이트' : target.installed ? '다시 설치' : '설치';
-      const confirmed = await showConfirmModal({
-        title: 'OBS 스크립트 ' + mode,
-        message: '아래 경로에 OBS 스크립트를 ' + mode + '하시겠습니까?',
-        submessage: obsScriptInstallPath(target.path),
-        confirmText: mode,
-        cancelText: '취소',
-      });
-      if (confirmed) await handleObsScriptAction(target, previousDir);
-    }
-
-    async function onObsScriptActionClick() {
-      if (obsScriptInstallInProgress || obsScriptPromptInProgress) return;
-      const target = { ...currentObsStatus };
-      if (!target.path || !target.detected || target.valid === false) return browseAndInstallObsFolder();
-
-      obsScriptPromptInProgress = true;
+    async function setObsAutoStart(enabled) {
+      if (obsPluginBusy || !currentObsStatus.plugin?.linked) return;
+      obsPluginBusy = true;
+      ++obsStatusRequest;
+      updateObsPluginUI();
       try {
-        await confirmObsScriptAction(target);
-      } finally {
-        obsScriptPromptInProgress = false;
-      }
-    }
-
-    async function handleObsScriptAction(target, previousDir = '') {
-      if (obsScriptInstallInProgress || !target?.path || !target.detected || target.valid === false) return;
-      const btn = document.getElementById('btn-obs-script-action');
-      const wasInstalled = !!target.installed;
-      const isUpdate = target.needs_update || target.needs_relocation;
-      const isReinstall = wasInstalled && !isUpdate;
-      obsScriptInstallInProgress = true;
-      if (btn) {
-        btn.disabled = true;
-        btn.textContent = isUpdate ? '업데이트 중...' : (isReinstall ? '재설치 중...' : '설치 중...');
-      }
-
-      try {
-        const res = await apiFetch('/install-obs-script', {
+        const res = await apiFetch('/obs-plugin/auto-start', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            custom_dir: target.path,
-            previous_dir: previousDir || target.previous_path || ''
-          })
+          body: JSON.stringify({ custom_dir: currentObsStatus.path, enabled }),
         });
         const data = await res.json();
-        if (res.ok && data.code === 200) {
-          const installedDir = data.dir || currentObsStatus.path || '';
-          const folderChanged = !!previousDir && previousDir.toLowerCase() !== installedDir.toLowerCase();
-          obsRegistrationNeeded ||= !wasInstalled || folderChanged || !!data.obs33_migrated;
-          if (isUpdate) {
-            showToast('OBS 스크립트 업데이트 완료', 'success');
-          } else if (isReinstall) {
-            showToast('OBS 스크립트 재설치 완료', 'success');
-          } else {
-            showToast('🎉 스크립트 파일 설치 완료', 'success', 'OBS [도구] ➔ [스크립트] ➔ [+] 버튼으로 chzzk_dock_launcher.lua를 등록해 주세요.');
-          }
-          currentObsStatus.installed = true;
-          currentObsStatus.needs_update = false;
-          currentObsStatus.needs_relocation = false;
-          currentObsStatus.previous_path = '';
-          currentObsStatus.detected = true;
-          if (data.dir) currentObsStatus.path = data.dir;
-          currentObsStatus.install_root = data.install_root;
-          if (typeof data.valid === 'boolean') currentObsStatus.valid = data.valid;
-          currentObsStatus.warning = data.warning || '';
-          if (currentObsStatus.latest_version) {
-            currentObsStatus.installed_version = currentObsStatus.latest_version;
-          }
-          if (data.obs33_migrated) {
-            if (typeof showNoticeModal === 'function') {
-              showNoticeModal({
-                title: '📂 OBS 33 스크립트 경로 변경 안내',
-                message: 'OBS Studio 33 이상부터 스크립트 기본 폴더 경로가 변경되어 새 경로로 설치되었습니다.',
-                submessage: 'OBS [도구 → 스크립트]에서 기존 항목을 제거하고, [+]로 새 경로의 chzzk_dock_launcher.lua를 다시 등록해 주세요.',
-                icon: '📂',
-                html: `
-                  <div class="mt-2.5 p-2.5 rounded-lg bg-[#00FFA3]/10 border border-[#00FFA3]/30 text-[11px] text-slate-200 space-y-1 break-all">
-                    <div><span class="text-slate-400">OBS 32 이하:</span> <code>data\\obs-plugins\\frontend-tools\\scripts</code></div>
-                    <div><span class="text-[#00FFA3] font-semibold">OBS 33 이상:</span> <code>${escapeHtml(String(data.dir || 'core\\frontend-tools\\data\\scripts'))}</code></div>
-                  </div>
-                `,
-                buttons: [
-                  {
-                    text: '확인',
-                    className: 'px-3.5 py-1.5 rounded-lg bg-[#00FFA3] hover:bg-[#00E591] text-black text-xs font-bold transition-all cursor-pointer',
-                    onClick: () => window.__resolveConfirmModal(true)
-                  }
-                ]
-              });
-            } else {
-              showToast('📂 OBS 33 스크립트 경로 변경 안내', 'info', 'OBS 33부터 스크립트 경로가 core\\frontend-tools\\data\\scripts로 변경되었습니다. 필요 시 [+]로 다시 등록해 주세요.');
-            }
-          }
-        } else {
-          showToast(isUpdate ? '업데이트 실패' : (isReinstall ? '재설치 실패' : '설치 실패'), 'error', data.message || '스크립트 적용 실패');
-        }
-      } catch (e) {
-        showToast(isUpdate ? '업데이트 오류' : (isReinstall ? '재설치 오류' : '설치 오류'), 'error', e.message);
+        if (!res.ok || data.code !== 200) throw new Error(data.message);
+        currentObsStatus = data;
+      } catch (err) {
+        showToast('자동 시작을 변경하지 못했어요', 'error', err.message);
       } finally {
-        obsScriptInstallInProgress = false;
-        updateObsScriptUI();
+        obsPluginBusy = false;
+        updateObsPluginUI();
       }
     }
 
-    async function browseAndInstallObsFolder() {
-      if (obsScriptInstallInProgress || obsScriptPromptInProgress) return;
-      obsScriptPromptInProgress = true;
-      const previousDir = currentObsStatus.path || '';
+    async function linkObsPlugin(browse = false) {
+      if (obsPluginBusy) return;
+      obsPluginBusy = true;
+      ++obsStatusRequest;
+      updateObsPluginUI();
       try {
-        const res = await apiFetch('/browse-obs-folder', { method: 'POST' });
+        if (browse) {
+          const res = await apiFetch('/browse-obs-folder', { method: 'POST', timeout: 180000 });
+          const selected = await res.json();
+          if (!res.ok || selected.code !== 200) throw new Error(selected.message || 'OBS 폴더를 다시 선택해 주세요.');
+          if (!selected.cancelled) {
+            currentObsStatus = selected;
+            obsLegacyWarningPath = '';
+          }
+          return;
+        }
+        const { path, plugin } = currentObsStatus;
+        if (!path || !canLinkObsPlugin(plugin) || plugin.linked) return;
+
+        const upgrade = plugin.upgrade_required === true;
+        const install = !plugin.installed && !upgrade;
+        const request = { custom_dir: path, install, upgrade, portable: plugin.portable };
+        const precheck = await apiFetch('/obs-plugin/link', {
+          method: 'POST', body: JSON.stringify({ ...request, check_only: true }),
+        });
+        const precheckData = await precheck.json();
+        if (renderOBSLegacyWarning(path, precheckData.legacy_collections)) return;
+        if (!precheck.ok || precheckData.code !== 200) throw new Error(precheckData.message || 'OBS 연결 상태를 다시 확인해 주세요.');
+        obsLegacyWarningPath = '';
+        updateObsPluginUI();
+        const needsClose = install || upgrade;
+        const needsApproval = needsClose && !plugin.portable;
+        const confirmed = await showConfirmModal({
+          variant: 'obs-connect',
+          title: 'OBS에 연결할까요?',
+          icon: '',
+          message: needsClose ? '먼저 OBS를 닫아 주세요. 다음부터 OBS를 켜면 치지직 독이 함께 열려요.' : 'OBS를 켜면 치지직 독이 함께 열려요.',
+          submessage: needsApproval ? 'Windows 관리자 승인 전 앱 경로를 확인하세요. 다르거나 확실하지 않으면 취소하세요.' : '',
+          html: `
+            <details>
+              <summary>경로 확인</summary>
+              ${needsApproval ? '<p>개발 버전은 ‘알 수 없는 게시자’로 표시될 수 있어요.</p>' : ''}
+              앱 경로<code>${escapeHtml(plugin.executable)}</code>
+              OBS 폴더<code>${escapeHtml(path)}</code>
+              ${needsClose ? '연결 파일<code>' + escapeHtml(plugin.dll) + '</code>' : ''}
+            </details>`,
+          confirmText: '연결',
+          cancelText: '취소',
+        });
+        if (!confirmed) return;
+        currentObsStatus = { ...currentObsStatus, error: '', approval_cancelled: false };
+        updateObsPluginUI();
+        const btn = document.getElementById('btn-obs-script-action');
+        if (btn) btn.textContent = '연결 중…';
+        const res = await apiFetch('/obs-plugin/link', {
+          method: 'POST',
+          timeout: 180000,
+          body: JSON.stringify(request)
+        });
         const data = await res.json();
-        if (!res.ok || data.code !== 200) {
-          showToast('OBS 폴더 선택 실패', 'error', data.message || 'OBS 설치 폴더를 확인하지 못했습니다.');
+        if (renderOBSLegacyWarning(path, data.legacy_collections)) return;
+        if (data.approval_cancelled) {
+          currentObsStatus.approval_cancelled = true;
           return;
         }
-        if (data.cancelled) return;
-        if (!data.resolved_path || data.valid === false) {
-          showToast('OBS 폴더 확인 필요', 'error', data.warning || 'OBS 설치 폴더를 다시 선택해 주세요.');
-          return;
-        }
-        await confirmObsScriptAction({
-          path: data.resolved_path,
-          detected: true,
-          valid: true,
-          installed: data.installed ?? data.already_installed,
-          needs_update: data.needs_update,
-        }, previousDir);
-      } catch (e) {
-        showToast('OBS 폴더 선택 오류', 'error', e.message);
+        if (!res.ok || data.code !== 200 || !data.plugin?.linked) throw new Error(data.message || 'OBS 연결 상태를 다시 확인해 주세요.');
+        currentObsStatus = { ...data, justLinked: true };
+        showToast('연결 설정 완료', 'success', 'OBS를 다시 시작해 주세요.');
+      } catch (err) {
+        currentObsStatus.error = err.message;
+        showToast('OBS 연결 확인 필요', 'error', err.message);
       } finally {
-        obsScriptPromptInProgress = false;
+        obsPluginBusy = false;
+        updateObsPluginUI();
       }
     }
 

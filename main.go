@@ -45,9 +45,6 @@ var embeddedAppIcon []byte
 //go:embed docs/icon.png
 var embeddedAppIconPNG []byte
 
-//go:embed scripts/chzzk_dock_launcher.lua
-var embeddedLauncherScript []byte
-
 //go:embed versioninfo.json
 var embeddedVersionInfo []byte
 
@@ -486,34 +483,6 @@ func handleSubcommands() {
 			core.RunChatWebview(channelId)
 		}
 		os.Exit(0)
-	case "--install-script":
-		targetDir := ""
-		var cleanupFiles []string
-		for i := 2; i < len(os.Args); i++ {
-			arg := os.Args[i]
-			if arg == "--cleanup" && i+1 < len(os.Args) {
-				cleanupFiles = append(cleanupFiles, strings.Trim(os.Args[i+1], `"`))
-				i++
-				continue
-			}
-			if targetDir == "" {
-				targetDir = strings.Trim(arg, `"`)
-			}
-		}
-		if targetDir == "" {
-			targetDir, _ = core.DetectObsScriptsDir()
-			if targetDir == "" {
-				os.Exit(1)
-			}
-		}
-		if strings.ContainsAny(targetDir, "\"\r\n") || !filepath.IsAbs(targetDir) {
-			os.Exit(1)
-		}
-		scriptData := core.PrepareLauncherScriptWithExePath(embeddedLauncherScript)
-		if _, _, err := core.WriteLauncherScriptAndCleanup(targetDir, scriptData, cleanupFiles); err != nil {
-			os.Exit(1)
-		}
-		os.Exit(0)
 	}
 }
 
@@ -668,7 +637,7 @@ func bindServerListener(cliPort int, silentMode bool, user32 *syscall.LazyDLL) n
 				"안전한 임시 포트(%d)로 서버가 시작되었습니다.\n\n"+
 				"%s"+
 				"• 현재 독 주소: http://localhost:%d\n\n"+
-				"OBS 브라우저 독 또는 웹 브라우저에서 위 새 주소로 접속해 주세요.\n"+
+				"플러그인으로 추가한 독은 자동으로 다시 연결됩니다.\n직접 등록한 브라우저 독은 새 주소로 변경해 주세요.\n"+
 				"(독 설정 화면에서 원하시는 포트로 변경할 수 있습니다.)",
 			reasonHeader, fallbackPort, occupantLine, fallbackPort,
 		)
@@ -699,6 +668,12 @@ func startHttpServer(listener net.Listener) {
 }
 
 func main() {
+	if len(os.Args) > 1 && (os.Args[1] == core.OBSPluginInstallFlag || os.Args[1] == core.OBSPluginUpgradeFlag) {
+		if len(os.Args) != 2 {
+			os.Exit(11)
+		}
+		os.Exit(core.RunOBSPluginInstaller(os.Args[1] == core.OBSPluginUpgradeFlag))
+	}
 	reopenDock := waitForRestartParent()
 	core.SetAppVersion(APP_VERSION)
 	if appVersionLoadErr != nil {

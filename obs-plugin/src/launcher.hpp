@@ -1,0 +1,39 @@
+#pragma once
+
+#include <QString>
+
+struct LaunchResult {
+    const char *code;
+    QString message;
+};
+
+QString currentOBSExecutable();
+QString launcherConfigFor(const QString &obsExe, const QString &moduleLauncherPath);
+bool linkedAppAutoStartEnabled(const QString &configPath);
+LaunchResult launchLinkedApp(const QString &configPath, const QString &expectedPath = {});
+
+struct DockEndpoint {
+    quint32 pid = 0;
+    quint16 port = 0;
+    quint64 processBorn = 0;
+    bool operator==(const DockEndpoint &) const = default;
+};
+
+struct AppStatus {
+    QString running;
+    QString linked;
+    bool canOpen = false;
+    bool switching = false;
+    bool operator==(const AppStatus &) const = default;
+};
+
+struct LinkCheck {
+    const char *stage = "link";
+    bool identityMismatch = false;
+    bool linkedProcessRunning = false;
+};
+
+bool verifiedProcessStillRunning(const DockEndpoint &endpoint);
+DockEndpoint linkedEndpoint(const QString &configPath, AppStatus *status = nullptr,
+                            const AppStatus &selection = {}, LinkCheck *check = nullptr);
+bool saveSelectedApp(const QString &configPath, const AppStatus &selection);

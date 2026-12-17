@@ -19,7 +19,7 @@
   <div id="dock-server-offline-banner" class="hidden bg-rose-950/90 border-b border-rose-500/50 px-2.5 py-1.5 text-rose-200 text-xs flex items-center justify-between shadow-md">
     <div class="flex items-center gap-1.5 truncate">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" class="flex-shrink-0" aria-hidden="true"><path d="M10.4 3.6a1.9 1.9 0 0 1 3.2 0l8 13.8A1.9 1.9 0 0 1 20 20.3H4a1.9 1.9 0 0 1-1.6-2.9l8-13.8Z" fill="#F43F5E"/><rect x="10.8" y="8.6" width="2.4" height="5.8" rx="1.2" fill="#FFFFFF"/><circle cx="12" cy="17.1" r="1.35" fill="#FFFFFF"/></svg>
-      <span class="text-[9.5px] leading-tight"><b>치지직 독 서버 미실행</b>: OBS [도구] ➡️ [스크립트] 등록 상태를 확인하세요.</span>
+      <span class="text-[9.5px] leading-tight"><b>치지직 독에 연결할 수 없어요.</b> 앱을 열고 다시 시도해 주세요.</span>
     </div>
     <button onclick="window.location.reload()" class="px-1.5 py-0.5 bg-rose-500/20 hover:bg-rose-500/40 text-rose-200 text-[9px] rounded border border-rose-500/40 cursor-pointer whitespace-nowrap">
       재시도
@@ -85,6 +85,20 @@
         </div>
       </div>
     </div>
+
+    <aside id="obs-connect-intro" aria-label="OBS 연결" hidden>
+      <p>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7L12 5M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7L12 19"/></svg>
+        <span id="obs-connect-intro-message">OBS를 켜면 치지직 독도 함께 열려요.</span>
+      </p>
+      <div class="obs-connect-intro-actions">
+        <label for="obs-connect-intro-opt-out"><input type="checkbox" id="obs-connect-intro-opt-out"> 다시 알리지 않음</label>
+        <span class="obs-connect-intro-buttons">
+          <button type="button" onclick="dismissObsConnectIntro(this)">나중에</button>
+          <button type="button" id="obs-connect-intro-action" onclick="openObsConnectSettings()" aria-controls="settings-panel">연결</button>
+        </span>
+      </div>
+    </aside>
 
     <!-- 방송 정보 -->
     <div id="card-broadcast" class="animate-slide-up">
@@ -1292,42 +1306,39 @@
         <!-- 일반 -->
         <div id="tab-content-general" class="space-y-2.5">
           <section class="semantic-group" aria-labelledby="settings-obs-title">
-            <h2 id="settings-obs-title" class="settings-group-title">OBS 연동</h2>
-            <div class="group-rows">
-              <div class="section-card py-2.5 px-3 border border-[#1E2738] bg-[#0B1017]">
+            <h2 id="settings-obs-title" class="settings-group-title">OBS 연결</h2>
+            <div class="obs-settings-cards">
+              <div class="section-card">
                 <div class="obs-script-controls">
-                  <h3 class="settings-item-title">OBS와 함께 독 시작</h3>
-                  <span id="obs-script-status" class="obs-script-status" role="status">파일 확인 중…</span>
-                  <button type="button" id="btn-obs-script-action" onclick="onObsScriptActionClick()" disabled class="quiet-button">설치</button>
+                  <h3 id="obs-script-heading" class="settings-item-title">OBS와 함께 독 시작</h3>
+                  <span id="obs-script-status" class="obs-script-status" role="status">연결 확인 중…</span>
+                  <div id="obs-auto-start" hidden>
+                    <label class="toggle-switch"><input type="checkbox" role="switch" id="toggle-obs-auto-start" aria-labelledby="obs-script-heading" onchange="setObsAutoStart(this.checked)" disabled><span class="toggle-slider"></span></label>
+                  </div>
                 </div>
                 <p id="obs-script-next-step" class="obs-script-next-step" hidden></p>
                 <div class="obs-folder-line">
-                  <code id="obs-script-path-info">OBS 설치 폴더 미확인</code>
-                  <div class="obs-folder-controls">
-                    <button type="button" class="shortcut-help-toggle obs-folder-help" aria-label="OBS 폴더 선택 도움말" aria-describedby="obs-folder-help-tip">?</button>
-                    <span id="obs-folder-help-tip" class="obs-folder-help-tip" role="tooltip">OBS가 설치된 <b>obs-studio</b> 폴더를 선택하세요.</span>
-                    <button type="button" id="obs-folder-change" onclick="browseAndInstallObsFolder()" class="obs-folder-action">폴더 변경</button>
-                  </div>
+                  <code id="obs-script-path-info">OBS 폴더 확인 중…</code>
+                  <button type="button" id="obs-folder-change" onclick="linkObsPlugin(true)" class="obs-folder-action">폴더 변경</button>
                 </div>
-                <div id="obs-script-warning-box" class="hidden mt-1.5 px-2 py-1.5 rounded bg-amber-500/10 border border-amber-500/40 text-[10px] text-amber-300 leading-snug"></div>
-
-                <details class="settings-disclosure obs-registration">
-                  <summary><span>OBS 등록 방법</span><span class="settings-disclosure-action" aria-hidden="true"></span></summary>
-                  <div class="settings-disclosure-body">
-                    <p>설치한 뒤 OBS에서 <strong>도구 → 스크립트 → ＋</strong>를 열고 <code>chzzk_dock_launcher.lua</code>를 선택하세요.</p>
-                    <div class="obs-version-paths" aria-label="OBS 버전별 스크립트 경로">
-                      <span class="obs-version-hint" tabindex="0" aria-describedby="obs-path-33">OBS 33 이상<code id="obs-path-33" role="tooltip">obs-studio/core/frontend-tools/data/scripts</code></span>
-                      <span class="obs-version-hint" tabindex="0" aria-describedby="obs-path-32">OBS 32 이하<code id="obs-path-32" role="tooltip">obs-studio/data/obs-plugins/frontend-tools/scripts</code></span>
+                <div id="obs-script-warning-box" class="hidden" role="alert"></div>
+                  <section id="obs-legacy-warning" class="obs-legacy-warning" hidden aria-labelledby="obs-legacy-heading">
+                    <h4 id="obs-legacy-heading" tabindex="-1">이전 자동 시작 스크립트가 등록돼 있어요</h4>
+                    <p>OBS → 도구 → 스크립트 → <code>chzzk_dock_launcher.lua</code></p>
+                    <p>제거한 뒤 다시 확인을 눌러 주세요. 다른 스크립트는 그대로 두세요.</p>
+                    <p>등록된 장면 모음</p>
+                    <ul id="obs-legacy-collections"></ul>
+                    <div class="obs-legacy-actions">
+                      <button type="button" id="obs-legacy-retry" class="obs-folder-action" onclick="linkObsPlugin()">다시 확인</button>
+                      <button type="button" class="obs-folder-action" id="obs-legacy-later" onclick="dismissOBSLegacyWarning()">나중에</button>
                     </div>
-                  </div>
-                </details>
+                  </section>
+                <button type="button" id="btn-obs-script-action" onclick="linkObsPlugin()" hidden disabled>연결</button>
               </div>
 
-              <div class="section-card p-2.5 bg-chzzk-card/70 border border-chzzk-border space-y-2">
-                <div>
-                  <h3 class="settings-item-title">OBS 종료 시 독 닫기</h3>
-                </div>
-                <div class="flex items-center gap-2">
+              <div class="section-card space-y-2">
+                <div class="obs-watchdog-row">
+                  <label class="settings-item-title" for="select-watchdog-timeout">OBS 종료 시 독 닫기</label>
                   <select id="select-watchdog-timeout" aria-label="OBS 종료 후 독 종료 시간" class="chzzk-input text-[11px] py-1 flex-1" onchange="onWatchdogTimeoutChange(this.value)">
                     <option value="0">즉시 종료</option>
                     <option value="10">10초 뒤 종료</option>
@@ -1348,7 +1359,7 @@
                 <div class="pt-2 border-t border-[#1E2738]/80 flex items-center justify-between">
                   <div class="pr-2">
                     <h3 class="settings-item-title">앱 시작 알림</h3>
-                    <div class="text-[9px] text-chzzk-muted leading-tight mt-0.5">정상 실행 알림만 끕니다. 오류와 포트 충돌은 계속 알려줍니다.</div>
+                    <div class="text-[9px] text-chzzk-muted leading-tight mt-0.5">꺼도 오류와 포트 충돌은 알려드려요.</div>
                   </div>
                   <label class="toggle-switch">
                     <input type="checkbox" id="toggle-startup-notify" aria-label="앱 시작 알림" checked onchange="saveAppSettingField('notify_on_startup', this.checked, this.checked ? '앱 시작 알림을 켰습니다.' : '앱 시작 알림을 껐습니다.')">
@@ -1809,6 +1820,17 @@ SOFTWARE.</div>
   </div>
 
   <!-- 썸네일 편집 -->
+  <div id="obs-thumbnail-countdown" class="fixed inset-0 bg-black/40 z-[9990] flex items-center justify-center p-2 hidden">
+    <section class="thumbnail-editor thumbnail-countdown" role="dialog" aria-modal="true" aria-labelledby="thumbnail-countdown-title">
+      <div class="thumbnail-editor-header"><h2 id="thumbnail-countdown-title">썸네일 캡처</h2></div>
+      <div class="thumbnail-countdown-body">
+        <p data-countdown-target></p>
+        <p data-countdown-number role="status" aria-live="polite">3</p>
+      </div>
+      <div class="thumbnail-editor-footer"><button type="button" onclick="cancelObsThumbnailCountdown()">취소</button></div>
+    </section>
+  </div>
+
   <div id="modal-thumbnail" class="fixed inset-0 bg-black/40 z-[9990] flex items-center justify-center p-2 hidden" onclick="if(event.target===this) closeThumbnailModal()">
     <div class="thumbnail-editor" role="dialog" aria-modal="true" aria-labelledby="thumbnail-editor-title">
       <div class="thumbnail-editor-header">
@@ -1928,7 +1950,7 @@ SOFTWARE.</div>
 
       <div class="unified-notice-body text-xs text-slate-300 leading-snug space-y-1">
         <p id="confirm-modal-message" class="text-[11px] text-slate-200 whitespace-pre-line"></p>
-        <p id="confirm-modal-submessage" class="text-[10px] text-slate-400 whitespace-pre-line hidden"></p>
+        <p id="confirm-modal-submessage" style="overflow-wrap: anywhere;" class="text-[10px] text-slate-400 whitespace-pre-line hidden"></p>
         <div id="confirm-modal-custom-content" class="hidden"></div>
       </div>
 
