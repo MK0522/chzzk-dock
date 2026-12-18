@@ -359,7 +359,7 @@ func handleOverlayAction(w http.ResponseWriter, r *http.Request) {
 		case "show", "hide":
 			show := action.Action == "show"
 			channel := ""
-			if show && layer.ID == "chzzk" && layer.URL == "" && !core.OverlayLayerOpen(layer.ID) {
+			if show && layer.RequiresChatChannel() && !core.OverlayLayerOpen(layer.ID) {
 				channel = resolveChannelIdFromRequest(r)
 				if channel == "" {
 					respondErr(w, http.StatusBadRequest, "기본 치지직 채팅을 열려면 로그인하고 채널을 선택해 주세요.")
