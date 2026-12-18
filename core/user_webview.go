@@ -1,12 +1,14 @@
 package core
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -14,6 +16,7 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/wailsapp/go-webview2/pkg/combridge"
 	"github.com/wailsapp/go-webview2/pkg/edge"
 )
 
@@ -760,6 +763,7 @@ func updateSystemMenuTopmost(hwnd uintptr, topmost bool, cmdId uintptr) {
 }
 
 type ToolWebviewConfig struct {
+	PublicCollab       bool
 	Title              string
 	ClassName          string
 	MutexName          string
@@ -786,6 +790,9 @@ func loadToolWindowState(fileName string, defW, defH, minW, minH int) ToolWindow
 		Height:  defH,
 		Topmost: false,
 	}
+	if fileName == "" {
+		return defState
+	}
 	path := filepath.Join(appDataDir(), fileName)
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -803,6 +810,9 @@ func loadToolWindowState(fileName string, defW, defH, minW, minH int) ToolWindow
 }
 
 func saveToolWindowState(fileName string, state ToolWindowState) {
+	if fileName == "" {
+		return
+	}
 	dir := appDataDir()
 	_ = os.MkdirAll(dir, 0755)
 	path := filepath.Join(dir, fileName)
@@ -1039,6 +1049,59 @@ func makeFloatingToolbarScript(storageKey string, alignRight bool, enableReload 
 }
 
 // RunToolWebview: 치지직 팝업 툴(채팅창, 리모컨 등) 공통 실행 함수
+const publicCollabExpiryTimer = 0x4346
+
+type publicCollabNavigationSink struct {
+	begin func(uint64)
+}
+
+// Reuse the ICoreWebView2NavigationStartingEventHandler ABI already
+// registered by the isolated link viewer.
+func (s *publicCollabNavigationSink) Invoke(_ uintptr, args uintptr) uintptr {
+	// ICoreWebView2NavigationStartingEventArgs::get_NavigationId (slot 9).
+	vtable := *(**[10]edge.ComProc)(unsafe.Pointer(args))
+	var id uint64
+	hr, _, _ := vtable[9].Call(args, uintptr(unsafe.Pointer(&id)))
+	if hr == 0 {
+		s.begin(id)
+	}
+	return 0
+}
+
+func watchPublicCollabNavigation(chromium *edge.Chromium, begin func(uint64)) (func(), error) {
+	view, err := chromium.GetController().GetCoreWebView2()
+	if err != nil || view == nil {
+		return nil, fmt.Errorf("Collab chat WebView unavailable")
+	}
+	// ICoreWebView2::add_NavigationStarting / remove_NavigationStarting.
+	vtable := *(**[9]edge.ComProc)(unsafe.Pointer(view))
+	ptr := uintptr(unsafe.Pointer(view))
+	sink := combridge.New[linkNavigationStartHandler](&publicCollabNavigationSink{begin})
+	var token uint64
+	hr, _, _ := vtable[7].Call(ptr, sink.Ref(), uintptr(unsafe.Pointer(&token)))
+	if hr != 0 {
+		sink.Close()
+		view.Release()
+		return nil, fmt.Errorf("Collab chat NavigationStarting error 0x%X", uint32(hr))
+	}
+	return func() {
+		vtable[8].Call(ptr, uintptr(token))
+		sink.Close()
+		view.Release()
+	}, nil
+}
+
+func publicCollabNavigationComplete(args *edge.ICoreWebView2NavigationCompletedEventArgs, expected uint64) bool {
+	// The wrapper exposes neither getter; base ABI slots 3 and 5.
+	vtable := *(**[6]edge.ComProc)(unsafe.Pointer(args))
+	ptr := uintptr(unsafe.Pointer(args))
+	var id uint64
+	var success int32
+	idErr, _, _ := vtable[5].Call(ptr, uintptr(unsafe.Pointer(&id)))
+	successErr, _, _ := vtable[3].Call(ptr, uintptr(unsafe.Pointer(&success)))
+	return idErr == 0 && successErr == 0 && id == expected && success != 0
+}
+
 func RunToolWebview(cfg ToolWebviewConfig) {
 	if cfg.ChatOverlay {
 		// The overlay runs in its own process. Make its initial surface transparent before Embed.
@@ -1047,7 +1110,8 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
-	isDeckTool := cfg.ClassName == string(ChatWindow) || cfg.ClassName == string(CustomRemoteWindow)
+	collabReader := ToolWindow(cfg.ClassName) == CollabChatReaderWindow
+	isDeckTool := cfg.ClassName == string(ChatWindow) || cfg.ClassName == string(CustomRemoteWindow) || collabReader
 	toolReady := false
 
 	// 1. 단일 인스턴스 Mutex 검사
@@ -1105,6 +1169,46 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 	var toggleTopmost func()
 	var setToolTopmost func(bool)
 	var closing int32
+	// Feed state, navigation state and UI dispatch belong to this Win32 thread.
+	type collabReply struct {
+		generation uint64
+		payload    []byte
+	}
+	var publicCollabPayload atomic.Pointer[collabReply]
+	var publicCollabRequest context.CancelFunc
+	var collabFeed publicCollabBuffer
+	var collabNavID, collabGeneration uint64
+	var collabPage, collabEvalGuard string
+	resetCollab := func() {
+		if publicCollabRequest != nil {
+			publicCollabRequest()
+			publicCollabRequest = nil
+		}
+		collabPage = ""
+		collabEvalGuard = ""
+		collabFeed = publicCollabBuffer{}
+	}
+	defer resetCollab()
+	trustedCollabSource := func(source string) bool {
+		return publicCollabSource(source) && overlaySourceMatches(source, cfg.TargetURL, false)
+	}
+	pushCollab := func(payload []byte, delta publicCollabDelta) {
+		if collabPage == "" || activeChromium == nil || atomic.LoadInt32(&closing) != 0 {
+			return
+		}
+		var script strings.Builder
+		if len(payload) != 0 {
+			fmt.Fprintf(&script, "(%s)(%s);", publicCollabScript, payload)
+		}
+		if delta.changed() {
+			if wire, err := json.Marshal(delta); err == nil {
+				fmt.Fprintf(&script, "window.__dockPublicCollabFeed?.(%s);", wire)
+			}
+		}
+		if script.Len() != 0 {
+			activeChromium.Eval(collabEvalGuard + script.String() + "}})();")
+		}
+	}
 	var overlay *chatOverlayWindow
 	if cfg.ChatOverlay {
 		globalExclude, _ := LoadOverlayCaptureExclude()
@@ -1137,6 +1241,30 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 	}
 
 	wndProc := func(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintptr {
+		if cfg.PublicCollab && msg == publicCollabReadyMsg {
+			reply := publicCollabPayload.Swap(nil)
+			if reply == nil || reply.generation != collabGeneration || collabPage == "" || publicCollabRequest == nil || atomic.LoadInt32(&closing) != 0 {
+				return 0
+			}
+			publicCollabRequest()
+			publicCollabRequest = nil
+			if view, err := activeChromium.GetController().GetCoreWebView2(); err == nil && view != nil {
+				defer view.Release()
+				if source, err := view.GetSource(); err == nil && trustedCollabSource(source) {
+					if len(reply.payload) != 0 {
+						payload, delta := collabFeed.configure(time.Now(), collabPage, reply.payload)
+						pushCollab(payload, delta)
+					}
+				}
+			}
+			return 0
+		}
+		if cfg.PublicCollab && msg == 0x0113 /* WM_TIMER */ && wParam == publicCollabExpiryTimer {
+			if collabPage != "" {
+				pushCollab(nil, collabFeed.expire(time.Now()))
+			}
+			return 0
+		}
 		if overlay != nil {
 			if handled, result := overlay.handleMessage(uintptr(hwnd), msg, wParam, lParam); handled {
 				return result
@@ -1184,6 +1312,10 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 			return 0
 		case WM_DESTROY_WV:
 			atomic.StoreInt32(&closing, 1)
+			if cfg.PublicCollab {
+				killOverlayMonitorTimer.Call(uintptr(hwnd), publicCollabExpiryTimer)
+				resetCollab()
+			}
 			if overlay != nil {
 				if !overlay.parkedUntil.IsZero() {
 					overlay.unpark()
@@ -1335,6 +1467,44 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 		if err != nil {
 			return
 		}
+		if strings.HasPrefix(message, "collab-public:") {
+			if !cfg.PublicCollab || collabPage == "" || atomic.LoadInt32(&closing) != 0 || !trustedCollabSource(source) {
+				return
+			}
+			current, err := sender.GetSource()
+			if err != nil || !trustedCollabSource(current) {
+				return
+			}
+			if raw, ok := strings.CutPrefix(message, "collab-public:events:"); ok {
+				pushCollab(nil, collabFeed.accept(time.Now(), collabPage, raw))
+			} else if publicCollabRequest == nil {
+				layout := ""
+				switch message {
+				case "collab-public:sync":
+				case "collab-public:layout:A", "collab-public:layout:B", "collab-public:layout:C":
+					layout = message[len(message)-1:]
+				default:
+					return
+				}
+				ctx, cancel := context.WithCancel(context.Background())
+				publicCollabRequest = cancel
+				generation := collabGeneration
+				go func() {
+					reply := &collabReply{generation: generation, payload: fetchPublicCollabView(ctx, layout)}
+					for ctx.Err() == nil {
+						prior := publicCollabPayload.Load()
+						if prior != nil && prior.generation > generation {
+							return
+						}
+						if publicCollabPayload.CompareAndSwap(prior, reply) {
+							procPostMessageW.Call(hwnd, publicCollabReadyMsg, 0, 0)
+							return
+						}
+					}
+				}()
+			}
+			return
+		}
 		if overlay != nil {
 			if !overlaySourceMatches(source, cfg.TargetURL, cfg.CustomOverlay) {
 				return
@@ -1415,7 +1585,7 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 	if !cfg.CustomOverlay && !cfg.IsolatedLinkViewer {
 		chromium.Init(ExternalLinkGuardScript)
 	}
-	if overlay == nil && !cfg.IsolatedLinkViewer {
+	if overlay == nil && !cfg.IsolatedLinkViewer && !collabReader {
 		chromium.Init(toolbarScript)
 	}
 
@@ -1425,18 +1595,30 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 		}
 		src, _ := sender.GetSource()
 		LogInfo("[%s] 웹뷰 페이지 로드 완료: %s", cfg.Title, redactURLForLog(src))
+		if cfg.PublicCollab && publicCollabNavigationComplete(args, collabNavID) && trustedCollabSource(src) {
+			resetCollab()
+			// Recheck in the renderer as ExecuteScript can be queued across
+			// navigation. Literal paths are sourced only from validated URLs.
+			u, _ := url.Parse(src)
+			path, _ := json.Marshal(strings.TrimRight(u.Path, "/"))
+			collabEvalGuard = fmt.Sprintf("(()=>{if(window.top===window&&location.origin==='https://chzzk.naver.com'&&location.pathname.replace(/\\/$/,'')===%s){", path)
+			collabPage = strconv.FormatUint(collabGeneration, 10)
+			pushCollab([]byte("null"), publicCollabDelta{})
+		}
 		if overlay != nil {
 			if overlaySourceMatches(src, cfg.TargetURL, cfg.CustomOverlay) {
 				overlay.surfaceReady = false
 				if overlay.isAdHud {
 					overlay.updatePage()
 				} else {
-					chromium.Eval(overlayScriptFor(isChzzkChatURL(src), cfg.OverlayLayer.ModeCSSMap(), overlay.pageStateArguments()))
+					chromium.Eval(overlayScriptFor(isChzzkChatURL(src) && !cfg.PublicCollab, cfg.OverlayLayer.ModeCSSMap(), overlay.pageStateArguments()))
 				}
 			}
 			return
 		}
-		chromium.Eval(toolbarScript)
+		if !collabReader {
+			chromium.Eval(toolbarScript)
+		}
 		chromium.Eval(fmt.Sprintf("if (window.__updateTopmostUI) window.__updateTopmostUI(%v);", isTopmost))
 	}
 
@@ -1462,6 +1644,23 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 			cfg.CookieInjector(chromium)
 		}
 		LogInfo("[%s] 웹뷰 페이지 이동: %s", cfg.Title, redactURLForLog(cfg.TargetURL))
+	}
+	if cfg.PublicCollab {
+		cleanup, err := watchPublicCollabNavigation(chromium, func(id uint64) {
+			if collabGeneration != 0 && id == collabNavID {
+				return // redirects share a navigation id
+			}
+			resetCollab()
+			collabGeneration++
+			collabNavID = id
+		})
+		if err != nil {
+			LogError("[Collab Chat] %v", err)
+			procDestroyWindow.Call(hwnd)
+			return
+		}
+		defer cleanup()
+		procSetTimer.Call(hwnd, publicCollabExpiryTimer, 300, 0)
 	}
 	chromium.Navigate(cfg.TargetURL)
 
@@ -1580,14 +1779,15 @@ func runChatWebview(channelId string, overlay bool, layer OverlayLayer) {
 		TargetURL:      targetUrl,
 		ProfileDir:     profileDir,
 		CookieInjector: injectUserSessionCookies,
+		PublicCollab:   overlay && layer.ID == "collab-chat",
 		ChatOverlay:    overlay,
 		OverlayLayer:   layer,
 	}
 	if overlay {
 		cfg.Title = layer.Name
-		cfg.ClassName = overlayLayerClass("chzzk")
-		cfg.MutexName = overlayLayerMutex("chzzk")
-		cfg.StateFileName = overlayLayerStateFile("chzzk")
+		cfg.ClassName = overlayLayerClass(layer.ID)
+		cfg.MutexName = overlayLayerMutex(layer.ID)
+		cfg.StateFileName = overlayLayerStateFile(layer.ID)
 		configureOverlayLogin(&cfg, layer)
 	}
 	RunToolWebview(cfg)

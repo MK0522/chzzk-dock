@@ -455,6 +455,15 @@ func handleSubcommands() {
 		}
 		core.RunRemoteWebview(channelId)
 		os.Exit(0)
+	case "--collab-chat-window":
+		core.StartParentWatchdog()
+		if len(os.Args) == 5 {
+			port, err := strconv.Atoi(os.Args[2])
+			if err == nil {
+				core.RunCollabChatWebview(port, os.Args[3], os.Args[4])
+			}
+		}
+		os.Exit(0)
 	case "--custom-remote":
 		core.StartParentWatchdog()
 		port := DEFAULT_HTTP_PORT
@@ -726,7 +735,7 @@ func main() {
 			if !layer.Enabled {
 				continue
 			}
-			if layer.ID == "chzzk" && layer.URL == "" && layer.RestoreChannel == "" {
+			if layer.RequiresChatChannel() && layer.RestoreChannel == "" {
 				continue
 			}
 			if err := startToolWebview("--chat-overlay", layer.RestoreChannel, layer.ID); err != nil {

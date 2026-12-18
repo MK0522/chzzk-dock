@@ -1,0 +1,56 @@
+:root{color-scheme:dark;--dock-canvas:#141517;--dock-panel:#1b1d20;--dock-line:#363a40;--dock-accent:#5ff5c0;--dock-ink:#e7eaf0;--dock-muted:#bcc4d1;--dock-hover:#26282c;--soft-mint:#122f27}
+*{box-sizing:border-box}
+body{margin:0;background:var(--dock-canvas);color:var(--dock-ink);font:15px/1.5 Pretendard,"Malgun Gothic",system-ui,sans-serif}
+main{width:min(930px,100% - 28px);margin:auto;padding:18px 0 24px}
+h1,h2,h3,p,ol,ul{margin:0}h1{font-size:clamp(24px,5vw,38px);letter-spacing:-.04em}h2{font-size:17px}h3{font-size:15px}
+.intro{margin-bottom:14px}.brand{font-size:12px;font-weight:800;letter-spacing:.06em;color:var(--dock-accent)}.notice,.muted,small{font-size:13px;color:var(--dock-muted)}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+.frame{min-width:0;background:var(--dock-panel);border:1px solid var(--dock-line);border-radius:12px;overflow:hidden}
+.bar,.pad{padding:12px 13px}.bar{border-bottom:1px solid var(--dock-line);background:#22252b}.bar small{display:block}
+.line{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--dock-line)}
+#count{color:var(--dock-muted);font-weight:500}
+.nav,.actions{display:flex;flex-wrap:wrap;gap:6px}.nav{margin:0 0 8px}.actions{margin-top:8px}
+button,input{font:inherit;color:inherit}button{min-height:40px;border:1px solid #596573;border-radius:7px;background:var(--dock-hover);padding:5px 9px;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--dock-accent);outline-offset:2px}
+button:hover{border-color:var(--dock-accent)}
+button:disabled{opacity:.66;cursor:default}
+button[aria-pressed=true],button[aria-checked=true],button.primary{background:var(--soft-mint);color:#a1f7cf;border-color:#64b99b;font-weight:700}
+input:not([type=range]){width:100%;padding:7px 8px;margin:4px 0;background:var(--dock-canvas);border:1px solid #687383;border-radius:7px}
+form{margin-top:10px}#feedback{margin-top:8px}
+.roster,.result-list{padding:0;list-style:none}
+.channel-row{display:flex;align-items:center;gap:8px;min-height:52px;margin:4px 0;padding:5px 8px;border:1px solid transparent;background:#202632;border-radius:7px}.channel-row.mine{border-color:#458469;background:#16372f}
+.avatar{flex:none;width:32px;height:32px;border-radius:50%;border:1px solid #8f9bae}.channel-info{flex:1;min-width:0;overflow-wrap:anywhere}.channel-info small{display:block}
+.label{border:1px solid #60718a;border-radius:5px;font-size:12px;padding:2px 5px;white-space:nowrap}.result-heading{margin-top:8px}
+.slider{display:grid;grid-template-columns:1fr auto;align-items:center;margin:8px 0 10px;font-weight:700}.slider output{color:#b4f5d8}
+input[type=range]{grid-column:1 / -1;width:100%;accent-color:var(--dock-accent)}
+.warning{color:#ffd79c;font-size:13px}
+.stage{--box-alpha:.82;--window-alpha:0;min-height:262px;padding:8px;border-radius:8px;background:transparent}
+.chat-glass{background:rgb(15 17 21 / var(--window-alpha));border-radius:7px;min-height:245px;padding:5px}
+.chat-lines{list-style:none;padding:0}
+.message{--channel:#a5f4da;--tint:90 215 170;background:linear-gradient(rgb(var(--tint) / calc(var(--box-alpha)*.08)),rgb(var(--tint) / calc(var(--box-alpha)*.08))),rgb(15 17 21 / var(--box-alpha));border-left:3px solid var(--channel);border-radius:7px;padding:6px 9px;margin:0 0 6px;color:#f4f6fa;overflow-wrap:anywhere;text-shadow:0 1px 2px #080b10,0 0 3px #080b10}
+.channel-label{display:block;color:var(--channel);font-size:12px;font-weight:750}.nickname{font-weight:750;margin-right:6px}
+#readonly-note{margin-top:7px}
+body.window .layout{display:block}body.window main{width:min(490px,100% - 18px);padding-top:10px}body.window .intro{margin-bottom:8px}body.window .intro h1{font-size:23px}body.window .stage{min-height:320px;background:transparent}body.window .chat-glass{min-height:304px}
+[hidden]{display:none!important}
+@media(max-width:730px){.layout{grid-template-columns:1fr}}
+
+/* Live reader: channel colors carry source identity; nickname colors are neutral when not supplied by CHZZK. */
+.chat-bar{display:flex;align-items:center;justify-content:space-between;gap:8px}.chat-bar button{flex:none}
+#roster-state:not(:empty),#popout-status:not(:empty),#feed-state:not(:empty){margin:6px 0}
+.avatar{object-fit:cover}.avatar-fallback{display:grid;place-items:center;background:#303c50;color:#f7f9fd;font-weight:750}
+.label{white-space:normal}.channel-row{flex-wrap:wrap}.channel-info{flex-basis:80px}
+.stage,body.window .stage{background:transparent;max-height:min(61vh,620px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.stage:focus-visible{outline:2px solid var(--dock-accent);outline-offset:-2px}
+.chat-glass{background:rgb(8 11 15 / var(--window-alpha))}
+.message{background:linear-gradient(rgb(var(--tint) / calc(var(--box-alpha)*.20)),rgb(var(--tint) / calc(var(--box-alpha)*.20))),rgb(15 17 21 / var(--box-alpha))}
+.message.tone-violet{--channel:#e1cbff;--tint:183 148 230}.message.tone-blue{--channel:#b9e5ff;--tint:121 191 231}.message.tone-amber{--channel:#ffdbc1;--tint:222 155 104}
+.mine-label{margin-left:6px;padding:1px 4px;border:1px solid currentColor;border-radius:5px;font-size:10px}
+body.window #popout{display:none}body.window .stage{max-height:calc(100vh - 170px)}body.window .chat-glass{min-height:245px}
+
+.window-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px}
+body.window .window-actions,.overlay .intro,.overlay #settings,.overlay .chat-bar,.overlay #filters,.overlay #readonly-note,.overlay #popout-status{display:none!important}
+html.overlay,html.overlay body,.overlay main,.overlay .frame{margin:0;width:100%;max-width:none;background:transparent;border:0;border-radius:0}
+.overlay .layout{display:block}.overlay main,.overlay .pad{padding:0}.overlay .stage{padding:0;min-height:0;max-height:100vh;border-radius:0;scrollbar-width:none}
+.overlay .stage:focus-visible{outline:none}.overlay .chat-glass{min-height:0;padding:2px}.overlay .chat-glass:has(.chat-lines:empty){padding:0}
+.overlay #feed-state:not(:empty){display:inline-block;margin:3px;padding:4px 8px;border-radius:6px;background:#151820;color:#f4f6fa}
+.overlay body.collab-disabled main{display:none}
