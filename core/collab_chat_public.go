@@ -114,6 +114,7 @@ type publicCollabEntry struct {
 }
 
 type publicCollabEvent struct {
+	AfterID uint64 `json:"afterId,omitempty"`
 	publicCollabRow
 	Remove  bool `json:"remove,omitempty"`
 	Painted bool `json:"painted,omitempty"`
@@ -270,6 +271,13 @@ func (b *publicCollabBuffer) accept(now time.Time, page, raw string) publicColla
 			row.SentAt = 0
 		}
 		row.OrderAt = row.SentAt
+		// An undated snapshot row follows the preceding dated row in this
+		// channel. Never invent a source timestamp or trust a client sort key.
+		if row.History && row.SentAt == 0 && event.AfterID != 0 {
+			if prior := b.byID[event.AfterID]; prior != nil && prior.Channel == row.Channel {
+				row.OrderAt = prior.SentAt
+			}
+		}
 		if row.OrderAt == 0 && !row.History {
 			row.OrderAt = now.UnixMilli()
 		}

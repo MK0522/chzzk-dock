@@ -549,6 +549,14 @@ button:hover,.bar>button{background:#2b2e33}button[aria-pressed=true]{background
         else if(/^\d{4}-\d\d-\d\dT.+(?:Z|[+-]\d\d:\d\d)$/i.test(raw))ms=Date.parse(raw);
         if(Number.isSafeInteger(ms)&&ms>=946684800000&&ms<=Date.now()+60000)return ms;
       }
+      // CHZZK's popout currently keeps the timestamp on the React component
+      // rendering this row. Only read its clock, never the backing chat list.
+      const key=Object.keys(node).find(k=>k.startsWith('__reactFiber$'));
+      let fiber=key&&node[key];
+      for(let depth=0;fiber&&depth<5;depth++,fiber=fiber.return){
+        const ms=fiber.memoizedProps?.chatMessage?.time;
+        if(Number.isSafeInteger(ms)&&ms>=1701388800000&&ms<=Date.now()+60000)return ms;
+      }
       return 0;
     }
     function observeRow(r,node,history=false,snapshotTime){
@@ -570,11 +578,13 @@ button:hover,.bar>button{background:#2b2e33}button[aria-pressed=true]{background
         if(r.seen.has(node))return;
         r.seen.add(node);
         const sentAt=snapshotTime??messageTime(node);
-        state={id:++nextEventId,sentAt,history:history||Boolean(sentAt&&sentAt<r.connectedAt)};
+        const afterId=history&&!sentAt?r.historyAnchor:undefined;
+        state={id:++nextEventId,sentAt,afterId,history:history||Boolean(sentAt&&sentAt<r.connectedAt)};
+        if(sentAt)r.historyAnchor=state.id;
         r.byNode.set(node,state);
       }
       if(state.removed)return;
-      queue({id:state.id,channel:r.id,nick,text,color,held:paused,history:state.history,sentAt:state.sentAt});
+      queue({id:state.id,channel:r.id,nick,text,color,held:paused,history:state.history,sentAt:state.sentAt,afterId:state.afterId});
     }
     // One observer across same-origin chat documents preserves mutation-delivery
     // order globally, including A/B/A in one browser task. No text-based dedup.
@@ -648,15 +658,13 @@ button:hover,.bar>button{background:#2b2e33}button[aria-pressed=true]{background
       r.log=log;
       if(log){
         logs.set(log,r);
-        r.connectedAt=Date.now();
+        r.connectedAt=Date.now();r.historyAnchor=undefined;
         // Snapshot the same public rows the viewer can see, in their DOM order.
         // Only the tail can be retained. Subsequent mutations reuse these node IDs.
         const initial=Array.from(log.querySelectorAll(selector)).slice(-300);
         r.awaitingInitial=initial.length===0;
-        const times=initial.map(messageTime);
-        // With missing or inconsistent times, retain the whole room snapshot in DOM order.
-        const dated=times.every((t,i)=>t>0&&(!i||t>=times[i-1]));
-        initial.forEach((node,i)=>observeRow(r,node,true,dated?times[i]:0));
+        // Keep every valid timestamp even when adjacent rows lack one or arrive out of order.
+        for(const node of initial)observeRow(r,node,true);
       }
       if(log&&!previous)chatObserver.observe(log,observeOptions);else rebind();
       if(!board.hidden)updateEmpty();
