@@ -22,4 +22,4 @@ qt_add_resources(chzzk-dock "dock_icon" PREFIX "/chzzk-dock" BASE "${CMAKE_CURRE
 target_compile_features(chzzk-dock PRIVATE cxx_std_20)
 target_compile_options(chzzk-dock PRIVATE /utf-8)
 target_include_directories(chzzk-dock PRIVATE "${OBS_BROWSER_PANEL_DIR}")
-target_link_libraries(chzzk-dock PRIVATE OBS::libobs OBS::obs-frontend-api Qt6::Widgets Qt6::Network iphlpapi)
+target_link_libraries(chzzk-dock PRIVATE OBS::libobs OBS::obs-frontend-api Qt6::Widgets Qt6::Network iphlpapi ole32 oleaut32 uuid)

@@ -29,6 +29,8 @@ struct AppStatus {
 
 struct LinkCheck {
     const char *stage = "link";
+    bool invalidLink = false;
+    bool wrongLogon = false;
     bool identityMismatch = false;
     bool linkedProcessRunning = false;
 };

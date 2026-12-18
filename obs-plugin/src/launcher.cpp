@@ -14,6 +14,10 @@
 #include <windows.h>
 #include <iphlpapi.h>
 #include <tlhelp32.h>
+#include <shlobj.h>
+#include <shldisp.h>
+#include <exdisp.h>
+#include <wrl/client.h>
 
 namespace {
 constexpr wchar_t appName[] = L"chzzk-dock.exe";
@@ -56,19 +60,94 @@ bool normalToken(HANDLE token)
            size == sizeof(elevation) && !elevation.TokenIsElevated;
 }
 
+// Elevated OBS and its linked desktop token can have different logon IDs.
+// Compare against the limited half of the same UAC pair, never just a username.
 bool sameLogon(HANDLE process)
 {
     HANDLE token;
     if (!OpenProcessToken(process, TOKEN_QUERY, &token))
         return false;
     const auto close = qScopeGuard([&] { CloseHandle(token); });
+    if (!normalToken(token))
+        return false;
+
+    HANDLE reference = GetCurrentProcessToken();
+    TOKEN_LINKED_TOKEN linked{};
+    DWORD size = 0;
+    if (!normalToken(reference)) {
+        if (!GetTokenInformation(reference, TokenLinkedToken, &linked, sizeof(linked), &size))
+            return false;
+        reference = linked.LinkedToken;
+    }
+    const auto release = qScopeGuard([&] { if (linked.LinkedToken) CloseHandle(linked.LinkedToken); });
     TOKEN_STATISTICS obs{}, app{};
-    DWORD size;
-    return normalToken(token) &&
-           GetTokenInformation(GetCurrentProcessToken(), TokenStatistics, &obs, sizeof(obs), &size) &&
+    DWORD obsSession = 0, appSession = 0;
+    return normalToken(reference) &&
+           GetTokenInformation(reference, TokenSessionId, &obsSession, sizeof(obsSession), &size) &&
+           GetTokenInformation(token, TokenSessionId, &appSession, sizeof(appSession), &size) &&
+           obsSession == appSession &&
+           GetTokenInformation(reference, TokenStatistics, &obs, sizeof(obs), &size) &&
            GetTokenInformation(token, TokenStatistics, &app, sizeof(app), &size) &&
            obs.AuthenticationId.HighPart == app.AuthenticationId.HighPart &&
            obs.AuthenticationId.LowPart == app.AuthenticationId.LowPart;
+}
+
+bool desktopMatches(HWND desktop)
+{
+    DWORD pid = 0;
+    if (!desktop || desktop != GetShellWindow() || !GetWindowThreadProcessId(desktop, &pid))
+        return false;
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!process)
+        return false;
+    const auto close = qScopeGuard([&] { CloseHandle(process); });
+    return sameLogon(process);
+}
+
+// Use the desktop's existing automation object. Never create Shell.Application
+// in the elevated OBS process and never fall back to elevated CreateProcess.
+bool launchFromDesktop(const std::wstring &exe, const std::wstring &directory)
+{
+    using Microsoft::WRL::ComPtr;
+    const HWND desktop = GetShellWindow();
+    if (!desktopMatches(desktop) || FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)))
+        return false;
+    const auto cleanup = qScopeGuard([] { CoUninitialize(); });
+    ComPtr<IShellWindows> windows;
+    ComPtr<IDispatch> dispatch;
+    ComPtr<IServiceProvider> services;
+    ComPtr<IShellBrowser> browser;
+    ComPtr<IShellView> view;
+    ComPtr<IDispatch> background;
+    ComPtr<IShellFolderViewDual> folder;
+    ComPtr<IDispatch> application;
+    ComPtr<IShellDispatch2> shell;
+    VARIANT location{}, empty{};
+    location.vt = VT_I4;
+    location.lVal = CSIDL_DESKTOP;
+    long hwnd = 0;
+    if (FAILED(CoCreateInstance(CLSID_ShellWindows, nullptr, CLSCTX_LOCAL_SERVER, IID_PPV_ARGS(&windows))) ||
+        windows->FindWindowSW(&location, &empty, SWC_DESKTOP, &hwnd, SWFO_NEEDDISPATCH, &dispatch) != S_OK ||
+        !dispatch || FAILED(dispatch.As(&services)) ||
+        FAILED(services->QueryService(SID_STopLevelBrowser, IID_PPV_ARGS(&browser))) ||
+        FAILED(browser->QueryActiveShellView(&view)) || !view ||
+        FAILED(view->GetItemObject(SVGIO_BACKGROUND, IID_PPV_ARGS(&background))) ||
+        FAILED(background.As(&folder)) || FAILED(folder->get_Application(&application)) ||
+        !application || FAILED(application.As(&shell)) || !desktopMatches(desktop))
+        return false;
+
+    BSTR file = SysAllocString(exe.c_str());
+    VARIANT args{}, cwd{};
+    args.vt = cwd.vt = VT_BSTR;
+    args.bstrVal = SysAllocString(L"--obs-launch");
+    cwd.bstrVal = SysAllocString(directory.c_str());
+    const auto freeArgs = qScopeGuard([&] {
+        SysFreeString(file);
+        VariantClear(&args);
+        VariantClear(&cwd);
+    });
+    return file && args.bstrVal && cwd.bstrVal &&
+           shell->ShellExecute(file, args, cwd, empty, empty) == S_OK;
 }
 
 enum class Instance { None, Same, Different, Unknown };
@@ -288,8 +367,11 @@ DockEndpoint linkedEndpoint(const QString &configPath, AppStatus *status, const 
         *status = {};
     std::wstring exe;
     QList<quint32> pids;
-    if (!normalToken(GetCurrentProcessToken()) || readLinkedApp(configPath, exe) != ERROR_SUCCESS)
+
+    if (readLinkedApp(configPath, exe) != ERROR_SUCCESS) {
+        detail.invalidLink = true;
         return {};
+    }
     detail.stage = "process-discovery";
     QString running;
     const auto instance = runningInstance(exe, &pids, &running);
@@ -324,8 +406,11 @@ DockEndpoint linkedEndpoint(const QString &configPath, AppStatus *status, const 
     if (!process)
         return {};
     const auto close = qScopeGuard([&] { CloseHandle(process); });
-    if (processImage(process, exe) != Instance::Same || !sameLogon(process))
+    if (processImage(process, exe) != Instance::Same || !sameLogon(process)) {
+        detail.identityMismatch = true;
+        detail.wrongLogon = true;
         return {};
+    }
     const auto probe = ready(endpoint, pids);
     detail.stage = probeStage(probe);
     if (probe != Probe::Ready) {
@@ -415,11 +500,6 @@ LaunchResult launchLinkedApp(const QString &configPath, const QString &expectedP
     if (status != ERROR_SUCCESS || (!expectedPath.isEmpty() && QString::fromStdWString(exe) != expectedPath))
         return invalid;
 
-    // CreateProcess inherits OBS's token. Never pass elevated rights to an
-    // executable named by a user-writable file, or ask the shell to elevate.
-    if (!normalToken(GetCurrentProcessToken()))
-        return {"unsafe-token", QStringLiteral("OBS의 일반 권한을 확인할 수 없어 자동 실행하지 않았습니다.\n치지직 독을 직접 실행하세요.")};
-
     // Serialize the check and launch across OBS processes in this session.
     // Do not wait; the other launcher or the running app can do the work.
     HANDLE gate = CreateMutexW(nullptr, FALSE, L"Local\\ChzzkDock.ObsLauncher");
@@ -446,6 +526,11 @@ LaunchResult launchLinkedApp(const QString &configPath, const QString &expectedP
 
     std::wstring command = L"\"" + exe + L"\" --obs-launch";
     const auto directory = exe.substr(0, exe.rfind(L'\\') + 1);
+    if (!normalToken(GetCurrentProcessToken())) {
+        if (!launchFromDesktop(exe, directory))
+            return {"desktop-unavailable", QStringLiteral("일반 권한으로 앱을 열지 못했어요.\n같은 Windows 계정에서 치지직 독을 직접 실행하세요.")};
+        return {"started", QStringLiteral("치지직 독 실행을 요청했어요.")};
+    }
     STARTUPINFOW startup{sizeof(startup)};
     PROCESS_INFORMATION child{};
     if (!CreateProcessW(exe.c_str(), command.data(), nullptr, nullptr, FALSE, 0, nullptr, directory.c_str(),
