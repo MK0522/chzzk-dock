@@ -12,6 +12,430 @@
   const globalCaptureIcon = manager.querySelector('#global-capture-icon');
   const globalCaptureLabel = manager.querySelector('#global-capture-label');
   const addBtn = manager.querySelector('#add');
+  const collabChatEntry = manager.querySelector('#collab-chat-entry');
+  const collabQuery = manager.querySelector('#collab-query');
+  const collabClear = manager.querySelector('#collab-clear');
+  const collabStatus = manager.querySelector('#collab-status');
+  const collabResults = manager.querySelector('#collab-results');
+  const collabSaved = manager.querySelector('#collab-saved');
+  const collabWindow = manager.querySelector('#collab-window');
+  const collabSubmit = manager.querySelector('#collab-submit');
+  let collabSettings = null, collabOriginal = null, collabLoading = false;
+  let collabSearchVersion = 0, collabReadVersion = 0;
+  let collabMatches = [];
+  const collabID = 'collab-chat';
+  const collabAuto = manager.querySelector('#collab-auto');
+  const collabSearch = manager.querySelector('#collab-search');
+  const collabSearchToggle = manager.querySelector('#collab-search-toggle');
+  const collabSearchStatus = manager.querySelector('#collab-search-status');
+  const collabParty = manager.querySelector('#collab-party');
+  const collabPartyList = manager.querySelector('#collab-party-list');
+  const collabPartyPages = manager.querySelector('#collab-party-pages');
+  const collabPartyPrev = manager.querySelector('#collab-party-previous');
+  const collabPartyNext = manager.querySelector('#collab-party-next');
+  const collabLiveLimit = 200; // Includes the active account.
+  const collabPartyPageSize = 10;
+  let collabPartyPage = 0;
+  const collabAdd = manager.querySelector('[data-add-type="collab-chat"]');
+  const collabRange = key => manager.querySelector('#collab-' + key);
+  const collabLayouts = manager.querySelectorAll('#collab-display [data-layout]');
+  const collabPlacement = manager.querySelector('#collab-label-placement');
+  const collabLifetime = manager.querySelector('#collab-lifetime');
+  const collabGlow = manager.querySelector('#collab-glow');
+  let collabRoster = null;
+
+  function collabSearchNote(text, error = false) {
+    collabSearchStatus.textContent = text;
+    collabSearchStatus.dataset.error = String(error);
+  }
+
+  function resetCollabSearch() {
+    collabClear.hidden = !collabQuery.value;
+    ++collabSearchVersion;
+    collabMatches = [];
+    collabSubmit.disabled = false;
+    collabSearchNote('');
+    renderCollabResults();
+  }
+
+  function showCollabSearch(open) {
+    collabSearch.hidden = !open;
+    collabSearchToggle.setAttribute('aria-expanded', String(open));
+    collabSearchToggle.textContent = open ? '검색 닫기' : '＋ 채널 추가';
+    if (open) collabQuery.focus();
+    else {
+      collabQuery.value = '';
+      resetCollabSearch();
+    }
+  }
+
+  collabQuery.addEventListener('input', resetCollabSearch);
+  collabClear.addEventListener('click', () => {
+    collabQuery.value = '';
+    resetCollabSearch();
+    collabQuery.focus();
+  });
+  collabSearchToggle.addEventListener('click', () => showCollabSearch(collabSearch.hidden));
+  collabSearch.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    showCollabSearch(false);
+    collabSearchToggle.focus();
+  });
+  for (const [control, offset] of [[collabPartyPrev,-1],[collabPartyNext,1]]) {
+    control.addEventListener('click', () => {
+      collabPartyPage += offset;
+      renderCollabChannels();
+      if (control.disabled) (offset > 0 ? collabPartyPrev : collabPartyNext).focus();
+    });
+  }
+
+  function collabNote(text, error = false) {
+    delete collabStatus.dataset.retry;
+    collabStatus.textContent = text;
+    collabStatus.dataset.error = String(error);
+  }
+
+  async function collabRequest(path, method = 'GET', data) {
+    const response = await apiFetch(path, {
+      method, body: data === undefined ? undefined : JSON.stringify(data), skipSessionCheck:true,
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.message || result.error || '요청을 완료하지 못했어요.');
+    return result;
+  }
+
+  const collabPalette = ['#60edbf', '#cca6ff', '#7ccaff', '#ffc189'];
+  function collabColorControl(channel, slot) {
+    const { id, name } = channel;
+    const value = collabSettings?.colors?.[id];
+    const group = document.createElement('span');
+    group.className = 'collab-color';
+    const picker = document.createElement('input');
+    picker.type = 'color';
+    picker.value = value || collabPalette[slot % collabPalette.length] || '#7d8795';
+    picker.disabled = !collabSettings || busy;
+    picker.dataset.colorId = id;
+    picker.title = (name || id) + ' 채널 색상' + (value ? ' 변경' : ' · 기본색');
+    picker.setAttribute('aria-label', picker.title);
+    const focusPicker = () => Array.from(collabChatEntry.querySelectorAll('input[data-color-id]'))
+      .find(input => input.dataset.colorId === id);
+    function saveColor(nextColor) {
+      void mutateCollab(current => {
+        const colors = { ...current.colors };
+        if (nextColor) colors[id] = nextColor;
+        else delete colors[id];
+        return { ...current, colors };
+      }, nextColor ? '채널 색을 바꿨어요.' : '기본 채널 색으로 되돌렸어요.', focusPicker);
+    }
+    picker.addEventListener('change', () => saveColor(picker.value));
+    group.append(picker);
+    if (value) {
+      const reset = button('↶', () => saveColor(null));
+      reset.className = 'collab-color-reset';
+      reset.disabled = picker.disabled;
+      reset.title = (name || id) + ' 기본 채널 색으로 되돌리기';
+      reset.setAttribute('aria-label', reset.title);
+      group.append(reset);
+    }
+    return group;
+  }
+
+  function collabChannelRow(channel, action, label, kind = '', slot) {
+    const row = document.createElement('li');
+    const initials = document.createElement('span');
+    initials.className = 'collab-avatar';
+    initials.setAttribute('aria-hidden', 'true');
+    initials.textContent = Array.from(channel.name || '?')[0];
+    let image = initials;
+    try {
+      const source = new URL(channel.avatar);
+      if (source.protocol === 'https:' && !source.username && !source.password && !source.port &&
+          (source.hostname.endsWith('.pstatic.net') || source.hostname.endsWith('.naver.net'))) {
+        image = document.createElement('img');
+        image.className = 'collab-avatar';
+        image.alt = '';
+        image.referrerPolicy = 'no-referrer';
+        image.loading = 'lazy';
+        image.decoding = 'async';
+        image.addEventListener('error', () => image.replaceWith(initials), { once: true });
+        image.src = source.href;
+      }
+    } catch (_) {}
+    const meta = document.createElement('span');
+    meta.className = 'collab-channel-meta';
+    const title = document.createElement('strong');
+    title.textContent = channel.name || channel.id;
+    meta.append(title);
+    const detail = document.createElement('small');
+    if (kind) {
+      detail.textContent = kind;
+      if (kind.endsWith('· 대기')) row.className = 'collab-waiting';
+    } else if (Number.isSafeInteger(channel.followers) && channel.followers >= 0) {
+      detail.textContent = '팔로워 ' + channel.followers.toLocaleString('ko-KR') + '명';
+    }
+    if (detail.textContent) meta.append(detail);
+    row.append(image, meta);
+    if (kind && channel.id) row.append(collabColorControl(channel, slot));
+    if (!label) return row;
+    const control = button(label, action ?? (() => {}));
+    control.disabled = !action || busy;
+    control.setAttribute('aria-label', title.textContent + ' ' + label);
+    row.append(control);
+    return row;
+  }
+
+  function renderCollabChannels() {
+    const manual = collabSettings?.manual ?? [];
+    const ownId = collabRoster?.own?.id;
+    const seen = new Set();
+    const savedRows = [];
+    function rosterRow(channel, role, remove = null, label = '') {
+      if (!channel || seen.has(channel.id)) return;
+      seen.add(channel.id);
+      savedRows.push(collabChannelRow(channel, remove, label, role, seen.size - 1));
+    }
+    rosterRow(collabRoster?.own || {id:'', name:'내 채널'}, ownId ? '내 채널 · 고정' :
+      (collabRoster ? '치지직 계정을 연결해 주세요.' : '내 채널 확인 중'));
+    for (const channel of manual) {
+      rosterRow(channel, ownId && seen.size < collabLiveLimit ? '직접 추가' : '직접 추가 · 대기', () => {
+        void mutateCollab(current => ({ ...current, manual: current.manual.filter(item => item.id !== channel.id) }), '채널을 뺐어요.');
+      }, '빼기');
+    }
+    const firstPartySlot = seen.size;
+    const party = [];
+    const partyChannels = collabSettings?.auto ? collabRoster?.party : [];
+    for (const channel of partyChannels || []) {
+      if (!channel.id || seen.has(channel.id)) continue;
+      seen.add(channel.id);
+      party.push(channel);
+    }
+    const totalPages = Math.max(1, Math.ceil(party.length / collabPartyPageSize));
+    collabPartyPage = Math.min(Math.max(collabPartyPage, 0), totalPages - 1);
+    const first = collabPartyPage * collabPartyPageSize;
+    const focusedId = document.activeElement?.dataset.colorId;
+    const active = ownId ? Math.min(seen.size, collabLiveLimit) : 0;
+    const waiting = seen.size - active - (ownId ? 0 : 1);
+    manager.querySelector('#collab-active-count').textContent = ownId ? '수신 대상 ' + active + ' / ' + collabLiveLimit : collabRoster ? '계정 연결 필요' : '채널 확인 중';
+    const wait = manager.querySelector('#collab-wait-count');
+    wait.hidden = !waiting;
+    wait.textContent = '대기 ' + waiting;
+    collabSaved.replaceChildren(...savedRows);
+    collabParty.hidden = !collabSettings?.auto;
+    manager.querySelector('#collab-party-count').textContent = party.length ? party.length.toLocaleString('ko-KR') + '개' : '';
+    manager.querySelector('#collab-party-note').textContent = party.length ? '' :
+      (!collabRoster ? '파티 채널 확인 중' : collabRoster.partyKnown ? '추가할 파티 채널이 없어요.' : '파티 채널 정보를 아직 확인하지 못했어요.');
+    collabPartyList.replaceChildren(...party.slice(first, first + collabPartyPageSize).map((channel, index) =>
+      collabChannelRow(channel, null, '', ownId && firstPartySlot + first + index < collabLiveLimit ? '자동 추가' : '자동 추가 · 대기', firstPartySlot + first + index)));
+    collabPartyPages.hidden = totalPages === 1;
+    manager.querySelector('#collab-party-page').textContent = (collabPartyPage + 1) + ' / ' + totalPages;
+    collabPartyPrev.disabled = collabPartyPage === 0;
+    collabPartyNext.disabled = collabPartyPage === totalPages - 1;
+    if (focusedId) Array.from(collabChatEntry.querySelectorAll('input[data-color-id]')).find(input => input.dataset.colorId === focusedId)?.focus();
+    renderCollabResults();
+  }
+
+  function renderCollabResults() {
+    const manual = collabSettings?.manual ?? [];
+    const ownId = collabRoster?.own?.id;
+    const direct = new Set([ownId, ...manual.map(c => c.id)]);
+    const party = collabSettings?.auto ? (collabRoster?.party || []).filter(c => !direct.has(c.id)) : [];
+    const available = collabLiveLimit - direct.size;
+    collabResults.hidden = !collabMatches.length;
+    manager.querySelector('#collab-results-label').hidden = collabResults.hidden;
+    collabResults.replaceChildren(...collabMatches.map(channel => {
+      const already = manual.some(item => item.id === channel.id);
+      const own = channel.id === ownId;
+      const add = already || own ? null : () => {
+        void mutateCollab(current => {
+          if (current.manual.some(item => item.id === channel.id)) return null;
+          const guests = current.manual.filter(item => item.id !== ownId);
+          if (guests.length >= collabLiveLimit - 1) {
+            throw new Error(`내 채널을 포함해 최대 ${collabLiveLimit}개예요. 다른 채널을 빼면 추가할 수 있어요.`);
+          }
+          return { ...current, manual: [...guests, channel] };
+        }, '채널을 추가했어요.', collabQuery, collabSearchNote);
+      };
+      const row = collabChannelRow(channel, add, own ? '내 채널' : already ? '추가됨' : '＋ 추가');
+      const live = party.slice(0, available);
+      if (add && ownId && available > 0 && live.length === available && !live.some(c => c.id === channel.id)) {
+        const hint = document.createElement('small');
+        hint.className = 'collab-warn';
+        hint.textContent = '추가 시 ' + live.at(-1).name + ' 채널이 대기로 이동해요.';
+        row.querySelector('.collab-channel-meta').append(hint);
+      }
+      return row;
+    }));
+  }
+
+  for (const control of collabLayouts) {
+    control.addEventListener('click', () => mutateCollab(current => ({
+      ...current, layout: control.dataset.layout
+    }), '저장하면 채팅 창과 오버레이에 반영돼요.', control));
+  }
+
+  function renderCollabQuick() {
+    const layout = collabSettings?.layout || 'A';
+    for (const control of collabLayouts) {
+      control.disabled = !collabSettings || busy;
+      control.setAttribute('aria-pressed', String(layout === control.dataset.layout));
+    }
+    manager.querySelector('#collab-layout-hint').textContent = {
+      A: '모든 채널의 채팅을 시간순으로 모아 봐요.',
+      B: '내 채널은 위에 고정하고 상대 채팅은 아래에 모아요.',
+      C: '채널별로 나눠 봐요. 채널 이름을 누르면 확대돼요.'
+    }[layout];
+    collabAuto.checked = !!collabSettings?.auto;
+    collabAuto.disabled = !collabSettings || busy;
+    for (const input of [collabPlacement, collabLifetime, collabGlow]) {
+      input.disabled = !collabSettings || busy;
+    }
+    collabPlacement.disabled ||= layout === 'C';
+    collabPlacement.value = collabSettings?.labelPlacement ?? 'inline';
+    const lifetime = String(collabSettings?.lifetime ?? 120);
+    collabLifetime.querySelector('[data-custom]')?.remove();
+    if (!Array.from(collabLifetime.options).some(option => option.value === lifetime)) {
+      const option = new Option(lifetime + '초', lifetime);
+      option.dataset.custom = '';
+      collabLifetime.add(option);
+    }
+    collabLifetime.value = lifetime;
+    collabGlow.checked = collabSettings?.glow === true;
+    for (const key of ['box', 'whole']) {
+      const input = collabRange(key);
+      input.disabled = !collabSettings || busy;
+      if (!collabSettings || document.activeElement === input) continue;
+      input.value = collabSettings[key];
+      collabRange(key + '-value').textContent = input.value + '%';
+    }
+  }
+
+  async function loadCollabQuick() {
+    if (collabLoading || busy || !dialog.open || editing !== collabID) return;
+    collabLoading = true;
+    const version = collabReadVersion;
+    try {
+      if (!collabOriginal) {
+        const settings = await collabRequest('/collab-chat/settings');
+        if (version !== collabReadVersion) return;
+        collabOriginal = collabSettings = settings;
+        renderCollabQuick();
+        renderCollabChannels();
+      }
+      const roster = await collabRequest('/collab-chat/roster');
+      if (version !== collabReadVersion) return;
+      if (JSON.stringify(collabRoster) !== JSON.stringify(roster)) {
+        collabRoster = roster;
+        renderCollabChannels();
+      }
+      if (collabStatus.dataset.retry === 'true') collabNote('');
+    } catch (_) {
+      if (version === collabReadVersion) {
+        collabNote('채널 설정을 다시 불러오는 중이에요.', true);
+        collabStatus.dataset.retry = 'true';
+      }
+    } finally { if (version === collabReadVersion) collabLoading = false; }
+  }
+
+  function resetCollabDraft() {
+    ++collabReadVersion;
+    collabLoading = false;
+    collabOriginal = collabSettings = collabRoster = null;
+    collabPartyPage = 0;
+    showCollabSearch(false);
+    collabNote('');
+  }
+
+  function mutateCollab(updateSettings, message, restoreFocus = null, note = collabNote) {
+    if (busy || !collabSettings) return;
+    try {
+      const next = updateSettings(collabSettings);
+      if (!next) return;
+      collabSettings = next;
+      renderCollabQuick();
+      renderCollabChannels();
+      note(message);
+      const target = typeof restoreFocus === 'function' ? restoreFocus() : restoreFocus;
+      target?.focus();
+    } catch (error) { note(error.message, true); }
+  }
+
+  async function saveCollabDraft() {
+    if (!collabOriginal) return false;
+    const changed = Object.keys(collabSettings).filter(key =>
+      JSON.stringify(collabSettings[key]) !== JSON.stringify(collabOriginal[key]));
+    if (!changed.length) return false;
+    const current = await collabRequest('/collab-chat/settings');
+    for (const key of changed) {
+      if (JSON.stringify(current[key]) !== JSON.stringify(collabOriginal[key])
+          && JSON.stringify(current[key]) !== JSON.stringify(collabSettings[key])) {
+        throw new Error('다른 창에서 같은 설정을 바꿨어요. 취소하고 다시 열어 주세요.');
+      }
+      current[key] = collabSettings[key];
+    }
+    collabOriginal = collabSettings = await collabRequest('/collab-chat/settings', 'PUT', current);
+    return true;
+  }
+
+  for (const [input, field, read] of [
+    [collabPlacement, 'labelPlacement', input => input.value],
+    [collabLifetime, 'lifetime', input => Number(input.value)],
+    [collabGlow, 'glow', input => input.checked],
+  ]) {
+    input.addEventListener('change', () => {
+      const value = read(input);
+      void mutateCollab(current => ({ ...current, [field]:value }), '채팅 표시를 바꿨어요.', input);
+    });
+  }
+  collabAuto.addEventListener('change', () => {
+    const auto = collabAuto.checked;
+    void mutateCollab(current => ({ ...current, auto }), auto ? '파티원을 자동으로 추가해요.' : '파티원 자동 추가를 껐어요.', collabAuto);
+  });
+  for (const key of ['box', 'whole']) {
+    const input = collabRange(key);
+    input.addEventListener('input', () => { collabRange(key + '-value').textContent = input.value + '%'; });
+    input.addEventListener('change', () => {
+      const value = Number(input.value);
+      void mutateCollab(current => ({ ...current, [key]:value }), '투명도를 바꿨어요.', input);
+    });
+  }
+  async function searchCollabChannel() {
+    const query = collabQuery.value.trim();
+    if (!query || collabSearch.hidden) return;
+    const version = ++collabSearchVersion;
+    collabSubmit.disabled = true;
+    collabMatches = [];
+    renderCollabResults();
+    collabSearchNote('채널을 찾고 있어요.');
+    try {
+      const result = await collabRequest('/collab-chat/search?' + new URLSearchParams({q:query}));
+      if (version !== collabSearchVersion) return;
+      collabMatches = Array.isArray(result.channels) ? result.channels.slice(0,12) : [];
+      collabSearchNote(collabMatches.length ? '' : '채널을 찾지 못했어요. 치지직 링크나 채널 ID를 입력해 보세요.');
+    } catch (error) {
+      if (version === collabSearchVersion) collabSearchNote(error.message || '채널을 찾지 못했어요.', true);
+    } finally {
+      if (version === collabSearchVersion) {
+        collabSubmit.disabled = false;
+        renderCollabResults();
+      }
+    }
+  }
+  collabSubmit.addEventListener('click', searchCollabChannel);
+  collabQuery.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' || event.isComposing) return;
+    event.preventDefault();
+    void searchCollabChannel();
+  });
+  collabWindow.addEventListener('click', async () => {
+    collabWindow.disabled = true;
+    try {
+      const result = await collabRequest('/collab-chat-webview?view=window', 'POST');
+      collabNote(result.message || '합방 채팅을 새 창으로 열었어요.');
+    } catch (error) {
+      collabNote(error.message || '새 창을 열지 못했어요.', true);
+    } finally { collabWindow.disabled = false; }
+  });
   const reloadBtn = manager.querySelector('#overlay-reload');
   const addMenu = manager.querySelector('#overlay-add-menu');
   const addChzzkBtn = addMenu?.querySelector('[data-add-type="chzzk"]');
@@ -118,12 +542,12 @@
       });
       row.addEventListener('dragend', clearDrag);
       const isVisible = Boolean(running[layer.id]);
-      const typeKey = layer.id === 'chzzk' ? 'chzzk' : (layer.id === 'ad-hud' ? 'ad-hud' : 'browser');
+      const typeKey = layer.id === collabID ? 'collab-chat' : layer.id === 'chzzk' ? 'chzzk' : (layer.id === 'ad-hud' ? 'ad-hud' : 'browser');
       const typeBadge = document.createElement('span');
       typeBadge.className = 'source-type-badge';
       typeBadge.dataset.type = typeKey;
       typeBadge.setAttribute('aria-hidden', 'true');
-      typeBadge.innerHTML = typeKey === 'chzzk'
+      typeBadge.innerHTML = typeKey === 'collab-chat' ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M3 3h14v11H7l-4 4V3zm16 5h3v14l-5-4H9v-2h10z"/></svg>' : typeKey === 'chzzk'
         ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2Z"/></svg>'
         : typeKey === 'ad-hud'
           ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2Zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2Z"/></svg>'
@@ -133,7 +557,7 @@
       name.className = 'source-name';
       name.setAttribute('aria-pressed', String(layer.id === selected));
       name.addEventListener('dblclick', () => openEditor(name, layer));
-      name.title = layer.id === 'chzzk' ? '기본 치지직 채팅' : layer.id === 'ad-hud' ? '중간 광고 알림 (HUD)' : '브라우저 소스';
+      name.title = layer.id === collabID ? '합방 채팅 채널 관리' : layer.id === 'chzzk' ? '기본 치지직 채팅' : layer.id === 'ad-hud' ? '중간 광고 알림 (HUD)' : '브라우저 소스';
 
       const mainWrap = document.createElement('div');
       mainWrap.className = 'source-main';
@@ -512,6 +936,8 @@
     const hasChzzk = layers.some(layer => layer.id === 'chzzk');
     if (addChzzkBtn) addChzzkBtn.disabled = hasChzzk;
     if (addChzzkPill) addChzzkPill.hidden = !hasChzzk;
+    collabAdd.disabled = layers.some(layer => layer.id === collabID);
+    manager.querySelector('#add-collab-pill').hidden = !collabAdd.disabled;
     const hasAdHud = layers.some(layer => layer.id === 'ad-hud');
     if (addAdHudBtn) addAdHudBtn.disabled = hasAdHud;
     if (addAdHudPill) addAdHudPill.hidden = !hasAdHud;
@@ -591,6 +1017,7 @@
 
   function openEditor(trigger, layer, addType = null) {
     if (busy) return;
+    resetCollabDraft();
     closeAddMenu();
     closeEditor();
     editing = layer?.id ?? null;
@@ -599,11 +1026,18 @@
     const targetId = layer?.id ?? pendingNewId;
     const isChzzk = targetId === 'chzzk';
     const isAdHud = targetId === 'ad-hud';
+    const isCollab = targetId === collabID;
+    collabChatEntry.hidden = collabStatus.hidden = !isCollab;
+    for (const tab of sections) {
+      const id = tab.dataset.section;
+      if (id === 'editor-basic') tab.textContent = isCollab ? '채널' : '기본';
+      else tab.hidden = (id === 'collab-display') !== isCollab;
+    }
     for (const el of nonAdHudFields) el.hidden = isAdHud;
-    if (urlField) urlField.hidden = isChzzk || isAdHud;
+    if (urlField) urlField.hidden = isChzzk || isAdHud || isCollab;
     if (adHudFields) adHudFields.hidden = !isAdHud;
     editor.elements.backgroundColor.value = layer?.backgroundColor ?? "#141517";
-    previewOriginal = layer ? {
+    previewOriginal = layer && !isCollab ? {
       donationBackgroundOpacity: layer.donationBackgroundOpacity ?? 100,
       backgroundColor: layer.backgroundColor ?? "#141517",
       id: layer.id,
@@ -615,8 +1049,8 @@
     editorTitle.textContent = layer ? '소스 수정' : '소스 추가';
     editorStatus.hidden = true;
     editor.elements.name.value = layer?.name ?? (pendingNewId === 'chzzk' ? '치지직 채팅' : pendingNewId === 'ad-hud' ? '중간 광고 알림' : '');
-    editor.elements.url.required = !isChzzk && !isAdHud;
-    editor.elements.url.value = (isChzzk || isAdHud) ? '' : (layer?.url ?? '');
+    editor.elements.url.required = !isChzzk && !isAdHud && !isCollab;
+    editor.elements.url.value = (isChzzk || isAdHud || isCollab) ? '' : (layer?.url ?? '');
     editor.elements.url.placeholder = 'https://example.com/widget';
     if (isAdHud) {
       setHudPositionUI(layer?.hudPosition ?? 'top-center');
@@ -676,7 +1110,12 @@
     trigger.setAttribute('aria-expanded', 'true');
     dialog.removeAttribute('style');
     dialog.showModal();
-    editor.elements.name.focus({ preventScroll: true });
+    if (isCollab) {
+      renderCollabQuick();
+      renderCollabChannels();
+      void loadCollabQuick();
+      sections[0].focus({ preventScroll:true });
+    } else editor.elements.name.focus({ preventScroll:true });
   }
 
   function closeEditor() {
@@ -686,6 +1125,10 @@
 
   function resetEditor() {
     if (dialog.open) return;
+    if (editing === collabID) {
+      resetCollabDraft();
+      collabChatEntry.hidden = collabStatus.hidden = true;
+    }
     if (previewOriginal) {
       if (previewOriginal.id === 'ad-hud') {
         request('/action', 'POST', {
@@ -731,6 +1174,16 @@
     if (addMenu.hidden) openAddMenu();
     else closeAddMenu();
   });
+  collabAdd.addEventListener('click', () => perform(async () => {
+    closeAddMenu();
+    if (!layers.some(layer => layer.id === collabID)) {
+      await save([...layers, {id:collabID, name:'합방 채팅', url:'', windowOpacity:100, backgroundOpacity:0, chatScale:100, excludeFromCapture:true}]);
+    }
+    select(collabID);
+    await request('/action', 'POST', {id:collabID, action:'show'});
+    await refreshUntilChanged(collabID, true);
+    if (running[collabID]) announce('합방 채팅을 열었어요.');
+  }));
   addChzzkBtn?.addEventListener('click', () => openEditor(addBtn, null, 'chzzk'));
   addAdHudBtn?.addEventListener('click', () => openEditor(addBtn, null, 'ad-hud'));
   addBrowserBtn?.addEventListener('click', () => openEditor(addBtn, null, 'browser'));
@@ -766,6 +1219,28 @@
     event.preventDefault();
     editorStatus.hidden = true;
     perform(async () => {
+      if (editing === collabID) {
+        // Only the common name/capture and the two collaboration panes apply.
+        const before = layers.find(layer => layer.id === collabID);
+        if (!before) throw new Error('합방 채팅 소스를 찾지 못했어요.');
+        const name = editor.elements.name.value.trim();
+        if (!name) throw new Error('이름을 입력해 주세요.');
+        const excludeFromCapture = editor.elements.excludeFromCapture.disabled
+          ? editingLayerExclude : editor.elements.excludeFromCapture.checked;
+        const updatedChat = await saveCollabDraft();
+        if (name !== before.name || excludeFromCapture !== editingLayerExclude) {
+          try {
+            await save(layers.map(layer => layer.id === collabID ? { ...layer, name, excludeFromCapture } : layer),
+              excludeFromCapture !== editingLayerExclude ? collabID : '');
+          } catch (error) {
+            if (!updatedChat) throw error;
+            throw new Error('채팅 설정은 저장했지만 소스 이름·캡처 설정을 저장하지 못했어요. 다시 저장해 주세요.');
+          }
+        }
+        dialog.close();
+        announce('합방 채팅 설정을 저장했어요.');
+        return;
+      }
       const values = Object.fromEntries(new FormData(editor));
       const targetId = editing ?? pendingNewId;
       const isChzzk = targetId === 'chzzk';
@@ -820,7 +1295,7 @@
       openEditor(addBtn, layer || null, view.addType || (view.editing ? null : 'browser'));
     } else if (!view.open && dialog.open) closeEditor();
     if (view.open && !editorNav.hidden && [...sections].some(button =>
-      button.dataset.section === view.section && button.getAttribute('aria-pressed') !== 'true')) {
+      !button.hidden && button.dataset.section === view.section && button.getAttribute('aria-pressed') !== 'true')) {
       selectSection(view.section);
     }
     selectCssTab(view.cssTab);
@@ -835,5 +1310,8 @@
       refresh().catch(() => {});
     }
   }, 1200);
+  setInterval(() => {
+    if (!document.hidden && (!urlsPanel || urlsPanel.classList.contains('open')) && manager.getClientRects().length) void loadCollabQuick();
+  }, 6000);
 })();
 

@@ -50,6 +50,10 @@
           <span>💬 치지직 채팅 (내 채널)</span>
           <span class="added-pill" id="add-chzzk-pill" hidden>추가됨</span>
         </button>
+        <button type="button" role="menuitem" data-add-type="collab-chat">
+          <span>💬 합방 채팅</span>
+          <span class="added-pill" id="add-collab-pill" hidden>추가됨</span>
+        </button>
         <button type="button" role="menuitem" data-add-type="ad-hud">
           <span>📢 중간 광고 알림 (HUD)</span>
           <span class="added-pill" id="add-ad-hud-pill" hidden>추가됨</span>
@@ -66,6 +70,7 @@
       <h2 id="editor-title">소스 설정</h2>
       <div class="editor-nav" role="group" aria-label="소스 설정 항목">
         <button type="button" data-section="editor-basic" aria-pressed="true">기본</button>
+        <button type="button" data-section="collab-display" aria-pressed="false" hidden>채팅 표시</button>
         <button type="button" data-section="appearance-settings" aria-pressed="false">외형</button>
         <button type="button" data-section="custom-css" aria-pressed="false">CSS</button>
       </div>
@@ -88,6 +93,47 @@
           </label>
         </div>
         <p class="capture-help" id="layer-capture-help" hidden>캡처에서 전체 숨김 중</p>
+        <section class="collab-quick" id="collab-chat-entry" aria-labelledby="collab-title" hidden>
+          <div class="collab-quick-head">
+            <h3 id="collab-title">모아보는 채널</h3>
+            <button type="button" id="collab-window">채팅 새 창 ↗</button>
+          </div>
+          <div class="collab-channels">
+            <div class="collab-summary"><strong id="collab-active-count">채널 확인 중</strong><span id="collab-wait-count" hidden></span></div>
+            <p id="collab-receive-limit">내 채널과 직접 추가한 채널을 먼저 받아요.</p>
+            <div class="collab-roster-tools">
+              <label class="collab-auto"><input id="collab-auto" type="checkbox" disabled> 파티원 자동 추가</label>
+              <button type="button" id="collab-search-toggle" aria-expanded="false" aria-controls="collab-search">＋ 채널 추가</button>
+            </div>
+            <div id="collab-search" class="collab-search" hidden>
+              <div role="search" aria-label="채널 찾기">
+                <label for="collab-query">채널 이름, 링크 또는 채널 ID</label>
+                <div class="collab-search-row">
+                  <div class="collab-query-field">
+                    <input id="collab-query" type="search" maxlength="180" placeholder="치지직 채널·방송 링크도 가능해요" autocomplete="off">
+                    <button type="button" id="collab-clear" aria-label="검색어 지우기" title="검색어 지우기" hidden>×</button>
+                  </div>
+                  <button id="collab-submit" type="button">찾기</button>
+                </div>
+              </div>
+              <p id="collab-search-status" role="status"></p>
+              <h4 id="collab-results-label" hidden>검색 결과</h4>
+              <ul id="collab-results" aria-labelledby="collab-results-label" hidden></ul>
+            </div>
+            <p id="collab-color-hint">색상 칸을 눌러 채널 색을 변경하세요.</p>
+            <ul id="collab-saved" aria-label="내 채널 및 직접 추가한 채널" aria-describedby="collab-color-hint"></ul>
+            <div id="collab-party" hidden>
+              <h4 id="collab-party-title">파티 채널 <span id="collab-party-count"></span></h4>
+              <p id="collab-party-note"></p>
+              <ul id="collab-party-list" aria-labelledby="collab-party-title"></ul>
+              <nav id="collab-party-pages" aria-label="파티 채널 페이지" hidden>
+                <button id="collab-party-previous" type="button">이전</button>
+                <span id="collab-party-page" role="status"></span>
+                <button id="collab-party-next" type="button">다음</button>
+              </nav>
+            </div>
+          </div>
+        </section>
         <div id="ad-hud-fields" class="ad-hud-fields" hidden>
           <div class="hud-section">
             <div class="hud-row-head">
@@ -144,6 +190,43 @@
           </div>
         </div>
       </div>
+      <section class="collab-quick" id="collab-display" hidden aria-labelledby="collab-display-title">
+        <h3 id="collab-display-title">표시 모드</h3>
+        <div class="collab-layouts" role="group" aria-labelledby="collab-display-title">
+          <button type="button" data-layout="A" disabled><i></i>A 시간순 통합</button>
+          <button type="button" data-layout="B" disabled><i></i>B 내 채널 고정</button>
+          <button type="button" data-layout="C" disabled><i></i>C 채널별 분할</button>
+        </div>
+        <p id="collab-layout-hint"></p>
+        <h4>메시지</h4>
+        <label class="collab-setting" for="collab-label-placement">채널 이름 위치
+          <select id="collab-label-placement" disabled>
+            <option value="hidden">숨기기</option>
+            <option value="inline" selected>닉네임 옆</option>
+            <option value="above">닉네임 위</option>
+          </select>
+        </label>
+        <label class="collab-setting" for="collab-lifetime">메시지 표시 시간
+          <select id="collab-lifetime" disabled>
+            <option value="5">5초</option>
+            <option value="15">15초</option>
+            <option value="30">30초</option>
+            <option value="60">1분</option>
+            <option value="120" selected>2분</option>
+            <option value="300">5분</option>
+            <option value="600">10분</option>
+            <option value="0">시간 제한 없음</option>
+          </select>
+        </label>
+        <label class="collab-check"><input id="collab-glow" type="checkbox" aria-describedby="collab-glow-hint" disabled> 새 메시지 테두리 강조</label>
+        <p id="collab-glow-hint">채팅이 빠른 방송에서는 테두리 강조를 끄는 게 좋아요.</p>
+        <h4>배경 투명도</h4>
+        <p id="collab-opacity-hint">0%는 불투명, 100%는 투명해요.</p>
+        <label class="collab-range" for="collab-box">메시지 <output id="collab-box-value">18%</output>
+          <input id="collab-box" type="range" min="0" max="100" value="18" aria-describedby="collab-opacity-hint" disabled></label>
+        <label class="collab-range" for="collab-whole">채팅 창 <output id="collab-whole-value">100%</output>
+          <input id="collab-whole" type="range" min="0" max="100" value="100" aria-describedby="collab-opacity-hint" disabled></label>
+      </section>
       <details class="custom-css non-ad-hud-field" id="custom-css">
         <summary>커스텀 CSS</summary>
         <div class="css-mode-tabs" role="tablist" aria-label="모드별 커스텀 CSS">
@@ -172,6 +255,7 @@
           <input name="backgroundOpacity" id="background-opacity" type="range" min="0" max="100" value="0">
         </div>
       </details>
+      <p id="collab-status" role="status" hidden></p>
       <p id="editor-status" role="status" hidden></p>
       <div class="actions"><button type="button" id="cancel">취소</button><button class="primary" type="submit">저장</button></div>
     </form>

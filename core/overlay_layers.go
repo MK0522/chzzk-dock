@@ -61,6 +61,11 @@ type OverlayLayer struct {
 	Alerts                    *AdHudAlerts `json:"alerts,omitempty"`
 }
 
+// RequiresChatChannel identifies built-in sources whose URL follows the dock account.
+func (layer OverlayLayer) RequiresChatChannel() bool {
+	return layer.URL == "" && (layer.ID == "chzzk" || layer.ID == "collab-chat")
+}
+
 func (layer OverlayLayer) IsAdHud() bool {
 	return layer.ID == "ad-hud"
 }
@@ -413,7 +418,10 @@ func SaveOverlayLayers(layers []OverlayLayer) error {
 			}
 		}
 		seen[layer.ID] = true
-		if (layer.ID == "chzzk" || layer.ID == "ad-hud") && layer.URL == "" {
+		if layer.ID == "collab-chat" && layer.URL != "" {
+			return OverlayValidationError{Msg: "합방 채팅은 외부 URL을 지정할 수 없습니다."}
+		}
+		if layer.RequiresChatChannel() || (layer.ID == "ad-hud" && layer.URL == "") {
 			continue
 		}
 		if _, ok := overlayURL(layer.URL); !ok || len(layer.URL) > 4096 {
@@ -663,8 +671,8 @@ func RunOverlayLayerWithOptions(channelID, id string, previewOnly bool) error {
 			RunToolWebview(cfg)
 			return nil
 		}
-		if layer.ID == "chzzk" && layer.URL == "" {
-			if channelID == "" {
+		if layer.RequiresChatChannel() {
+			if channelID == "" || (layer.ID == "collab-chat" && !publicCollabSource("https://chzzk.naver.com/live/"+channelID+"/chat")) {
 				return errors.New("치지직 채널을 선택해 주세요.")
 			}
 			runChatWebview(channelID, true, layer)
