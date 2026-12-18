@@ -404,7 +404,7 @@ func deckOverlay(ctx context.Context, c core.DeckCommand, cid string) string {
 		}
 		show := !layer.Enabled && !core.OverlayLayerOpen(layer.ID)
 		channel := ""
-		if show && layer.ID == "chzzk" && layer.URL == "" {
+		if show && layer.RequiresChatChannel() {
 			if cid == "" {
 				overlayChanges.Unlock()
 				return "login_required"
