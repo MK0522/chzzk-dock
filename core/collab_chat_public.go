@@ -64,7 +64,7 @@ func fetchPublicCollabView(ctx context.Context, layout string) []byte {
 
 const (
 	collabPerChannel     = 300
-	collabShownEach      = 250
+	collabHistoryBudget  = collabMaxChannels * collabPerChannel
 	collabMaxChannels    = 200
 	collabMaxConfigBytes = 256 << 10
 	collabMaxBatch       = 64
@@ -77,20 +77,22 @@ var collabNicknameColor = regexp.MustCompile(`^(?:rgba?\([\d\s.,/%]+\))?$`)
 // publicCollabBuffer belongs to one Windows reader window and is accessed serially
 // on its UI thread. It has no disk, logging, network, or global chat state.
 type publicCollabBuffer struct {
-	owner        string
-	page         string
-	revision     uint64
-	pageToken    string
-	lifetime     time.Duration
-	lastID       uint64
-	all          list.List // chronological display order
-	painted      list.List // first render order; queued rows have no expiry yet
-	held         int       // paused arrivals still waiting for their first render
-	rooms        map[string]*list.List
-	byID         map[uint64]*publicCollabEntry
-	display      map[uint64]publicCollabRow
-	firstVisible *list.Element
-	before       map[uint64]publicCollabRow // pre-batch visibility; zero ID means absent
+	owner     string
+	page      string
+	revision  uint64
+	pageToken string
+	lifetime  time.Duration
+	lastID    uint64
+	all       list.List // chronological display order
+	painted   list.List // first render order; queued rows have no expiry yet
+	rooms     map[string]*collabRoom
+	byID      map[uint64]*publicCollabEntry
+	before    map[uint64]publicCollabRow // pre-batch visibility; zero ID means absent
+}
+
+// Keep the initial snapshot separate from the rolling live/paused limit.
+type collabRoom struct {
+	history, live list.List
 }
 
 type publicCollabRow struct {
@@ -107,10 +109,10 @@ type publicCollabRow struct {
 type publicCollabEntry struct {
 	publicCollabRow
 	shownAt time.Time
-	held    bool
 	receipt *list.Element
 	order   *list.Element
 	room    *list.Element
+	queue   *list.List
 }
 
 type publicCollabEvent struct {
@@ -175,21 +177,21 @@ func (b *publicCollabBuffer) configure(now time.Time, page string, raw []byte) (
 		// cannot be replayed into a new account with an overlapping guest channel.
 		revision := b.revision + 1
 		*b = publicCollabBuffer{page: page, owner: owner, revision: revision, pageToken: page + "-" + strconv.FormatUint(revision, 10),
-			rooms: make(map[string]*list.List), byID: make(map[uint64]*publicCollabEntry)}
+			rooms: make(map[string]*collabRoom), byID: make(map[uint64]*publicCollabEntry)}
 	}
 	b.lifetime = life
 	for id, room := range b.rooms {
 		if !roomIDs[id] {
-			for room.Len() > 0 {
-				b.drop(room.Front().Value.(*publicCollabEntry))
-			}
+			b.trimRoom(&room.history, 0)
+			b.trimRoom(&room.live, 0)
 			delete(b.rooms, id)
 		}
 	}
 	for id := range roomIDs {
 		if b.rooms[id] == nil {
-			b.rooms[id] = new(list.List)
+			b.rooms[id] = new(collabRoom)
 		}
+		b.trimRoom(&b.rooms[id].history, collabHistoryBudget/len(roomIDs))
 	}
 	b.trimExpired(now)
 	var output map[string]json.RawMessage
@@ -215,8 +217,8 @@ func (b *publicCollabBuffer) accept(now time.Time, page, raw string) publicColla
 	}
 	b.trimExpired(now)
 	for _, event := range batch.Events {
-		q := b.rooms[event.Channel]
-		if q == nil || event.ID == 0 || event.ID > (1<<53-1) {
+		room := b.rooms[event.Channel]
+		if room == nil || event.ID == 0 || event.ID > (1<<53-1) {
 			continue
 		}
 		entry := b.byID[event.ID]
@@ -225,14 +227,8 @@ func (b *publicCollabBuffer) accept(now time.Time, page, raw string) publicColla
 		}
 		if event.Painted {
 			if entry != nil && entry.receipt == nil {
-				if _, visible := b.display[entry.ID]; visible {
-					entry.shownAt = now
-					entry.receipt = b.painted.PushBack(entry)
-					if entry.held {
-						entry.held = false
-						b.held--
-					}
-				}
+				entry.shownAt = now
+				entry.receipt = b.painted.PushBack(entry)
 			}
 			continue
 		}
@@ -255,10 +251,7 @@ func (b *publicCollabBuffer) accept(now time.Time, page, raw string) publicColla
 			// Official moderation can replace a row, but it is still the same
 			// original arrival and that never refreshes its retention timer.
 			row.History, row.SentAt, row.OrderAt = entry.History, entry.SentAt, entry.OrderAt
-			if _, visible := b.display[row.ID]; visible {
-				b.track(row.ID)
-				b.display[row.ID] = row
-			}
+			b.track(row.ID)
 			entry.publicCollabRow = row
 			continue
 		}
@@ -281,19 +274,16 @@ func (b *publicCollabBuffer) accept(now time.Time, page, raw string) publicColla
 		if row.OrderAt == 0 && !row.History {
 			row.OrderAt = now.UnixMilli()
 		}
-		entry = &publicCollabEntry{publicCollabRow: row, held: event.Held}
-		if entry.held {
-			b.held++
+		q, limit := &room.live, collabPerChannel
+		if row.History && !event.Held {
+			q, limit = &room.history, collabHistoryBudget/len(b.rooms)
 		}
+		b.track(row.ID)
+		entry = &publicCollabEntry{publicCollabRow: row, queue: q}
 		entry.order = insertCollabOrdered(&b.all, entry)
-		if b.firstVisible == nil || collabRowOlder(b.firstVisible.Value.(*publicCollabEntry).publicCollabRow, row) {
-			b.show(entry.order)
-		}
 		entry.room = insertCollabOrdered(q, entry)
 		b.byID[row.ID] = entry
-		if q.Len() > collabPerChannel {
-			b.drop(q.Front().Value.(*publicCollabEntry))
-		}
+		b.trimRoom(q, limit)
 	}
 	return b.project(false)
 }
@@ -309,23 +299,20 @@ func insertCollabOrdered(l *list.List, row *publicCollabEntry) *list.Element {
 	return l.PushFront(row)
 }
 
+func (b *publicCollabBuffer) trimRoom(q *list.List, limit int) {
+	for q.Len() > limit {
+		b.drop(q.Front().Value.(*publicCollabEntry))
+	}
+}
+
 func (b *publicCollabBuffer) drop(e *publicCollabEntry) {
 	if e.receipt != nil {
 		b.painted.Remove(e.receipt)
 	}
-	if e.held {
-		b.held--
-	}
+	b.track(e.ID)
 	delete(b.byID, e.ID)
-	if _, visible := b.display[e.ID]; visible {
-		b.track(e.ID)
-		if b.firstVisible == e.order {
-			b.firstVisible = e.order.Next()
-		}
-		delete(b.display, e.ID)
-	}
 	b.all.Remove(e.order)
-	b.rooms[e.Channel].Remove(e.room)
+	e.queue.Remove(e.room)
 }
 
 func (b *publicCollabBuffer) trimExpired(now time.Time) bool {
@@ -359,49 +346,25 @@ func (b *publicCollabBuffer) track(id uint64) {
 		b.before = make(map[uint64]publicCollabRow)
 	}
 	if _, exists := b.before[id]; !exists {
-		b.before[id] = b.display[id]
-	}
-}
-
-func (b *publicCollabBuffer) show(el *list.Element) {
-	row := el.Value.(*publicCollabEntry).publicCollabRow
-	b.track(row.ID)
-	if b.display == nil {
-		b.display = make(map[uint64]publicCollabRow)
-	}
-	b.display[row.ID] = row
-	if b.firstVisible == nil || collabRowOlder(row, b.firstVisible.Value.(*publicCollabEntry).publicCollabRow) {
-		b.firstVisible = el
-	}
-}
-
-// The visible set is the newest contiguous suffix in chronological order.
-// Rebalance its boundary only, not all 50,000 retained visible records on every batch.
-func (b *publicCollabBuffer) project(reset bool) publicCollabDelta {
-	// Keep queued messages available through resume, still bounded by each room’s 300 entries.
-	limit := min(len(b.rooms)*collabShownEach+b.held, b.all.Len())
-	for len(b.display) > limit {
-		e := b.firstVisible
-		row := e.Value.(*publicCollabEntry)
-		b.track(row.ID)
-		delete(b.display, row.ID)
-		b.firstVisible = e.Next()
-	}
-	for len(b.display) < limit {
-		e := b.all.Back()
-		if b.firstVisible != nil {
-			e = b.firstVisible.Prev()
+		var previous publicCollabRow
+		if entry := b.byID[id]; entry != nil {
+			previous = entry.publicCollabRow
 		}
-		b.show(e)
+		b.before[id] = previous
 	}
+}
+
+// The reader paginates locally. Send every retained row, but only once per change.
+func (b *publicCollabBuffer) project(reset bool) publicCollabDelta {
 	d := publicCollabDelta{Page: b.pageToken, Reset: reset}
 	if reset {
-		for e := b.firstVisible; e != nil; e = e.Next() {
+		for e := b.all.Front(); e != nil; e = e.Next() {
 			d.Rows = append(d.Rows, e.Value.(*publicCollabEntry).publicCollabRow)
 		}
 	} else {
 		for id, old := range b.before {
-			if row, visible := b.display[id]; visible {
+			if entry := b.byID[id]; entry != nil {
+				row := entry.publicCollabRow
 				if row != old {
 					d.Rows = append(d.Rows, row)
 				}

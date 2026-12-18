@@ -126,6 +126,7 @@ button:hover,.bar>button{background:#2b2e33}button[aria-pressed=true]{background
     back.onclick=()=>{selected='';menu(null);render(true)};
     function openChat(id){
       if(readOnly()||!rooms.has(id))return;
+      restoreLog(rooms.get(id));
       selected=id;menu(null);pumpRooms();render();
     }
     write.onclick=()=>openChat(filter||ownId);
@@ -618,7 +619,10 @@ button:hover,.bar>button{background:#2b2e33}button[aria-pressed=true]{background
         const time=initial?messageTime(node):undefined;
         observeRow(room,node,initial&&!time,time);
       }
-      for(const room of initialCounts.keys())room.awaitingInitial=false;
+      for(const room of initialCounts.keys()){
+        room.awaitingInitial=false;
+        expandLog(room);
+      }
     }
     const chatObserver=new MutationObserver(consume);
     function rebind(){
@@ -647,21 +651,39 @@ button:hover,.bar>button{background:#2b2e33}button[aria-pressed=true]{background
       });
       r.logWatch.observe(d,{childList:true,subtree:true,attributes:true,attributeFilter:['role']});
     }
+    // The public log virtualizes rows to its viewport. Expand only the
+    // parked source, never the reader or the user's active input window.
+    function restoreLog(r){
+      clearTimeout(r.restoreTimer);
+      r.historyStyle?.remove();
+      r.historyStyle=null;
+      r.log?.removeAttribute('data-dock-history');
+    }
+    function expandLog(r){
+      if(selected===r.id)return;
+      const doc=r.log.ownerDocument;
+      const style=r.historyStyle=doc.createElement('style');
+      style.textContent='[data-dock-history]{height:32768px!important;min-height:32768px!important}';
+      doc.head.append(style);
+      r.log.setAttribute('data-dock-history','');
+      r.restoreTimer=setTimeout(()=>restoreLog(r),1500);
+    }
     function attach(r){
       const d=currentDocument(r);
       watchLog(r,d);
       const log=d?.querySelector('[role="log"]')||null;
       const previous=r.log;
       if(log===r.log)return;
+      restoreLog(r);
       if(r.log){consume(chatObserver.takeRecords());logs.delete(r.log);}
       r.log=log;
       if(log){
         logs.set(log,r);
         r.connectedAt=Date.now();r.historyAnchor=undefined;
         // Snapshot the same public rows the viewer can see, in their DOM order.
-        // Only the tail can be retained. Subsequent mutations reuse these node IDs.
-        const initial=Array.from(log.querySelectorAll(selector)).slice(-300);
+        const initial=log.querySelectorAll(selector);
         r.awaitingInitial=initial.length===0;
+        if(initial.length)expandLog(r);
         // Keep every valid timestamp even when adjacent rows lack one or arrive out of order.
         for(const node of initial)observeRow(r,node,true);
       }
@@ -708,7 +730,7 @@ button:hover,.bar>button{background:#2b2e33}button[aria-pressed=true]{background
         ownId=nextOwn;selected='';filter='';paused=false;chatObserver.takeRecords();pending=[];
         clearFeed();
         for(const r of rooms.values()){
-          watchLog(r,null);r.checkAt=0;
+          restoreLog(r);watchLog(r,null);r.checkAt=0;
           r.byNode=new WeakMap();r.seen=new WeakSet();
           if(r.log){logs.delete(r.log);r.log=null;} // Reattach only after matching the new room list.
         }
@@ -731,7 +753,7 @@ button:hover,.bar>button{background:#2b2e33}button[aria-pressed=true]{background
       if(rooms.size>wanted.size)discardRoomsExcept(wanted);
       for(const [id,r] of rooms)if(!wanted.has(id)){
         if(r.log){logs.delete(r.log);r.log=null;needsRebind=true;}
-        watchLog(r,null);
+        restoreLog(r);watchLog(r,null);
         if(r.frame){r.frame.onload=null;r.frame.remove();}rooms.delete(id);
       }
       if(needsRebind)rebind();
