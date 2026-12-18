@@ -735,6 +735,12 @@ public:
                 if (!wasConnected)
                     retry = 250;
                 wasConnected = true;
+            } else if (check.wrongLogon) {
+                message = QStringLiteral("치지직 독의 실행 권한을 확인해 주세요.\n같은 Windows 계정에서 치지직 독을 일반 권한으로 다시 실행하세요.");
+            } else if (canOpen && qstrcmp(launch.code, "desktop-unavailable") == 0) {
+                message = launch.message;
+            } else if (check.invalidLink) {
+                message = QStringLiteral("연결된 앱을 찾을 수 없어요.\n치지직 독을 직접 열고 설정 → 일반에서 OBS를 다시 연결하세요.");
             } else if (canOpen) {
                 message = qstrcmp(launch.code, "launch-failed") == 0
                     ? QStringLiteral("치지직 독을 열지 못했어요\n다시 시도하거나 앱을 직접 실행하세요.")

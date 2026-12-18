@@ -2249,7 +2249,9 @@
             variant: 'obs-connect',
             title: upgrade ? 'OBS 연결 파일을 업데이트할까요?' : 'OBS 연결 파일을 추가할까요?',
             icon: '',
-            message: '먼저 OBS를 닫아 주세요. 다음부터 OBS를 켜면 치지직 독이 함께 열려요.',
+            message: upgrade
+              ? '먼저 OBS를 닫아 주세요. 업데이트 후에도 기존 자동 시작 설정은 유지돼요.'
+              : '먼저 OBS를 닫아 주세요. 다음부터 OBS를 켜면 치지직 독이 함께 열려요.',
             submessage: needsApproval ? 'Windows 관리자 승인 전 앱 경로를 확인하세요. 다르거나 확실하지 않으면 취소하세요.' : '',
             html: `
               <details>
