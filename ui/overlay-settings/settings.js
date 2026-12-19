@@ -463,6 +463,9 @@
   let editorTrigger = null;
   const modeTabs = Array.from(document.querySelectorAll('.mode-tabs [data-mode]'));
   let layers = [];
+  let layersRevision = '';
+  let overlayReadID = 0;
+  let overlayPollBusy = false;
   let globalMode = 0;
   let modeSaveGeneration = 0;
   let running = {};
@@ -473,11 +476,11 @@
   let editingLayerExclude = true;
   let selected = null;
   let busy = false;
-  let previewQueue = Promise.resolve();
-  let previewPendingValues = null;
+  let previewInFlight = null;
+  let previewPending = null;
+  let previewRollback = null;
   let previewThrottleTimer = null;
-  let previewOriginal = null;
-  let hudConfigThrottleTimer = null;
+  let previewSession = null;
   let draggedId = null;
 
   function announce(message, error = false) {
@@ -686,28 +689,60 @@
       }
     });
   }
-  function flushPreview() {
-    if (previewThrottleTimer) {
-      clearTimeout(previewThrottleTimer);
-      previewThrottleTimer = null;
-    }
-    if (!previewPendingValues) return previewQueue;
-    const values = previewPendingValues;
-    previewPendingValues = null;
-    previewQueue = previewQueue.catch(() => {}).then(() => request('/action', 'POST', { action: 'preview', ...values }));
-    previewQueue.catch(error => { editorStatus.textContent = error.message; editorStatus.hidden = false; });
-    return previewQueue;
+  function startPreview() {
+    if (previewInFlight) return previewInFlight;
+    const job = previewRollback || previewPending;
+    if (!job) return null;
+    if (previewRollback) previewRollback = null;
+    else previewPending = null;
+    if (job.session) job.session.sent = true;
+    previewInFlight = request('/action', 'POST', { action: 'preview', ...job.values })
+      .catch(error => {
+        if (job.session && job.session === previewSession) {
+          editorStatus.textContent = error.message;
+          editorStatus.hidden = false;
+        }
+      }).finally(() => { previewInFlight = null; schedulePreview(); });
+    return previewInFlight;
   }
 
-  function queuePreview(values) {
-    previewPendingValues = values;
-    if (!previewThrottleTimer) {
-      previewThrottleTimer = setTimeout(() => {
-        previewThrottleTimer = null;
-        flushPreview();
-      }, 60);
+  function schedulePreview() {
+    if (previewInFlight || previewThrottleTimer || (!previewRollback && !previewPending)) return;
+    previewThrottleTimer = setTimeout(() => { previewThrottleTimer = null; startPreview(); }, 60);
+  }
+
+  async function flushPreview() {
+    // The saved settings are authoritative. No old preview or rollback may arrive after PUT.
+    for (;;) {
+      clearTimeout(previewThrottleTimer);
+      previewThrottleTimer = null;
+      const active = startPreview();
+      if (!active) return;
+      await active;
     }
-    return previewQueue;
+  }
+
+  function queuePreview(values, immediate = false) {
+    if (!previewSession || busy) return;
+    previewPending = { session: previewSession, values };
+    if (immediate) {
+      clearTimeout(previewThrottleTimer);
+      previewThrottleTimer = null;
+      startPreview();
+    } else schedulePreview();
+  }
+
+  function restorePreview() {
+    const session = previewSession;
+    previewSession = null;
+    if (previewPending?.session === session) previewPending = null;
+    // A later edit may coalesce its own inputs, but cannot replace this restore.
+    if (session?.sent && session.original) {
+      const original = session.original;
+      const values = original.id === 'ad-hud' ? hudAppearance(original) : original;
+      previewRollback = { values };
+      startPreview();
+    }
   }
   document.querySelector('#remove').addEventListener('click', async () => {
     const id = selected;
@@ -918,28 +953,36 @@
   }
 
   function update(data) {
+    const first = !layersRevision;
+    const newLayers = Array.isArray(data.layers) && (first || data.revision !== layersRevision);
+    const nextRunning = data.running ?? {};
+    const runtimeChanged = Object.keys(nextRunning).length !== Object.keys(running).length
+      || Object.keys(nextRunning).some(id => nextRunning[id] !== running[id]);
     const nextGlobal = data.excludeFromCapture ?? true;
     const nextSupported = data.captureExcludeSupported ?? true;
-    const changed = JSON.stringify([layers, running, globalCaptureExclude, captureExcludeSupported])
-      !== JSON.stringify([data.layers, data.running, nextGlobal, nextSupported]);
-    layers = data.layers;
-    running = data.running;
+    const captureChanged = nextGlobal !== globalCaptureExclude || nextSupported !== captureExcludeSupported;
+    if (newLayers) {
+      layers = data.layers;
+      layersRevision = data.revision || '';
+    }
+    running = nextRunning;
     globalCaptureExclude = nextGlobal;
     captureExcludeSupported = nextSupported;
-    highlightMode(data.mode);
-    syncGlobalCaptureUI();
-    if (changed) render();
+    if (first || data.mode !== globalMode) highlightMode(data.mode);
+    if (first || captureChanged) syncGlobalCaptureUI();
+    if (newLayers || runtimeChanged || captureChanged) render();
   }
 
-  async function refresh() {
+  async function refresh(delta = false) {
     const generation = modeSaveGeneration;
-    const data = await request();
-    if (generation === modeSaveGeneration) update(data);
+    const read = ++overlayReadID;
+    const data = await request(delta && layersRevision ? '?revision=' + encodeURIComponent(layersRevision) : '');
+    if (generation === modeSaveGeneration && read === overlayReadID) update(data);
   }
   async function refreshUntilChanged(id, expected) {
     const previous = running[id];
     for (let attempt = 0; attempt < 12; attempt++) {
-      await refresh();
+      await refresh(true);
       if (Boolean(running[id]) === expected) return;
       await new Promise(resolve => setTimeout(resolve, 250));
     }
@@ -953,10 +996,11 @@
   async function perform(action, reportError = message => announce(message, true)) {
     if (busy) return;
     busy = true;
+    ++modeSaveGeneration;
     announce('');
     try { await action(); }
     catch (error) { reportError(error.message); }
-    finally { busy = false; }
+    finally { ++modeSaveGeneration; busy = false; }
   }
 
   function move(index, direction) {
@@ -1006,45 +1050,24 @@
     if (hudDurationValue) hudDurationValue.textContent = hudDurationInput.value + '초';
   });
 
-  function pushLiveHudConfig(immediate = false) {
-    const send = () => request('/action', 'POST', {
-      id: 'ad-hud',
-      action: 'adHudConfig',
-      backgroundOpacity: Number(hudBgOpacityInput?.value ?? 80),
-      crispAccent: Boolean(hudCrispInput?.checked ?? true),
-    }).catch(() => {});
-    if (immediate) {
-      if (hudConfigThrottleTimer) {
-        clearTimeout(hudConfigThrottleTimer);
-        hudConfigThrottleTimer = null;
-      }
-      return send();
-    }
-    if (!hudConfigThrottleTimer) {
-      hudConfigThrottleTimer = setTimeout(() => {
-        hudConfigThrottleTimer = null;
-        send();
-      }, 60);
-    }
+  function hudAppearance(source = {}) {
+    return {
+      id: 'ad-hud', action: running['ad-hud'] ? 'preview' : 'adHudConfig',
+      donationBackgroundOpacity: source.donationBackgroundOpacity ?? 100,
+      backgroundColor: source.backgroundColor ?? '#141517', windowOpacity: source.windowOpacity ?? 100,
+      chatScale: source.chatScale ?? 100,
+      backgroundOpacity: source.backgroundOpacity ?? Number(hudBgOpacityInput?.value ?? 80),
+      crispAccent: source.crispAccent ?? Boolean(hudCrispInput?.checked ?? true),
+    };
   }
 
   hudBgOpacityInput?.addEventListener('input', () => {
     if (hudBgOpacityValue) hudBgOpacityValue.textContent = hudBgOpacityInput.value + '%';
-    if (editing === 'ad-hud' && running['ad-hud']) {
-      queuePreview({
-        donationBackgroundOpacity: 100,
-        backgroundColor: '#141517',
-        id: 'ad-hud',
-        windowOpacity: 100,
-        backgroundOpacity: Number(hudBgOpacityInput.value),
-        chatScale: 100,
-      });
-    }
-    pushLiveHudConfig();
+    queuePreview(hudAppearance());
   });
 
   hudCrispInput?.addEventListener('change', () => {
-    pushLiveHudConfig(true);
+    queuePreview(hudAppearance(), true);
   });
 
   for (const btn of hudPreviewButtons) {
@@ -1154,6 +1177,7 @@
     resetCollabDraft();
     closeAddMenu();
     closeEditor();
+    resetEditor(); // The close event may run after the next editor has opened.
     editing = layer?.id ?? null;
     pendingNewId = (!layer && (addType === 'chzzk' || addType === 'ad-hud')) ? addType : null;
     editingLayerExclude = layer?.excludeFromCapture ?? true;
@@ -1171,15 +1195,15 @@
     if (urlField) urlField.hidden = isChzzk || isAdHud || isCollab;
     if (adHudFields) adHudFields.hidden = !isAdHud;
     editor.elements.backgroundColor.value = layer?.backgroundColor ?? "#141517";
-    previewOriginal = layer && !isCollab ? {
-      donationBackgroundOpacity: layer.donationBackgroundOpacity ?? 100,
-      backgroundColor: layer.backgroundColor ?? "#141517",
-      id: layer.id,
-      windowOpacity: layer.windowOpacity ?? 100,
-      backgroundOpacity: layer.backgroundOpacity ?? (isAdHud ? 80 : 0),
-      chatScale: layer.chatScale ?? 100,
-      crispAccent: layer.crispAccent ?? true,
-    } : null;
+    previewSession = !isCollab && (layer || isAdHud) ? { original: {
+      donationBackgroundOpacity: layer?.donationBackgroundOpacity ?? 100,
+      backgroundColor: layer?.backgroundColor ?? "#141517",
+      id: targetId,
+      windowOpacity: layer?.windowOpacity ?? 100,
+      backgroundOpacity: layer?.backgroundOpacity ?? (isAdHud ? 80 : 0),
+      chatScale: layer?.chatScale ?? 100,
+      crispAccent: layer?.crispAccent ?? true,
+    }, sent: false } : null;
     editorTitle.textContent = layer ? '소스 수정' : '소스 추가';
     editorStatus.hidden = true;
     editor.elements.name.value = layer?.name ?? (pendingNewId === 'chzzk' ? '치지직 채팅' : pendingNewId === 'ad-hud' ? '중간 광고 알림' : '');
@@ -1263,18 +1287,7 @@
       resetCollabDraft();
       collabChatEntry.hidden = collabStatus.hidden = true;
     }
-    if (previewOriginal) {
-      if (previewOriginal.id === 'ad-hud') {
-        request('/action', 'POST', {
-          id: 'ad-hud',
-          action: 'adHudConfig',
-          backgroundOpacity: previewOriginal.backgroundOpacity,
-          crispAccent: previewOriginal.crispAccent,
-        }).catch(() => {});
-      }
-      queuePreview(previewOriginal);
-    }
-    previewOriginal = null;
+    restorePreview();
     editorTrigger?.setAttribute('aria-expanded', 'false');
     editorTrigger = null;
     editing = null;
@@ -1345,8 +1358,13 @@
   for (const tab of modeTabs) {
     tab.addEventListener('click', () => perform(async () => {
       const mode = Number(tab.dataset.mode);
-      await request('/action', 'POST', { action: 'mode', mode });
-      highlightMode(mode);
+      ++modeSaveGeneration;
+      const result = await request('/action', 'POST', { action: 'mode', mode })
+        .finally(() => { ++modeSaveGeneration; });
+      if (!Number.isInteger(result.mode) || !MODE_TITLES[result.mode]) {
+        throw new Error('모드 변경을 확인하지 못했어요.');
+      }
+      highlightMode(result.mode);
     }));
   }
   editor.addEventListener('submit', event => {
@@ -1407,7 +1425,7 @@
       const next = editing ? layers.map(item => item.id === editing ? layer : item) : [...layers, layer];
       await flushPreview();
       await save(next, editing && values.excludeFromCapture !== editingLayerExclude ? editing : '');
-      previewOriginal = null;
+      previewSession = null;
       select(layer.id);
       if (dialog.open) dialog.close();
       announce('레이어를 저장했습니다.');
@@ -1439,8 +1457,9 @@
   };
 
   setInterval(() => {
-    if (!document.hidden && !busy && !draggedId && (!urlsPanel || urlsPanel.classList.contains('open')) && manager.getClientRects().length) {
-      refresh().catch(() => {});
+    if (!document.hidden && !busy && !overlayPollBusy && !draggedId && (!urlsPanel || urlsPanel.classList.contains('open')) && manager.getClientRects().length) {
+      overlayPollBusy = true;
+      refresh(true).catch(() => {}).finally(() => { overlayPollBusy = false; });
     }
   }, 1200);
   setInterval(() => {

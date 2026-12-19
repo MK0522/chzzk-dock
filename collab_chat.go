@@ -17,6 +17,48 @@ import (
 )
 
 var collabSettingsMu sync.Mutex
+var collabSettingsCache core.CollabSettingsSnapshotCache
+
+// Only access while holding collabSettingsMu. publicRoster publishes immutable
+// slices; compare just the own/party fields which can affect the public view.
+var collabViewCache struct {
+	settings *core.CollabSettings
+	roster   core.CollabRoster
+	view     core.PublicCollabView
+}
+
+func collabPublicRosterEqual(a, b core.CollabRoster, auto bool) bool {
+	if a.Own == nil || b.Own == nil {
+		return a.Own == nil && b.Own == nil
+	}
+	if a.Own.ID != b.Own.ID || a.Own.Name != b.Own.Name {
+		return false
+	}
+	if !auto {
+		return true
+	}
+	if len(a.Party) != len(b.Party) {
+		return false
+	}
+	if len(a.Party) == 0 || &a.Party[0] == &b.Party[0] {
+		return true
+	}
+	for i, c := range a.Party {
+		if c.ID != b.Party[i].ID || c.Name != b.Party[i].Name {
+			return false
+		}
+	}
+	return true
+}
+
+func cachedCollabView(s *core.CollabSettings, roster core.CollabRoster) core.PublicCollabView {
+	if collabViewCache.settings != s || !collabPublicRosterEqual(collabViewCache.roster, roster, s.Auto) {
+		collabViewCache.settings = s
+		collabViewCache.view = core.MakePublicCollabView(*s, roster)
+	}
+	collabViewCache.roster = roster
+	return collabViewCache.view
+}
 
 func collabSettingsPath() (string, error) {
 	root, err := os.UserCacheDir()
@@ -265,7 +307,8 @@ func handlePublicCollabView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	collabSettingsMu.Lock()
-	settings := core.LoadCollabSettings(path)
+	snapshot := collabSettingsCache.Load(path)
+	settings := *snapshot // scalars may change below; cached maps and slices stay immutable
 	if r.Method == http.MethodPut {
 		layout := r.URL.Query().Get("layout")
 		if !core.ValidCollabLayout(layout) {
@@ -276,14 +319,18 @@ func handlePublicCollabView(w http.ResponseWriter, r *http.Request) {
 		if settings.Layout != layout {
 			settings.Layout = layout
 			err = core.SaveCollabSettings(path, settings)
+			collabSettingsCache = core.CollabSettingsSnapshotCache{}
+			snapshot = &settings
 		}
 	}
-	collabSettingsMu.Unlock()
 	if err != nil {
+		collabSettingsMu.Unlock()
 		respondErr(w, 500, "표시 모드를 저장하지 못했어요.")
 		return
 	}
-	respondOK(w, core.MakePublicCollabView(settings, publicRoster(r.Context(), settings.Auto)))
+	view := syncViewerRosterLocked(r.Context(), snapshot)
+	collabSettingsMu.Unlock()
+	respondOK(w, view)
 }
 
 func handleCollabChatSettings(w http.ResponseWriter, r *http.Request) {
@@ -306,6 +353,10 @@ func handleCollabChatSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	collabSettingsMu.Lock()
 	err = core.SaveCollabSettings(path, settings)
+	collabSettingsCache = core.CollabSettingsSnapshotCache{}
+	if err == nil {
+		syncViewerRosterLocked(r.Context(), collabSettingsCache.Load(path))
+	}
 	collabSettingsMu.Unlock()
 	if err != nil {
 		respondErr(w, 500, "합방 채팅 설정을 저장하지 못했어요.")

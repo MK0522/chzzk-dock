@@ -78,14 +78,15 @@ type publicCollabPane struct {
 	Color string `json:"color,omitempty"`
 }
 type PublicCollabView struct {
-	Enabled        bool               `json:"enabled"`
-	Box            int                `json:"box"`
-	Whole          int                `json:"whole"`
-	Channels       []publicCollabPane `json:"channels"`
-	Layout         string             `json:"layout"`
-	LabelPlacement string             `json:"labelPlacement"`
-	Lifetime       int                `json:"lifetime"`
-	Glow           bool               `json:"glow"`
+	AccountGeneration uint64             `json:"accountGeneration,omitempty"`
+	Enabled           bool               `json:"enabled"`
+	Box               int                `json:"box"`
+	Whole             int                `json:"whole"`
+	Channels          []publicCollabPane `json:"channels"`
+	Layout            string             `json:"layout"`
+	LabelPlacement    string             `json:"labelPlacement"`
+	Lifetime          int                `json:"lifetime"`
+	Glow              bool               `json:"glow"`
 }
 
 func MakePublicCollabView(settings CollabSettings, roster CollabRoster) PublicCollabView {

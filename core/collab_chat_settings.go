@@ -28,7 +28,7 @@ const CollabSettingsMaxBytes = 1 << 20
 var collabChatColor = regexp.MustCompile(`^#[a-fA-F0-9]{6}$`)
 
 func DefaultCollabSettings() CollabSettings {
-	return CollabSettings{Layout: "A", Auto: true, Manual: []CollabChannel{}, Box: 18, Whole: 100, Colors: map[string]string{}, LabelPlacement: "inline", Lifetime: 120}
+	return CollabSettings{Layout: "A", Auto: true, Manual: []CollabChannel{}, Box: 18, Whole: 100, Colors: map[string]string{}, LabelPlacement: "inline", Lifetime: 0}
 }
 
 func LoadCollabSettings(path string) CollabSettings {

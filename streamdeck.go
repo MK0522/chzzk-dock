@@ -62,12 +62,14 @@ func (d *deckController) liveState(revision uint64) *core.DeckLive {
 }
 
 type deckLayer struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Running  bool   `json:"running"`
-	Enabled  bool   `json:"enabled"`
-	Excluded bool   `json:"excludeFromCapture"`
-	Applied  *bool  `json:"captureApplied"`
+	ID            string  `json:"id"`
+	Name          string  `json:"name"`
+	Running       bool    `json:"running"`
+	Enabled       bool    `json:"enabled"`
+	Excluded      bool    `json:"excludeFromCapture"`
+	Applied       *bool   `json:"captureApplied"`
+	ModeOverride  *uint32 `json:"modeOverride"`
+	EffectiveMode uint32  `json:"effectiveMode"`
 }
 
 type deckSnapshot struct {
@@ -136,7 +138,7 @@ func (d *deckController) run(ctx context.Context, c core.DeckCommand) any {
 			failure = deckMainWindow(ctx, c)
 		case "chat.toggle", "remote.toggle":
 			failure = deckWindow(ctx, c, cid)
-		case "overlay.mode", "overlay.toggle", "overlay.capture":
+		case "overlay.mode", "overlay.layer.mode", "overlay.toggle", "overlay.capture":
 			failure = deckOverlay(ctx, c, cid)
 		case "chat.emoji", "chat.slow", "remote.pause", "remote.skip", "state":
 			if c.Action != "state" || cid != "" && (slices.Contains(c.Groups, "chat") || slices.Contains(c.Groups, "remote")) {
@@ -198,7 +200,7 @@ func (d *deckController) run(ctx context.Context, c core.DeckCommand) any {
 		failure = "unknown_state"
 	}
 	for _, layer := range layers {
-		state.Layers = append(state.Layers, deckLayer{layer.ID, layer.Name, core.OverlayLayerOpen(layer.ID), layer.Enabled, layer.CaptureExcluded(), core.OverlayCaptureApplied(layer.ID)})
+		state.Layers = append(state.Layers, deckLayer{ID: layer.ID, Name: layer.Name, Running: core.OverlayLayerOpen(layer.ID), Enabled: layer.Enabled, Excluded: layer.CaptureExcluded(), Applied: core.OverlayCaptureApplied(layer.ID), ModeOverride: layer.ModeOverride, EffectiveMode: layer.EffectiveMode(state.Mode)})
 	}
 	state.OK, state.Error = failure == "", failure
 	return state
@@ -373,6 +375,21 @@ func deckOverlay(ctx context.Context, c core.DeckCommand, cid string) string {
 	if c.ID == "" {
 		return "not_found"
 	}
+	if c.Action == "overlay.layer.mode" {
+		if (c.Mode == nil) != c.FollowGlobal || (c.Mode != nil && *c.Mode > 2) {
+			return "invalid_action"
+		}
+		overlayChanges.Lock()
+		err := core.SetOverlayLayerMode(c.ID, c.Mode)
+		overlayChanges.Unlock()
+		switch {
+		case errors.Is(err, os.ErrNotExist):
+			return "not_found"
+		case err != nil:
+			return "unavailable"
+		}
+		return ""
+	}
 	if c.Action == "overlay.capture" && c.Enabled == nil {
 		return "invalid_action"
 	}
@@ -428,12 +445,18 @@ func setDeckTheme(expected, theme string) string {
 	}
 	dockSettingsPatchMu.Lock()
 	defer dockSettingsPatchMu.Unlock()
-	st := core.LoadSettings()
-	if st.GetThemeMode() != expected {
+	stateChanged := errors.New("theme state changed")
+	st, err := core.UpdateSettings(func(st *core.AppSettings) error {
+		if st.GetThemeMode() != expected {
+			return stateChanged
+		}
+		st.SetThemeMode(theme)
+		return nil
+	})
+	if errors.Is(err, stateChanged) {
 		return "state_changed"
 	}
-	st.SetThemeMode(theme)
-	if core.SaveSettings(st) != nil || core.LoadSettings().GetThemeMode() != theme {
+	if err != nil || st.GetThemeMode() != theme {
 		return "unconfirmed"
 	}
 	broadcastDockEvent("theme", theme)

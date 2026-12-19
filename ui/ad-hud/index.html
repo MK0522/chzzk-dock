@@ -398,6 +398,7 @@
         },
       };
 
+      // Read appearance only; the native window supplies this source's effective mode.
       fetch('/overlay-layers', { headers: { 'X-Requested-With': 'ChzzkDock' } })
         .then(r => (r.ok ? r.json() : null))
         .then(data => {
@@ -407,9 +408,6 @@
             const op = typeof hud.backgroundOpacity === 'number' ? hud.backgroundOpacity : 80;
             const crisp = typeof hud.crispAccent === 'boolean' ? hud.crispAccent : true;
             applyAppearance(op, crisp);
-          }
-          if (typeof data.mode === 'number') {
-            window.chzzkDockOverlay.update(data.mode);
           }
         })
         .catch(() => {});

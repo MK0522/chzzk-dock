@@ -9,6 +9,9 @@
   const [maxIcon, restoreIcon] = maximize.querySelectorAll('svg');
   const bridge = window.chrome?.webview;
   let shown = '';
+  let rendered = '';
+  let received = '';
+  let deferred = false;
   let polling, feedback, missed;
   let notice = status.textContent;
 
@@ -38,7 +41,7 @@
   }
 
   function read() {
-    if (!document.hidden && post('read') && ++missed > 3) report('응답을 기다리고 있습니다.');
+    if (!document.hidden && post('read:' + received) && ++missed > 3) report('응답을 기다리고 있습니다.');
   }
 
   function syncPolling() {
@@ -61,6 +64,13 @@
     restoreIcon.toggleAttribute('hidden', !maximized);
   };
 
+  window.diagnosticLogHeartbeat = () => { missed = 0; };
+  window.acknowledgeDiagnosticLogShown = revision => {
+    if (revision !== rendered) return;
+    shown = received = revision;
+    copy.disabled = save.disabled = !output.textContent;
+  };
+
   window.updateDiagnosticLog = (text, revision) => {
     if (document.hidden) return;
     missed = 0;
@@ -68,10 +78,21 @@
       report('로그를 읽지 못했습니다. 다시 시도 중…');
       return;
     }
+    showLog(text, revision);
+  };
+
+  function atBottom() {
+    return output.scrollHeight - output.scrollTop - output.clientHeight <= 2;
+  }
+
+  function showLog(text, revision) {
     const previous = output.textContent;
-    const atEnd = output.scrollHeight - output.scrollTop - output.clientHeight <= 2;
+    const atEnd = atBottom();
     // 최근 목록에서 첫 줄이 빠져도 읽던 로그를 지우지 않는다.
     if (!atEnd && !text.startsWith(previous)) {
+      // Skip repeat payloads without changing the revision used for export.
+      deferred = true;
+      received = revision;
       report('맨 아래로 이동하면 최신 로그가 표시됩니다.');
       return;
     }
@@ -81,9 +102,24 @@
       else output.textContent = text;
       if (atEnd) output.scrollTop = output.scrollHeight;
     }
-    if (shown !== revision && post('shown:' + revision)) shown = revision;
+    deferred = false;
+    rendered = revision;
+    if (shown !== revision) {
+      received = '';
+      post('shown:' + revision);
+    } else {
+      received = revision;
+    }
     copy.disabled = save.disabled = !text || shown !== revision;
-  };
+  }
+
+  output.addEventListener('scroll', () => {
+    if (!document.hidden && deferred && atBottom()) {
+      deferred = false;
+      received = '';
+      read();
+    }
+  });
 
   window.diagnosticLogActionResult = (action, result) => {
     if (result === 'cancel') return;
@@ -103,7 +139,7 @@
   actions.addEventListener('click', event => {
     const action = event.target.closest('button')?.dataset.action;
     if (action === 'folder') post(action);
-    else if ((action === 'copy' || action === 'save') && shown) post(action + ':' + shown);
+    else if ((action === 'copy' || action === 'save') && shown && rendered === shown) post(action + ':' + shown);
   });
 
   frame.addEventListener('click', event => {

@@ -19,6 +19,8 @@ import (
 	"syscall"
 	"time"
 	"unsafe"
+
+	"golang.org/x/sys/windows"
 )
 
 // AppSettings: 애플리케이션의 비보안/일반 설정 모델
@@ -298,6 +300,7 @@ func OpenBrowser(targetURL string) {
 var (
 	settingsMu     sync.Mutex
 	cachedSettings AppSettings
+	cachedSettingsPath string
 	settingsLoaded = false
 )
 
@@ -332,71 +335,113 @@ func normalizeAppSettings(s *AppSettings) {
 	}
 }
 
-// LoadSettings: %LOCALAPPDATA%\ChzzkObsDock\settings.json 에서 설정을 로드합니다.
+func defaultAppSettings() AppSettings {
+	popup := false
+	return AppSettings{WatchdogTimeoutSec: 60, HttpPort: 8081, PopupOnStart: &popup}
+}
+
+func readAppSettings(path string) (AppSettings, error) {
+	data, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return defaultAppSettings(), nil
+	}
+	if err != nil {
+		return AppSettings{}, err
+	}
+	var s *AppSettings
+	if err := json.Unmarshal(data, &s); err != nil {
+		return AppSettings{}, err
+	}
+	if s == nil {
+		return AppSettings{}, fmt.Errorf("settings.json: expected an object")
+	}
+	normalizeAppSettings(s)
+	if s.PopupOnStart == nil {
+		s.SetPopupOnStart(false)
+	}
+	if s.FontScale <= 0 {
+		s.FontScale = 1.2
+	}
+	return *s, nil
+}
+
 func LoadSettings() AppSettings {
 	settingsMu.Lock()
 	defer settingsMu.Unlock()
 
-	if settingsLoaded {
-		return cachedSettings
-	}
-
-	filePath := getSettingsFilePath()
-	data, err := os.ReadFile(filePath)
-	if err != nil {
-		defPop := false
-		cachedSettings = AppSettings{WatchdogTimeoutSec: 60, HttpPort: 8081, PopupOnStart: &defPop}
-		settingsLoaded = true
-		return cachedSettings
-	}
-
-	var s AppSettings
-	if err := json.Unmarshal(data, &s); err != nil {
-		defPop := false
-		cachedSettings = AppSettings{WatchdogTimeoutSec: 60, HttpPort: 8081, PopupOnStart: &defPop}
-	} else {
-		normalizeAppSettings(&s)
-		if s.PopupOnStart == nil {
-			defPop := false
-			s.PopupOnStart = &defPop
+	path := getSettingsFilePath()
+	if !settingsLoaded || cachedSettingsPath != path {
+		s, err := readAppSettings(path)
+		if err != nil {
+			s = defaultAppSettings()
 		}
-		if s.FontScale <= 0 {
-			s.FontScale = 1.2
-		}
-		cachedSettings = s
+		cachedSettings, cachedSettingsPath, settingsLoaded = s, path, true
 	}
-	settingsLoaded = true
 	return cachedSettings
 }
 
-// SaveSettings: %LOCALAPPDATA%\ChzzkObsDock\settings.json 에 설정을 저장합니다.
-func SaveSettings(s AppSettings) error {
+// UpdateSettings serializes load/patch/replace, including other Dock processes.
+// A failed read, edit or write leaves the published file and cache untouched.
+func UpdateSettings(edit func(*AppSettings) error) (AppSettings, error) {
 	settingsMu.Lock()
 	defer settingsMu.Unlock()
+	path := getSettingsFilePath()
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return AppSettings{}, err
+	}
+	// Lock a stable sibling: the settings file itself is replaced on commit.
+	lock, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return AppSettings{}, err
+	}
+	defer lock.Close()
+	handle := windows.Handle(lock.Fd())
+	var ov windows.Overlapped
+	if err := windows.LockFileEx(handle, windows.LOCKFILE_EXCLUSIVE_LOCK, 0, 1, 0, &ov); err != nil {
+		return AppSettings{}, err
+	}
+	defer windows.UnlockFileEx(handle, 0, 1, 0, &ov)
 
+	s, err := readAppSettings(path)
+	if err != nil {
+		return AppSettings{}, err
+	}
+	if err := edit(&s); err != nil {
+		return AppSettings{}, err
+	}
 	if s.SchemaVersion == 0 {
 		s.SchemaVersion = 1
 	}
 	normalizeAppSettings(&s)
-
-	filePath := getSettingsFilePath()
-	dir := filepath.Dir(filePath)
-	if err := os.MkdirAll(dir, 0755); err != nil {
-		return err
-	}
-
 	data, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
-		return err
+		return AppSettings{}, err
 	}
-
-	if err := os.WriteFile(filePath, data, 0644); err != nil {
-		return err
+	tmp, err := os.CreateTemp(dir, ".settings-*.tmp")
+	if err != nil {
+		return AppSettings{}, err
 	}
+	defer os.Remove(tmp.Name())
+	if _, err = tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return AppSettings{}, err
+	}
+	if err = tmp.Close(); err != nil {
+		return AppSettings{}, err
+	}
+	if err = os.Rename(tmp.Name(), path); err != nil {
+		return AppSettings{}, err
+	}
+	cachedSettings, cachedSettingsPath, settingsLoaded = s, path, true
+	return s, nil
+}
 
-	cachedSettings = s
-	settingsLoaded = true
-	return nil
+// SaveSettings explicitly replaces the whole settings document. Use UpdateSettings
+// for all production partial updates so concurrent changes to other fields survive.
+func SaveSettings(s AppSettings) error {
+	_, err := UpdateSettings(func(dst *AppSettings) error { *dst = s; return nil })
+	return err
 }
 
 // GetConfiguredPort: 설정된 포트 번호를 반환 (기본값 8081)
@@ -405,9 +450,8 @@ func GetConfiguredPort() int {
 }
 
 func SaveConfiguredPort(port int) error {
-	st := LoadSettings()
-	st.HttpPort = port
-	return SaveSettings(st)
+	_, err := UpdateSettings(func(s *AppSettings) error { s.HttpPort = port; return nil })
+	return err
 }
 
 // GetPopupOnStart: 시작 시 팝업 열기 설정 조회 (기본값 false)
@@ -445,9 +489,8 @@ func GetBroadcastPresets() []BroadcastPreset {
 }
 
 func SaveBroadcastPresets(presets []BroadcastPreset) error {
-	st := LoadSettings()
-	st.BroadcastPresets = presets
-	return SaveSettings(st)
+	_, err := UpdateSettings(func(s *AppSettings) error { s.BroadcastPresets = presets; return nil })
+	return err
 }
 
 func GetCategoryFavorites() []CategoryFavorite {
@@ -459,12 +502,11 @@ func GetCategoryFavorites() []CategoryFavorite {
 }
 
 func SaveCategoryFavorites(favs []CategoryFavorite) error {
-	st := LoadSettings()
 	if len(favs) > 8 {
 		favs = favs[:8]
 	}
-	st.CategoryFavorites = favs
-	return SaveSettings(st)
+	_, err := UpdateSettings(func(s *AppSettings) error { s.CategoryFavorites = favs; return nil })
+	return err
 }
 
 var (
@@ -710,9 +752,7 @@ func cleanupLegacyArtifactsInDir(currentVersion string, exeDir string) {
 		return
 	}
 
-	st = LoadSettings()
-	st.LastCleanedVersion = currentVersion
-	if err := SaveSettings(st); err == nil {
+	if _, err := UpdateSettings(func(s *AppSettings) error { s.LastCleanedVersion = currentVersion; return nil }); err == nil {
 		LogInfo("[Cleanup] 버전(%s) 마이그레이션 및 레거시 잔재 1회 정리 완료", currentVersion)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -130,15 +131,12 @@ var (
 	overlaySettingsLock   sync.Mutex
 	cachedOverlaySettings *overlaySettings
 	cachedOverlayDir      string
+	cachedOverlayRevision uint64
 )
 
 func cloneOverlaySettings(src overlaySettings) overlaySettings {
 	dst := src
-	if src.Layers != nil {
-		dst.Layers = append([]OverlayLayer(nil), src.Layers...)
-	} else {
-		dst.Layers = []OverlayLayer{}
-	}
+	dst.Layers = append([]OverlayLayer{}, src.Layers...)
 	return dst
 }
 
@@ -190,10 +188,17 @@ func saveOverlaySettingsLocked(settings overlaySettings) error {
 	if err := os.Rename(tmp.Name(), filepath.Join(dir, "overlay_settings.json")); err != nil {
 		return err
 	}
+	cacheOverlaySettingsLocked(dir, settings)
+	return nil
+}
+
+func cacheOverlaySettingsLocked(dir string, settings overlaySettings) {
+	if cachedOverlaySettings == nil || cachedOverlayDir != dir || !reflect.DeepEqual(cachedOverlaySettings.Layers, settings.Layers) {
+		cachedOverlayRevision++
+	}
 	cloned := cloneOverlaySettings(settings)
 	cachedOverlaySettings = &cloned
 	cachedOverlayDir = dir
-	return nil
 }
 
 func removeLegacyOverlaySettings() {
@@ -215,9 +220,7 @@ func loadOverlaySettingsLocked() (overlaySettings, error) {
 			return overlaySettings{}, err
 		}
 		settings.normalize()
-		cloned := cloneOverlaySettings(settings)
-		cachedOverlaySettings = &cloned
-		cachedOverlayDir = dir
+		cacheOverlaySettingsLocked(dir, settings)
 		return cloneOverlaySettings(settings), nil
 	}
 	if !errors.Is(err, os.ErrNotExist) {
@@ -249,6 +252,35 @@ func loadOverlaySettingsLocked() (overlaySettings, error) {
 	}
 	removeLegacyOverlaySettings()
 	return settings, nil
+}
+
+type OverlayStatusSnapshot struct {
+	Revision           uint64
+	Layers             []OverlayLayer // nil when the caller already has this revision
+	IDs                []string
+	ExcludeFromCapture bool
+}
+
+// ReadOverlayStatus keeps the cheap runtime data fresh without cloning all
+// settings on an unchanged view poll. The cache and revision share one lock.
+func ReadOverlayStatus(knownRevision uint64) (OverlayStatusSnapshot, error) {
+	overlaySettingsLock.Lock()
+	defer overlaySettingsLock.Unlock()
+	if cachedOverlaySettings == nil || cachedOverlayDir != appDataDir() {
+		if _, err := loadOverlaySettingsLocked(); err != nil {
+			return OverlayStatusSnapshot{}, err
+		}
+	}
+	settings := cachedOverlaySettings
+	view := OverlayStatusSnapshot{Revision: cachedOverlayRevision, IDs: make([]string, 0, len(settings.Layers)),
+		ExcludeFromCapture: settings.ExcludeFromCapture == nil || *settings.ExcludeFromCapture}
+	for _, layer := range settings.Layers {
+		view.IDs = append(view.IDs, layer.ID)
+	}
+	if knownRevision != view.Revision {
+		view.Layers = append([]OverlayLayer{}, settings.Layers...)
+	}
+	return view, nil
 }
 
 func LoadOverlayLayers() ([]OverlayLayer, error) {
@@ -564,14 +596,14 @@ func ApplyOverlayAppearance(layer OverlayLayer) {
 		if layer.DonationBackgroundOpacity != nil {
 			donation = *layer.DonationBackgroundOpacity
 		}
-		procPostMessageW.Call(hwnd, overlayDonationMessage, uintptr(donation), 0)
-		procPostMessageW.Call(hwnd, overlayColorMessage, uintptr(color), 0)
 		chatScale := 100
 		if layer.ChatScale != nil {
 			chatScale = min(max(*layer.ChatScale, 100), 170)
 		}
-		procPostMessageW.Call(hwnd, overlayScaleMessage, uintptr(chatScale), 0)
-		procPostMessageW.Call(hwnd, overlayAppearanceMessage, uintptr(window), uintptr(background))
+		appearance := overlayAppearance{window: min(max(window, 0), 100), background: min(max(background, 0), 100),
+			donation: min(max(donation, 0), 100), scale: chatScale, color: uint32(color)}
+		wParam, lParam := appearance.pack()
+		procPostMessageW.Call(hwnd, overlayBatchAppearanceMessage, wParam, lParam)
 	}
 }
 

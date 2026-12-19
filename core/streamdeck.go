@@ -44,6 +44,7 @@ type DeckCommand struct {
 	NewWindow       bool
 	ID              string
 	Mode            *uint32
+	FollowGlobal    bool
 	Enabled, Active *bool
 	SlowSec         *int
 }

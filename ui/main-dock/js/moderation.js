@@ -3,6 +3,10 @@
 //  ui/main-dock/js/moderation.js
 // ============================================================
 
+const IS_STANDALONE_REMOTE_VIEW = typeof window !== 'undefined' &&
+  typeof window.location?.search === 'string' &&
+  new URLSearchParams(window.location.search).get('view') === 'remote';
+
 var currentDonationState = {
   chatDonationActive: false,
   videoDonationActive: false,
@@ -12,6 +16,7 @@ var currentDonationState = {
 var cachedNewsFeeds = [];
 var currentPartyInfo = null;
 var isRemoteAlertPaused = null;
+let remoteCanSendCommands = false;
 var activeRemoteTab = 'all';
 var activeMissionSort = 'LATEST';
 const pendingMissions = new Set();
@@ -107,6 +112,7 @@ function closeAllPopovers(exceptId = '') {
 document.addEventListener('click', (e) => {
   const path = typeof e.composedPath === 'function' ? e.composedPath() : null;
   const containsTarget = (el) => Boolean(el && (el.contains(e.target) || (path && path.includes(el))));
+  if (IS_STANDALONE_REMOTE_VIEW) return;
   POPOVER_REGISTRY.forEach(entry => {
     const popover = document.getElementById(entry.id);
     if (!popover || popover.classList.contains('hidden')) return;
@@ -180,7 +186,7 @@ function syncDockBackground(hasOpenPanel) {
   }
 }
 
-if (typeof window !== 'undefined') window.addEventListener?.('resize', layoutQuickMenu);
+if (!IS_STANDALONE_REMOTE_VIEW && typeof window !== 'undefined') window.addEventListener?.('resize', layoutQuickMenu);
 
 function closeQuickDonation() {
   closeMenuLeftPopoverEntry('popover-donations');
@@ -353,7 +359,7 @@ async function syncChatWindowBtnState() {
   } catch {}
 }
 
-if (typeof window !== 'undefined') {
+if (!IS_STANDALONE_REMOTE_VIEW && typeof window !== 'undefined') {
   window.addEventListener('focus', syncChatWindowBtnState);
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', syncChatWindowBtnState, { once: true });
@@ -491,12 +497,9 @@ async function refreshRemoteAdTimeline() {
   return timeline;
 }
 
-const IS_STANDALONE_REMOTE_VIEW = typeof window !== 'undefined' &&
-  typeof window.location?.search === 'string' &&
-  new URLSearchParams(window.location.search).get('view') === 'remote';
-
-function openRemotePanelData() {
+function openRemotePanelData({ showNotice = true } = {}) {
   isRemoteAlertPaused = null;
+  remoteCanSendCommands = false;
   syncPauseAlertButtonUI();
   applyRemoteVolumesUI({});
   loadRemoteState();
@@ -507,7 +510,7 @@ function openRemotePanelData() {
   });
   switchRemoteTab(activeRemoteTab || 'all');
   startRemotePolling();
-  openRemoteNoticeModal();
+  if (showNotice) openRemoteNoticeModal();
 }
 
 function toggleRemotePanel() {
@@ -519,16 +522,6 @@ function toggleRemotePanel() {
       closeRemoteVolumeDrawer();
       stopRemotePolling();
     }
-  });
-}
-
-if (IS_STANDALONE_REMOTE_VIEW && typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
-  document.addEventListener('DOMContentLoaded', () => {
-    const panel = document.getElementById('remote-panel');
-    if (panel) panel.classList.add('open');
-    document.body?.classList?.add('panel-open');
-    document.getElementById('btn-custom-remote-popout')?.classList?.add('hidden');
-    document.getElementById('btn-close-remote-panel')?.classList?.add('hidden');
   });
 }
 
@@ -556,7 +549,7 @@ function syncPauseAlertButtonUI() {
     state.textContent = unknown ? '알림 상태 미확인' : isRemoteAlertPaused ? '● 알림 정지 중' : '● 알림 켜짐';
     state.classList.toggle('paused', unknown || isRemoteAlertPaused);
   }
-  if (skip) skip.disabled = pauseSaving || isRemoteAlertPaused !== false;
+  if (skip) skip.disabled = pauseSaving || !remoteCanSendCommands;
   if (btnEl) {
     btnEl.disabled = pauseSaving;
     btnEl.setAttribute('aria-pressed', String(isRemoteAlertPaused === true));
@@ -598,6 +591,7 @@ function resetRemoteControls() {
   remoteStateSeq++;
   pauseSaving = false;
   isRemoteAlertPaused = null;
+  remoteCanSendCommands = false;
   remoteAdTimelineState = null;
   Object.values(remoteVolumeTimers).forEach(clearTimeout);
   remoteVolumeTimers = {};
@@ -618,7 +612,10 @@ async function loadRemoteState() {
     if (res.ok) data = await res.json();
   } catch (_) { window.reportRemoteIssue?.('STATE_FAILED'); }
   if (seq !== remoteStateSeq || channel !== userChannelId) return;
-  if (!pauseSaving) isRemoteAlertPaused = typeof data?.paused === 'boolean' ? data.paused : null;
+  if (!pauseSaving) {
+    isRemoteAlertPaused = typeof data?.paused === 'boolean' ? data.paused : null;
+    remoteCanSendCommands = data?.canSendCommands === true;
+  }
   syncPauseAlertButtonUI();
   applyRemoteVolumesUI(data?.volumes || {}, data?.videoDonationActive, data?.enabled);
   if (activeRemoteTab !== 'mission' && cachedNewsFeeds.length) renderRemoteFeed(cachedNewsFeeds);
@@ -656,7 +653,7 @@ async function postponeMidrollAd() {
   if (typeof checkLoginGuard === 'function' && !checkLoginGuard('중간 광고 미루기')) return;
   try {
     const channel = userChannelId;
-    if (!channel) return;
+    if (!channel || remoteAdTimelineState?.canPostpone !== true) return;
     const res = await chzzkApi.postponeAd(channel);
     if (channel !== userChannelId) return;
     if (res.ok) {
@@ -686,7 +683,7 @@ async function postponeMidrollAd() {
 }
 
 async function skipTTS() {
-  if (pauseSaving || isRemoteAlertPaused !== false) return window.reportRemoteIssue?.('CONTROL_BLOCKED');
+  if (pauseSaving || !remoteCanSendCommands) return window.reportRemoteIssue?.('CONTROL_BLOCKED');
   if (typeof checkLoginGuard === 'function' && !checkLoginGuard('TTS 넘기기')) return;
   try {
     const res = await chzzkApi.sendRemoteCommand('SKIP', '', null, userChannelId);
@@ -714,8 +711,11 @@ async function togglePauseAlert() {
     const res = await chzzkApi.setRemotePause(nextPaused, channel);
     if (channel !== userChannelId) return;
     if (res.ok) {
+      const data = await res.json();
+      if (channel !== userChannelId) return;
       remoteStateSeq++;
-      isRemoteAlertPaused = nextPaused;
+      isRemoteAlertPaused = typeof data?.paused === 'boolean' ? data.paused : null;
+      remoteCanSendCommands = data?.canSendCommands === true;
       showToast(nextPaused ? '알림 일시정지' : '알림 재개', 'info');
     } else {
       const err = await res.json().catch(() => ({}));
@@ -738,7 +738,7 @@ async function togglePauseAlert() {
 }
 
 async function sendFeedCommand(item, cmd) {
-  if (pauseSaving || isRemoteAlertPaused !== false) return window.reportRemoteIssue?.('CONTROL_BLOCKED');
+  if (pauseSaving || !remoteCanSendCommands) return window.reportRemoteIssue?.('CONTROL_BLOCKED');
   if (typeof checkLoginGuard === 'function' && !checkLoginGuard('리모컨')) return;
   const channel = userChannelId;
   const replay = cmd.endsWith('_TTS_REPLAY');
@@ -760,7 +760,7 @@ async function sendFeedCommand(item, cmd) {
       }
       item.isPlaying = cmd === 'PLAY';
       item.isPlayed = true;
-      fetchNewsFeed(true);
+      fetchNewsFeed(true, true);
     }
     const labels = { PLAY: '영상 재생 요청', STOP: '영상 중지 요청', IGNORE: '영상 숨김 요청' };
     showToast(labels[cmd] || 'TTS 다시 듣기 요청', 'success');
@@ -992,8 +992,8 @@ function extractFeedText(item, ex) {
 
 let isFetchingNewsFeed = false;
 let newsFeedReqSeq = 0;
-async function fetchNewsFeed(silent = false) {
-  if (!userChannelId || (silent && isFetchingNewsFeed)) return;
+async function fetchNewsFeed(silent = false, fresh = false) {
+  if (!userChannelId || (silent && isFetchingNewsFeed && !fresh)) return;
   const seq = ++newsFeedReqSeq;
   const channelAtRequest = userChannelId;
   const tabAtRequest = activeRemoteTab;
@@ -1009,27 +1009,13 @@ async function fetchNewsFeed(silent = false) {
   }
   isFetchingNewsFeed = true;
   try {
-    const res = await chzzkApi.getRemoteFeeds(typeFilters, 20, channelAtRequest);
+    const res = await chzzkApi.getRemoteFeeds(typeFilters, 20, channelAtRequest, fresh ? '' : window.remoteLive?.viewToken);
     if (seq !== newsFeedReqSeq || userChannelId !== channelAtRequest) return;
     if (res.ok) {
       const data = await res.json();
       if (seq !== newsFeedReqSeq || userChannelId !== channelAtRequest) return;
-      const items = data.feeds || [];
-      cachedNewsFeeds = Array.isArray(items) ? items : [];
-      if (window.remoteLive) cachedNewsFeeds = window.remoteLive.merge(cachedNewsFeeds);
-      if (cachedNewsFeeds.some(it => {
-        const t = it?.newsFeedType || '';
-        return t === 'LIVE_AD' || t === 'MIDROLL_AD' || t.includes('AD');
-      })) {
-        await refreshRemoteAdTimeline();
-        if (seq !== newsFeedReqSeq || userChannelId !== channelAtRequest) return;
-      }
-      if (activeRemoteTab === 'mission') {
-        renderMissionList(cachedNewsFeeds);
-        window.remoteLive?.markCards();
-      } else {
-        renderRemoteFeed(cachedNewsFeeds);
-      }
+      if (activeRemoteTab !== tabAtRequest) return;
+      applyRemoteHistory(typeFilters, data, true);
     } else if (!silent) {
       const err = await res.json().catch(() => ({}));
       if (seq !== newsFeedReqSeq || userChannelId !== channelAtRequest) return;
@@ -1048,6 +1034,50 @@ async function fetchNewsFeed(silent = false) {
   }
 }
 
+let remoteHistoryNeedsPaint = false;
+function renderCurrentRemoteHistory() {
+  if (activeRemoteTab === 'mission') {
+    renderMissionList(cachedNewsFeeds);
+    window.remoteLive?.markCards();
+  } else renderRemoteFeed(cachedNewsFeeds);
+}
+
+function applyRemoteHistory(typeFilters, data, recheckAds = false) {
+  if (typeFilters !== getActiveTypeFiltersForTab() || !Array.isArray(data?.feeds)) return;
+  const channel = userChannelId;
+  if (Number.isSafeInteger(data.generation) && window.remoteLive && !window.remoteLive.observeGeneration(data.generation)) return;
+  const adRows = rows => rows.filter(item => item?.newsFeedType?.includes('AD'));
+  const lastAds = JSON.stringify(adRows(cachedNewsFeeds));
+  const apply = !window.remoteLive || window.remoteLive.acceptHistory(typeFilters, data);
+  if (apply) cachedNewsFeeds = window.remoteLive ? window.remoteLive.merge(data.feeds) : data.feeds;
+  if (document.hidden) {
+    if (apply) remoteHistoryNeedsPaint = true;
+    return;
+  }
+  if (apply) {
+    remoteHistoryNeedsPaint = false;
+    renderCurrentRemoteHistory();
+  }
+  const ads = adRows(cachedNewsFeeds);
+  if (ads.length && (recheckAds || (apply && (!remoteAdTimelineState || JSON.stringify(ads) !== lastAds)))) {
+    refreshRemoteAdTimeline().then(() => {
+      if (channel === userChannelId && typeFilters === getActiveTypeFiltersForTab() &&
+          !document.hidden && activeRemoteTab !== 'mission') renderRemoteFeed(cachedNewsFeeds);
+    });
+  }
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !document.getElementById('remote-panel')?.classList.contains('open')) return;
+  if (remoteHistoryNeedsPaint) {
+    remoteHistoryNeedsPaint = false;
+    renderCurrentRemoteHistory();
+  }
+  loadRemoteState();
+  fetchNewsFeed(true);
+});
+
+const remoteFeedCardState = new WeakMap();
 function renderRemoteFeed(items) {
   const container = document.getElementById('remote-feed-list');
   if (!container) return;
@@ -1090,16 +1120,30 @@ function renderRemoteFeed(items) {
   };
 
   const actionLayout = 'hover:border-[#1E2738] transition-colors text-xs space-y-1.5';
-  container.replaceChildren(...list.map(item => {
+  const oldCards = new Map([...container.children].map(card => [card.dataset.feedKey, card]));
+  const cards = list.map(item => {
     const ex = parseExtraJson(item);
     const fType = item.newsFeedType || '';
     const feedCat = getFeedCategoryKey(fType);
-    const card = (padding, layout, ...children) => domEl('div', {
-      className: `remote-feed-card ${padding} rounded-lg bg-[#090D13] border border-[#1A2333] ${layout}`,
-      dataset: { feedCat, feedKey: window.remoteLive?.key(item) }
-    }, ...children);
+    const feedKey = window.remoteLive?.key(item);
     const itemTime = item.createdDate || item.createTime || item.donationTime || ex.createdDate;
     const timeStr = formatTimeAgo(itemTime);
+    const actionId = String(item.newsFeedNo ?? item.donationId);
+    const signature = JSON.stringify([item, timeStr, activeRemoteTab, pauseSaving, remoteCanSendCommands,
+      recentReplays.has(actionId), ignoredVideos.has(actionId),
+      fType.includes('AD') ? remoteAdTimelineState : null]);
+    const old = oldCards.get(feedKey);
+    oldCards.delete(feedKey);
+    if (old && remoteFeedCardState.get(old) === signature) return old;
+    const card = (padding, layout, ...children) => {
+      const node = domEl('div', {
+        className: `remote-feed-card ${padding} rounded-lg bg-[#090D13] border border-[#1A2333] ${layout}`,
+        dataset: { feedCat, feedKey }
+      }, ...children);
+      remoteFeedCardState.set(node, signature);
+      return node;
+    };
+    const command = cmd => sendFeedCommand(cachedNewsFeeds.find(row => window.remoteLive?.key(row) === feedKey) || item, cmd);
     const nickname = item.anonymous ? '익명의 후원자' : item.user?.nickname || '시청자';
     const payAmt = extractFeedAmount(item, ex);
     const amountStr = payAmt > 0 ? `${payAmt.toLocaleString()} 치즈` : '';
@@ -1123,7 +1167,7 @@ function renderRemoteFeed(items) {
       const maxCnt = (tl && tl.maxPostponeCount) ? tl.maxPostponeCount : 2;
       const remCnt = (tl && typeof tl.remainedPostponeCount === 'number') ? tl.remainedPostponeCount : null;
       const blocked = tl ? (tl.postponeBlockedReason || '') : '';
-      const canPostpone = !blocked && remCnt > 0;
+      const canPostpone = tl?.canPostpone === true;
       let statusText = '광고 일정 미확인';
       let statusCls = 'text-[10.5px] text-slate-400';
       if (tl) {
@@ -1198,7 +1242,7 @@ function renderRemoteFeed(items) {
     const isVideo = fType === 'DONATION_VIDEO_CURRENCY' && hasId;
     const isSub = fType === 'SUBSCRIPTION_ALERT';
     const isChatTTS = hasId && (fType === 'DONATION_CHAT_CURRENCY' || isSub);
-    const blocked = pauseSaving || isRemoteAlertPaused !== false;
+    const blocked = pauseSaving || !remoteCanSendCommands;
     const actionKey = String(item.newsFeedNo ?? item.donationId);
     const replayBlocked = recentReplays.has(actionKey);
     return card('p-2', actionLayout,
@@ -1219,13 +1263,13 @@ function renderRemoteFeed(items) {
           type: 'button', disabled: blocked,
           className: 'px-2 py-0.5 rounded bg-[#161F2E] hover:bg-[#00FFA3]/20 text-[#00FFA3] border border-[#00FFA3]/40 text-[10px] font-bold cursor-pointer transition-all',
           text: item.isPlaying ? '중지' : '방송 재생',
-          on: { click: () => sendFeedCommand(item, item.isPlaying ? 'STOP' : 'PLAY') }
+          on: { click: () => command(item.isPlaying ? 'STOP' : 'PLAY') }
         }),
         ex.isAutoPlayVideo === false ? domEl('button', {
           type: 'button', disabled: blocked || !!(item.isPlaying || item.isPlayed) || ignoredVideos.has(actionKey),
           className: 'px-2 py-0.5 rounded bg-[#121721] hover:bg-[#1E2738] text-slate-300 border border-[#1E2738] text-[10px] cursor-pointer transition-all',
           text: '노출 안 함',
-          on: { click: () => sendFeedCommand(item, 'IGNORE') }
+          on: { click: () => command('IGNORE') }
         }) : null
       ) : null,
       isChatTTS ? domEl('div', { className: 'flex justify-end' },
@@ -1234,11 +1278,16 @@ function renderRemoteFeed(items) {
           className: 'px-2 py-0.5 rounded bg-[#161F2E] hover:bg-[#5C3BFF]/25 text-slate-200 hover:text-white border border-[#243044] text-[10px] font-medium cursor-pointer transition-all',
           text: '다시 듣기', disabled: blocked || replayBlocked,
           title: replayBlocked ? '요청 후 60초 뒤에 다시 들을 수 있습니다.' : '',
-          on: { click: () => sendFeedCommand(item, isSub ? 'SUBSCRIPTION_TTS_REPLAY' : 'DONATION_TTS_REPLAY') }
+          on: { click: () => command(isSub ? 'SUBSCRIPTION_TTS_REPLAY' : 'DONATION_TTS_REPLAY') }
         })
       ) : null
     );
-  }));
+  });
+  const keep = new Set(cards);
+  for (const child of [...container.children]) if (!keep.has(child)) child.remove();
+  cards.forEach((card, index) => {
+    if (container.children[index] !== card) container.insertBefore(card, container.children[index] || null);
+  });
   applyRemoteFilterColorsToFeedCards();
   window.remoteLive?.markCards();
 }
@@ -1253,19 +1302,12 @@ function setMissionSort(sortType) {
   renderMissionList(cachedNewsFeeds);
 }
 
-function missionEndMs(raw) {
-  if (typeof raw === 'number' || /^[0-9]+$/.test(raw)) return Number(raw);
-  const iso = String(raw || '').trim().replace(' ', 'T');
-  return Date.parse(/T[0-9:.]+$/.test(iso) ? iso + '+09:00' : iso);
-}
-
 function missionButtons(entry) {
-  const { missionId, rawStatus, md } = entry;
-  if (!missionId || entry.item.newsFeedType !== 'DONATION_MISSION_SUGGESTION') return [];
-  const end = missionEndMs(md.missionEndTime);
-  if (rawStatus === 'PENDING' && end > Date.now()) return ['approve', 'reject'];
-  if (rawStatus === 'APPROVED') return end + 30000 > Date.now() ? ['succeed', 'fail'] : ['fail'];
-  return rawStatus === 'EXPIRED' ? ['fail'] : [];
+  const state = entry.item.dockMissionActions;
+  if (!entry.missionId || !state) return [];
+  const actions = state.deadlineMs > 0 && Date.now() >= state.deadlineMs
+    ? state.afterDeadline : state.actions;
+  return Array.isArray(actions) ? actions : [];
 }
 
 const missionLabels = { approve:'수락', reject:'거절', succeed:'성공 판정', fail:'실패 판정' };
@@ -1309,9 +1351,8 @@ function renderMissionList(items) {
   clearTimeout(missionDeadlineTimer);
   const now = Date.now();
   let next = Infinity;
-  for (const { rawStatus, md } of activeList) {
-    if (rawStatus !== 'PENDING' && rawStatus !== 'APPROVED') continue;
-    const deadline = missionEndMs(md.missionEndTime) + (rawStatus === 'APPROVED' ? 30000 : 0);
+  for (const { item } of activeList) {
+    const deadline = item.dockMissionActions?.deadlineMs;
     if (deadline > now) next = Math.min(next, deadline);
   }
   if (next - now < 2147483647 && activeRemoteTab === 'mission') {
@@ -1434,7 +1475,9 @@ async function settleMission(entry, action) {
     }
     const expected = { approve:'APPROVED', reject:'REJECTED', succeed:'COMPLETED', fail:'COMPLETED' }[action];
     if (data.status !== expected || (expected === 'COMPLETED' && typeof data.success !== 'boolean')) throw new Error();
-    entry.item.missionDonation = { ...entry.md, ...data };
+    const { dockMissionActions, ...mission } = data;
+    entry.item.missionDonation = { ...entry.md, ...mission };
+    entry.item.dockMissionActions = dockMissionActions;
     const result = data.status === 'COMPLETED' ? (data.success ? '성공' : '실패') : label;
     showToast('미션 ' + result, 'success');
   } catch (_) {
@@ -1446,7 +1489,7 @@ async function settleMission(entry, action) {
     pendingMissions.delete(missionId);
     if (channel === userChannelId) {
       if (activeRemoteTab === 'mission') renderMissionList(cachedNewsFeeds);
-      fetchNewsFeed();
+      fetchNewsFeed(false, true);
     }
   }
 }
@@ -1978,7 +2021,7 @@ function schedulePartyPolling() {
   }, PARTY_POLL_MS);
 }
 
-document.addEventListener?.('visibilitychange', () => {
+if (!IS_STANDALONE_REMOTE_VIEW) document.addEventListener?.('visibilitychange', () => {
   if (document.hidden) stopPartyPolling();
   else if (partyPageVisible()) void refreshPartyStatus();
   else if (userChannelId) void refreshPartyStatus(false, false, true);
@@ -3243,19 +3286,21 @@ function openRemoteNoticeModal() {
 
 // 초기 로드 시 로컬 독 URL 사전 바인딩 및 물방울 탭 알약 초기화
 function syncAllVisibleLiquidPills() {
-  [
-    'mission-sort-group',
-    'settings-liquid-nav'
-  ].forEach(id => {
+  (IS_STANDALONE_REMOTE_VIEW ? ['mission-sort-group'] : ['mission-sort-group', 'settings-liquid-nav']).forEach(id => {
     const active = document.querySelector(`#${id} .liquid-tab-btn.active, #${id} .settings-nav-btn.active`);
     if (active) moveLiquidPill(id, active, false);
   });
 }
 
-document.addEventListener('DOMContentLoaded', () => {
-  initSourceUrlFields();
+function initModerationUI() {
+  if (!IS_STANDALONE_REMOTE_VIEW) initSourceUrlFields();
   requestAnimationFrame(syncAllVisibleLiquidPills);
-});
+}
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initModerationUI, { once: true });
+} else {
+  initModerationUI();
+}
 
 let resizePillRafId = 0;
 window.addEventListener('resize', () => {

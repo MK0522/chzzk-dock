@@ -276,15 +276,7 @@
       else {
         if (!res.ok) throw new Error();
         const data = await res.json();
-        const rows = data?.summaryList;
-        if (!Array.isArray(rows) || rows.length > 1 || (rows.length && !rows[0])) throw new Error();
-        const item = rows[0];
-        if (item && (typeof item !== 'object' || Array.isArray(item))) throw new Error();
-        if (item?.yearMonth != null) {
-          const stamp = Array.isArray(item.yearMonth) ? item.yearMonth[0] + String(item.yearMonth[1]).padStart(2, '0') : String(item.yearMonth).replace('-', '');
-          if (stamp !== ym) throw new Error();
-        }
-        result = item || 'empty';
+        result = data.summaryList[0] ?? 'empty';
       }
     } catch {
       result = null;

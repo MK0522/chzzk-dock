@@ -5,7 +5,28 @@ window.remoteLive = (() => {
   const pulses = new Map();
   const byId = id => document.getElementById(id);
   const isOpen = () => byId('remote-panel')?.classList.contains('open');
-  let channel = '', online = false, refreshTimer, focusKey, syncState = false;
+  const viewToken = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
+  let channel = '', online = false, stateTimer, focusKey, generation = null;
+  let historyScope = '', historyRevision = 0, lastSequence = 0;
+  function currentGeneration(next) {
+    if (!Number.isSafeInteger(next)) return true; // legacy local reads
+    if (generation != null && next < generation) return false;
+    if (generation != null && next > generation) reset();
+    generation = next;
+    return true;
+  }
+  function acceptHistory(typeFilters, data) {
+    if (!currentGeneration(data.generation)) return false;
+    if (typeFilters !== historyScope) {
+      historyScope = typeFilters;
+      historyRevision = 0;
+    }
+    if (data.revision > 0) {
+      if (data.revision <= historyRevision) return false;
+      historyRevision = data.revision;
+    }
+    return true;
+  }
   function donationKey(item) {
     const id = item.donationId;
     if (!(typeof id === 'string' && id.trim()) && !(Number.isSafeInteger(id) && id > 0)) return '';
@@ -25,9 +46,12 @@ window.remoteLive = (() => {
     channel = '';
     online = false;
     focusKey = null;
-    clearTimeout(refreshTimer);
-    refreshTimer = null;
-    syncState = false;
+    clearTimeout(stateTimer);
+    stateTimer = null;
+    generation = null;
+    historyScope = '';
+    historyRevision = 0;
+    lastSequence = 0;
     resetRemoteControls();
     seen.clear();
     pending.clear();
@@ -77,11 +101,19 @@ window.remoteLive = (() => {
         card.scrollIntoView({block:'nearest'});
         pulses.set(id, now);
       }
-      if (!pulses.has(id) || !byId('toggle-remote-card-pulse')?.checked) continue;
-      const elapsed = now - pulses.get(id);
+      const pulseEnabled = IS_STANDALONE_REMOTE_VIEW
+        ? document.documentElement.dataset.remoteCardPulse !== 'false' : byId('toggle-remote-card-pulse')?.checked;
+      if (!pulses.has(id) || !pulseEnabled) continue;
+      const start = String(pulses.get(id));
+      if (card.dataset.pulseStart === start) continue;
+      card.dataset.pulseStart = start;
+      const elapsed = now - Number(start);
       card.style.setProperty('--pulse-delay', -elapsed + 'ms');
+      card.classList.remove('remote-fresh');
       card.classList.add('remote-fresh');
-      setTimeout(() => card.classList.remove('remote-fresh'), 2220 - elapsed);
+      setTimeout(() => {
+        if (card.dataset.pulseStart === start) card.classList.remove('remote-fresh');
+      }, 2220 - elapsed);
     }
   }
 
@@ -117,20 +149,51 @@ window.remoteLive = (() => {
   }
 
   function receive(data) {
+    if (data.kind === 'transport-reconnected' || data.kind === 'transport-restarting') {
+      // The first theme packet has already verified the parent Go instance.
+      // Keep the account/history versions and seen IDs on same-process reconnect.
+      lastSequence = 0;
+      newsFeedReqSeq++;
+      isFetchingNewsFeed = false;
+      if (data.kind === 'transport-reconnected' && isOpen() && !document.hidden) fetchNewsFeed(true);
+      return;
+    }
     if (data.kind === 'disconnected') {
-      if (!data.channelId || data.channelId === userChannelId) online = false;
+      if ((!data.channelId || data.channelId === userChannelId) &&
+          (!Number.isSafeInteger(data.generation) || generation == null || data.generation >= generation)) online = false;
       return;
     }
     if (!userChannelId || data.channelId !== userChannelId) return;
     if (channel && channel !== userChannelId) reset();
+    if (!currentGeneration(data.generation)) return;
     channel = userChannelId;
+    if (data.kind === 'history') {
+      if (isOpen() && data.history?.size === 20) {
+        applyRemoteHistory(data.history.typeFilters, {...data.history, generation: data.generation});
+      }
+      return;
+    }
     if (!data.local) online = true;
+    if (Number.isSafeInteger(data.sequence) && data.sequence > 0) {
+      const gap = lastSequence > 0 && data.sequence > lastSequence + 1;
+      lastSequence = Math.max(lastSequence, data.sequence);
+      if (gap && isOpen() && !document.hidden) fetchNewsFeed(true);
+    }
+    if (data.kind === 'ad-state' && isOpen() && !document.hidden) {
+      refreshRemoteAdTimeline().then(() => {
+        if (channel === userChannelId && isOpen() && !document.hidden && activeRemoteTab !== 'mission') {
+          renderRemoteFeed(cachedNewsFeeds);
+        }
+      });
+    }
     const item = data.item;
     if (typeof item?.newsFeedType === 'string') {
       const id = key(item);
-      if (seen.has(id) && !item.newsFeedType.includes('MISSION') && !item.newsFeedType.includes('VIDEO')) return;
-      seen.add(id);
-      if (seen.size > 256) seen.delete(seen.values().next().value);
+      const aliases = [id, donationKey(item)].filter(Boolean);
+      const duplicate = aliases.some(alias => seen.has(alias));
+      for (const alias of aliases) seen.add(alias);
+      while (seen.size > 512) seen.delete(seen.values().next().value);
+      if (duplicate) return;
       if (!isOpen()) {
         if (data.kind === 'donation' || item.newsFeedType === 'PARTY_DONATION') banner(item,id);
         return;
@@ -144,21 +207,16 @@ window.remoteLive = (() => {
       pulses.set(existing ? key(existing) : id, Date.now());
       if (activeRemoteTab !== 'mission') {
         if (!existing) cachedNewsFeeds = [item,...cachedNewsFeeds].slice(0,20);
-        renderRemoteFeed(cachedNewsFeeds);
+        if (!document.hidden) renderRemoteFeed(cachedNewsFeeds);
       }
     }
-    if (!isOpen()) return;
-    if (data.kind === 'state' || data.kind === 'connected') syncState = true;
-    if (refreshTimer) return;
-    refreshTimer = setTimeout(()=>{
-      refreshTimer = null;
-      if (!isOpen() || channel !== userChannelId) return;
-      if (syncState) loadRemoteState();
-      syncState = false;
-      fetchNewsFeed(true);
+    if (!isOpen() || document.hidden || (data.kind !== 'state' && data.kind !== 'connected') || stateTimer) return;
+    stateTimer = setTimeout(()=>{
+      stateTimer = null;
+      if (isOpen() && !document.hidden && channel === userChannelId) loadRemoteState();
     },450);
   }
-  return { receive, reset, key, merge, markCards, connected:()=>online };
+  return { receive, reset, key, merge, markCards, acceptHistory, observeGeneration: currentGeneration, viewToken, connected:()=>online };
 })();
 
 window.receiveRemoteFeed = window.remoteLive.receive;

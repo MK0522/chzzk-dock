@@ -93,6 +93,7 @@ func buildRouter() http.Handler {
 	wrap("GET /collab-chat/roster", collabChatLocal(handleCollabChatRoster), true)
 	wrap("PUT /collab-chat/public-view", collabChatLocal(handlePublicCollabView), true)
 	wrap("GET /collab-chat/public-view", collabChatLocal(handlePublicCollabView), true)
+	wrap("GET "+core.CollabViewerStreamPath, collabChatLocal(handleViewerStream), true)
 	wrap("GET /collab-chat/search", collabChatLocal(handleCollabChatSearch), true)
 	wrap("GET /collab-chat/settings", collabChatLocal(handleCollabChatSettings), true)
 	wrap("PUT /collab-chat/settings", collabChatLocal(handleCollabChatSettings), true)
@@ -122,6 +123,7 @@ func buildRouter() http.Handler {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		fmt.Fprintf(w, "CHZZK-DOCK/1 %d %d\n", os.Getpid(), activeHttpPort)
 	}, true)
+	wrap("POST /obs-plugin/thumbnail/{step}", handleOBSPluginThumbnail, true)
 	wrap("GET /obs-plugin/status", handleOBSPluginStatus, true)
 	wrap("POST /browse-obs-folder", handleBrowseObsFolder, true)
 	wrap("POST /obs-plugin/link", handleLinkOBSPlugin, true)
@@ -400,7 +402,7 @@ func handleRemoveSession(w http.ResponseWriter, r *http.Request) {
 	}
 	if index != 0 {
 		activeChannelIdLock.Lock()
-		cachedAccountRevision++
+		advanceDockAccountRevisionLocked()
 		activeChannelIdLock.Unlock()
 	} else {
 		SetCachedActiveChannelId("")
@@ -864,7 +866,7 @@ func SetCachedActiveChannelId(cid string) {
 	activeChannelIdLock.Lock()
 	if cachedActiveChannelId != cid || cid == "" {
 		cachedActiveChannelId = cid
-		cachedAccountRevision++
+		advanceDockAccountRevisionLocked()
 	}
 	activeChannelIdLock.Unlock()
 }
@@ -890,7 +892,7 @@ func cacheVerifiedChannel(cfg core.Config, revision uint64, cid string) bool {
 	}
 	if cachedActiveChannelId != cid {
 		cachedActiveChannelId = cid
-		cachedAccountRevision++
+		advanceDockAccountRevisionLocked()
 	}
 	return true
 }
@@ -946,6 +948,13 @@ func startToolWebviewLocked(mode, channelID string, retries int, extra ...string
 	args = append(args, extra...)
 	cmd := exec.Command(exePath, args...)
 	cmd.Env = append(os.Environ(), "CHZZK_DOCK_TOOL_CHILD=1")
+	if mode == "--collab-chat-window" || (mode == "--chat-overlay" && len(extra) > 0 && extra[0] == "collab-chat") {
+		cap, err := collabViewerNonce()
+		if err != nil {
+			return err
+		}
+		cmd.Env = append(cmd.Env, core.CollabViewerTokenEnv+"="+cap)
+	}
 	if activeHttpPort > 0 {
 		cmd.Env = append(cmd.Env, fmt.Sprintf("CHZZK_DOCK_PORT=%d", activeHttpPort))
 	}
@@ -1226,7 +1235,7 @@ func broadcastDockEvent(name, data string) {
 func sendDockEvent(event dockEvent) {
 	dockEventsMu.Lock()
 	for ch, withRemote := range dockEventSubs {
-		if event.name == "remote-feed" && !withRemote {
+		if (event.name == "remote-feed" || event.name == "chat-policy") && !withRemote {
 			continue
 		}
 		select {
@@ -1289,7 +1298,7 @@ func handleDockEvents(w http.ResponseWriter, r *http.Request) {
 		case <-r.Context().Done():
 			return
 		case event := <-ch:
-			if event.name == "remote-feed" && (event.current == nil || !event.current()) {
+			if (event.name == "remote-feed" && event.current == nil) || (event.current != nil && !event.current()) {
 				continue
 			}
 			if !writeSSE("event: %s\ndata: %s\n\n", event.name, event.data) {
@@ -1318,84 +1327,94 @@ func handleAppSettingsPut(w http.ResponseWriter, r *http.Request) {
 	}
 	dockSettingsPatchMu.Lock()
 	defer dockSettingsPatchMu.Unlock()
-	st := core.LoadSettings()
 	themeUpdated := false
-
-	if v, ok := patch["font_scale"].(float64); ok && v > 0 {
-		st.SetFontScale(v)
+	watchdog, watchdogChanged := 0, false
+	if raw, exists := patch["watchdog_timeout_sec"]; exists {
+		v, ok := raw.(float64)
+		if !ok || !(v == -1 || v == 0 || (v >= 5 && v <= 86400 && v == float64(int(v)))) {
+			respondErr(w, http.StatusBadRequest, "OBS 종료 대기 시간은 -1, 0 또는 5~86400 사이의 정수여야 합니다.")
+			return
+		}
+		watchdog, watchdogChanged = int(v), true
 	}
-	if v, ok := patch["theme_mode"].(string); ok {
-		st.SetThemeMode(v)
-		themeUpdated = true
-	}
-	if v, ok := patch["donation_banner"].(bool); ok {
-		st.DonationBanner = &v
-	}
-	if v, ok := patch["remote_card_pulse"].(bool); ok {
-		st.RemoteCardPulse = &v
-	}
-	if v, ok := patch["show_category_stats"].(bool); ok {
-		st.ShowCategoryStats = v
-	}
-	if v, ok := patch["split_stream_options"].(bool); ok {
-		st.SplitStreamOptions = v
-	}
-	if v, ok := patch["show_viewer_count"].(bool); ok {
-		st.SetShowViewerCount(v)
-	}
-	if v, ok := patch["auto_check_update"].(bool); ok {
-		st.SetAutoCheckUpdate(v)
-	}
-	if v, ok := patch["enable_beta_updates"].(bool); ok {
-		st.SetEnableBetaUpdates(v)
-	}
-	if v, ok := patch["enable_gpu"].(bool); ok {
-		st.SetEnableGPU(v)
-	}
-	if v, ok := patch["external_browser_guard"].(bool); ok {
-		st.SetExternalBrowserGuard(v)
-	}
-	if v, ok := patch["popup_on_start"].(bool); ok {
-		st.SetPopupOnStart(v)
-	}
-	if v, ok := patch["notify_on_startup"].(bool); ok {
-		st.SetNotifyOnStartup(v)
-	}
-	if v, ok := patch["notify_on_shutdown"].(bool); ok {
-		st.SetNotifyOnShutdown(v)
-	}
-	if v, ok := patch["watchdog_timeout_sec"].(float64); ok {
-		timeout := int(v)
-		st.WatchdogTimeoutSec = timeout
-		st.WatchdogDisabled = (timeout == -1)
-		core.SetWatchdogTimeoutSec(timeout)
-	}
-	if v, ok := patch["skip_update_version"].(string); ok {
-		st.SetSkipUpdateVersion(v)
-	}
-	if rawColors, exists := patch["remote_filter_colors"]; exists {
-		st.RemoteFilterColors = sanitizeRemoteFilterColors(rawColors)
-	}
-	if rawDismissed, exists := patch["dismissed_watch_party_notices"]; exists {
-		st.DismissedWatchPartyNotices = sanitizeBoolFlagMap(rawDismissed)
-	}
-	if v, ok := patch["obs_connect_intro_hidden"].(bool); ok {
-		st.OBSConnectIntroHidden = v
-	}
-	if rawBeta, exists := patch["dismissed_beta_notices"]; exists {
-		st.DismissedBetaNotices = sanitizeBoolFlagMap(rawBeta)
-	}
-	if rawCat, exists := patch["collapsed_category_sections"]; exists {
-		st.CollapsedCategorySections = sanitizeBoolFlagMap(rawCat)
-	}
-	if v, ok := patch["overlay_source_columns"].(float64); ok && (int(v) == 1 || int(v) == 2) {
-		st.OverlaySourceColumns = int(v)
-	}
-
-	if err := core.SaveSettings(st); err != nil {
+	st, err := core.UpdateSettings(func(st *core.AppSettings) error {
+		if v, ok := patch["font_scale"].(float64); ok && v > 0 {
+			st.SetFontScale(v)
+		}
+		if v, ok := patch["theme_mode"].(string); ok {
+			st.SetThemeMode(v)
+			themeUpdated = true
+		}
+		if v, ok := patch["donation_banner"].(bool); ok {
+			st.DonationBanner = &v
+		}
+		if v, ok := patch["remote_card_pulse"].(bool); ok {
+			st.RemoteCardPulse = &v
+		}
+		if v, ok := patch["show_category_stats"].(bool); ok {
+			st.ShowCategoryStats = v
+		}
+		if v, ok := patch["split_stream_options"].(bool); ok {
+			st.SplitStreamOptions = v
+		}
+		if v, ok := patch["show_viewer_count"].(bool); ok {
+			st.SetShowViewerCount(v)
+		}
+		if v, ok := patch["auto_check_update"].(bool); ok {
+			st.SetAutoCheckUpdate(v)
+		}
+		if v, ok := patch["enable_beta_updates"].(bool); ok {
+			st.SetEnableBetaUpdates(v)
+		}
+		if v, ok := patch["enable_gpu"].(bool); ok {
+			st.SetEnableGPU(v)
+		}
+		if v, ok := patch["external_browser_guard"].(bool); ok {
+			st.SetExternalBrowserGuard(v)
+		}
+		if v, ok := patch["popup_on_start"].(bool); ok {
+			st.SetPopupOnStart(v)
+		}
+		if v, ok := patch["notify_on_startup"].(bool); ok {
+			st.SetNotifyOnStartup(v)
+		}
+		if v, ok := patch["notify_on_shutdown"].(bool); ok {
+			st.SetNotifyOnShutdown(v)
+		}
+		if watchdogChanged {
+			st.WatchdogTimeoutSec = watchdog
+			st.WatchdogDisabled = (watchdog == -1)
+		}
+		if v, ok := patch["skip_update_version"].(string); ok {
+			st.SetSkipUpdateVersion(v)
+		}
+		if rawColors, exists := patch["remote_filter_colors"]; exists {
+			st.RemoteFilterColors = sanitizeRemoteFilterColors(rawColors)
+		}
+		if rawDismissed, exists := patch["dismissed_watch_party_notices"]; exists {
+			st.DismissedWatchPartyNotices = sanitizeBoolFlagMap(rawDismissed)
+		}
+		if v, ok := patch["obs_connect_intro_hidden"].(bool); ok {
+			st.OBSConnectIntroHidden = v
+		}
+		if rawBeta, exists := patch["dismissed_beta_notices"]; exists {
+			st.DismissedBetaNotices = sanitizeBoolFlagMap(rawBeta)
+		}
+		if rawCat, exists := patch["collapsed_category_sections"]; exists {
+			st.CollapsedCategorySections = sanitizeBoolFlagMap(rawCat)
+		}
+		if v, ok := patch["overlay_source_columns"].(float64); ok && (int(v) == 1 || int(v) == 2) {
+			st.OverlaySourceColumns = int(v)
+		}
+		return nil
+	})
+	if err != nil {
 		core.LogError("[Settings] 설정 저장 실패: %v", err)
 		respondErr(w, http.StatusInternalServerError, "설정 저장에 실패했습니다.")
 		return
+	}
+	if watchdogChanged {
+		core.SetWatchdogTimeoutSec(st.WatchdogTimeoutSec)
 	}
 	if themeUpdated {
 		broadcastDockEvent("theme", st.GetThemeMode())
@@ -1483,8 +1502,51 @@ func handleObsBitrateTarget(w http.ResponseWriter, r *http.Request) {
 	respondOK(w, core.GetObsBitrateTargets(profile))
 }
 
+// OBS reads may start at the same time from several panels. Share only the
+// in-progress read; requests after it finishes and all write paths recheck.
+type obsReadJob[T any] struct {
+	done  chan struct{}
+	value T
+}
+
+type obsReadGate[T any] struct {
+	mu   sync.Mutex
+	jobs map[string]*obsReadJob[T]
+}
+
+func (g *obsReadGate[T]) read(ctx context.Context, key string, probe func() T) (T, bool) {
+	g.mu.Lock()
+	if g.jobs == nil {
+		g.jobs = make(map[string]*obsReadJob[T])
+	}
+	if job := g.jobs[key]; job != nil {
+		g.mu.Unlock()
+		select {
+		case <-job.done:
+			return job.value, true
+		case <-ctx.Done():
+			var zero T
+			return zero, false
+		}
+	}
+	job := &obsReadJob[T]{done: make(chan struct{})}
+	g.jobs[key] = job
+	g.mu.Unlock()
+	job.value = probe()
+	g.mu.Lock()
+	delete(g.jobs, key)
+	close(job.done)
+	g.mu.Unlock()
+	return job.value, true
+}
+
+var obsDiagReads obsReadGate[core.ObsWsDiagnosis]
+
 func handleObsWsDiagnosis(w http.ResponseWriter, r *http.Request) {
-	respondOK(w, core.DiagnoseObsWebSocket())
+	dir := core.LoadSettings().ObsScriptsDir
+	if result, ok := obsDiagReads.read(r.Context(), dir, core.DiagnoseObsWebSocket); ok {
+		respondOK(w, result)
+	}
 }
 
 func handleClipboardImage(w http.ResponseWriter, r *http.Request) {
@@ -1502,28 +1564,52 @@ func handleClipboardImage(w http.ResponseWriter, r *http.Request) {
 var (
 	updateShutdownFn     = exitApp
 	obsPluginMu          sync.Mutex
-	selectedOBSPluginDir string
+	selectedOBSPluginDir atomic.Pointer[string]
+	obsStatusReads       obsReadGate[map[string]any]
+	obsStatusGeneration  atomic.Uint64
 )
 
-func currentOBSRoot() string {
-	if saved := core.ResolveExistingOBSRoot(core.LoadSettings().ObsScriptsDir); saved != "" {
+func obsDraftRoot() string {
+	if draft := selectedOBSPluginDir.Load(); draft != nil {
+		return *draft
+	}
+	return ""
+}
+
+func currentOBSRoot() string { return resolveOBSRoot(core.LoadSettings().ObsScriptsDir) }
+
+func resolveOBSRoot(savedDir string) string {
+	if saved := core.ResolveExistingOBSRoot(savedDir); saved != "" {
 		return saved
 	}
 	root, _ := core.DetectOBSRoot()
 	return root
 }
 
-func respondOBSPluginStatus(w http.ResponseWriter, root string) {
-	respondOK(w, map[string]any{
+func obsPluginStatus(root string) map[string]any {
+	return map[string]any{
 		"code":     200,
 		"detected": root != "",
 		"path":     root,
 		"plugin":   core.OBSPluginFor(root),
-	})
+	}
+}
+
+func respondOBSPluginStatus(w http.ResponseWriter, root string) {
+	respondOK(w, obsPluginStatus(root))
 }
 
 func handleOBSPluginStatus(w http.ResponseWriter, r *http.Request) {
-	respondOBSPluginStatus(w, currentOBSRoot())
+	draft, saved := obsDraftRoot(), core.LoadSettings().ObsScriptsDir
+	key := strconv.FormatUint(obsStatusGeneration.Load(), 10) + "\x00" + draft + "\x00" + saved
+	if status, ok := obsStatusReads.read(r.Context(), key, func() map[string]any {
+		if draft != "" {
+			return obsPluginStatus(draft)
+		}
+		return obsPluginStatus(resolveOBSRoot(saved))
+	}); ok {
+		respondOK(w, status)
+	}
 }
 
 func handleOBSAutoStart(w http.ResponseWriter, r *http.Request) {
@@ -1536,7 +1622,7 @@ func handleOBSAutoStart(w http.ResponseWriter, r *http.Request) {
 	}
 	obsPluginMu.Lock()
 	defer obsPluginMu.Unlock()
-	if req.Enabled == nil || req.Dir == "" || (req.Dir != currentOBSRoot() && req.Dir != selectedOBSPluginDir) {
+	if req.Enabled == nil || req.Dir == "" || (req.Dir != obsDraftRoot() && req.Dir != currentOBSRoot()) {
 		respondErr(w, http.StatusBadRequest, "OBS 연결 상태를 다시 확인해 주세요.")
 		return
 	}
@@ -1544,6 +1630,7 @@ func handleOBSAutoStart(w http.ResponseWriter, r *http.Request) {
 		respondErr(w, http.StatusConflict, "자동 시작을 변경하지 못했어요.")
 		return
 	}
+	obsStatusGeneration.Add(1)
 	respondOBSPluginStatus(w, req.Dir)
 }
 
@@ -1556,7 +1643,7 @@ func handleLinkOBSPlugin(w http.ResponseWriter, r *http.Request) {
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(190 * time.Second))
 	obsPluginMu.Lock()
 	defer obsPluginMu.Unlock()
-	if req.Dir == "" || (req.Dir != selectedOBSPluginDir && req.Dir != currentOBSRoot()) {
+	if req.Dir == "" || (req.Dir != obsDraftRoot() && req.Dir != currentOBSRoot()) {
 		respondErr(w, http.StatusBadRequest, "설정에서 OBS 폴더를 다시 선택해 주세요.")
 		return
 	}
@@ -1579,13 +1666,12 @@ func handleLinkOBSPlugin(w http.ResponseWriter, r *http.Request) {
 		}, http.StatusConflict)
 		return
 	}
-	st := core.LoadSettings()
-	st.ObsScriptsDir = req.Dir
-	if err := core.SaveSettings(st); err != nil {
+	if _, err := core.UpdateSettings(func(st *core.AppSettings) error { st.ObsScriptsDir = req.Dir; return nil }); err != nil {
 		respondErr(w, http.StatusInternalServerError, "연결했지만 OBS 폴더를 저장하지 못했어요. 설정을 확인하세요.")
 		return
 	}
-	selectedOBSPluginDir = ""
+	selectedOBSPluginDir.Store(nil)
+	obsStatusGeneration.Add(1)
 	respondOBSPluginStatus(w, req.Dir)
 }
 
@@ -1611,7 +1697,8 @@ func handleBrowseObsFolder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	obsPluginMu.Lock()
-	selectedOBSPluginDir = resolved
+	selectedOBSPluginDir.Store(&resolved)
+	obsStatusGeneration.Add(1)
 	obsPluginMu.Unlock()
 	respondOBSPluginStatus(w, resolved)
 }

@@ -49,6 +49,7 @@ type LogEntry struct {
 type MemoryLogger struct {
 	mu          sync.RWMutex
 	entries     []LogEntry
+	logRevision uint64
 	hasError    bool
 	logDir      string
 	activeFile  *os.File
@@ -86,6 +87,7 @@ func (m *MemoryLogger) Log(level LogLevel, format string, args ...interface{}) {
 		m.entries = m.entries[:len(m.entries)-500]
 	}
 	m.entries = append(m.entries, entry)
+	m.logRevision++
 	if level == LevelError {
 		m.hasError = true
 	}
@@ -313,8 +315,20 @@ func openLogFolder(dir string) error {
 
 // diagnosticSnapshot은 열람용 사본만 가린다. 세션 기록과 기존 진단 리포트는 그대로 둔다.
 func (m *MemoryLogger) diagnosticSnapshot() string {
+	_, text, _ := m.diagnosticSnapshotSince(0, false)
+	return text
+}
+
+// Only copy and redact entries after the logger changes. The first read of a
+// document needs a snapshot even when no entries have been logged.
+func (m *MemoryLogger) diagnosticSnapshotSince(previous uint64, known bool) (uint64, string, bool) {
 	const limit = 500
 	m.mu.RLock()
+	revision := m.logRevision
+	if known && previous == revision {
+		m.mu.RUnlock()
+		return revision, "", false
+	}
 	entries := append([]LogEntry(nil), m.entries[max(0, len(m.entries)-limit):]...)
 	m.mu.RUnlock()
 
@@ -322,7 +336,7 @@ func (m *MemoryLogger) diagnosticSnapshot() string {
 	for _, entry := range entries {
 		fmt.Fprintf(&text, "[%s] [%-5s] %s\n", entry.Timestamp.Format("2006-01-02 15:04:05"), entry.Level, redactDiagnosticMessage(entry))
 	}
-	return text.String()
+	return revision, text.String(), true
 }
 
 // 일부 응답은 문자열 중간에서 잘리므로 필드 단위 파싱 대신 해당 지점부터 숨긴다.

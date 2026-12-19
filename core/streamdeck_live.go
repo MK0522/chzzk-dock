@@ -156,11 +156,8 @@ func (d *DeckLive) Run(ctx context.Context, cmd DeckCommand, channel string, req
 			outcome = "unconfirmed"
 		}
 		if cmd.Action == "remote.skip" {
-			if v.Active == nil {
-				return "unknown_state"
-			}
-			if *v.Active {
-				return "paused"
+			if reason := v.CommandBlockReason(); reason != "" {
+				return reason
 			}
 			sent = call("POST", ManageDonationCommand, DonationCommandFields{Command: "SKIP"}, nil)
 		}

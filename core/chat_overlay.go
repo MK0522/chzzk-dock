@@ -15,40 +15,41 @@ import (
 var chatOverlayScript string
 
 const (
-	overlayClassName           = "ChzzkChatOverlayWindowClass"
-	overlayPopupStyle          = 0x80000000 | 0x02000000 | 0x04000000
-	overlayActivateMessage     = 0x8000 + 71 // WM_APP
-	overlayDragMessage         = 0x8000 + 72
-	overlayHotkeyID            = 51
-	adPostponeHotkeyID         = 52
-	overlaySetModeMessage      = 0x8000 + 73
-	overlayTrayCycleMessage    = 0x8000 + 74
-	overlayTrayModeMessage     = 0x8000 + 75
-	overlayFailureMessage      = 0x8000 + 76
-	overlayOrderMessage        = 0x8000 + 77
-	overlayAppearanceMessage   = 0x8000 + 78
-	overlayTraySetModeMessage  = 0x8000 + 79
-	overlaySurfaceReadyMessage = 0x8000 + 80
-	overlayDonationMessage     = 0x8000 + 83
-	overlayColorMessage        = 0x8000 + 81
-	overlayShortcutMessage     = 0x8000 + 82
-	overlayRestartMessage      = 0x8000 + 84
-	overlayScaleMessage        = 0x8000 + 85
-	overlayCaptureMessage      = 0x8000 + 86
-	overlayHudVisibleMessage   = 0x8000 + 87
-	overlayHudSnapMessage      = 0x8000 + 88
-	adPostponeShortcutMessage  = 0x8000 + 89
-	overlayReloadMessage       = 0x8000 + 90
-	overlayWarmMessage         = 0x8000 + 91
-	overlayWarmTimer           = 0x4345
-	overlayWarmDuration        = 45 * time.Second
-	overlayLayered             = 0x00080000
-	overlayToolWindow          = 0x00000080
-	overlayTransparent         = 0x00000020
-	overlayNoActivate          = 0x08000000
-	overlayExStyle             = ^uintptr(19) // GWL_EXSTYLE (-20)
-	wdaNone                    = 0x00000000
-	wdaExcludeFromCapture      = 0x00000011
+	overlayClassName              = "ChzzkChatOverlayWindowClass"
+	overlayPopupStyle             = 0x80000000 | 0x02000000 | 0x04000000
+	overlayActivateMessage        = 0x8000 + 71 // WM_APP
+	overlayDragMessage            = 0x8000 + 72
+	overlayHotkeyID               = 51
+	adPostponeHotkeyID            = 52
+	overlaySetModeMessage         = 0x8000 + 73
+	overlayTrayCycleMessage       = 0x8000 + 74
+	overlayTrayModeMessage        = 0x8000 + 75
+	overlayFailureMessage         = 0x8000 + 76
+	overlayOrderMessage           = 0x8000 + 77
+	overlayAppearanceMessage      = 0x8000 + 78
+	overlayTraySetModeMessage     = 0x8000 + 79
+	overlaySurfaceReadyMessage    = 0x8000 + 80
+	overlayDonationMessage        = 0x8000 + 83
+	overlayColorMessage           = 0x8000 + 81
+	overlayShortcutMessage        = 0x8000 + 82
+	overlayRestartMessage         = 0x8000 + 84
+	overlayScaleMessage           = 0x8000 + 85
+	overlayCaptureMessage         = 0x8000 + 86
+	overlayHudVisibleMessage      = 0x8000 + 87
+	overlayHudSnapMessage         = 0x8000 + 88
+	adPostponeShortcutMessage     = 0x8000 + 89
+	overlayReloadMessage          = 0x8000 + 90
+	overlayWarmMessage            = 0x8000 + 91
+	overlayBatchAppearanceMessage = 0x8000 + 92
+	overlayWarmTimer              = 0x4345
+	overlayWarmDuration           = 45 * time.Second
+	overlayLayered                = 0x00080000
+	overlayToolWindow             = 0x00000080
+	overlayTransparent            = 0x00000020
+	overlayNoActivate             = 0x08000000
+	overlayExStyle                = ^uintptr(19) // GWL_EXSTYLE (-20)
+	wdaNone                       = 0x00000000
+	wdaExcludeFromCapture         = 0x00000011
 )
 
 type overlayMode uint8
@@ -250,6 +251,35 @@ func (o *chatOverlayWindow) setMode(mode overlayMode) {
 	}
 }
 
+// Pack numeric values rather than a pointer: overlays may run in a child process.
+type overlayAppearance struct {
+	window, background, donation, scale int
+	color                               uint32
+}
+
+func (a overlayAppearance) pack() (uintptr, uintptr) {
+	return uintptr(a.window | a.background<<7 | a.donation<<14 | (a.scale-100)<<21), uintptr(a.color)
+}
+
+func unpackOverlayAppearance(wParam, lParam uintptr) (overlayAppearance, bool) {
+	a := overlayAppearance{window: int(wParam & 127), background: int(wParam >> 7 & 127),
+		donation: int(wParam >> 14 & 127), scale: 100 + int(wParam>>21&127), color: uint32(lParam)}
+	return a, wParam>>28 == 0 && a.window <= 100 && a.background <= 100 && a.donation <= 100 && a.scale <= 170 && lParam <= 0xffffff
+}
+
+func (o *chatOverlayWindow) applyAppearance(a overlayAppearance) {
+	opacityChanged := o.windowOpacity != a.window
+	if !opacityChanged && o.backgroundOpacity == a.background && o.donationBackgroundOpacity == a.donation && o.chatScale == a.scale && o.backgroundColor == a.color {
+		return
+	}
+	o.windowOpacity, o.backgroundOpacity, o.donationBackgroundOpacity, o.chatScale, o.backgroundColor = a.window, a.background, a.donation, a.scale, a.color
+	if opacityChanged {
+		o.setMode(o.mode) // also publishes the page update
+	} else {
+		o.updatePage()
+	}
+}
+
 func (o *chatOverlayWindow) setBackgroundOpacity(percent int) {
 	o.backgroundOpacity = percent
 }
@@ -377,6 +407,11 @@ func (o *chatOverlayWindow) handleMessage(hwnd uintptr, msg uint32, wParam, lPar
 			o.finishResizeDrag(true)
 			return true, 0
 		}
+	case overlayBatchAppearanceMessage:
+		if appearance, ok := unpackOverlayAppearance(wParam, lParam); ok {
+			o.applyAppearance(appearance)
+		}
+		return true, 0
 	case overlayDonationMessage:
 		if wParam <= 100 {
 			o.donationBackgroundOpacity = int(wParam)
@@ -742,6 +777,25 @@ func RequestOverlayMode(mode uint32) bool {
 	return ok != 0
 }
 
+// SetOverlayDefaultMode confirms the tray owner saved the selected default and
+// posted its updates. The child windows render asynchronously.
+func SetOverlayDefaultMode(mode uint32) (uint32, bool) {
+	if mode > uint32(overlayInteract) {
+		return 0, false
+	}
+	hwnd := overlayTrayWindow()
+	if hwnd == 0 {
+		return 0, false
+	}
+	var result uintptr
+	ok, _, _ := sendOverlayMessage.Call(hwnd, overlayTraySetModeMessage, uintptr(mode), 0,
+		0x0003 /* SMTO_BLOCK | SMTO_ABORTIFHUNG */, 2000, uintptr(unsafe.Pointer(&result)))
+	if ok == 0 || result != uintptr(mode)+1 {
+		return 0, false
+	}
+	return mode, true
+}
+
 func registerOverlayTrayShortcut(hwnd uintptr) {
 	user32.NewProc("UnregisterHotKey").Call(hwnd, overlayHotkeyID)
 	shortcut, _ := LoadOverlayShortcut()
@@ -804,12 +858,16 @@ func handleOverlayTrayMessage(msg uint32, key uintptr) (bool, uintptr) {
 		}
 		mode = uint32(key)
 	}
-	displayedOverlayMode.Store(mode)
+	if mode == CurrentOverlayMode() {
+		return true, uintptr(mode) + 1
+	}
 	if err := SaveOverlayMode(mode); err != nil {
 		LogWarn("[Chat Overlay] mode save: %v", err)
+		return true, 0
 	}
+	displayedOverlayMode.Store(mode)
 	ApplySavedOverlayModes()
-	return true, 0
+	return true, uintptr(mode) + 1
 }
 
 func (o *chatOverlayWindow) processFailed(_ *edge.ICoreWebView2, args *edge.ICoreWebView2ProcessFailedEventArgs) {

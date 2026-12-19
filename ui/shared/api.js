@@ -143,8 +143,8 @@ const chzzkApi = {
 
   // 리모컨 & 파티 관리
   getRemoteState: channelId => apiFetch('/chzzkdock/remote/state', { headers: donationHeaders(channelId), cache: 'no-store' }),
-  getRemoteFeeds: (typeFilters = '', size = 20, channelId) => apiFetch(
-    `/chzzkdock/remote/feeds?size=${encodeURIComponent(size)}${typeFilters ? '&typeFilters=' + encodeURIComponent(typeFilters) : ''}`,
+  getRemoteFeeds: (typeFilters = '', size = 20, channelId, watch = '') => apiFetch(
+    `/chzzkdock/remote/feeds?size=${encodeURIComponent(size)}${typeFilters ? '&typeFilters=' + encodeURIComponent(typeFilters) : ''}${watch ? '&watch=' + encodeURIComponent(watch) : ''}`,
     { headers: donationHeaders(channelId), cache: 'no-store' }
   ),
   setRemotePause: (active, channelId) => apiFetch('/chzzkdock/remote/pause', {
@@ -241,7 +241,7 @@ function connectDockEvents(onTheme, onChatMode, extraHandlers = {}) {
   if (typeof EventSource === 'undefined') return null;
   const pageInstance = document.documentElement?.dataset?.dockInstance;
   let initialInstanceId = /^\d+$/.test(pageInstance) ? pageInstance : null;
-  let current, retry, stopped = false;
+  let current, retry, stopped = false, remoteTransportOpened = false;
   function stop() {
     stopped = true;
     clearTimeout(retry);
@@ -250,7 +250,12 @@ function connectDockEvents(onTheme, onChatMode, extraHandlers = {}) {
   function connect() {
     if (stopped) return null;
     const es = new EventSource(extraHandlers.onRemoteFeed ? '/events/theme?remote=1' : '/events/theme');
+    let awaitingRemoteHello = false;
     if (extraHandlers.onRemoteFeed) {
+      es.addEventListener('open', () => {
+        if (current !== es || stopped) return;
+        awaitingRemoteHello = true;
+      });
       es.addEventListener('remote-feed', e => {
         if (current !== es || stopped) return;
         try { extraHandlers.onRemoteFeed(JSON.parse(e.data)); }
@@ -274,10 +279,16 @@ function connectDockEvents(onTheme, onChatMode, extraHandlers = {}) {
         if (initialInstanceId === null) {
           initialInstanceId = e.lastEventId;
         } else if (e.lastEventId !== initialInstanceId) {
+          extraHandlers.onRemoteFeed?.({kind: 'transport-restarting'});
           stop();
           window.location.reload();
           return;
         }
+      }
+      if (awaitingRemoteHello) {
+        awaitingRemoteHello = false;
+        if (remoteTransportOpened) extraHandlers.onRemoteFeed({kind: 'transport-reconnected'});
+        remoteTransportOpened = true;
       }
       if (typeof onTheme === 'function' && e && e.data) onTheme(e.data);
     });
@@ -331,9 +342,10 @@ function connectDockEvents(onTheme, onChatMode, extraHandlers = {}) {
       window.applyPartyMemberLive(update);
     });
     es.addEventListener('dock-ui', (e) => {
+      if (typeof window.applyDockUI !== 'function') return;
       let message;
       try { message = JSON.parse(e.data); } catch (_) { return; }
-      if (typeof window.applyDockUI === 'function') window.applyDockUI(message);
+      window.applyDockUI(message);
     });
     es.addEventListener('session-changed', (e) => {
       const cid = (e && typeof e.data === 'string') ? e.data : '';

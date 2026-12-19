@@ -34,11 +34,17 @@ func missionKey(raw json.RawMessage) string {
 	return key
 }
 
-func (m RemoteMission) allows(action string) bool {
-	expiry := strings.Trim(string(m.End), "\"")
+type RemoteMissionActionWindow struct {
+	Actions       []string `json:"actions"`
+	AfterDeadline []string `json:"afterDeadline,omitempty"`
+	DeadlineMS    int64    `json:"deadlineMs,omitempty"`
+}
+
+func (m RemoteMission) ActionWindow() RemoteMissionActionWindow {
+	expiry := strings.TrimSpace(strings.Trim(string(m.End), "\""))
 	end, err := time.Parse(time.RFC3339Nano, expiry)
 	if err != nil {
-		if ms, e := strconv.ParseInt(expiry, 10, 64); e == nil {
+		if ms, e := strconv.ParseInt(expiry, 10, 64); e == nil && ms > 0 {
 			end = time.UnixMilli(ms)
 		} else {
 			end, _ = time.ParseInLocation("2006-01-02 15:04:05", strings.Replace(expiry, "T", " ", 1), time.FixedZone("KST", 9*3600))
@@ -46,14 +52,69 @@ func (m RemoteMission) allows(action string) bool {
 	}
 	switch strings.ToUpper(m.Status) {
 	case "PENDING":
-		return (action == "approve" || action == "reject") && time.Now().Before(end)
+		if !end.IsZero() {
+			return RemoteMissionActionWindow{Actions: []string{"approve", "reject"}, DeadlineMS: end.UnixMilli()}
+		}
 	case "APPROVED":
 		// Studio allows success for another 30 seconds after the countdown.
-		return action == "fail" || (action == "succeed" && time.Now().Before(end.Add(30*time.Second)))
+		if !end.IsZero() {
+			return RemoteMissionActionWindow{Actions: []string{"succeed", "fail"}, AfterDeadline: []string{"fail"}, DeadlineMS: end.Add(30 * time.Second).UnixMilli()}
+		}
+		return RemoteMissionActionWindow{Actions: []string{"fail"}}
 	case "EXPIRED":
-		return action == "fail"
+		return RemoteMissionActionWindow{Actions: []string{"fail"}}
+	}
+	return RemoteMissionActionWindow{}
+}
+
+func (m RemoteMission) allows(action string) bool {
+	window := m.ActionWindow()
+	actions := window.Actions
+	if window.DeadlineMS > 0 && time.Now().UnixMilli() >= window.DeadlineMS {
+		actions = window.AfterDeadline
+	}
+	for _, allowed := range actions {
+		if allowed == action {
+			return true
+		}
 	}
 	return false
+}
+
+// AddRemoteMissionActions preserves feed fields, including numeric IDs (no float
+// round-trip), and publishes the same action policy used by the fresh mutation.
+func AddRemoteMissionActions(feeds []json.RawMessage) {
+	for i, raw := range feeds {
+		var kind struct {
+			Type string `json:"newsFeedType"`
+		}
+		if json.Unmarshal(raw, &kind) != nil || kind.Type != "DONATION_MISSION_SUGGESTION" {
+			continue
+		}
+		var item map[string]json.RawMessage
+		if json.Unmarshal(raw, &item) != nil || item == nil {
+			continue
+		}
+		md := item["missionDonation"]
+		if len(md) == 0 || string(md) == "null" {
+			var extra string
+			var parsed struct {
+				Mission json.RawMessage `json:"missionDonation"`
+			}
+			if json.Unmarshal(item["extraJson"], &extra) == nil && json.Unmarshal([]byte(extra), &parsed) == nil {
+				md = parsed.Mission
+			}
+		}
+		var mission RemoteMission
+		window := RemoteMissionActionWindow{}
+		if json.Unmarshal(md, &mission) == nil && missionKey(mission.ID) != "" {
+			window = mission.ActionWindow()
+		}
+		item["dockMissionActions"], _ = json.Marshal(window)
+		if annotated, err := json.Marshal(item); err == nil {
+			feeds[i] = annotated
+		}
+	}
 }
 
 // Re-read the specific mission after confirmation; a feed entry may already be stale.

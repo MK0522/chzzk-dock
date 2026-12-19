@@ -63,7 +63,16 @@ func watchRemoteChannel(ctx context.Context) {
 }
 
 func watchRemoteAccount(ctx context.Context, cid string) {
-	request, current := partySession(cid)
+	active, generation := dockAccountSnapshot()
+	if active != cid {
+		return
+	}
+	account := remoteHistoryAccount{cid, generation}
+	request, sessionCurrent := partySession(cid)
+	current := func() bool {
+		channel, revision := dockAccountSnapshot()
+		return channel == cid && revision == generation && sessionCurrent()
+	}
 	if !current() {
 		return
 	}
@@ -95,6 +104,7 @@ func watchRemoteAccount(ctx context.Context, cid string) {
 	}
 
 	delay := 3 * time.Second
+	var sequence uint64
 	for session.Err() == nil && current() {
 		started := time.Now()
 		var info struct {
@@ -118,12 +128,11 @@ func watchRemoteAccount(ctx context.Context, cid string) {
 					stage = "DISCONNECTED"
 					core.RemoteFeedEvent("CONNECTED", 0, 0)
 				}
-				payload, _ := json.Marshal(struct {
-					Channel string          `json:"channelId"`
-					Kind    string          `json:"kind"`
-					Item    json.RawMessage `json:"item,omitempty"`
-				}{cid, kind, data})
-				sendDockEvent(dockEvent{name: "remote-feed", data: string(payload), current: current})
+				sequence++
+				emitRemoteFeed(sendDockEvent, remoteFeedWire{Channel: cid, Kind: kind, Generation: generation, Sequence: sequence, Item: data}, current)
+				if kind != "disconnected" {
+					remoteHistory.schedule(account)
+				}
 			})
 		}
 
@@ -253,7 +262,7 @@ func remoteFeedPacket(packet string) (string, json.RawMessage) {
 	case "donationControl", "donationSetting":
 		return "state", nil
 	case "liveAdSync":
-		return "refresh", nil
+		return "ad-state", nil
 	case "donation", "partyDonationStart", "partyDonationFinish", "partyFinish", "partyMember", "follow", "subscription", "subscriptionGift", "liveAd", "productPurchase":
 	default:
 		return "", nil

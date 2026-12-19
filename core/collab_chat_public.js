@@ -84,8 +84,9 @@ button:hover,.bar>button{background:#2b2e33}button[aria-pressed=true]{background
     const maxRooms=200, maxPainted=400, launchInterval=500, connectionWindow=15000;
     let nextLaunch=0, pauseAt=0, paintFrame=0, pendingCount=0;
     const rooms = new Map(), logs = new WeakMap(), messages = new Map();
+    let roomAt=[]; // Native rows refer to this document's validated config order.
     const selector = '[class*="_chatting_message_"]';
-    let orderedIds=[];
+    let viewRev=0,viewSeq=0,viewKey='',navigation=null;
     let nextEventId=0, newestRendered=0, page='';
     const prefersReducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
     let selected = '', ownId = '', configured = false;
@@ -132,7 +133,7 @@ button:hover,.bar>button{background:#2b2e33}button[aria-pressed=true]{background
     function openChat(id){
       if(readOnly()||!rooms.has(id))return;
       restoreLog(rooms.get(id));
-      selected=id;menu(null);pumpRooms();render();
+      selected=id;const r=rooms.get(id);if(id!==topChannel&&!r.frame)launchRooms.add(r);menu(null);pumpRooms();render();
     }
     write.onclick=()=>openChat(filter||ownId);
     const label=r=>r.mine?'내 채널':r.name;
@@ -140,9 +141,20 @@ button:hover,.bar>button{background:#2b2e33}button[aria-pressed=true]{background
     function updateJump(p){p.jump.hidden=readOnly()||paused||(!p.endId&&atLatest(p.feed))}
     function follow(p){p.feed.scrollTop=p.feed.scrollHeight;updateJump(p)}
     const resize=new ResizeObserver(()=>{for(const p of panes)readOnly()?follow(p):updateJump(p)});
+    // The native buffer owns order, retention, pause boundaries and page cursors.
+    // One in-flight revision identifies a complete view (not one source room).
+    function requestView(action='',p,force=false){
+      if(!page)return;
+      const hidden=document.hidden||board.hidden, fixed=readOnly();
+      const key=JSON.stringify([page,structure,layout,filter,paused,pauseAt,hidden,fixed]);
+      if(!action&&!force&&viewKey===key)return;
+      viewKey=key;viewSeq=0;navigation=p&&action&&action!=='anchor'?p:null;
+      if(p&&action)p.autoAnchor=action==='anchor';
+      bridge.postMessage('collab-public:view:'+JSON.stringify({page,rev:++viewRev,layout,filter,paused,pauseAt,hidden,fixed,action,pane:p?panes.indexOf(p):0,endId:action==='anchor'?p.ids[p.ids.length-1]:0}));
+    }
     function makePane(group,heading,cls=''){
       const section=make('section','pane '+cls),feed=make('div','feed'),empty=make('p','empty'),jump=make('button','jump','최신 채팅 ↓');
-      const p={feed,empty,jump,ids:[],painted:new Set(),endId:0,rowsPerPage:100};panes.push(p);
+      const p={feed,empty,jump,group,ids:[],painted:new Set(),endId:0,rowsPerPage:100};panes.push(p);
       for(const r of group)r.pane=p;
       feed.setAttribute('role','log');feed.setAttribute('aria-live','off');
       feed.setAttribute('aria-label',group.map(label).join(', ')+' 채팅');
@@ -150,10 +162,17 @@ button:hover,.bar>button{background:#2b2e33}button[aria-pressed=true]{background
       if(heading?.classList.contains('heading'))section.classList.add('single');
       const pages=make('div','controls'),older=make('button','','이전 채팅'),newer=make('button','','다음 채팅');
       pages.append(older,newer);section.append(pages);p.pages=pages;p.older=older;p.newer=newer;
-      older.onclick=()=>{if(p.start>0){p.endId=p.ids[p.start-1];drawPane(p);follow(p)}};
-      newer.onclick=()=>{const end=Math.min(p.ids.length,p.end+p.rowsPerPage);p.endId=end===p.ids.length?0:p.ids[end-1];drawPane(p);follow(p)};
-      jump.onclick=()=>{p.endId=0;drawPane(p);follow(p)};
-      feed.onscroll=()=>updateJump(p);
+      older.onclick=()=>{if(!older.disabled)requestView('older',p)};
+      newer.onclick=()=>{if(!newer.disabled)requestView('newer',p)};
+      jump.onclick=()=>requestView('latest',p);
+      feed.onscroll=()=>{
+        updateJump(p);
+        if(!readOnly()&&!paused&&!p.navigate&&p.ids.length){
+          if(p.autoAnchor&&atLatest(feed))requestView('latest',p);
+          else if(viewSeq&&!p.endId&&!atLatest(feed))requestView('anchor',p);
+        }
+        if(activeGlow.size)schedulePaint([]);
+      };
       feed.append(empty);section.append(feed,jump);board.append(section);resize.observe(feed);
     }
     function channelButton(r,cls=''){
@@ -173,7 +192,9 @@ button:hover,.bar>button{background:#2b2e33}button[aria-pressed=true]{background
       makePane(group.filter(r=>!filter||r.id===filter),filters);
     }
     function rebuild(list){
-      resize.disconnect();for(const p of panes)for(const id of p.painted)unmount(messages.get(id));board.replaceChildren();panes=[];
+      dirtyPanes.clear();resize.disconnect();
+      for(const p of panes)for(const id of p.painted)unmount(messages.get(id));
+      board.replaceChildren();panes=[];
       for(const r of list)r.pane=null;
       board.classList.toggle('grid',layout==='C'&&!filter);
       if(layout==='B'&&ownId){
@@ -192,10 +213,10 @@ button:hover,.bar>button{background:#2b2e33}button[aria-pressed=true]{background
         }
       }else merged(list);
       for(const p of panes)p.rowsPerPage=Math.max(2,Math.min(200,Math.floor(maxPainted/panes.length)));
-      for(const id of orderedIds)messages.get(id).room.pane?.ids.push(id);
-      for(const p of panes)drawPane(p);
+      // A structure change requests a fresh, bounded native snapshot.
     }
     function render(scroll=false){
+      if(document.hidden){requestView();return;} // Keep receiving; pause display work only.
       const fixed=readOnly();
       if(fixed){filter='';selected='';menu(null);resume()}
       const room=rooms.get(selected),list=[...rooms.values()].sort((a,b)=>a.order-b.order);
@@ -206,67 +227,58 @@ button:hover,.bar>button{background:#2b2e33}button[aria-pressed=true]{background
       back.hidden=!room;
       write.hidden=!filter&&list.length!==1;
       write.title=(rooms.get(filter||ownId)?.name||'')+' 원본 채팅 열기';
-      count.textContent=room?label(room):(list.filter(r=>r.log?.isConnected).length)+'/'+list.length+' 수신';
+      count.textContent=room?label(room):(list.filter(r=>r.source==='ready'||r.log?.isConnected).length)+'/'+list.length+' 수신';
       layouts.forEach((b,i)=>b.setAttribute('aria-pressed',String('ABC'[i]===layout)));
       for(const r of list){
+        if(r!==room&&r.source!=='browser'){launchRooms.delete(r);loadingRooms.delete(r);if(r.frame){r.frame.onload=null;r.frame.remove();r.frame=null;}}
         if(r.frame){const visible=r===room;r.frame.classList.toggle('parked',!visible);r.frame.inert=!visible;r.frame.setAttribute('aria-hidden',String(!visible))}
       }
+      const wasHidden=board.hidden;
       board.hidden=!!room;controls.hidden=fixed||!!room;
+      if(room){stopDisplay();requestView();return;}
       const key=JSON.stringify([layout,filter,fixed,list.map(r=>[r.id,r.name,r.mine,r.tint])]);
       if(structure!==key){structure=key;rebuild(list);scroll=true}
-      if(!room&&scroll)schedulePaint();updateEmpty();
-      if(!room)for(const p of panes)scroll?follow(p):updateJump(p);
+      requestView();
+      if(scroll||wasHidden)schedulePaint();
+      else updateEmpty();
     }
     function resume(){
       if(!paused)return;
       paused=false;
       pendingCount=0;
-      for(const p of panes){
-        // Open the first unread page, including some preceding context when possible.
-        const first=p.ids.findIndex(id=>id>pauseAt);
-        if(first<0||p.endId)continue;
-        const end=Math.min(p.ids.length,first+Math.ceil(p.rowsPerPage/2));
-        p.endId=end<p.ids.length?p.ids[end-1]:0;
-        drawPane(p);
-        const row=messages.get(p.ids[first])?.out;
-        if(row)p.feed.scrollTop+=row.getBoundingClientRect().top-p.feed.getBoundingClientRect().top;
-        updateJump(p);
-      }
+      // Go chooses the first unread page and returns its scroll target.
     }
     pause.onclick=()=>{
-      if(paused){resume();schedulePaint()}
-      else {paused=true;pauseAt=newestRendered;pendingCount=0}
+      if(paused){resume();requestView('resume');schedulePaint()}
+      else {paused=true;pauseAt=newestRendered;pendingCount=0;stopEffects()}
       render();
     };
-    function updateEmpty(){
+    function updateEmpty(changed=panes){
+      if(document.hidden||board.hidden)return;
       pauseIcon.toggleAttribute('hidden',paused);
       resumeIcon.toggleAttribute('hidden',!paused);
       const label=paused?'이어보기':'일시정지';
       if(pauseLabel.textContent!==label)pauseLabel.textContent=label;
       status.textContent=paused?'새 채팅 '+pendingCount+'개':'';
-      for(const p of panes){
-        p.empty.hidden=!!p.feed.querySelector('.row:not([hidden])');
+      for(const p of changed){
+        p.empty.hidden=p.painted.size>0;
         if(p.empty.hidden)continue;
-        const ready=[...rooms.values()].some(r=>r.pane===p&&r.log);
+        const ready=p.group.some(r=>r.source==='ready'||r.log);
         p.empty.textContent=!configured?'채널을 확인하고 있어요':!rooms.size?'연결된 채널이 없어요':ready?'새 채팅을 기다리고 있어요':'공개 채팅에 연결 중이에요';
       }
     }
     new MutationObserver(()=>render(true)).observe(document.documentElement,{attributes:true,attributeFilter:['data-overlay-mode']});
     function drop(id){
       const m=messages.get(id);
-      if(m){if(paused&&id>pauseAt)pendingCount=Math.max(0,pendingCount-1);unmount(m);messages.delete(id);}
+      if(m){unmount(m);messages.delete(id);}
     }
     function clearFeed(){
-      for(const id of orderedIds)drop(id);
-      orderedIds=[];for(const p of panes){p.ids=[];p.painted.clear();p.endId=0}pendingCount=0;
+      for(const id of messages.keys())drop(id);
+      for(const p of panes){p.ids=[];p.painted.clear();p.endId=0}
+      pendingCount=0;
     }
     function discardRoomsExcept(wanted){
-      orderedIds=orderedIds.filter(id=>{if(wanted.has(messages.get(id).room.id))return true;drop(id);return false});
-    }
-    function lowerBound(ids,id,atTime){
-      let lo=0,hi=ids.length;
-      while(lo<hi){const mid=(lo+hi)>>>1;const k=messages.get(ids[mid]).orderAt;if(k<atTime||(k===atTime&&ids[mid]<id))lo=mid+1;else hi=mid;}
-      return lo;
+      for(const [id,m] of messages)if(!wanted.has(m.room.id))drop(id);
     }
 
     function rgb(color) {
@@ -281,93 +293,10 @@ button:hover,.bar>button{background:#2b2e33}button[aria-pressed=true]{background
     const linear=x=>{const f=Math.min(255,x)/255;return f<=.04045?f/12.92:((f+.055)/1.055)**2.4;};
     const luminance=c=>.2126*linear(c[0])+.7152*linear(c[1])+.0722*linear(c[2]);
     function contrast(a,b){const x=luminance(a),y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);}
-    const nickBackgrounds=new Map(), maxNickBackgrounds=512;
-    function hueOf(c){
-      if(!c)return null;
-      const [r,g,b]=c, max=Math.max(r,g,b), delta=max-Math.min(r,g,b);
-      if(delta<12)return null; // almost-gray fills use the channel's hue instead
-      const sector=max===r?(g-b)/delta:max===g?(b-r)/delta+2:(r-g)/delta+4;
-      return (sector*60+360)%360;
-    }
-    function hslRGB(h,s,l){
-      const key=h/60, c=(1-Math.abs(2*l-1))*s, x=c*(1-Math.abs(key%2-1)), m=l-c/2;
-      const p=key<1?[c,x,0]:key<2?[x,c,0]:key<3?[0,c,x]:key<4?[0,x,c]:key<5?[x,0,c]:[c,0,x];
-      return p.map(v=>Math.round((v+m)*255));
-    }
     function nicknameAlpha(ink){
       if(!ink.includes('/')&&!ink.startsWith('rgba('))return 1;
       const m=/[,/]\s*(\d*\.?\d+)(%?)\s*\)$/.exec(ink);
       return m?Math.min(1,Math.max(0,Number(m[1])/(m[2]?100:1))):1;
-    }
-    const nickLuma=Array.from({length:256},(_,i)=>linear(i));
-    // A contrast threshold can be tested as a sum of three independent channel
-    // scores. Search the RGB cube with a chroma floor without iterating 16M colors.
-    function chromaticWitness(fill,alpha,against){
-      const weights=[.2126,.7152,.0722], minChroma=6, threshold=4.5; let found=null;
-      for(const brightInk of [true,false]){
-        const score=fill.map((x,c)=>nickLuma.map((bg,i)=>{
-          const ink=nickLuma[Math.round(i+(x-i)*alpha)];
-          return weights[c]*(brightInk?ink-threshold*bg:bg-threshold*ink);
-        }));
-        const top=score.map(a=>a.reduce((best,x,i)=>x>a[best]?i:best,0));
-        let best=-Infinity, rgbFound=null;
-        for(let low=0;low<3;low++)for(let high=0;high<3;high++){
-          if(low===high)continue;
-          const spare=3-low-high; let lower=0;
-          for(let i=minChroma;i<256;i++){
-            if(score[low][i-minChroma]>score[low][lower])lower=i-minChroma;
-            const total=score[low][lower]+score[high][i]+score[spare][top[spare]];
-            if(total<=best)continue;
-            best=total;rgbFound=[0,0,0];rgbFound[low]=lower;rgbFound[high]=i;rgbFound[spare]=top[spare];
-          }
-        }
-        if(rgbFound&&against(rgbFound)>=threshold&&(!found||against(rgbFound)>against(found)))found=rgbFound;
-      }
-      return found;
-    }
-    function nicknameBackground(ink,tint){
-      const fill=rgb(ink)||[237,242,244], foreHue=hueOf(fill);
-      const hue=foreHue===null?(hueOf(rgb(tint))??225):(foreHue+180)%360;
-      const key=ink+'|'+(foreHue===null?tint:'');
-      if(nickBackgrounds.has(key))return nickBackgrounds.get(key);
-      const alpha=nicknameAlpha(ink), black=[0,0,0];
-      // The chip is opaque; only the unchanged foreground may be translucent.
-      const against=bg=>contrast(alpha===1?fill:bg.map((v,i)=>Math.round(v+(fill[i]-v)*alpha)),bg);
-      const darkWins=against(black)>=against(white);
-      let css=darkWins?'#000':'#fff';
-      if(hue!==null&&alpha>0){
-        let best=null,bestCost=Infinity;
-        // Prefer an unmistakably colored complement even on small nickname chips.
-        // Only relax the color distance after trying nearby hues at AA contrast.
-        function scan(offsets,minChroma){
-          for(const offset of offsets)for(const sat of [.84,1,.68])for(let step=2;step<100;step+=2){
-            const lightness=step/100,bg=hslRGB((hue+offset+360)%360,sat,lightness);
-            const chroma=Math.max(...bg)-Math.min(...bg);
-            if(chroma<minChroma)continue;
-            const ratio=against(bg);
-            if(ratio<4.5)continue;
-            const cost=Math.min(Math.abs(lightness-.28),Math.abs(lightness-.72))
-              +(ratio<4.7?.04:0)+(darkWins!==(lightness<.5)?.05:0)
-              +Math.abs(offset)/220+Math.abs(.84-sat)*.16;
-            if(cost<bestCost){best=bg;bestCost=cost;}
-          }
-        }
-        scan([0],80);
-        const offsets=[0,18,-18,40,-40,65,-65,90,-90,120,-120,150,-150,180];
-        if(!best)scan(offsets,80);
-        if(!best)scan(offsets,6);
-        if(!best)best=chromaticWitness(fill,alpha,against);
-        if(best)css=cssRGB(best);
-        else if(Math.max(against(black),against(white))<4.5){
-          // Transparent text may not reach AA on any background. Keep a tint
-          // instead of switching to black/white without solving that problem.
-          const ends=[hslRGB(hue,.64,.032),hslRGB(hue,.64,.968)];
-          css=cssRGB(against(ends[0])>=against(ends[1])?ends[0]:ends[1]);
-        }
-      }
-      if(nickBackgrounds.size>=maxNickBackgrounds)nickBackgrounds.delete(nickBackgrounds.keys().next().value);
-      nickBackgrounds.set(key,css);
-      return css;
     }
     function textEdge(element,prefix,ink,surface){
       const evaluate=contrast(ink,surface)>=4.5?ink:surface;
@@ -381,22 +310,30 @@ button:hover,.bar>button{background:#2b2e33}button[aria-pressed=true]{background
       m.out.style.setProperty('--tint',r.tint);
       m.out.style.setProperty('--box-color',cssRGB(r.box));
       textEdge(m.msg,'--ink',[237,242,244],r.surface);
-      if(m.ink!==undefined)m.who.style.setProperty('--nickname-background',nicknameBackground(m.ink,r.tint));
+      m.who.style.setProperty('--nickname-background',m.background);
       const badge=r.mine?'내 채널':r.name;
       if(m.badge.textContent!==badge)m.badge.textContent=badge;
     }
-    function hidden(el){
-      if(el.matches('[hidden],[aria-hidden="true"],[class*="_is_hidden_"],script,style,template'))return true;
+    // A style cache lasts only for one synchronous source-read pass. A later
+    // mutation must re-check moderation, visibility, and nickname paint.
+    function computed(el,cache){
+      if(cache?.has(el))return cache.get(el);
       const style=el.ownerDocument.defaultView?.getComputedStyle(el);
+      if(cache)cache.set(el,style);
+      return style;
+    }
+    function hidden(el,styles){
+      if(el.matches('[hidden],[aria-hidden="true"],[class*="_is_hidden_"],script,style,template'))return true;
+      const style=computed(el,styles);
       if(!style)return true;
       return style.display==='none'||style.visibility==='hidden'||style.visibility==='collapse'||style.opacity==='0'||style.contentVisibility==='hidden';
     }
-    function visibleText(el, limit, emoji){
-      if(hidden(el))return {text:'',ink:null};
+    function visibleText(el, limit, emoji, styles){
+      if(hidden(el,styles))return {text:'',ink:null};
       // Skip the entire hidden subtree, not just its outer element. A moderation replacement
       // may retain old markup in the DOM; only the public, rendered version may be copied.
       const tw=el.ownerDocument.createTreeWalker(el,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT,{
-        acceptNode(n){return n.nodeType===1&&hidden(n)?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT;}
+        acceptNode(n){return n.nodeType===1&&hidden(n,styles)?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT;}
       });
       let text='',ink=null;
       for(let n=tw.nextNode();n && text.length<limit;n=tw.nextNode()){
@@ -411,9 +348,9 @@ button:hover,.bar>button{background:#2b2e33}button[aria-pressed=true]{background
       const channels=rgb(color);
       return channels&&nicknameAlpha(color)>0?cssRGB(channels):'';
     }
-    function visibleNicknameInk(leaf,button){
+    function visibleNicknameInk(leaf,button,styles){
       for(let el=leaf||button;el;el=el.parentElement){
-        const style=el.ownerDocument.defaultView.getComputedStyle(el);
+        const style=computed(el,styles);
         const paint=style.webkitTextFillColor||style.color;
         const ink=opaqueInk(paint);
         if(ink)return ink;
@@ -435,32 +372,64 @@ button:hover,.bar>button{background:#2b2e33}button[aria-pressed=true]{background
       if(m.ink!==ink){
         m.ink=ink;m.who.style.color=ink;
         m.who.classList.toggle('plain',ink===defaultNicknameInk);
-        m.who.style.setProperty('--nickname-background',nicknameBackground(ink,m.room.tint));
+        m.who.style.setProperty('--nickname-background',m.background);
       }
     }
+    // Capture arrivals when first presented; never restart an old row's animation.
+    // A/B/C share one budget. A burst advances the bottom four instead of keeping the first four.
+    const activeGlow=new Set(), pendingGlow=new Set(), rowOwner=new WeakMap(), retiredRows=new Set();
+    function stopGlow(m){pendingGlow.delete(m);activeGlow.delete(m);m.out?.classList.remove('recent')}
+    function stopEffects(){for(const m of activeGlow)stopGlow(m);pendingGlow.clear()}
+    function stopDisplay(){
+      if(paintFrame)cancelAnimationFrame(paintFrame);
+      paintFrame=0;stopEffects(); // Keep dirty panes, feed, receiver and painted/expiry state.
+    }
     board.addEventListener('animationend',event=>{
-      if(event.animationName==='dock-chat-arrival')event.target.classList.remove('recent');
+      if(event.animationName==='dock-chat-arrival'){
+        const m=rowOwner.get(event.target);if(m)stopGlow(m);
+      }
     });
+    prefersReducedMotion.addEventListener?.('change',()=>{if(prefersReducedMotion.matches)stopEffects()});
+    function flushGlow(){
+      if(!glow||paused||document.hidden||board.hidden||prefersReducedMotion.matches){stopEffects();return;}
+      if(!pendingGlow.size&&!activeGlow.size)return;
+      const ranked=[...new Set([...activeGlow,...pendingGlow])].sort((a,b)=>b.orderAt-a.orderAt||b.id-a.id);
+      const keep=new Set(),bounds=new Map();
+      for(const m of ranked){
+        if(keep.size===4)break;
+        const p=m.room.pane;
+        if(!m.out?.isConnected||!p?.tail?.has(m.id)||p.endId)continue;
+        if(!bounds.has(p))bounds.set(p,p.feed.getBoundingClientRect());
+        const row=m.out.getBoundingClientRect(),feed=bounds.get(p);
+        if(row.bottom>Math.max(feed.top,0)&&row.top<Math.min(feed.bottom,window.innerHeight)&&
+           row.right>Math.max(feed.left,0)&&row.left<Math.min(feed.right,window.innerWidth))keep.add(m);
+      }
+      for(const m of activeGlow)if(!keep.has(m))stopGlow(m);
+      for(const m of keep)if(!activeGlow.has(m)&&pendingGlow.has(m)){
+        m.out.classList.add('recent');activeGlow.add(m);
+      }
+      pendingGlow.clear();
+    }
     // Go owns the full logical projection; materialize only the visible history page of each pane.
     function unmount(m){
       if(!m?.out)return;
-      m.out.remove();m.out=m.badge=m.who=m.msg=null;m.ink=undefined;
+      if(activeGlow.has(m)||pendingGlow.has(m))stopGlow(m);rowOwner.delete(m.out);
+      if(board.hidden||document.hidden)retiredRows.add(m.out);else m.out.remove();
+      m.out=m.badge=m.who=m.msg=null;m.ink=undefined;
     }
     function materialize(m){
       if(!m.out){
         m.out=make('div','row');m.badge=make('span','badge');m.who=make('span','who');m.msg=make('span','message');
-        m.out.append(m.badge,m.who,m.msg);styleRow(m);m.dirty=true;
+        m.out.append(m.badge,m.who,m.msg);rowOwner.set(m.out,m);m.restyle=true;m.dirty=true;
       }
+      if(m.restyle){styleRow(m);m.restyle=false;}
       if(m.dirty){m.who.textContent=m.nick;m.msg.textContent=m.text;setNickname(m,m.color);m.dirty=false}
     }
-    function drawPane(p){
-      let end=p.ids.length;
-      if(p.endId){const m=messages.get(p.endId);if(m)end=lowerBound(p.ids,p.endId,m.orderAt)+1;else p.endId=0}
-      end=Math.min(end,p.ids.length);
-      const shown=[];let start=end;
-      while(start>0&&shown.length<p.rowsPerPage){const id=p.ids[--start];if(!paused||id<=pauseAt)shown.push(id)}
-      shown.reverse();
+    function drawPane(p,atBottom=!p.endId&&(readOnly()||atLatest(p.feed))){
+      if(document.hidden||board.hidden){dirtyPanes.add(p);return}
+      const shown=p.ids;
       const want=new Set(shown);
+      p.tail=new Set(atBottom?shown.slice(-4):[]);
       for(const id of p.painted)if(!want.has(id))unmount(messages.get(id));
       let after=null;
       for(let i=shown.length-1;i>=0;i--){
@@ -469,76 +438,135 @@ button:hover,.bar>button{background:#2b2e33}button[aria-pressed=true]{background
         if(!m.shown&&!board.hidden&&!document.hidden&&!paused){
           m.shown=true;
           queue({id:shown[i],channel:m.room.id,painted:true});
-          if(m.fresh&&glow&&!prefersReducedMotion.matches)m.out.classList.add('recent');
+          if(m.fresh&&glow&&p.tail.has(m.id)&&!prefersReducedMotion.matches)pendingGlow.add(m);
         }
         after=m.out;
       }
-      p.painted=want;p.end=end;p.start=start;
-      p.pages.hidden=readOnly()||(start===0&&!p.endId);p.older.disabled=start===0;p.newer.disabled=!p.endId;
+      p.painted=want;
+      p.pages.hidden=readOnly()||(!p.hasOlder&&!p.endId);
+      p.older.disabled=!p.hasOlder;p.newer.disabled=!p.hasNewer;
     }
-    function schedulePaint(){
-      if(paintFrame)return;
+    const dirtyPanes=new Set();
+    function schedulePaint(changed=panes){
+      for(const p of changed)dirtyPanes.add(p);
+      if(paintFrame||board.hidden||document.hidden)return;
       paintFrame=requestAnimationFrame(()=>{
-        paintFrame=0;if(board.hidden)return;
-        for(const p of panes){
+        paintFrame=0;if(board.hidden||document.hidden)return;
+        for(const el of retiredRows)el.remove();retiredRows.clear();
+        const work=[...dirtyPanes];dirtyPanes.clear();
+        for(const p of work){
           const stick=!p.endId&&(readOnly()||(!paused&&atLatest(p.feed)));
-          drawPane(p);if(stick)follow(p);else updateJump(p);
+          // Keep the same reading line across backfill, moderation and late clock corrections.
+          // Only measure an on-screen anchor on an actual dirty non-tail page.
+          let anchor=null,offset=0;
+          if(!stick&&!p.navigate&&p.painted.size){
+            const top=p.feed.getBoundingClientRect().top;
+            for(const el of p.feed.children){const m=rowOwner.get(el);if(!m||messages.get(m.id)!==m||m.room.pane!==p)continue;
+              const b=el.getBoundingClientRect();if(b.bottom>top){anchor=el;offset=b.top;break;}}
+          }
+          drawPane(p,stick);
+          const unread=p.firstUnread&&messages.get(p.firstUnread)?.out;
+          if(unread){p.feed.scrollTop+=unread.getBoundingClientRect().top-p.feed.getBoundingClientRect().top;updateJump(p);}
+          else if(stick||p.navigate)follow(p);
+          else {if(anchor?.isConnected)p.feed.scrollTop+=anchor.getBoundingClientRect().top-offset;updateJump(p);}
+          p.firstUnread=0;p.navigate=false;
         }
-        updateEmpty();
+        updateEmpty(work);flushGlow();
       });
     }
+    // Keep only the union of the native pages. Their ordered IDs are authoritative.
+    // Page metadata is sent only on change; row bodies arrive only on entry or edit.
     window.__dockPublicCollabFeed=packet=>{
-      if(!page||!packet||typeof packet!=='object'||packet.page!==page)return;
-      if(packet.reset)clearFeed();
-      const deleted=new Set(Array.isArray(packet.remove)?packet.remove:[]);
-      if(deleted.size){
-        for(const id of deleted)drop(id);
-        orderedIds=orderedIds.filter(id=>!deleted.has(id));
-        for(const p of panes)p.ids=p.ids.filter(id=>!deleted.has(id));
-      }
-      const previousNewest=newestRendered;
-      for(const row of Array.isArray(packet.rows)?packet.rows:[]){
-        if(!Number.isSafeInteger(row?.id)||row.id<1||typeof row.nick!=='string'||typeof row.text!=='string')continue;
-        const room=rooms.get(row.channel);if(!room)continue;
-        let m=messages.get(row.id);if(m&&m.room!==room)continue;
-        if(!m){
-          m={room,orderAt:Number(row.orderAt)||0};messages.set(row.id,m);
-          const insert=ids=>ids.splice(lowerBound(ids,row.id,m.orderAt),0,row.id);
-          insert(orderedIds);if(room.pane)insert(room.pane.ids);
-          m.fresh=!packet.reset&&!row.history&&row.id>previousNewest;
-          if(paused&&row.id>pauseAt)pendingCount++;
+      const v=packet?.view;
+      if(!page||packet.page!==page||!v||v.rev!==viewRev||!Number.isSafeInteger(v.seq)||v.seq<=viewSeq)return;
+      if(!v.reset&&(!viewSeq||v.seq!==viewSeq+1)){requestView('',null,true);return;}
+      viewSeq=v.seq;
+      if(document.hidden||board.hidden)return;
+      const repaint=new Set(),retiring=new Set(),oldCount=pendingCount;
+      const changedPanes=Array.isArray(v.panes)?v.panes:[];
+      const dirty=new Map();
+      if(navigation&&v.reset){navigation.navigate=true;navigation=null;}
+      for(const row of Array.isArray(v.rows)?v.rows:[]){
+        if(!Number.isSafeInteger(row?.id)||row.id<1||typeof row.nick!=='string'||typeof row.text!=='string'||typeof row.bg!=='string')continue;
+        const room=roomAt[row.room];if(!room)continue;
+        let m=messages.get(row.id);
+        if(m&&m.room!==room){drop(row.id);m=null;}
+        if(!m){m={id:row.id,room,shown:false};messages.set(row.id,m);}
+        if(row.shown)m.shown=true;
+        m.orderAt=Number(row.orderAt)||0;m.fresh=!m.shown&&row.fresh===true;
+        if(m.background!==row.bg){m.background=row.bg;m.restyle=true;}
+        if(m.nick!==row.nick||m.text!==row.text||m.color!==row.color){
+          m.nick=row.nick;m.text=row.text;m.color=row.color;m.dirty=true;
         }
-        newestRendered=Math.max(row.id,newestRendered);
-        m.nick=row.nick;m.text=row.text;m.color=row.color;m.dirty=true;
+        if(room.pane)repaint.add(room.pane);
       }
-      schedulePaint();
+      if(v.reset)for(const id of messages.keys())retiring.add(id);
+      for(const meta of changedPanes){
+        const p=panes[meta.index];if(!p)continue;
+        if(Array.isArray(meta.ids)){
+          for(const id of p.ids)retiring.add(id);
+          // No duplicated history, browser sort, or retained-history scan.
+          p.ids=meta.ids;dirty.set(p,meta.ids);
+        }else if(meta.dropFront||Array.isArray(meta.append)){
+          const drop=meta.dropFront||0, add=meta.append||[];
+          if(!Number.isSafeInteger(drop)||drop<0||drop>p.ids.length||!Array.isArray(add)){requestView('',null,true);return;}
+          for(let i=0;i<drop;i++)retiring.add(p.ids[i]);
+          p.ids=p.ids.slice(drop).concat(add);dirty.set(p,add);
+        }
+        p.hasOlder=!!meta.older;p.hasNewer=!!meta.newer;p.endId=meta.anchored?1:0;
+        p.firstUnread=meta.firstUnread||0;repaint.add(p);
+      }
+      if(v.reset)for(const p of panes)if(!dirty.has(p)){p.ids=[];p.hasOlder=p.hasNewer=false;p.endId=0;repaint.add(p);}
+      for(const ids of dirty.values())for(const id of ids){
+        if(!messages.has(id)){requestView('',null,true);return;}
+        retiring.delete(id);
+      }
+      for(const id of retiring)drop(id);
+      newestRendered=Number(v.newest)||0;pendingCount=Number(v.pending)||0;
+      if(v.reset||repaint.size||oldCount!==pendingCount)schedulePaint(v.reset?panes:repaint);
     };
 
     // A single element retains its id through verified in-place moderation edits.
     // Looking the same does not make different original chat elements the same event.
-    let pending=[], scheduled=false;
     const encoder=new TextEncoder(), maxBatch=64, maxBytes=48*1024;
+    // Snapshot DOM data synchronously. Send one bounded FIFO packet per task on overflow.
+    // Chunk storage releases consumed work without shifting/copying a growing backlog.
+    let first=null,last=null,scheduled=false,epoch=0,sendTimer=0;
+    const sendTasks=typeof MessageChannel==='function'?new MessageChannel():null;
+    if(sendTasks)sendTasks.port1.onmessage=e=>drainSend(e.data);
+    function resetSend(){
+      epoch++;first=last=null;scheduled=false;clearTimeout(sendTimer);sendTimer=0;
+    }
     function queue(event){
-      pending.push(event);
-      if(scheduled)return;
-      scheduled=true;
-      queueMicrotask(()=>{
-        scheduled=false;
-        const entries=pending;pending=[];
-        if(!page)return;
-        const head='{"page":'+JSON.stringify(page)+',"events":[';
-        let parts=[],bytes=head.length+2;
-        const send=()=>{
-          if(parts.length)bridge.postMessage('collab-public:events:'+head+parts.join(',')+']}');
-          parts=[];bytes=head.length+2;
-        };
-        for(const e of entries){
-          const json=JSON.stringify(e), size=encoder.encode(json).byteLength+1;
-          if(parts.length===maxBatch||bytes+size>maxBytes)send();
+      if(!last||last.items.length===maxBatch){
+        const c={items:[],pos:0,next:null};
+        if(last)last.next=c;else first=c;last=c;
+      }
+      last.items.push({event,room:rooms.get(event.channel)});
+      if(!scheduled){
+        scheduled=true;const token=epoch;queueMicrotask(()=>drainSend(token));
+      }
+    }
+    function drainSend(token){
+      if(token!==epoch)return;
+      if(!page){resetSend();return}
+      const head='{"page":'+JSON.stringify(page)+',"events":[';
+      let bytes=head.length+2,examined=0;const parts=[];
+      while(first&&examined<maxBatch){
+        const slot=first.items[first.pos],e=slot.event;
+        if(rooms.get(e.channel)===slot.room&&slot.room){
+          const json=slot.json??JSON.stringify(e),size=slot.bytes??(encoder.encode(json).byteLength+1);
+          if(parts.length&&bytes+size>maxBytes){slot.json=json;slot.bytes=size;break}
           parts.push(json);bytes+=size;
         }
-        send();
-      });
+        first.items[first.pos++]=null;examined++;
+        if(first.pos===first.items.length){first=first.next;if(!first)last=null;}
+      }
+      if(parts.length)bridge.postMessage('collab-public:events:'+head+parts.join(',')+']}');
+      if(token!==epoch)return;
+      if(!first){scheduled=false;return}
+      if(sendTasks)sendTasks.port2.postMessage(token);
+      else sendTimer=setTimeout(()=>drainSend(token),0);
     }
     function withdraw(room,state){
       if(state&&!state.removed){
@@ -567,36 +595,94 @@ button:hover,.bar>button{background:#2b2e33}button[aria-pressed=true]{background
       }
       return 0;
     }
-    function observeRow(r,node,history=false,snapshotTime){
+    // React may attach the clock without mutating the DOM. Retry the most recent
+    // undated rows once, together; later DOM updates can still supply the clock.
+    const missingClocks=new Map();
+    let clockRetry=0;
+    function retryClock(r,node,state){
+      if(missingClocks.size>=512)missingClocks.delete(missingClocks.keys().next().value);
+      missingClocks.set(node,{r,state});
+      if(clockRetry)return;
+      clockRetry=setTimeout(()=>{
+        clockRetry=0;
+        for(const [el,{r,state}] of missingClocks){
+          if(!state.sentAt&&!state.removed&&r.byNode.get(el)===state&&r.log?.contains(el)){
+            const time=messageTime(el);if(time)observeRow(r,el,false,time);
+          }
+        }
+        missingClocks.clear();
+      },1000);
+    }
+    // Replay only a small slice per frame. Live observer events still use the
+    // regular microtask bridge, so they do not wait behind snapshot extraction.
+    const replayNodes=new Map();
+    let replayFrame=0,replayTimer=0;
+    function drainReplay(){
+      const background=document.hidden,limit=background?4:16,until=performance.now()+(background?1:3);
+      const styles=new WeakMap();
+      for(let count=0;replayNodes.size&&count<limit&&(count===0||performance.now()<until);count++){
+        const [node,{room,log,time}]=replayNodes.entries().next().value;
+        replayNodes.delete(node);
+        if(rooms.get(room.id)===room&&room.log===log&&log.contains(node))observeRow(room,node,true,time,styles);
+      }
+      scheduleReplay();
+    }
+    function scheduleReplay(){
+      if(!replayNodes.size)return;
+      if(document.hidden){
+        // Rendering can pause, but parked source logs still virtualize older rows.
+        if(replayFrame){cancelAnimationFrame(replayFrame);replayFrame=0;}
+        if(!replayTimer)replayTimer=setTimeout(()=>{replayTimer=0;drainReplay()},100);
+      }else{
+        if(replayTimer){clearTimeout(replayTimer);replayTimer=0;}
+        if(!replayFrame)replayFrame=requestAnimationFrame(()=>{replayFrame=0;drainReplay()});
+      }
+    }
+    function queueReplay(room,node,time){
+      if(replayNodes.has(node))return;
+      replayNodes.set(node,{room,log:room.log,time});
+      scheduleReplay();
+    }
+    function dropReplay(log){
+      for(const [node,entry] of replayNodes)if(entry.log===log)replayNodes.delete(node);
+    }
+    function observeRow(r,node,history=false,snapshotTime,styles){
       let state=r.byNode.get(node);
       if(!r.log?.contains(node)){
-        if(state&&hidden(node))withdraw(r,state);
+        if(state&&hidden(node,styles))withdraw(r,state);
         return; // ordinary eviction/virtualization is not affirmative moderation.
       }
       for(let e=node;e;e=e.parentElement){
-        if(hidden(e)){withdraw(r,state);return;}
+        if(hidden(e,styles)){withdraw(r,state);return;}
         if(e===r.log)break;
       }
       const name=node.querySelector(':scope > button[class*="_nickname_"]'), body=node.querySelector(':scope > span[class*="_text_"]');
       if(!name||!body){withdraw(r,state);return;}
-      const nickname=visibleText(name,100,false),nick=nickname.text,text=visibleText(body,2000,true).text;
+      const nickname=visibleText(name,100,false,styles),nick=nickname.text,text=visibleText(body,2000,true,styles).text;
       if(!nick||!text){withdraw(r,state);return;}
-      const color=visibleNicknameInk(nickname.ink,name);
+      const color=visibleNicknameInk(nickname.ink,name,styles);
       if(!state){
         if(r.seen.has(node))return;
         r.seen.add(node);
         const sentAt=snapshotTime??messageTime(node);
-        const afterId=history&&!sentAt?r.historyAnchor:undefined;
-        state={id:++nextEventId,sentAt,afterId,history:history||Boolean(sentAt&&sentAt<r.connectedAt)};
-        if(sentAt)r.historyAnchor=state.id;
+        const historical=history||Boolean(sentAt&&sentAt<r.connectedAt);
+        const afterId=historical&&!sentAt?r.historyAnchor:undefined;
+        state={id:++nextEventId,sentAt,afterId,history:historical};
+        if(historical&&sentAt)r.historyAnchor=state.id;
         r.byNode.set(node,state);
+        if(!sentAt)retryClock(r,node,state);
+      }else if(!state.removed&&!state.sentAt){
+        state.sentAt=snapshotTime||messageTime(node);
       }
       if(state.removed)return;
-      queue({id:state.id,channel:r.id,nick,text,color,held:paused,history:state.history,sentAt:state.sentAt,afterId:state.afterId});
+      const prev=state.lastSent;
+      if(prev&&prev.nick===nick&&prev.text===text&&prev.color===color&&prev.sentAt===state.sentAt&&prev.held===paused)return;
+      const event={id:state.id,channel:r.id,nick,text,color,held:paused,history:state.history,sentAt:state.sentAt,afterId:state.afterId};
+      state.lastSent=event;queue(event);
     }
     // One observer across same-origin chat documents preserves mutation-delivery
     // order globally, including A/B/A in one browser task. No text-based dedup.
-    const observeOptions={childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['class','hidden','aria-hidden','style']};
+    const observeOptions={childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['class','hidden','aria-hidden','style','datetime','data-timestamp','data-message-time']};
     function consume(records){
       if(!records.length)return;
       const changed=new Map(), initialCounts=new Map();
@@ -622,10 +708,17 @@ button:hover,.bar>button{background:#2b2e33}button[aria-pressed=true]{background
       // An empty log can mount first and receive its snapshot in a later
       // mutation. Undated history must not get a newer clock than live rows
       // from a channel already connected. Keep global observer order intact.
+      const styles=new WeakMap();
       for(const [node,room] of changed){
-        const initial=(initialCounts.get(room)||0)>1&&now-room.connectedAt<=connectionWindow;
-        const time=initial?messageTime(node):undefined;
-        observeRow(room,node,initial&&!time,time);
+        if(replayNodes.has(node))continue;
+        const bulk=(initialCounts.get(room)||0)>1&&now-room.connectedAt<=connectionWindow;
+        const readingHistory=bulk||Boolean(room.historyStyle);
+        const time=readingHistory?messageTime(node):undefined;
+        if(!room.byNode.has(node)&&readingHistory&&((bulk&&!time)||(time&&time<room.connectedAt))){
+          queueReplay(room,node,time||undefined);
+        }else{
+          observeRow(room,node,false,time,styles);
+        }
       }
       for(const room of initialCounts.keys()){
         room.awaitingInitial=false;
@@ -655,35 +748,51 @@ button:hover,.bar>button{background:#2b2e33}button[aria-pressed=true]{background
       if(!d)return;
       r.logWatch??=new MutationObserver(records=>{
         if(r.log?.isConnected&&r.log.getAttribute('role')==='log')return;
-        if(r.log||records.some(record=>record.type==='attributes'||record.addedNodes.length))attach(r);
+        if(rooms.get(r.id)===r&&(r.log||records.some(record=>record.type==='attributes'||record.addedNodes.length))){
+          attach(r);planRooms();
+        }
       });
       r.logWatch.observe(d,{childList:true,subtree:true,attributes:true,attributeFilter:['role']});
     }
     // The public log virtualizes rows to its viewport. Expand only the
     // parked source, never the reader or the user's active input window.
+    const expansionQueue=new Map();let expanding=null,expansionQueued=false;
+    function pumpExpansion(){
+      if(expanding||expansionQueued||!expansionQueue.size||document.hidden)return;
+      expansionQueued=true;
+      queueMicrotask(()=>{
+        expansionQueued=false;if(expanding||document.hidden)return;
+        for(const [r,log] of expansionQueue){
+          expansionQueue.delete(r);
+          if(selected===r.id||rooms.get(r.id)!==r||r.log!==log||!log.isConnected)continue;
+          expanding=r;
+          const doc=log.ownerDocument,style=r.historyStyle=doc.createElement('style');
+          style.textContent='[data-dock-history]{height:32768px!important;min-height:32768px!important}';
+          doc.head.append(style);log.setAttribute('data-dock-history','');
+          r.restoreTimer=setTimeout(()=>restoreLog(r),1500);break;
+        }
+      });
+    }
     function restoreLog(r){
-      clearTimeout(r.restoreTimer);
-      r.historyStyle?.remove();
-      r.historyStyle=null;
+      expansionQueue.delete(r);clearTimeout(r.restoreTimer);
+      r.historyStyle?.remove();r.historyStyle=null;
       r.log?.removeAttribute('data-dock-history');
+      if(expanding===r){expanding=null;pumpExpansion();}
     }
     function expandLog(r){
-      if(selected===r.id)return;
-      const doc=r.log.ownerDocument;
-      const style=r.historyStyle=doc.createElement('style');
-      style.textContent='[data-dock-history]{height:32768px!important;min-height:32768px!important}';
-      doc.head.append(style);
-      r.log.setAttribute('data-dock-history','');
-      r.restoreTimer=setTimeout(()=>restoreLog(r),1500);
+      if(!r.log||selected===r.id||expanding===r)return;
+      expansionQueue.set(r,r.log);pumpExpansion();
     }
     function attach(r){
+      if(r.source!=='browser'){retryRooms.delete(r);return;}
       const d=currentDocument(r);
       watchLog(r,d);
       const log=d?.querySelector('[role="log"]')||null;
       const previous=r.log;
+      if(log)retryRooms.delete(r);else retryRooms.add(r);
       if(log===r.log)return;
       restoreLog(r);
-      if(r.log){consume(chatObserver.takeRecords());logs.delete(r.log);}
+      if(r.log){consume(chatObserver.takeRecords());dropReplay(r.log);logs.delete(r.log);}
       r.log=log;
       if(log){
         logs.set(log,r);
@@ -693,30 +802,46 @@ button:hover,.bar>button{background:#2b2e33}button[aria-pressed=true]{background
         r.awaitingInitial=initial.length===0;
         if(initial.length)expandLog(r);
         // Keep every valid timestamp even when adjacent rows lack one or arrive out of order.
-        for(const node of initial)observeRow(r,node,true);
+        for(const node of initial)queueReplay(r,node);
       }
       if(log&&!previous)chatObserver.observe(log,observeOptions);else rebind();
-      if(!board.hidden)updateEmpty();
+      if(!board.hidden&&r.pane)updateEmpty([r.pane]);
+    }
+    const launchRooms=new Set(),retryRooms=new Set(),loadingRooms=new Set();
+    let roomTimer=0;
+    function purgeLoads(now){for(const r of loadingRooms)if(r.loadingUntil<=now)loadingRooms.delete(r)}
+    function planRooms(){
+      clearTimeout(roomTimer);roomTimer=0;if(document.hidden)return;
+      const now=performance.now();let due=Infinity;
+      if(launchRooms.size){
+        purgeLoads(now);let gate=now;
+        if(loadingRooms.size>=3)gate=Math.min(...Array.from(loadingRooms,r=>r.loadingUntil));
+        due=Math.max(nextLaunch,gate);
+      }
+      for(const r of retryRooms)due=Math.min(due,r.checkAt||0);
+      if(Number.isFinite(due))roomTimer=setTimeout(pumpRooms,Math.max(0,Math.ceil(due-now)));
     }
     function pumpRooms(){
-      if(document.hidden)return;
-      const now=performance.now(),list=[...rooms.values()];
-      const inflight=list.filter(r=>r.loadingUntil>now).length;
-      if(now>=nextLaunch&&inflight<3){
-        const r=list.find(r=>r.id===selected&&r.id!==topChannel&&!r.frame)||list.find(r=>r.id!==topChannel&&!r.frame);
-        if(r){
-          nextLaunch=now+launchInterval;r.loadingUntil=now+connectionWindow;
-          const frame=r.frame=make('iframe','parked');frame.inert=true;frame.referrerPolicy='no-referrer';frame.title=r.name+' 채팅';
-          frame.onload=()=>{if(rooms.get(r.id)!==r)return;r.loadingUntil=0;r.checkDelay=500;r.checkAt=0;attach(r)};
-          frame.src='/live/'+r.id+'/chat';frames.append(frame);
-          if(selected===r.id){frame.classList.remove('parked');frame.inert=false;frame.setAttribute('aria-hidden','false')}
-        }
+      clearTimeout(roomTimer);roomTimer=0;if(document.hidden)return;
+      const now=performance.now();purgeLoads(now);
+      if(launchRooms.size&&now>=nextLaunch&&loadingRooms.size<3){
+        const target=rooms.get(selected),r=launchRooms.has(target)?target:launchRooms.values().next().value;
+        launchRooms.delete(r);loadingRooms.add(r);if(r.source==='browser')retryRooms.add(r);
+        nextLaunch=now+launchInterval;r.loadingUntil=now+connectionWindow;
+        const frame=r.frame=make('iframe','parked');frame.inert=true;frame.referrerPolicy='no-referrer';frame.title=r.name+' 채팅';
+        frame.onload=()=>{
+          if(rooms.get(r.id)!==r)return;
+          loadingRooms.delete(r);r.checkDelay=500;r.checkAt=0;attach(r);planRooms();
+        };
+        frame.src='/live/'+r.id+'/chat';frames.append(frame);
+        if(selected===r.id){frame.classList.remove('parked');frame.inert=false;frame.setAttribute('aria-hidden','false')}
       }
-      // Retry finding a public log with bounded backoff. Never reload, follow a login redirect or switch endpoints.
-      for(const r of list){
-        if((!r.frame&&r.id!==topChannel)||r.checkAt>now||r.log?.isConnected)continue;
+      for(const r of retryRooms){
+        if(r.checkAt>now)continue;
         attach(r);r.checkDelay=r.log?500:Math.min(30000,(r.checkDelay||250)*2);r.checkAt=now+r.checkDelay;
       }
+      // Once all logs are attached there is no timer; document observers and onload wake us.
+      planRooms();
     }
     function sync(data){
       if(typeof data.page!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(data.page))return;
@@ -725,54 +850,76 @@ button:hover,.bar>button{background:#2b2e33}button[aria-pressed=true]{background
       const saved=['A','B','C'].includes(data.layout)?data.layout:'A';
       if(saved===pendingLayout){pendingLayout='';clearTimeout(saveTimer);note.textContent=''}
       if(!pendingLayout&&layout!==saved){layout=saved;filter=''}
-      if(newPage){nextEventId=0;newestRendered=0;}
+      if(newPage){nextEventId=0;newestRendered=0;viewKey='';viewRev=viewSeq=0;}
       const wanted=new Set(), next=(data.enabled && Array.isArray(data.channels)?data.channels:[]).slice(0,maxRooms);
       const nextOwn=next.find(c=>c?.mine && /^[a-f0-9]{32}$/.test(c.id))?.id||'';
-      glow=data.glow===true;if(!glow)for(const el of board.querySelectorAll('.recent'))el.classList.remove('recent');
+      glow=data.glow===true;if(!glow)stopEffects();
       panel.dataset.label=['hidden','inline','above'].includes(data.labelPlacement)?data.labelPlacement:'inline';
       panel.classList.toggle('glow',glow);
       const alpha=(v,d)=>(100-Math.max(0,Math.min(100,Number.isFinite(v)?v:d)))/100;
       const prevAlpha=boxAlpha;boxAlpha=alpha(data.box,18);
       panel.style.setProperty('--box',String(boxAlpha));panel.style.setProperty('--whole',String(alpha(data.whole,100)));
       if(newPage||ownId!==nextOwn){
-        ownId=nextOwn;selected='';filter='';paused=false;chatObserver.takeRecords();pending=[];
-        clearFeed();
+        ownId=nextOwn;selected='';filter='';paused=false;chatObserver.takeRecords();resetSend();
+        clearFeed();replayNodes.clear();
         for(const r of rooms.values()){
           restoreLog(r);watchLog(r,null);r.checkAt=0;
+          r.source='pending';launchRooms.delete(r);retryRooms.delete(r);loadingRooms.delete(r);
+          if(r.frame){r.frame.onload=null;r.frame.remove();r.frame=null;}
           r.byNode=new WeakMap();r.seen=new WeakSet();
           if(r.log){logs.delete(r.log);r.log=null;} // Reattach only after matching the new room list.
         }
       }
+      roomAt=[];
       for(const [i,c] of (nextOwn?next:[]).entries()){
         if(!c || !/^[a-f0-9]{32}$/.test(c.id)||wanted.has(c.id))continue;wanted.add(c.id);
         let r=rooms.get(c.id);
         if(!r){
-          r={id:c.id,frame:null,log:null,byNode:new WeakMap(),seen:new WeakSet()};
-          rooms.set(c.id,r);
+          r={id:c.id,frame:null,log:null,source:'pending',byNode:new WeakMap(),seen:new WeakSet()};
+          rooms.set(c.id,r);structure='';
         }
+        roomAt[i]=r;
+        if(r.source==='browser')queueBrowser(r);
         const custom=/^#[a-f0-9]{6}$/i.test(c.color), nextTint=custom?c.color:colors[i%colors.length], nextName=String(c.name||'채널').slice(0,60), mine=!!c.mine;
         const restyle=r.tint!==nextTint||r.name!==nextName||r.mine!==mine||r.custom!==custom||prevAlpha!==boxAlpha;
         r.mine=mine;r.name=nextName;r.tint=nextTint;r.custom=custom;
         r.box=mix(dark,rgb(nextTint),custom ? .78 : .28);r.surface=mix(base,r.box,boxAlpha);
         r.order=i;if(r.frame)r.frame.title=r.name+' 채팅';
-        if(restyle&&r.pane)for(const id of r.pane.painted){const m=messages.get(id);if(m?.room===r&&m.out)styleRow(m)}
+        if(restyle&&r.pane)for(const id of r.pane.painted){
+          const m=messages.get(id);if(m?.room!==r||!m.out)continue;
+          if(board.hidden||document.hidden)m.restyle=true;else styleRow(m);
+        }
       }
       let needsRebind=newPage;
       if(rooms.size>wanted.size)discardRoomsExcept(wanted);
       for(const [id,r] of rooms)if(!wanted.has(id)){
-        if(r.log){logs.delete(r.log);r.log=null;needsRebind=true;}
-        restoreLog(r);watchLog(r,null);
+        structure='';restoreLog(r);
+        if(r.log){dropReplay(r.log);logs.delete(r.log);r.log=null;needsRebind=true;}
+        watchLog(r,null);launchRooms.delete(r);retryRooms.delete(r);loadingRooms.delete(r);
         if(r.frame){r.frame.onload=null;r.frame.remove();}rooms.delete(id);
       }
       if(needsRebind)rebind();
       if(!rooms.has(selected))selected='';
       pumpRooms();render();
     }
+    function queueBrowser(r){
+      if(!r.frame&&r.id!==topChannel)launchRooms.add(r);
+      else if(!r.log?.isConnected)retryRooms.add(r);
+    }
+    window.__dockCollabSource=(token,id,browser)=>{
+      const r=rooms.get(id);
+      if(token!==page||!r)return;
+      r.source=browser?'browser':'ready';
+      if(browser)queueBrowser(r);
+      pumpRooms();render();
+    };
     window.__dockPublicCollab=sync;
     // A missing reply is not a verified settings/account change.
     const tick=()=>{if(!document.hidden)bridge.postMessage(pendingLayout?'collab-public:layout:'+pendingLayout:'collab-public:sync');};
-    setInterval(tick,2600);document.addEventListener('visibilitychange',()=>{tick();if(!document.hidden)schedulePaint()});tick();
-    setInterval(pumpRooms,launchInterval);
+    setInterval(tick,2600);document.addEventListener('visibilitychange',()=>{
+      if(document.hidden){requestView();stopDisplay();scheduleReplay();clearTimeout(roomTimer);roomTimer=0;return;}
+      tick();pumpRooms();render(true);scheduleReplay();pumpExpansion();
+    });tick();
   }
   if(value)window.__dockPublicCollab(value);
 }

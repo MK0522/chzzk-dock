@@ -121,13 +121,35 @@
       if (filterCard || targetText === value) target.setAttribute('data-chzzk-system-notice', '');
     }
   }
+  // Message text and notice filtering do not invalidate the ranking or toolbar.
+  // Check the record target for an in-place change and childList branches for a
+  // mounted/replaced region (including a React remount under a new wrapper).
+  const rankingRegion = '[class*="_container_wl8bq_"]';
+  const toolsRegion = '[class*="_container_17o7b_"], [class*="_tools_19u4u_"], #send_chat_or_donate, #chzzk-dock-bottom-tools';
+  const subtreeHas = (node, selector) => node.nodeType === 1 &&
+    (node.matches(selector) || Boolean(node.querySelector(selector)));
   const noticeObserver = new MutationObserver(records => {
-    let uiDirty = false;
+    let rankingDirty = false, toolsDirty = false;
     for (const record of records) {
       if (record.target?.id === 'chzzk-dock-bottom-tools' || record.target?.closest?.('#chzzk-dock-bottom-tools')) continue;
       if (record.type === 'childList' && record.addedNodes.length > 0 && record.removedNodes.length === 0 && Array.from(record.addedNodes).every(n => n.id === 'chzzk-dock-bottom-tools')) continue;
-      uiDirty = true;
       const changed = record.type === 'characterData' ? record.target.parentElement : record.target;
+      if (chzzkChat && changed && !changed.closest('[role="log"]')) {
+        if (!rankingDirty) rankingDirty = Boolean(changed.closest(rankingRegion));
+        const interactive = root.dataset.overlayMode === '2';
+        if (interactive && !toolsDirty) {
+          toolsDirty = changed === proxyEls?.bar.parentElement || Boolean(changed.closest(toolsRegion));
+          // A menu portal can mount outside its header.
+          if (!toolsDirty && record.type === 'childList' && proxyEls?.more.getAttribute('aria-expanded') === 'true') toolsDirty = true;
+        }
+        if (record.type === 'childList' && (!rankingDirty || (interactive && !toolsDirty))) {
+          for (const nodes of [record.addedNodes, record.removedNodes]) for (const node of nodes) {
+            if (!rankingDirty) rankingDirty = subtreeHas(node, rankingRegion);
+            if (interactive && !toolsDirty) toolsDirty = subtreeHas(node, toolsRegion);
+            if (rankingDirty && (!interactive || toolsDirty)) break;
+          }
+        }
+      }
       const notice = changed?.closest('[data-chzzk-system-notice]');
       if (notice) {
         notice.removeAttribute('data-chzzk-system-notice');
@@ -135,9 +157,8 @@
       } else if (record.type === 'characterData') markSystemNotices(record.target);
       else for (const node of record.addedNodes) markSystemNotices(node);
     }
-    if (chzzkChat && uiDirty) {
-      syncInteractLayout();
-    }
+    if (toolsDirty) ensureBottomChatTools();
+    if (rankingDirty) syncRankingState();
   });
   markSystemNotices(document.body);
   noticeObserver.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['aria-expanded', 'disabled'] });
@@ -198,14 +219,17 @@
     if (proxyEls.bar.parentElement !== toolsRow || proxyEls.bar.nextElementSibling !== sendBtn) {
       toolsRow.insertBefore(proxyEls.bar, sendBtn);
     }
-    proxyEls.more.onpointerdown = () => { menuOpenBeforeDown = moreBtn?.getAttribute('aria-expanded') === 'true'; };
-    proxyEls.more.onmousedown = e => e.stopPropagation();
-    proxyEls.more.onclick = e => {
-      e.stopPropagation();
-      const openNow = moreBtn?.getAttribute('aria-expanded') === 'true';
-      if (!menuOpenBeforeDown || openNow) moreBtn?.click();
-      menuOpenBeforeDown = false;
-    };
+    if (proxyEls.moreBtn !== moreBtn) {
+      proxyEls.moreBtn = moreBtn;
+      proxyEls.more.onpointerdown = () => { menuOpenBeforeDown = moreBtn.getAttribute('aria-expanded') === 'true'; };
+      proxyEls.more.onmousedown = e => e.stopPropagation();
+      proxyEls.more.onclick = e => {
+        e.stopPropagation();
+        const openNow = moreBtn.getAttribute('aria-expanded') === 'true';
+        if (!menuOpenBeforeDown || openNow) moreBtn.click();
+        menuOpenBeforeDown = false;
+      };
+    }
     proxyEls.more.setAttribute('aria-expanded', moreBtn.getAttribute('aria-expanded') || 'false');
 
     if (moreBtn.getAttribute('aria-expanded') === 'true') {
@@ -217,7 +241,10 @@
   function syncRankingState() {
     const aside = document.getElementById('aside-chatting');
     const ranking = aside?.querySelector('[class*="_container_wl8bq_"]');
-    if (!aside || !ranking) return;
+    if (!ranking) {
+      aside?.removeAttribute('data-chzzk-ranking-expanded');
+      return;
+    }
     const hasRankers = Boolean(ranking.querySelector('[class*="_item_qxsox_"], [class*="_box_19i63_"]'));
     if (!hasRankers) {
       ranking.setAttribute('data-chzzk-ranking-empty', 'true');
@@ -279,16 +306,13 @@
       root.style.setProperty('--dock-chat-scale', String(clampedScale / 100));
       const background = mode !== 2 && backgroundOpacity > 0;
       const modeCss = (cssByMode[mode] || '').trim();
-      if (mode === 2 && !modeCss) {
-        sourceStyle.disabled = true;
-        sourceStyle.textContent = '';
-      } else {
-        sourceStyle.disabled = false;
-        sourceStyle.textContent = modeCss || defaultCSS;
-      }
+      const disableCss = mode === 2 && !modeCss;
+      const cssText = disableCss ? '' : modeCss || defaultCSS;
+      if (sourceStyle.disabled !== disableCss) sourceStyle.disabled = disableCss;
+      if (sourceStyle.textContent !== cssText) sourceStyle.textContent = cssText;
       root.style.setProperty('--overlay-background-alpha', String(backgroundOpacity / 100));
-      root.dataset.overlayMode = String(mode);
-      root.dataset.overlayBackground = String(background);
+      if (root.dataset.overlayMode !== String(mode)) root.dataset.overlayMode = String(mode);
+      if (root.dataset.overlayBackground !== String(background)) root.dataset.overlayBackground = String(background);
       const scale = window.devicePixelRatio || 1;
       ['left', 'top', 'right', 'bottom'].forEach((side, i) => {
         root.style.setProperty('--crop-' + side, crop[i] / scale + 'px');

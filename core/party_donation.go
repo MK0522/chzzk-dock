@@ -28,6 +28,28 @@ type partyDonationStatus struct {
 	StartLocked   bool   `json:"startLocked"`
 	FinishLocked  bool   `json:"finishLocked"`
 	ConfirmLocked bool   `json:"confirmLocked"`
+	CanStart      bool   `json:"canStart"`
+	PartyEndBlock string `json:"partyEndBlock"`
+}
+
+func (s partyDonationStatus) canStart() bool {
+	return !s.StartLocked && (s.State == partyDonationOff || s.State == partyDonationConfirmed)
+}
+
+func (s partyDonationStatus) partyEndBlock() string {
+	switch s.State {
+	case partyDonationOff, partyDonationConfirmed:
+		return ""
+	case partyDonationReview:
+		return "distribution_required"
+	default:
+		return "donation_end_required"
+	}
+}
+
+func (s *partyDonationStatus) applyControls() {
+	s.CanStart = s.canStart()
+	s.PartyEndBlock = s.partyEndBlock()
 }
 
 func (s partyDonationStatus) running() bool {
@@ -149,6 +171,7 @@ func (s *PartyDonationScope) status(withTotal bool) (partyDonationStatus, error)
 			status.Total = nil
 		}
 	}
+	status.applyControls()
 	return status, nil
 }
 
@@ -193,6 +216,8 @@ type PartyDonationStart struct {
 	MemberNos    []int64             `json:"partyMemberNoList"`
 	Teams        []partyDonationTeam `json:"partyDonationTeamInfoList"`
 	Ranks        []partyDonationRank `json:"partyDonationDistributionInfoList"`
+	// AutoRemainder is local draft input only and is cleared before forwarding.
+	AutoRemainder bool `json:"autoRemainder,omitempty"`
 }
 
 func partyDonationNameValid(name string) bool {
@@ -218,6 +243,9 @@ func (input *PartyDonationStart) validate(eligible []int64) error {
 		delete(remaining, no)
 	}
 	input.MemberNos = eligible
+	if input.AutoRemainder && input.Distribution != "FREE" {
+		return fmt.Errorf("직접 분배에서만 남은 비율을 자동으로 채울 수 있습니다")
+	}
 	count := len(eligible)
 	switch input.Mode {
 	case "SOLO_PLAY":
@@ -271,6 +299,13 @@ func (input *PartyDonationStart) validate(eligible []int64) error {
 		}
 		total := 0
 		for index, rank := range input.Ranks {
+			if input.AutoRemainder && index == len(input.Ranks)-1 {
+				if rank.Rate != 0 {
+					return fmt.Errorf("마지막 순위의 비율은 자동으로 채웁니다")
+				}
+				rank.Rate = 1000 - total
+				input.Ranks[index].Rate = rank.Rate
+			}
 			if rank.Rank != index+1 || rank.Rate < 0 || rank.Rate > 1000 || !partyDonationNameValid(rank.RankName) {
 				return fmt.Errorf("순위 또는 분배 비율을 확인해 주세요")
 			}
@@ -301,10 +336,10 @@ func (scope *PartyDonationScope) CheckPartyEnd() *PartyDonationError {
 	if err != nil {
 		return &PartyDonationError{PartyDonationUpstream, "파티 후원 상태를 확인하지 못했습니다. 다시 확인해 주세요."}
 	}
-	switch status.State {
-	case partyDonationOff, partyDonationConfirmed:
+	switch status.partyEndBlock() {
+	case "":
 		return nil
-	case partyDonationReview:
+	case "distribution_required":
 		return &PartyDonationError{PartyDonationConflict, "후원금 분배를 먼저 완료해 주세요."}
 	default:
 		return &PartyDonationError{PartyDonationConflict, "파티 후원을 먼저 종료해 주세요."}
@@ -322,16 +357,18 @@ func (scope *PartyDonationScope) Start(settings PartyDonationStart) (partyDonati
 		return partyDonationStatus{}, &PartyDonationError{PartyDonationConflict, err.Error()}
 	}
 	before, err := scope.status(false)
-	if err != nil || (before.State != partyDonationOff && before.State != partyDonationConfirmed) || before.StartLocked {
+	if err != nil || !before.canStart() {
 		return partyDonationStatus{}, &PartyDonationError{PartyDonationConflict, "현재 후원 상태에서는 시작할 수 없습니다. 상태를 확인해 주세요."}
 	}
 	eligible, err := scope.eligible(party)
 	if err != nil {
 		return partyDonationStatus{}, &PartyDonationError{PartyDonationConflict, err.Error()}
 	}
+	// Do not forward local draft fields to Studio.
 	if err := settings.validate(eligible); err != nil {
 		return partyDonationStatus{}, &PartyDonationError{PartyDonationInvalid, err.Error()}
 	}
+	settings.AutoRemainder = false
 	if err := reservePartyDonationDispatch("start", scope.channel, scope.partyNo, 0); err != nil {
 		return partyDonationStatus{}, &PartyDonationError{PartyDonationConflict, "이미 요청했거나 요청 기록을 저장할 수 없어 시작할 수 없습니다."}
 	}
@@ -354,6 +391,7 @@ func (scope *PartyDonationScope) Start(settings PartyDonationStart) (partyDonati
 	}
 	clearConfirmedPartyDonationStart(scope.channel, scope.partyNo)
 	after.StartLocked = partyDonationDispatched("start", scope.channel, scope.partyNo, 0)
+	after.applyControls()
 	LogInfo("[Party] 파티 후원 시작 완료 (channel=%s, partyNo=%d, settingNo=%d, mode=%s)", scope.channel, scope.partyNo, after.SettingNo, after.Mode)
 	return after, nil
 }

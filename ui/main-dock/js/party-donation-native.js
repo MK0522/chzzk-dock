@@ -51,9 +51,8 @@ const nativePartyDonation = (() => {
   }
 
   function canStart(draft) {
-    const st = scope?.status?.donationDisplayStatus;
     return !!(draft && fresh(scope) && !scope.busy && scope.channel === draft.channel &&
-      scope.partyNo === draft.partyNo && (st === 'OFF' || st === 'DISTRIBUTION_CONFIRMED') && !scope.status.startLocked);
+      scope.partyNo === draft.partyNo && scope.status.canStart === true);
   }
 
   function endBlockReason(party, channel) {
@@ -61,9 +60,12 @@ const nativePartyDonation = (() => {
     if (!fresh(s) || s.busy || s.channel !== channel || s.partyNo !== party.partyNo) {
       return '파티 후원 상태를 확인한 뒤 종료할 수 있습니다.';
     }
-    if (isRunning(s.status)) return '파티 후원을 먼저 종료해 주세요.';
-    if (s.status.donationDisplayStatus === 'DISTRIBUTION_REQUIRED') return '후원금 분배를 먼저 완료해 주세요.';
-    return '';
+    switch (s.status.partyEndBlock) {
+      case '': return '';
+      case 'donation_end_required': return '파티 후원을 먼저 종료해 주세요.';
+      case 'distribution_required': return '후원금 분배를 먼저 완료해 주세요.';
+      default: return '파티 후원 상태를 확인한 뒤 종료할 수 있습니다.';
+    }
   }
 
   const cheese = value => Number.isSafeInteger(value) && value >= 0
@@ -99,7 +101,7 @@ const nativePartyDonation = (() => {
     const value = fresh(s) ? s.status : null;
     const state = value?.donationDisplayStatus;
     const canCreateNew = state === 'OFF' || state === 'DISTRIBUTION_CONFIRMED';
-    if (trigger) trigger.disabled = !!s.busy || !canCreateNew || !!value?.startLocked;
+    if (trigger) trigger.disabled = !!s.busy || value?.canStart !== true;
     actions?.classList.toggle('hidden', !!state && !canCreateNew);
 
     const running = isRunning(value);

@@ -43,10 +43,12 @@ func (s *diagnosticLogSnapshots) offer(text string) diagnosticLogSnapshot {
 	return s.offered
 }
 
-func (s *diagnosticLogSnapshots) acknowledge(revision string) {
-	if revision != "" && s.offered.revision == revision {
-		s.shown = s.offered
+func (s *diagnosticLogSnapshots) acknowledge(revision string) bool {
+	if revision == "" || s.offered.revision != revision {
+		return false
 	}
+	s.shown = s.offered
+	return true
 }
 
 func (s *diagnosticLogSnapshots) visible(revision string) string {
@@ -65,6 +67,8 @@ type diagnosticLogWindow struct {
 	theme                  string
 	snapshots              diagnosticLogSnapshots
 	saveSnapshot           diagnosticLogSnapshot
+	logRevision            uint64
+	haveLogRevision        bool
 	saveBusy               bool
 }
 
@@ -216,6 +220,7 @@ func (w *diagnosticLogWindow) syncTheme() {
 func (w *diagnosticLogWindow) close() {
 	w.open, w.ready = false, false
 	w.snapshots.offered, w.snapshots.shown = diagnosticLogSnapshot{}, diagnosticLogSnapshot{}
+	w.haveLogRevision = false
 	w.saveSnapshot = diagnosticLogSnapshot{}
 	procShowWindow.Call(w.hwnd, 0) // SW_HIDE
 	if w.view != nil {
@@ -241,11 +246,27 @@ func (w *diagnosticLogWindow) message(message string) {
 			return
 		}
 		w.syncTheme()
-		next := w.snapshots.offer(appLogger.diagnosticSnapshot())
+		current := w.snapshots.offered.revision
+		// Do not retire an offer until the page has received it. A late
+		// display acknowledgment must still identify the exact offered text.
+		if current == "" || revision == current || w.snapshots.shown.revision == current {
+			version, snapshot, changed := appLogger.diagnosticSnapshotSince(w.logRevision, w.haveLogRevision)
+			if changed {
+				w.logRevision, w.haveLogRevision = version, true
+				w.snapshots.offer(snapshot)
+			}
+		}
+		next := w.snapshots.offered
+		if revision == next.revision {
+			w.eval("window.diagnosticLogHeartbeat?.()")
+			return
+		}
 		text, _ := json.Marshal(next.text)
 		w.eval(fmt.Sprintf("window.updateDiagnosticLog?.(%s,%q)", text, next.revision))
 	case "shown":
-		w.snapshots.acknowledge(revision)
+		if w.snapshots.acknowledge(revision) {
+			w.eval(fmt.Sprintf("window.acknowledgeDiagnosticLogShown?.(%q)", revision))
+		}
 	case "copy", "save", "folder":
 		outcome := "error"
 		if command == "folder" {

@@ -1,6 +1,7 @@
 package core
 
 import (
+	"bytes"
 	"container/list"
 	"context"
 	_ "embed"
@@ -77,33 +78,43 @@ var collabNicknameColor = regexp.MustCompile(`^(?:rgba?\([\d\s.,/%]+\))?$`)
 // publicCollabBuffer belongs to one Windows reader window and is accessed serially
 // on its UI thread. It has no disk, logging, network, or global chat state.
 type publicCollabBuffer struct {
-	owner     string
-	page      string
-	revision  uint64
-	pageToken string
-	lifetime  time.Duration
-	lastID    uint64
-	all       list.List // chronological display order
-	painted   list.List // first render order; queued rows have no expiry yet
-	rooms     map[string]*collabRoom
-	byID      map[uint64]*publicCollabEntry
-	before    map[uint64]publicCollabRow // pre-batch visibility; zero ID means absent
+	owner                      string
+	accountGeneration          uint64
+	page                       string
+	revision                   uint64
+	pageToken                  string
+	lastConfigRaw              []byte // only validated input for this document and owner
+	lastConfigWire             []byte // immutable, includes the current page token
+	lifetime                   time.Duration
+	lastID                     uint64
+	roster                     []string
+	browserLast                uint64
+	browserIDs, browserReverse map[uint64]uint64
+	all                        list.List // chronological display order
+	painted                    list.List // first render order; queued rows have no expiry yet
+	rooms                      map[string]*collabRoom
+	byID                       map[uint64]*publicCollabEntry
+	view                       collabView                 // per-document visible-page session; released with the buffer
+	before                     map[uint64]publicCollabRow // pre-batch visibility; zero ID means absent
 }
 
 // Keep the initial snapshot separate from the rolling live/paused limit.
 type collabRoom struct {
 	history, live list.List
+	rank          int // approved roster order, shared with the renderer's pane layout
+	tint          string
 }
 
 type publicCollabRow struct {
-	ID      uint64 `json:"id"`
-	Channel string `json:"channel"`
-	Nick    string `json:"nick"`
-	Text    string `json:"text"`
-	Color   string `json:"color,omitempty"`
-	History bool   `json:"history,omitempty"`
-	SentAt  int64  `json:"sentAt,omitempty"` // observed source time; absent if unavailable
-	OrderAt int64  `json:"orderAt"`          // assigned by this buffer, not the bridge
+	viewerAuthor string // optional observed source identity; never rendered or persisted
+	ID           uint64 `json:"id"`
+	Channel      string `json:"channel"`
+	Nick         string `json:"nick"`
+	Text         string `json:"text"`
+	Color        string `json:"color,omitempty"`
+	History      bool   `json:"history,omitempty"`
+	SentAt       int64  `json:"sentAt,omitempty"` // observed source time; absent if unavailable
+	OrderAt      int64  `json:"orderAt"`          // assigned by this buffer, not the bridge
 }
 
 type publicCollabEntry struct {
@@ -128,19 +139,27 @@ type publicCollabDelta struct {
 	Rows   []publicCollabRow `json:"rows,omitempty"`
 	Remove []uint64          `json:"remove,omitempty"`
 	Reset  bool              `json:"reset,omitempty"`
+	View   *collabViewPacket `json:"view,omitempty"`
 }
 
 func (d publicCollabDelta) changed() bool {
-	return d.Reset || len(d.Rows) > 0 || len(d.Remove) > 0
+	return d.View != nil || d.Reset || len(d.Rows) > 0 || len(d.Remove) > 0
 }
 
 func (b *publicCollabBuffer) configure(now time.Time, page string, raw []byte) ([]byte, publicCollabDelta) {
+	if page != "" && page == b.page && b.lastConfigWire != nil && bytes.Equal(raw, b.lastConfigRaw) {
+		// A same-layout PUT must still acknowledge; expiry/feed changes are independent.
+		b.trimExpired(now)
+		return b.lastConfigWire, b.project(false)
+	}
 	var pref struct {
-		Enabled  bool `json:"enabled"`
-		Lifetime *int `json:"lifetime"`
-		Channels []struct {
-			ID   string `json:"id"`
-			Mine bool   `json:"mine"`
+		AccountGeneration uint64 `json:"accountGeneration"`
+		Enabled           bool   `json:"enabled"`
+		Lifetime          *int   `json:"lifetime"`
+		Channels          []struct {
+			ID    string `json:"id"`
+			Mine  bool   `json:"mine"`
+			Color string `json:"color"`
 		} `json:"channels"`
 	}
 	if page == "" || len(raw) > collabMaxConfigBytes || json.Unmarshal(raw, &pref) != nil || len(pref.Channels) > collabMaxChannels {
@@ -162,7 +181,7 @@ func (b *publicCollabBuffer) configure(now time.Time, page string, raw []byte) (
 	if owner == "" {
 		clear(roomIDs)
 	}
-	life := 120 * time.Second
+	life := time.Duration(0)
 	if pref.Lifetime != nil {
 		s := *pref.Lifetime
 		if s == 0 {
@@ -171,12 +190,12 @@ func (b *publicCollabBuffer) configure(now time.Time, page string, raw []byte) (
 			life = time.Duration(s) * time.Second
 		}
 	}
-	reset := b.page != page || b.owner != owner
+	reset := b.page != page || b.owner != owner || b.accountGeneration != pref.AccountGeneration
 	if reset {
 		// Account changes rotate the document token too; stale in-flight batches
 		// cannot be replayed into a new account with an overlapping guest channel.
 		revision := b.revision + 1
-		*b = publicCollabBuffer{page: page, owner: owner, revision: revision, pageToken: page + "-" + strconv.FormatUint(revision, 10),
+		*b = publicCollabBuffer{page: page, owner: owner, accountGeneration: pref.AccountGeneration, revision: revision, pageToken: page + "-" + strconv.FormatUint(revision, 10),
 			rooms: make(map[string]*collabRoom), byID: make(map[uint64]*publicCollabEntry)}
 	}
 	b.lifetime = life
@@ -193,6 +212,23 @@ func (b *publicCollabBuffer) configure(now time.Time, page string, raw []byte) (
 		}
 		b.trimRoom(&b.rooms[id].history, collabHistoryBudget/len(roomIDs))
 	}
+	b.roster = b.roster[:0]
+	for _, c := range pref.Channels {
+		if b.rooms[c.ID] != nil {
+			b.roster = append(b.roster, c.ID)
+		}
+	}
+	defaults := [...]string{"#60edbf", "#cca6ff", "#7ccaff", "#ffc189"}
+	for i, c := range pref.Channels {
+		if room := b.rooms[c.ID]; room != nil {
+			room.rank, room.tint = i, defaults[i%len(defaults)]
+			if len(c.Color) == 7 && c.Color[0] == '#' {
+				if _, err := strconv.ParseUint(c.Color[1:], 16, 24); err == nil {
+					room.tint = c.Color
+				}
+			}
+		}
+	}
 	b.trimExpired(now)
 	var output map[string]json.RawMessage
 	_ = json.Unmarshal(raw, &output)
@@ -201,25 +237,114 @@ func (b *publicCollabBuffer) configure(now time.Time, page string, raw []byte) (
 	}
 	output["page"], _ = json.Marshal(b.pageToken)
 	config, _ := json.Marshal(output)
+	b.lastConfigRaw = bytes.Clone(raw)
+	b.lastConfigWire = config
 	return config, b.project(reset)
 }
 
-func (b *publicCollabBuffer) accept(now time.Time, page, raw string) publicCollabDelta {
+type publicCollabBatch struct {
+	Page   string              `json:"page"`
+	Events []publicCollabEvent `json:"events"`
+}
+
+func (b *publicCollabBuffer) parseBatch(page, raw string) []publicCollabEvent {
 	if b.page == "" || b.page != page || b.owner == "" || len(raw) > collabMaxEventBytes {
+		return nil
+	}
+	var batch publicCollabBatch
+	if json.Unmarshal([]byte(raw), &batch) != nil || batch.Page != b.pageToken || len(batch.Events) == 0 || len(batch.Events) > collabMaxBatch {
+		return nil
+	}
+	return batch.Events
+}
+
+// Browser IDs belong to the fallback document; view and paint IDs belong to Go.
+func (b *publicCollabBuffer) acceptBrowser(now time.Time, page, raw string, useBrowser func(string) bool) publicCollabDelta {
+	events := b.parseBatch(page, raw)
+	if len(events) == 0 {
 		return publicCollabDelta{}
 	}
-	var batch struct {
-		Page   string              `json:"page"`
-		Events []publicCollabEvent `json:"events"`
+	if b.browserIDs == nil {
+		b.browserIDs = make(map[uint64]uint64)
+		b.browserReverse = make(map[uint64]uint64)
 	}
-	if json.Unmarshal([]byte(raw), &batch) != nil || batch.Page != b.pageToken || len(batch.Events) == 0 || len(batch.Events) > collabMaxBatch {
+	added := make([]uint64, 0, len(events))
+	n := b.lastID
+	out := events[:0]
+	for _, e := range events {
+		if b.rooms[e.Channel] == nil || e.ID == 0 || e.ID > (1<<53-1) {
+			continue
+		}
+		if e.Painted {
+			e.Remove = false
+			out = append(out, e)
+			continue
+		}
+		if !useBrowser(e.Channel) {
+			continue
+		}
+		id := b.browserIDs[e.ID]
+		if id == 0 {
+			if e.Remove || e.ID <= b.browserLast {
+				continue
+			}
+			b.browserLast = e.ID
+			n++
+			id = n
+			b.browserIDs[e.ID] = id
+			b.browserReverse[id] = e.ID
+			added = append(added, id)
+		}
+		e.AfterID = b.browserIDs[e.AfterID]
+		e.ID = id
+		out = append(out, e)
+	}
+	d := b.acceptEvents(now, out)
+	for _, id := range added {
+		if b.byID[id] == nil {
+			delete(b.browserIDs, b.browserReverse[id])
+			delete(b.browserReverse, id)
+		}
+	}
+	return d
+}
+
+func (b *publicCollabBuffer) acceptViewer(now time.Time, rows []publicCollabRow) publicCollabDelta {
+	n := b.lastID
+	events := make([]publicCollabEvent, 0, len(rows))
+	for _, row := range rows {
+		n++
+		row.ID = n
+		events = append(events, publicCollabEvent{publicCollabRow: row, Held: b.view.paused})
+	}
+	return b.acceptEvents(now, events)
+}
+
+func (b *publicCollabBuffer) accept(now time.Time, page, raw string) publicCollabDelta {
+	return b.acceptEvents(now, b.parseBatch(page, raw))
+}
+
+func (b *publicCollabBuffer) acceptEvents(now time.Time, events []publicCollabEvent) publicCollabDelta {
+	if len(events) == 0 {
 		return publicCollabDelta{}
 	}
 	b.trimExpired(now)
-	for _, event := range batch.Events {
+	maxSentAt := now.Add(time.Minute).UnixMilli()
+	var replay collabReplayBatch
+	for _, event := range events {
 		room := b.rooms[event.Channel]
 		if room == nil || event.ID == 0 || event.ID > (1<<53-1) {
 			continue
+		}
+		// Only an absolute, credible service-era timestamp can be treated as source time.
+		if event.SentAt < 1701388800000 || event.SentAt > maxSentAt {
+			event.SentAt = 0
+		}
+		// Materialize pending rows before an operation that observes or mutates membership.
+		// An undated row may anchor to an earlier row only while that row is retained.
+		if len(replay.rows) > 0 && (!event.History || event.Held || event.Remove || event.Painted ||
+			b.byID[event.ID] != nil || (event.SentAt == 0 && event.AfterID != 0 && replay.canTrim(b.byID[event.AfterID]))) {
+			replay.flush(b)
 		}
 		entry := b.byID[event.ID]
 		if entry != nil && entry.Channel != event.Channel {
@@ -248,21 +373,26 @@ func (b *publicCollabBuffer) accept(now time.Time, page, raw string) publicColla
 			row.Color = ""
 		}
 		if entry != nil {
-			// Official moderation can replace a row, but it is still the same
-			// original arrival and that never refreshes its retention timer.
-			row.History, row.SentAt, row.OrderAt = entry.History, entry.SentAt, entry.OrderAt
 			b.track(row.ID)
-			entry.publicCollabRow = row
+			row.History = entry.History
+			if entry.SentAt == 0 && row.SentAt != 0 {
+				// A late source clock moves the same row; don't renew its first-paint timer.
+				b.all.Remove(entry.order)
+				entry.queue.Remove(entry.room)
+				row.OrderAt = row.SentAt
+				entry.publicCollabRow = row
+				entry.order = insertCollabOrdered(&b.all, entry)
+				entry.room = insertCollabOrdered(entry.queue, entry)
+			} else {
+				row.SentAt, row.OrderAt = entry.SentAt, entry.OrderAt
+				entry.publicCollabRow = row
+			}
 			continue
 		}
 		if row.ID <= b.lastID {
 			continue // An expired, revoked, or evicted ID does not revive.
 		}
 		b.lastID = row.ID
-		// Only an absolute, credible service-era timestamp can be treated as source time.
-		if row.SentAt < 1701388800000 || row.SentAt > now.Add(time.Minute).UnixMilli() {
-			row.SentAt = 0
-		}
 		row.OrderAt = row.SentAt
 		// An undated snapshot row follows the preceding dated row in this
 		// channel. Never invent a source timestamp or trust a client sort key.
@@ -280,12 +410,86 @@ func (b *publicCollabBuffer) accept(now time.Time, page, raw string) publicColla
 		}
 		b.track(row.ID)
 		entry = &publicCollabEntry{publicCollabRow: row, queue: q}
+		b.byID[row.ID] = entry
+		if row.History && !event.Held && len(events) > 1 {
+			// Chronological rows can append in O(1) without starting a merge.
+			tail := b.all.Back()
+			if len(replay.rows) > 0 || (tail != nil && collabRowOlder(row, tail.Value.(*publicCollabEntry).publicCollabRow)) {
+				replay.add(entry, limit)
+				continue
+			}
+		}
 		entry.order = insertCollabOrdered(&b.all, entry)
 		entry.room = insertCollabOrdered(q, entry)
-		b.byID[row.ID] = entry
 		b.trimRoom(q, limit)
 	}
+	replay.flush(b)
 	return b.project(false)
+}
+
+// Only new snapshot rows are batched, for at most one bridge packet. IDs are
+// admitted in original delivery order. Never delay a live row across packets.
+type collabReplayBatch struct {
+	rows  []*publicCollabEntry
+	rooms map[*list.List]*collabReplayQueue
+}
+
+type collabReplayQueue struct {
+	cursor       *list.Element
+	added, limit int
+}
+
+func (r *collabReplayBatch) add(row *publicCollabEntry, limit int) {
+	if r.rooms == nil {
+		r.rooms = make(map[*list.List]*collabReplayQueue)
+	}
+	q := r.rooms[row.queue]
+	if q == nil {
+		q = &collabReplayQueue{cursor: row.queue.Back(), limit: limit}
+		r.rooms[row.queue] = q
+	}
+	q.added++
+	r.rows = append(r.rows, row)
+}
+
+func (r *collabReplayBatch) canTrim(anchor *publicCollabEntry) bool {
+	if anchor == nil || anchor.SentAt == 0 {
+		return false
+	}
+	q := r.rooms[anchor.queue]
+	return q != nil && anchor.queue.Len()+q.added > q.limit
+}
+
+func (r *collabReplayBatch) flush(b *publicCollabBuffer) {
+	if len(r.rows) == 0 {
+		return
+	}
+	// Descending merge keeps tail-adjacent inserts cheap, and scans each older
+	// element at most once in each list, including for an unsorted snapshot.
+	sort.Slice(r.rows, func(i, j int) bool { return collabRowOlder(r.rows[j].publicCollabRow, r.rows[i].publicCollabRow) })
+	cursor := b.all.Back()
+	for _, row := range r.rows {
+		row.order = mergeCollabRow(&b.all, &cursor, row)
+		q := r.rooms[row.queue]
+		row.room = mergeCollabRow(row.queue, &q.cursor, row)
+	}
+	// With no intermediate edits, keeping the newest K after a run is
+	// equivalent to trimming after each insert.
+	for list, q := range r.rooms {
+		b.trimRoom(list, q.limit)
+	}
+	r.rows = r.rows[:0]
+	clear(r.rooms)
+}
+
+func mergeCollabRow(l *list.List, cursor **list.Element, row *publicCollabEntry) *list.Element {
+	for *cursor != nil && !collabRowOlder((*cursor).Value.(*publicCollabEntry).publicCollabRow, row.publicCollabRow) {
+		*cursor = (*cursor).Prev()
+	}
+	if *cursor == nil {
+		return l.PushFront(row)
+	}
+	return l.InsertAfter(row, *cursor)
 }
 
 // Normally appends in O(1); bounded initial replay may precede already received live chat.
@@ -311,6 +515,10 @@ func (b *publicCollabBuffer) drop(e *publicCollabEntry) {
 	}
 	b.track(e.ID)
 	delete(b.byID, e.ID)
+	if browserID := b.browserReverse[e.ID]; browserID != 0 {
+		delete(b.browserIDs, browserID)
+		delete(b.browserReverse, e.ID)
+	}
 	b.all.Remove(e.order)
 	e.queue.Remove(e.room)
 }
@@ -354,7 +562,7 @@ func (b *publicCollabBuffer) track(id uint64) {
 	}
 }
 
-// The reader paginates locally. Send every retained row, but only once per change.
+// Canonical mutations for the per-document view index. This internal delta is never sent directly to the renderer.
 func (b *publicCollabBuffer) project(reset bool) publicCollabDelta {
 	d := publicCollabDelta{Page: b.pageToken, Reset: reset}
 	if reset {
@@ -372,7 +580,7 @@ func (b *publicCollabBuffer) project(reset bool) publicCollabDelta {
 				d.Remove = append(d.Remove, id)
 			}
 		}
-		sort.Slice(d.Rows, func(i, j int) bool { return collabRowOlder(d.Rows[i], d.Rows[j]) })
+		// Order exists in the pane index; the internal mutation set has no wire ordering contract.
 	}
 	clear(b.before)
 	return d

@@ -951,7 +951,7 @@ const syncPartyDonationDraft = (() => {
       ? [{ rank: 1, rankName: draft.winnerTitle.trim(), rate: 1000 }]
       : draft.split === 'custom' ? Array.from({ length: rankCount }, (_, index) => ({
         rank: index + 1, rankName: (draft.titles[index] || '').trim(),
-        rate: index === rankCount - 1 ? lastShare(draft) : tenths(draft.rates[index])
+        ...(index === rankCount - 1 ? {} : { rate: tenths(draft.rates[index]) })
       })) : [];
     return {
       mode: draft.kind === 'team' ? 'TEAM_PLAY' : 'SOLO_PLAY',
@@ -959,7 +959,8 @@ const syncPartyDonationDraft = (() => {
       minAmount: Number(draft.minimum), minMessageAmount: Number(draft.message), hostRewardRate: Number(draft.fee),
       partyMemberNoList: draft.members.map(member => member.memberNo),
       partyDonationTeamInfoList: teams,
-      partyDonationDistributionInfoList: ranks
+      partyDonationDistributionInfoList: ranks,
+      autoRemainder: draft.split === 'custom'
     };
   }
 

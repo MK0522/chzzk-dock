@@ -9,8 +9,20 @@
   <link rel="stylesheet" href="/ui/shared/tailwind.css" />
   <link rel="stylesheet" href="/ui/shared/theme.css" />
   <link rel="stylesheet" href="/ui/main-dock/style.css" />
-  <link rel="stylesheet" href="/ui/overlay-settings/style.css" />
-  <script>try{document.documentElement.setAttribute('data-theme',localStorage.getItem('chzzk_theme_mode')==='light'?'light':'dark');}catch(_){}</script>
+  <script>
+    if (new URLSearchParams(location.search).get('view') === 'remote') {
+      document.documentElement.dataset.dockView = 'remote';
+    }
+    try { document.documentElement.setAttribute('data-theme', localStorage.getItem('chzzk_theme_mode') === 'light' ? 'light' : 'dark'); } catch (_) {}
+  </script>
+  <script>
+    if (document.documentElement.dataset.dockView !== 'remote') {
+      const overlayStyles = document.createElement('link');
+      overlayStyles.rel = 'stylesheet';
+      overlayStyles.href = '/ui/overlay-settings/style.css';
+      document.head.appendChild(overlayStyles);
+    }
+  </script>
 </head>
 <body class="dark font-sans text-white antialiased overflow-x-hidden">
   <div id="dock-wrapper">
@@ -2232,18 +2244,7 @@ SOFTWARE.</div>
 
   <script src="/ui/shared/api.js"></script>
   <script src="/ui/shared/core.js"></script>
-  <script src="/ui/main-dock/js/settings.js"></script>
-  <script src="/ui/main-dock/js/party-donation-native.js"></script>
-  <script src="/ui/main-dock/js/party-donation-draft.js"></script>
-  <script src="/ui/main-dock/js/chat-policy.js"></script>
-  <script src="/ui/main-dock/js/chat-settings.js"></script>
-  <script src="/ui/main-dock/js/moderation.js"></script>
-  <script src="/ui/main-dock/js/remote-feed.js"></script>
-  <script src="/ui/main-dock/js/mypage.js"></script>
-  <script src="/ui/main-dock/js/broadcast.js"></script>
-  <script src="/ui/main-dock/js/watch-party-list.js"></script>
-  <script src="/ui/overlay-settings/settings.js"></script>
-  <script src="/ui/main-dock/js/sync.js"></script>
+  <script src="/ui/main-dock/js/boot.js"></script>
 </div>
 </body>
 </html>

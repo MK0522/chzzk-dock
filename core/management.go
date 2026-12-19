@@ -30,6 +30,18 @@ type DonationPauseFields struct {
 	Active *bool `json:"active,omitempty"`
 }
 
+// CommandBlockReason is shared by the dock and Stream Deck. An unknown pause
+// status must never be treated as permission to send a command.
+func (s DonationPauseFields) CommandBlockReason() string {
+	if s.Active == nil {
+		return "unknown_state"
+	}
+	if *s.Active {
+		return "paused"
+	}
+	return ""
+}
+
 type DonationCommandFields struct {
 	Command    string `json:"command"`
 	DonationID string `json:"donationId,omitempty"`

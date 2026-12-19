@@ -88,26 +88,53 @@ window.chatPolicy = (() => {
     };
   });
 
+  function policyValue(kind, data) {
+    if (kind === 'rules' && typeof data?.rule === 'string') return data.rule;
+    if (kind === 'words' && Array.isArray(data)) return data;
+    throw new Error();
+  }
+
   async function read(s, kind) {
     const response = await chzzkApi.chatPolicy(kind, s.channel);
     if (!response.ok) throw new Error();
-    const data = await response.json();
-    if (kind === 'rules' && typeof data?.rule === 'string') return data.rule.replace(/\r\n?/g, '\n');
-    if (kind === 'words' && Array.isArray(data) && data.every(w =>
-      Number.isSafeInteger(w?.prohibitWordNo) && typeof w.prohibitWord === 'string' &&
-      ['LIKE','EXACT'].includes(w.matchType))) return data;
-    throw new Error();
+    return policyValue(kind, await response.json());
+  }
+
+  function applyValue(s, kind, value, {change, confirmed = false, error = ''} = {}) {
+    const state = s[kind];
+    if (kind === 'rules') {
+      if (confirmed || !dirtyRule()) rule.value = value;
+      else if (value !== state.value && rule.value !== value) state.conflict = true;
+      if (rule.value === value) state.conflict = false;
+    } else {
+      if (confirmed && (change?.word || change?.removed?.has(editing?.prohibitWordNo))) clearWord();
+      if (editing && !value.some(w => w.prohibitWordNo === editing.prohibitWordNo && same(w, editing))) {
+        editing = null;
+        if (!error) error = '다른 창에서 금칙어가 바뀌어 입력만 유지했습니다.';
+      }
+      selected.clear();
+    }
+    state.value = value;
+    state.failed = false;
+    state.error = error;
+    if (confirmed && tab === kind) showToast('반영을 확인했습니다.', 'success');
+  }
+
+  function snapshot(s, kind, data) {
+    const expectedKind = kind === 'rules' ? 'chat-rules' : 'chats/prohibit-words';
+    if (!data || data.channelId !== s.channel || data.kind !== expectedKind ||
+        !Number.isSafeInteger(data.revision) || data.revision < 0) return null;
+    try { return {revision: data.revision, value: policyValue(kind, data.state)}; }
+    catch { return null; }
   }
 
   async function load(kind, change) {
     const s = active;
-    if (!current(s)) return;
+    if (!current(s) || kind === 'mode') return;
     const state = s[kind], key = s.channel + '/' + kind;
-    if (state.busy) {
-      if (!state.writing) state.again = true;
-      return;
-    }
+    if (state.busy) return;
     state.busy = true;
+    const hadUnconfirmedWrite = !!state.check;
     state.error = '';
     if (change) state.check = change;
     render();
@@ -115,38 +142,32 @@ window.chatPolicy = (() => {
       if (pending.has(key)) await pending.get(key);
       if (!current(s)) return;
       if (change) {
-        state.writing = true;
         const request = chzzkApi.chatPolicy(kind, s.channel, change.method, change.body, change.id)
           .catch(() => null);
         pending.set(key, request);
-        await request;
-        pending.delete(key);
-        state.writing = false;
+        const response = await request;
+        if (pending.get(key) === request) pending.delete(key);
         if (!current(s)) return;
-      }
-      const value = await read(s, kind);
-      if (!current(s)) return;
-      const check = state.check;
-      const done = check?.matches(value);
-      if (kind === 'rules') {
-        if (done || !dirtyRule()) rule.value = value;
-        else if (value !== state.value && rule.value !== value) {
-          state.conflict = true;
+        if (!response) throw new Error();
+        const data = await response.json();
+        if (!current(s)) return;
+        const updated = snapshot(s, kind, data);
+        if (!updated) throw new Error();
+        const confirmed = response.ok && data.ok === true;
+        if (updated.revision >= (state.revision ?? 0)) {
+          state.revision = updated.revision;
+          applyValue(s, kind, updated.value, {
+            change, confirmed, error: confirmed ? '' : (data.message || '반영이 확인되지 않았습니다. 최신 상태를 확인해 주세요.')
+          });
         }
-        if (rule.value === value) state.conflict = false;
       } else {
-        if (done && (check.word || check.removed?.has(editing?.prohibitWordNo))) clearWord();
-        if (editing && !value.some(w => w.prohibitWordNo === editing.prohibitWordNo && same(w,editing))) {
-          editing = null;
-          state.error = '수정 중인 금칙어가 바뀌어 입력만 유지했습니다.';
-        }
-        selected.clear();
+        const value = await read(s, kind);
+        if (!current(s)) return;
+        applyValue(s, kind, value, {
+          error: hadUnconfirmedWrite ? '최신 상태를 불러왔어요. 변경 결과를 확인해 주세요.' : ''
+        });
       }
-      state.value = value;
-      state.failed = false;
       state.check = null;
-      if (check && !done) state.error = '변경이 확인되지 않았습니다. 최신 내용을 확인해 주세요.';
-      if (done && tab === kind) showToast('변경을 확인했습니다.', 'success');
     } catch {
       if (!current(s)) return;
       state.failed = true;
@@ -154,16 +175,32 @@ window.chatPolicy = (() => {
     } finally {
       if (current(s)) {
         state.busy = false;
-        if (state.again) { state.again = false; load(kind); }
-        else render();
+        const queued = state.queued;
+        state.queued = null;
+        if (queued && queued.revision > (state.revision ?? 0)) {
+          state.revision = queued.revision;
+          applyValue(s, kind, queued.value, {error: state.error});
+        }
+        render();
       }
     }
   }
 
   function sync(data) {
-    if (!current(active) || data?.channelId !== active.channel) return;
-    const kind = data.kind === 'chat-rules' ? 'rules' : data.kind === 'chats/prohibit-words' ? 'words' : null;
-    if (kind && tab === kind) load(kind);
+    const s = active;
+    if (!current(s)) return;
+    const kind = data?.kind === 'chat-rules' ? 'rules' : data?.kind === 'chats/prohibit-words' ? 'words' : null;
+    if (!kind) return;
+    const updated = snapshot(s, kind, data);
+    const state = s[kind];
+    if (!updated || updated.revision <= (state.revision ?? 0)) return;
+    if (state.busy) {
+      if (!state.queued || updated.revision > state.queued.revision) state.queued = updated;
+      return;
+    }
+    state.revision = updated.revision;
+    applyValue(s, kind, updated.value, {error: state.check ? state.error : ''});
+    if (tab === kind) render();
   }
 
   function render() {
@@ -218,7 +255,7 @@ window.chatPolicy = (() => {
       confirmText: text ? '저장' : '삭제', danger: !text
     });
     if (!ok || !current(s) || s.rules.busy || s.rules.value !== previous || text !== rule.value) return;
-    load('rules', {method:'PUT', body:{rule:text,previous}, matches: value => value === text});
+    load('rules', {method:'PUT', body:{rule:text,previous}});
   };
 
   function updateEditor() {
@@ -246,14 +283,8 @@ window.chatPolicy = (() => {
     const like = raw.endsWith('*');
     const body = {prohibitWord: like ? raw.slice(0,-1) : raw, matchType: like ? 'LIKE' : 'EXACT'};
     const id = editing?.prohibitWordNo;
-    if (active.words.value.some(w => w.prohibitWordNo !== id && same(w,body))) {
-      message.hidden = false;
-      message.textContent = '이미 등록된 금칙어입니다.';
-      return;
-    }
     search.value = '';
-    load('words', {method: id ? 'PUT' : 'POST', id, body, word:true,
-      matches: rows => rows.some(w => (!id || id === w.prohibitWordNo) && same(w,body))});
+    load('words', {method: id ? 'PUT' : 'POST', id, body, word:true});
   };
 
   const visible = () => {
@@ -317,8 +348,7 @@ window.chatPolicy = (() => {
     if (!current(s) || s.words.busy || s.words.value !== before) return;
     const removed = new Set(ids);
     load('words', {method:'DELETE', id: single?.prohibitWordNo, removed,
-      body: single ? undefined : {prohibitWordNoList:ids},
-      matches: rows => !rows.some(w => removed.has(w.prohibitWordNo))});
+      body: single ? undefined : {prohibitWordNoList:ids}});
   }
   return {open, close, reset, sync, dirty, confirmDiscard, reload: () => load(tab)};
 })();

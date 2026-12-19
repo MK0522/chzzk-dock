@@ -76,9 +76,6 @@ function applyBootstrapState(content) {
 
     setAuthConnectedUI();
     setBroadcastFormLocked(false);
-    if (typeof IS_STANDALONE_REMOTE_VIEW !== 'undefined' && IS_STANDALONE_REMOTE_VIEW && typeof openRemotePanelData === 'function') {
-      openRemotePanelData();
-    }
     return userChannelId;
   } else {
     userChannelId = "";
@@ -170,6 +167,7 @@ async function initConnection() {
     var broadcastSaveSequence = 0;
     var broadcastRevision = null;
     var broadcastLoadSequence = 0;
+    var broadcastAccountGeneration = 0;
     var broadcastSettingsLoaded = false;
 
     function captureCurrentBroadcastState() {
@@ -1068,6 +1066,7 @@ async function initConnection() {
     }
 
     function clearAccountCaches() {
+      broadcastAccountGeneration++;
       window.resetThumbnailAccountState?.();
       if (typeof updateSelectedCategory === 'function') updateSelectedCategory(true);
       resetLiveStatus();
@@ -2126,9 +2125,10 @@ async function initConnection() {
 
         const channelAtLoad = userChannelId;
         const loadSequence = ++broadcastLoadSequence;
+        const accountGenerationAtLoad = broadcastAccountGeneration;
         const initial = !broadcastSettingsLoaded;
         const before = captureCurrentBroadcastState();
-        const currentLoad = () => channelAtLoad === userChannelId && loadSequence === broadcastLoadSequence;
+        const currentLoad = () => channelAtLoad === userChannelId && loadSequence === broadcastLoadSequence && accountGenerationAtLoad === broadcastAccountGeneration;
 
         const revisionBeforeLoad = broadcastRevision;
         const [wpSettled, , broadcastSettled, chatSettled] = await Promise.all([
@@ -2285,7 +2285,10 @@ async function initConnection() {
       const submissionStart = captureCurrentBroadcastState();
       const submittedTags = [...(currentTags || [])];
       const channelAtSave = userChannelId;
-      pendingBroadcastSave = { id: '', state: submissionStart };
+      const accountGeneration = broadcastAccountGeneration;
+      const currentSave = () => channelAtSave === userChannelId && accountGeneration === broadcastAccountGeneration;
+      const save = { id: '', state: submissionStart, accountGeneration };
+      pendingBroadcastSave = save;
 
       try {
       try {
@@ -2322,6 +2325,7 @@ async function initConnection() {
         // 검색어가 입력되어 있는데 카테고리가 미확정인 경우 자동 확정 1회 시도 (빈 값은 "없음"으로 허용)
         if (catSearchVal && !categoryInput?.disabled && (!catId || (categoryInput.dataset.confirmedValue !== catSearchVal && catId !== catSearchVal))) {
           const result = await autoConfirmOrValidateCategory();
+          if (!currentSave()) return;
           if (result === 'unavailable') {
             showCategorySearchFailure();
             return;
@@ -2364,6 +2368,7 @@ async function initConnection() {
         // 저장 직전 같이보기 최신 상태 검증 및 변경/종료 시 자동 해제("사용 안 함")
         if (isWp) {
           const freshList = await reloadWatchPartiesOnly(true);
+          if (!currentSave()) return;
           if (!freshList) {
             showToast('같이보기 상태 확인 실패', 'error', '최신 같이보기 목록을 확인할 수 없어 저장을 중단했습니다.');
             saveText.textContent = '적용';
@@ -2391,6 +2396,7 @@ async function initConnection() {
           }
           if (await updateDonationSetting('CHAT', true)) succeededParts.push('채팅 후원');
           else failedParts.push('채팅 후원');
+          if (!currentSave()) return;
         }
 
         // 캠페인별 규칙 적용 (카테고리/클립/다시보기/성인/해외시청/응원전광판)
@@ -2440,10 +2446,11 @@ async function initConnection() {
         submittedState.replayPublishType = targetReplay;
         submittedState.watchPartyNo = targetWpNo;
         const requestId = `${broadcastClientId}-${++broadcastSaveSequence}`;
-        if (userChannelId !== channelAtSave) return;
-        pendingBroadcastSave = { id: requestId, state: submittedState };
+        if (!currentSave()) return;
+        save.id = requestId;
+        save.state = submittedState;
         const resLive = await chzzkApi.saveBroadcast(payloadLive, requestId, sentRevision, channelAtSave);
-        if (userChannelId !== channelAtSave) return;
+        if (!currentSave()) return;
 
         if (resLive.ok) {
           if (broadcastRevision === sentRevision) {
@@ -2454,6 +2461,7 @@ async function initConnection() {
             const response = await resLive.json();
             responseContent = response.content || {};
           } catch (e) {}
+          if (!currentSave()) return;
           const savedContent = {
             ...payloadLive,
             category: catId ? { categoryType: catType, categoryId: catId, categoryValue: catSearchVal || catId } : null,
@@ -2462,7 +2470,7 @@ async function initConnection() {
           if (resLive.headers?.get('X-ChzzkDock-Fallback') === 'drops_disabled') {
             savedContent.dropsCampaignNo = null;
           }
-          if (!pendingBroadcastSave?.seenEvent) syncBroadcastFromDock(savedContent, submittedState);
+          if (!save.seenEvent) syncBroadcastFromDock(savedContent, submittedState);
           liveSuccess = true;
           succeededParts.push('방송 정보');
         } else {
@@ -2474,49 +2482,57 @@ async function initConnection() {
               errorMsg = errData.message;
             }
           } catch (e) {}
+          if (!currentSave()) return;
           if (resLive.status === 409) {
             const revisionBeforeRefresh = broadcastRevision;
             try {
               const latest = await chzzkApi.getBroadcast();
+              if (!currentSave()) return;
               if (latest.ok) {
                 const data = await latest.json();
-                if (broadcastRevision === revisionBeforeRefresh) {
+                if (currentSave() && broadcastRevision === revisionBeforeRefresh) {
                   broadcastRevision = latest.headers?.get('X-ChzzkDock-Revision') || broadcastRevision;
                   syncBroadcastFromDock(data.content || data);
                 }
               }
             } catch (e) {}
           }
+          if (!currentSave()) return;
           showToast('방송 정보 저장 실패', 'error', errorMsg);
           if (isWp) {
             const freshAfterErr = await reloadWatchPartiesOnly(true);
+            if (!currentSave()) return;
             if (freshAfterErr) {
               validateAndFallbackWatchParty(freshAfterErr, true);
             }
           }
         }
       } catch (err) {
+        if (!currentSave()) return;
         if (!failedParts.includes('방송 정보')) failedParts.push('방송 정보');
         showToast('방송 정보 저장 오류', 'error', err.message);
       }
 
         // 저장 직후 다시 조회하면 저장 중 입력한 변경을 덮어쓸 수 있다.
+        if (!currentSave()) return;
         if (succeededParts.length > 0 && failedParts.length > 0) {
           saveText.textContent = '일부 적용됨';
           showToast('일부 설정만 적용됨', 'warn', `적용됨: ${succeededParts.join(', ')} · 실패: ${failedParts.join(', ')}`);
-          if (liveSuccess) setTimeout(() => { checkBroadcastStateDirty(); }, 1500);
+          if (liveSuccess) setTimeout(() => { if (currentSave()) checkBroadcastStateDirty(); }, 1500);
         } else if (liveSuccess) {
           saveText.textContent = '✅ 적용 완료!';
           showToast('🎉 방송 설정 적용 완료!', 'success');
-          setTimeout(() => { checkBroadcastStateDirty(); }, 1500);
+          setTimeout(() => { if (currentSave()) checkBroadcastStateDirty(); }, 1500);
         } else {
           saveText.textContent = '적용';
         }
       } finally {
-        pendingBroadcastSave = null;
-        btn.disabled = false;
-        spinner.style.display = 'none';
-        if (!liveSuccess) checkBroadcastStateDirty();
+        if (pendingBroadcastSave === save) {
+          pendingBroadcastSave = null;
+          btn.disabled = false;
+          spinner.style.display = 'none';
+          if (!liveSuccess || !currentSave()) checkBroadcastStateDirty();
+        }
       }
     }
 
@@ -2582,16 +2598,17 @@ async function initConnection() {
         const current = broadcastRevision.split(':');
         if (incoming.length === 2 && current.length === 2 && incoming[0] === current[0] && Number(incoming[1]) < Number(current[1])) return;
       }
+      const activeSave = pendingBroadcastSave?.accountGeneration === broadcastAccountGeneration ? pendingBroadcastSave : null;
       if (typeof content._dockRequestId === 'string' && content._dockRequestId.startsWith(`${broadcastClientId}-`)) {
-        if (pendingBroadcastSave && content._dockRequestId === pendingBroadcastSave.id && !pendingBroadcastSave.seenEvent) {
-          pendingBroadcastSave.seenEvent = true;
+        if (activeSave && content._dockRequestId === activeSave.id && !activeSave.seenEvent) {
+          activeSave.seenEvent = true;
           if (content._dockRevision) broadcastRevision = content._dockRevision;
           const { _dockRequestId, ...savedContent } = content;
-          const sent = pendingBroadcastSave.state;
+          const sent = activeSave.state;
           if (savedContent.category === undefined && (savedContent.liveCategory || '') === sent.categoryId) {
             savedContent.category = sent.categoryId ? { categoryId: sent.categoryId, categoryType: sent.categoryType, categoryValue: sent.categoryValue } : null;
           }
-          syncBroadcastFromDock(savedContent, pendingBroadcastSave.state);
+          syncBroadcastFromDock(savedContent, activeSave.state);
         }
         return;
       }
@@ -2617,7 +2634,7 @@ async function initConnection() {
         if (content[key] === undefined || (key === 'tags' && !Array.isArray(content[key])) ||
             (key === 'defaultLiveTitle' && typeof content[key] !== 'string')) continue;
         baseline[field] = normalize(content[key]);
-        if (current[field] === previous[field] && (!pendingBroadcastSave || current[field] === pendingBroadcastSave.state[field])) applicable[key] = content[key];
+        if (current[field] === previous[field] && (!activeSave || current[field] === activeSave.state[field])) applicable[key] = content[key];
       }
       if (content.category !== undefined || content.liveCategory !== undefined) {
         const cat = content.category || {};
@@ -2629,7 +2646,7 @@ async function initConnection() {
         baseline.categoryValue = id ? categoryDisplayName(cat.categoryValue || (id === current.categoryId ? current.categoryValue : id === oldCategoryId ? oldCategoryValue : id)) : '';
         if (current.categoryId === previous.categoryId && current.categoryValue === previous.categoryValue && current.categoryType === previous.categoryType &&
             current.dropsCampaignNo === previous.dropsCampaignNo &&
-            (!pendingBroadcastSave || (current.categoryId === pendingBroadcastSave.state.categoryId && current.categoryValue === pendingBroadcastSave.state.categoryValue && current.categoryType === pendingBroadcastSave.state.categoryType))) {
+            (!activeSave || (current.categoryId === activeSave.state.categoryId && current.categoryValue === activeSave.state.categoryValue && current.categoryType === activeSave.state.categoryType))) {
           applicable.category = { categoryId: id, categoryType: baseline.categoryType, categoryValue: baseline.categoryValue };
         }
         if (!applicable.category && id !== current.categoryId) delete applicable.dropsCampaignNo;

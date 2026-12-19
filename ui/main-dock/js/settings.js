@@ -382,21 +382,26 @@
       }
     }
 
-    async function loadAllDockSettings(providedData = null) {
-      let data = providedData;
-      if (!data) {
-        try {
-          const res = await apiFetch('/app-settings');
-          if (res.ok) {
-            data = await res.json();
-          }
-        } catch (e) {
-          console.warn('[Settings] Failed to fetch /app-settings:', e);
-        }
+    let dockSettingsRead;
+    function loadAllDockSettings(providedData = null) {
+      if (providedData) {
+        applyDockSettings(providedData);
+        return Promise.resolve(providedData);
       }
-      if (!data) return;
-      applyDockSettings(data);
-      return data;
+      if (!dockSettingsRead) {
+        dockSettingsRead = (async () => {
+          try {
+            const res = await apiFetch('/app-settings');
+            if (!res.ok) return;
+            const data = await res.json();
+            if (data) applyDockSettings(data);
+            return data;
+          } catch (e) {
+            console.warn('[Settings] Failed to fetch /app-settings:', e);
+          }
+        })().finally(() => { dockSettingsRead = undefined; });
+      }
+      return dockSettingsRead;
     }
 
     function applyDockSettings(data) {
@@ -663,9 +668,9 @@
 
     let obsThumbnail = null;
 
-    function sendObsThumbnailDecision(id, decision) {
+    function sendObsThumbnailDecision(id, decision, writer = '') {
       const previousTitle = document.title;
-      const eventTitle = '__chzzk_thumbnail_' + decision + ':' + id;
+      const eventTitle = '__chzzk_thumbnail_' + decision + ':' + id + (writer ? ':' + writer : '');
       document.title = eventTitle;
       setTimeout(() => {
         if (document.title === eventTitle) document.title = previousTitle;
@@ -699,7 +704,43 @@
       cancelObsThumbnailCountdown();
     }
 
-    function startObsThumbnailCountdown(id, target, seconds = 3) {
+    function obsThumbnailTransport(step, job, timeout) {
+      const headers = {
+        'X-ChzzkDock-Thumbnail-Job': job.id,
+        'X-ChzzkDock-Channel': job.channel,
+      };
+      if (step === 'read') headers['X-ChzzkDock-Thumbnail-Key'] = job.reader;
+      return apiFetch('/obs-plugin/thumbnail/' + step, {
+        method: 'POST', credentials: 'same-origin', mode: 'same-origin',
+        cache: 'no-store', skipSessionCheck: true, redirect: 'error', timeout, headers,
+      });
+    }
+
+    async function signalObsThumbnailReady(job) {
+      if (job.binary && job.channel) {
+        try {
+          const result = await obsThumbnailTransport('reserve', job, 900);
+          if (result.ok) {
+            const ticket = await result.json();
+            if (/^[0-9a-f]{32}$/.test(ticket?.writer) && /^[0-9a-f]{32}$/.test(ticket?.reader)) {
+              job.writer = ticket.writer;
+              job.reader = ticket.reader;
+            }
+          }
+        } catch (_) { /* Older or unavailable local transport: use the existing capture path. */ }
+      }
+      if (obsThumbnail !== job) return;
+      if (job.channel !== userChannelId || job.request !== thumbnailRequest) {
+        cancelObsThumbnailCountdown();
+        return;
+      }
+      job.ready = true;
+      const writer = job.writer;
+      delete job.writer;
+      sendObsThumbnailDecision(job.id, 'ready', writer);
+    }
+
+    function startObsThumbnailCountdown(id, target, seconds = 3, binary = false) {
       if (!/^[0-9a-f]{32}$/.test(id) || obsThumbnail) return;
       if (!Number.isInteger(seconds) || seconds < 0 || seconds > 30 || !['current', 'preview', 'program'].includes(target)) {
         sendObsThumbnailDecision(id, 'cancel');
@@ -716,11 +757,10 @@
         sendObsThumbnailDecision(id, 'cancel');
         return;
       }
-      const job = { id, channel: userChannelId, request: thumbnailRequest, panel, ready: false, timer: 0 };
+      const job = { id, channel: userChannelId, request: thumbnailRequest, panel, binary: binary === true, ready: false, timer: 0 };
       obsThumbnail = job;
       if (seconds === 0) {
-        job.ready = true;
-        sendObsThumbnailDecision(id, 'ready');
+        void signalObsThumbnailReady(job);
         return;
       }
       const number = panel.querySelector('[data-countdown-number]');
@@ -742,11 +782,43 @@
           sendObsThumbnailDecision(id, 'tick:' + seconds);
           job.timer = setTimeout(tick, remaining - (seconds - 1) * 1000);
         } else {
-          job.ready = true;
-          sendObsThumbnailDecision(id, 'ready');
+          void signalObsThumbnailReady(job);
         }
       };
       tick();
+    }
+
+    async function receiveObsThumbnailBinary(id) {
+      const job = obsThumbnail;
+      if (!job?.ready || job.id !== id || !job.reader || job.reading) return;
+      job.reading = true;
+      let image;
+      try {
+        const result = await obsThumbnailTransport('read', job, 3000);
+        const size = Number(result.headers.get('Content-Length'));
+        if (!result.ok || result.headers.get('Content-Type') !== 'image/jpeg' ||
+            !Number.isInteger(size) || size < 1 || size > 5 * 1024 * 1024) {
+          throw new Error('Invalid thumbnail response');
+        }
+        image = await result.blob();
+        if (image.size !== size) throw new Error('Incomplete thumbnail response');
+      } catch (_) {
+        if (obsThumbnail === job) cancelObsThumbnailCountdown(id, 'capture');
+        return;
+      }
+      if (obsThumbnail !== job) return;
+      cancelObsThumbnailCountdown(id);
+      if (job.channel === userChannelId && job.request === thumbnailRequest && checkLoginGuard('썸네일 캡처')) {
+        loadThumbnailFile(image);
+      }
+    }
+
+    function decodeLegacyObsThumbnail(encoded) {
+      if (Uint8Array.fromBase64) return Uint8Array.fromBase64(encoded);
+      const decoded = atob(encoded);
+      const bytes = new Uint8Array(decoded.length);
+      for (let i = 0; i < decoded.length; i++) bytes[i] = decoded.charCodeAt(i);
+      return bytes;
     }
 
     function receiveObsThumbnail(id, encoded) {
@@ -756,8 +828,7 @@
       if (channel !== userChannelId || request !== thumbnailRequest || !checkLoginGuard('썸네일 캡처')) return;
       if (!encoded || encoded.length > 4 * Math.ceil(5 * 1024 * 1024 / 3)) return;
       try {
-        const bytes = Uint8Array.fromBase64 ? Uint8Array.fromBase64(encoded) :
-          Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
+        const bytes = decodeLegacyObsThumbnail(encoded);
         loadThumbnailFile(new Blob([bytes], { type: 'image/jpeg' }));
       } catch (_) {
         showToast('썸네일 오류', 'warn', '미리보기를 다시 캡처해 주세요.');
@@ -2079,6 +2150,7 @@
     const obsManualHelp = '메뉴 → 소스 URL에서 메인 독 주소를 복사해 OBS의 독 → 사용자 지정 브라우저 독에 추가하세요. 앱은 직접 실행해 주세요.';
     let obsPluginBusy = false;
     let obsStatusRequest = 0;
+    let obsStatusRead;
     let obsLegacyWarningPath = '';
 
     function renderOBSLegacyWarning(path, collections) {
@@ -2172,27 +2244,32 @@
     }
 
     // broadcast.js에서 시작할 때와 설정을 열 때 호출합니다.
-    async function checkObsScriptStatus() {
+    function checkObsScriptStatus() {
       if (obsPluginBusy) return;
+      if (obsStatusRead) return obsStatusRead;
       const request = ++obsStatusRequest;
-      try {
-        const res = await apiFetch('/obs-plugin/status');
-        const data = await res.json();
-        if (request !== obsStatusRequest) return;
-        if (!res.ok || data.code !== 200) throw new Error();
-        currentObsStatus = data;
-      } catch {
-        if (request !== obsStatusRequest) return;
-        currentObsStatus = { path: currentObsStatus.path, error: '연결 상태를 확인하지 못했습니다. 설정을 다시 열어 주세요.' };
-      }
-      updateObsPluginUI();
-      return currentObsStatus;
+      obsStatusRead = (async () => {
+        try {
+          const res = await apiFetch('/obs-plugin/status');
+          const data = await res.json();
+          if (request !== obsStatusRequest) return;
+          if (!res.ok || data.code !== 200) throw new Error();
+          currentObsStatus = data;
+        } catch {
+          if (request !== obsStatusRequest) return;
+          currentObsStatus = { path: currentObsStatus.path, error: '연결 상태를 확인하지 못했습니다. 설정을 다시 열어 주세요.' };
+        }
+        updateObsPluginUI();
+        return currentObsStatus;
+      })().finally(() => { if (request === obsStatusRequest) obsStatusRead = undefined; });
+      return obsStatusRead;
     }
 
     async function setObsAutoStart(enabled) {
       if (obsPluginBusy || !currentObsStatus.plugin?.linked) return;
       obsPluginBusy = true;
       ++obsStatusRequest;
+      obsStatusRead = undefined;
       updateObsPluginUI();
       try {
         const res = await apiFetch('/obs-plugin/auto-start', {
@@ -2214,6 +2291,7 @@
       if (obsPluginBusy) return;
       obsPluginBusy = true;
       ++obsStatusRequest;
+      obsStatusRead = undefined;
       updateObsPluginUI();
       try {
         if (browse) {

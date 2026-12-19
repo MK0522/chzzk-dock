@@ -270,7 +270,15 @@ func parseAdTimelinePayload(channelID string, isLive bool, liveStatus string, ad
 }
 
 func fetchAdTimelineState(ctx context.Context, channelID string) (*AdTimelineState, string, error) {
-	liveSt, err := fetchLiveStatusWithCtx(ctx, channelID)
+	return fetchAdTimelineWithLiveStatus(ctx, channelID, fetchLiveStatusWithCtx)
+}
+
+func fetchAdTimelineForDisplay(ctx context.Context, channelID string) (*AdTimelineState, string, error) {
+	return fetchAdTimelineWithLiveStatus(ctx, channelID, fetchLiveStatusForDisplay)
+}
+
+func fetchAdTimelineWithLiveStatus(ctx context.Context, channelID string, fetchLive func(context.Context, string) (*CleanLiveStatus, error)) (*AdTimelineState, string, error) {
+	liveSt, err := fetchLive(ctx, channelID)
 	if err != nil {
 		return nil, "", err
 	}
@@ -518,7 +526,12 @@ func (m *AdMonitor) tick(forced bool) bool {
 
 	if due {
 		ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
-		st, rawSnippet, err := fetchAdTimelineState(ctx, cid)
+		fetch := fetchAdTimelineForDisplay
+		// An automatic action or a forced refresh must use its own fresh read.
+		if forced || layer.AutoDelayFirst {
+			fetch = fetchAdTimelineState
+		}
+		st, rawSnippet, err := fetch(ctx, cid)
 		cancel()
 		if err != nil {
 			core.LogWarn("[AdHUD] 폴링 실패 (cid=%s): %v %s", cid, err, rawSnippet)
@@ -655,7 +668,7 @@ func (m *AdMonitor) evaluateTransitions(st *AdTimelineState, layer core.OverlayL
 		m.autoPostponeRetryAfter = time.Time{}
 		m.mu.Unlock()
 	} else {
-		eligible := st.IsLive && st.PostponeBlockedReason == "" && st.RemainedPostponeCount != nil && *st.RemainedPostponeCount > 0
+		eligible := st.canPostpone()
 		shouldStart := eligible && !m.autoPostponing && (m.autoPostponeRetryAfter.IsZero() || !now.Before(m.autoPostponeRetryAfter))
 		if shouldStart {
 			m.autoPostponing = true
@@ -805,6 +818,14 @@ func (m *AdMonitor) HandlePostponeHotkey() {
 		return
 	}
 
+	if !adPostponeMu.TryLock() {
+		return
+	}
+	defer adPostponeMu.Unlock()
+	request, current := partySession(cid)
+	if !current() {
+		return
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	st, rawSnippet, err := fetchAdTimelineState(ctx, cid)
 	cancel()
@@ -829,7 +850,7 @@ func (m *AdMonitor) HandlePostponeHotkey() {
 	m.cachedAt = time.Now()
 	m.mu.Unlock()
 
-	if st.PostponeBlockedReason != "" {
+	if !st.canPostpone() {
 		core.LogInfo("[AdHUD] 미루기 불가 판정 (reason=%s state=%s rem=%s count=%s recharge=%s) -> 횟수 차감 없이 흔들림",
 			st.PostponeBlockedReason, st.State, formatIntPtrLog(st.RemainedSecond),
 			formatIntPtrLog(st.RemainedPostponeCount), formatIntPtrLog(st.PostponeRechargingRemainedSecond))
@@ -838,15 +859,21 @@ func (m *AdMonitor) HandlePostponeHotkey() {
 		return
 	}
 
-	m.executePostpone(cid, layer, st, false)
+	m.executePostpone(cid, layer, st, false, request, current)
 }
 
-func (m *AdMonitor) executePostpone(cid string, layer core.OverlayLayer, prev *AdTimelineState, isAuto bool) (*AdTimelineState, bool) {
+func (m *AdMonitor) executePostpone(cid string, layer core.OverlayLayer, prev *AdTimelineState, isAuto bool, request core.PartyRequest, current func() bool) (*AdTimelineState, bool) {
+	if !current() || !prev.canPostpone() {
+		return nil, false
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 	defer cancel()
 
 	path := fmt.Sprintf("/manage/v2/channels/%s/live-ad-schedule/postpone", cid)
-	status, respData, err := callChzzkCtx(ctx, "POST", path, nil, true)
+	status, respData, err := core.RequestManagementJSON(ctx, request, "POST", path, nil)
+	if !current() {
+		return nil, false
+	}
 	if err != nil || status < 200 || status >= 300 {
 		core.LogWarn("[AdHUD] postpone API 실패 (auto=%t status=%d err=%v body=%s)", isAuto, status, err, truncateLogBody(respData, 300))
 		if !isAuto {
@@ -873,6 +900,9 @@ func (m *AdMonitor) executePostpone(cid string, layer core.OverlayLayer, prev *A
 	reCtx, reCancel := context.WithTimeout(context.Background(), 5*time.Second)
 	after, rawAfter, reErr := fetchAdTimelineState(reCtx, cid)
 	reCancel()
+	if !current() {
+		return nil, false
+	}
 
 	postponeCount := prev.RemainedPostponeCount
 	maxPostpone := prev.MaxPostponeCount
@@ -919,7 +949,26 @@ func (m *AdMonitor) executeAutoPostponeLoop(cid string, layer core.OverlayLayer,
 		m.mu.Unlock()
 	}()
 
-	cur := initial
+	if !adPostponeMu.TryLock() {
+		return
+	}
+	defer adPostponeMu.Unlock()
+	request, current := partySession(cid)
+	if !current() || !initial.canPostpone() {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	cur, _, err := fetchAdTimelineState(ctx, cid)
+	cancel()
+	if err != nil || !current() || !cur.canPostpone() {
+		return
+	}
+	// Reject an actual slot change, but don't use the rounded fallback key as
+	// proof that the fresh response describes a different slot.
+	if len(cur.AdList) > 0 && len(initial.AdList) > 0 &&
+		cur.AdList[0].TS > 0 && initial.AdList[0].TS > 0 && cur.AdList[0].TS != initial.AdList[0].TS {
+		return
+	}
 	maxCalls := 2
 	if cur != nil && cur.RemainedPostponeCount != nil && *cur.RemainedPostponeCount < maxCalls {
 		maxCalls = *cur.RemainedPostponeCount
@@ -930,7 +979,7 @@ func (m *AdMonitor) executeAutoPostponeLoop(cid string, layer core.OverlayLayer,
 		if i > 0 {
 			time.Sleep(400 * time.Millisecond)
 		}
-		after, ok := m.executePostpone(cid, layer, cur, true)
+		after, ok := m.executePostpone(cid, layer, cur, true, request, current)
 		if !ok {
 			m.mu.Lock()
 			m.autoPostponeRetryAfter = time.Now().Add(60 * time.Second)
@@ -942,7 +991,7 @@ func (m *AdMonitor) executeAutoPostponeLoop(cid string, layer core.OverlayLayer,
 			break
 		}
 		cur = after
-		if !after.IsLive || after.PostponeBlockedReason != "" || after.RemainedPostponeCount == nil || *after.RemainedPostponeCount <= 0 {
+		if !after.canPostpone() {
 			break
 		}
 	}

@@ -4,6 +4,8 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"strconv"
+	"strings"
 	"sync"
 
 	"chzzk-dock/core"
@@ -65,7 +67,41 @@ func handleShortcutRoute(w http.ResponseWriter, r *http.Request, isAdPostpone bo
 
 var overlayChanges sync.Mutex
 
+func overlayRevisionToken(revision uint64) string {
+	return serverInstanceID + "-" + strconv.FormatUint(revision, 10)
+}
+
+func readOverlayLayers(w http.ResponseWriter, r *http.Request) {
+	var known uint64
+	if raw, ok := strings.CutPrefix(r.URL.Query().Get("revision"), serverInstanceID+"-"); ok {
+		known, _ = strconv.ParseUint(raw, 10, 64)
+	}
+	view, err := core.ReadOverlayStatus(known)
+	if err != nil {
+		core.LogError("[Overlay] 레이어 설정 조회 실패: %v", err)
+		respondErr(w, http.StatusInternalServerError, "오버레이 레이어 설정을 불러오지 못했습니다.")
+		return
+	}
+	running := make(map[string]bool, len(view.IDs))
+	for _, id := range view.IDs {
+		running[id] = core.OverlayLayerOpen(id)
+	}
+	result := map[string]any{
+		"revision": overlayRevisionToken(view.Revision), "running": running,
+		"mode": core.CurrentOverlayMode(), "hotkey": core.OverlayHotkeyAvailable(),
+		"excludeFromCapture": view.ExcludeFromCapture, "captureExcludeSupported": core.SupportsExcludeFromCapture(),
+	}
+	if view.Layers != nil {
+		result["layers"] = view.Layers
+	}
+	respondOK(w, result)
+}
+
 func handleOverlayLayers(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet {
+		readOverlayLayers(w, r)
+		return
+	}
 	if r.Method == http.MethodPut {
 		overlayChanges.Lock()
 		defer overlayChanges.Unlock()
@@ -154,7 +190,9 @@ func handleOverlayLayers(w http.ResponseWriter, r *http.Request) {
 	for _, layer := range layers {
 		running[layer.ID] = core.OverlayLayerOpen(layer.ID) || restartedOpen[layer.ID]
 	}
+	view, _ := core.ReadOverlayStatus(0)
 	respondOK(w, map[string]any{
+		"revision":                overlayRevisionToken(view.Revision),
 		"layers":                  layers,
 		"running":                 running,
 		"mode":                    core.CurrentOverlayMode(),
@@ -223,11 +261,16 @@ func handleOverlayAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if action.Action == "mode" {
-		if action.Mode == nil || !core.RequestOverlayMode(*action.Mode) {
+		if action.Mode == nil || *action.Mode > 2 {
 			respondErr(w, http.StatusBadRequest, "모드를 전환할 수 없습니다.")
 			return
 		}
-		respondOK(w, map[string]any{"ok": true})
+		mode, confirmed := core.SetOverlayDefaultMode(*action.Mode)
+		if !confirmed {
+			respondErr(w, http.StatusConflict, "모드 변경을 확인하지 못했어요. 잠시 후 다시 시도해 주세요.")
+			return
+		}
+		respondOK(w, map[string]any{"ok": true, "mode": mode})
 		return
 	}
 	if action.Action == "show" || action.Action == "hide" {
@@ -370,6 +413,9 @@ func handleOverlayAction(w http.ResponseWriter, r *http.Request) {
 				layer.ChatScale = action.ChatScale
 			}
 			core.ApplyOverlayAppearance(layer)
+			if layer.IsAdHud() && action.CrispAccent != nil {
+				globalAdMonitor.BroadcastLiveHudConfig(*action.BackgroundOpacity, *action.CrispAccent)
+			}
 		case "reload":
 			if layer.IsAdHud() || !core.ReloadOverlayLayer(layer.ID) {
 				respondErr(w, http.StatusConflict, "열린 채팅이나 브라우저 소스를 선택해 주세요.")
