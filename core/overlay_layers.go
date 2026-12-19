@@ -38,6 +38,7 @@ func (a *AdHudAlerts) PostponedEnabled() bool { return a == nil || a.Postponed =
 func (a *AdHudAlerts) PlayingEnabled() bool   { return a == nil || a.Playing == nil || *a.Playing }
 
 type OverlayLayer struct {
+	ModeOverride              *uint32      `json:"modeOverride,omitempty"`
 	DonationBackgroundOpacity *int         `json:"donationBackgroundOpacity,omitempty"`
 	Enabled                   bool         `json:"enabled,omitempty"`
 	RestoreChannel            string       `json:"restoreChannel,omitempty"`
@@ -64,6 +65,13 @@ type OverlayLayer struct {
 // RequiresChatChannel identifies built-in sources whose URL follows the dock account.
 func (layer OverlayLayer) RequiresChatChannel() bool {
 	return layer.URL == "" && (layer.ID == "chzzk" || layer.ID == "collab-chat")
+}
+
+func (layer OverlayLayer) EffectiveMode(global uint32) uint32 {
+	if layer.ModeOverride != nil && *layer.ModeOverride <= uint32(overlayInteract) {
+		return *layer.ModeOverride
+	}
+	return global
 }
 
 func (layer OverlayLayer) IsAdHud() bool {
@@ -389,6 +397,9 @@ func SaveOverlayLayers(layers []OverlayLayer) error {
 	seen := make(map[string]bool, len(layers))
 	for i := range layers {
 		layer := &layers[i]
+		if layer.ModeOverride != nil && *layer.ModeOverride > uint32(overlayInteract) {
+			return OverlayValidationError{Msg: "올바른 소스 모드를 선택해 주세요."}
+		}
 		layer.Name = strings.TrimSpace(layer.Name)
 		layer.URL = strings.TrimSpace(layer.URL)
 		if !overlayLayerID.MatchString(layer.ID) || seen[layer.ID] || layer.Name == "" || len(layer.Name) > 240 ||
@@ -487,6 +498,50 @@ func SetWarmChatOverlayVisible(show bool) bool {
 func DiscardParkedOverlayLayer(id string) {
 	if hwnd := overlayWindow(id); hwnd != 0 && overlayWindowParked(hwnd) {
 		sendOverlayMessage.Call(hwnd, WM_CLOSE_VAL, 0, 0, 0x0002, 350, 0)
+	}
+}
+
+func SetOverlayLayerMode(id string, mode *uint32) error {
+	if mode != nil && *mode > uint32(overlayInteract) {
+		return OverlayValidationError{Msg: "올바른 소스 모드를 선택해 주세요."}
+	}
+	overlaySettingsLock.Lock()
+	defer overlaySettingsLock.Unlock()
+	settings, err := loadOverlaySettingsLocked()
+	if err != nil {
+		return err
+	}
+	for i := range settings.Layers {
+		layer := &settings.Layers[i]
+		if layer.ID != id {
+			continue
+		}
+		layer.ModeOverride = mode
+		if err := saveOverlaySettingsLocked(settings); err != nil {
+			return err
+		}
+		if hwnd := overlayWindow(id); hwnd != 0 {
+			procPostMessageW.Call(hwnd, overlaySetModeMessage, uintptr(layer.EffectiveMode(CurrentOverlayMode())), 0)
+		}
+		return nil
+	}
+	return os.ErrNotExist
+}
+
+// Serialize updates from the settings HTTP handler and tray thread so an older
+// choice cannot land after a newer one. Parked windows receive changes too.
+func ApplySavedOverlayModes() {
+	overlaySettingsLock.Lock()
+	defer overlaySettingsLock.Unlock()
+	settings, err := loadOverlaySettingsLocked()
+	if err != nil {
+		LogWarn("[Chat Overlay] apply modes: %v", err)
+		return
+	}
+	for _, layer := range settings.Layers {
+		if hwnd := overlayWindow(layer.ID); hwnd != 0 {
+			procPostMessageW.Call(hwnd, overlaySetModeMessage, uintptr(layer.EffectiveMode(CurrentOverlayMode())), 0)
+		}
 	}
 }
 

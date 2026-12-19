@@ -95,6 +95,7 @@ func handleOverlayLayers(w http.ResponseWriter, r *http.Request) {
 					if before.ID != next[i].ID {
 						continue
 					}
+					next[i].ModeOverride = before.ModeOverride
 					next[i].Enabled, next[i].RestoreChannel = before.Enabled, before.RestoreChannel
 					if globalExclude || !core.SupportsExcludeFromCapture() || before.ID != r.URL.Query().Get("captureId") {
 						next[i].ExcludeFromCapture = before.ExcludeFromCapture
@@ -107,6 +108,7 @@ func handleOverlayLayers(w http.ResponseWriter, r *http.Request) {
 			respondOverlayWriteErr(w, "레이어 설정 저장", err, "오버레이 레이어 설정을 저장하지 못했습니다.")
 			return
 		}
+		core.ApplySavedOverlayModes()
 		byID := make(map[string]core.OverlayLayer, len(next))
 		for _, layer := range next {
 			byID[layer.ID] = layer
@@ -200,6 +202,7 @@ func handleOverlayAction(w http.ResponseWriter, r *http.Request) {
 		ID                        string
 		Action                    string
 		Mode                      *uint32
+		FollowGlobal              bool
 		ExcludeFromCapture        *bool
 		DonationBackgroundOpacity *int
 		WindowOpacity             *int
@@ -231,9 +234,25 @@ func handleOverlayAction(w http.ResponseWriter, r *http.Request) {
 		dockAccountMu.RLock()
 		defer dockAccountMu.RUnlock()
 	}
-	if action.Action == "layerCapture" || action.Action == "captureExclude" || action.Action == "show" || action.Action == "hide" || action.Action == "adHudPreview" {
+	if action.Action == "layerMode" || action.Action == "layerCapture" || action.Action == "captureExclude" || action.Action == "show" || action.Action == "hide" || action.Action == "adHudPreview" {
 		overlayChanges.Lock()
 		defer overlayChanges.Unlock()
+	}
+	if action.Action == "layerMode" {
+		if (action.Mode == nil) != action.FollowGlobal {
+			respondErr(w, http.StatusBadRequest, "소스 모드를 선택해 주세요.")
+			return
+		}
+		err := core.SetOverlayLayerMode(action.ID, action.Mode)
+		switch {
+		case errors.Is(err, os.ErrNotExist):
+			respondErr(w, http.StatusNotFound, "레이어를 찾을 수 없습니다.")
+		case err != nil:
+			respondOverlayWriteErr(w, "레이어 모드", err, "소스 모드를 저장하지 못했습니다.")
+		default:
+			respondOK(w, map[string]any{"ok": true, "modeOverride": action.Mode, "mode": core.CurrentOverlayMode()})
+		}
+		return
 	}
 	if action.Action == "layerCapture" {
 		if action.ExcludeFromCapture == nil {

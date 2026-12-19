@@ -152,7 +152,7 @@ func (o *chatOverlayWindow) extendFrame() {
 	}
 }
 
-func (o *chatOverlayWindow) initialize(chromium *edge.Chromium) {
+func (o *chatOverlayWindow) initialize(chromium *edge.Chromium, layer OverlayLayer) {
 	o.chromium = chromium
 	chromium.SetBackgroundColour(0, 0, 0, 0)
 	o.resizeWebView()
@@ -167,7 +167,7 @@ func (o *chatOverlayWindow) initialize(chromium *edge.Chromium) {
 			mode = overlayMode(trayMode)
 		}
 	}
-	o.setMode(mode)
+	o.setMode(overlayMode(layer.EffectiveMode(uint32(mode))))
 	o.applyCaptureExclusion()
 }
 
@@ -409,7 +409,9 @@ func (o *chatOverlayWindow) handleMessage(hwnd uintptr, msg uint32, wParam, lPar
 		return true, 0
 	case overlaySetModeMessage:
 		if wParam <= uintptr(overlayInteract) {
-			o.setMode(overlayMode(wParam))
+			if next := overlayMode(wParam); o.mode != next {
+				o.setMode(next)
+			}
 		}
 		return true, 0
 	case overlayCaptureMessage:
@@ -795,11 +797,6 @@ func handleOverlayTrayMessage(msg uint32, key uintptr) (bool, uintptr) {
 	if msg != overlayTraySetModeMessage && msg != overlayTrayCycleMessage && (msg != 0x0312 || key != overlayHotkeyID) {
 		return false, 0
 	}
-	layers, err := LoadOverlayLayers()
-	if err != nil {
-		LogWarn("[Chat Overlay] mode change: %v", err)
-		return true, 0
-	}
 	mode := (CurrentOverlayMode() + 1) % 3
 	if msg == overlayTraySetModeMessage {
 		if key > uintptr(overlayInteract) {
@@ -811,11 +808,7 @@ func handleOverlayTrayMessage(msg uint32, key uintptr) (bool, uintptr) {
 	if err := SaveOverlayMode(mode); err != nil {
 		LogWarn("[Chat Overlay] mode save: %v", err)
 	}
-	for _, layer := range layers {
-		if hwnd := overlayWindow(layer.ID); hwnd != 0 {
-			procPostMessageW.Call(hwnd, overlaySetModeMessage, uintptr(mode), 0)
-		}
-	}
+	ApplySavedOverlayModes()
 	return true, 0
 }
 

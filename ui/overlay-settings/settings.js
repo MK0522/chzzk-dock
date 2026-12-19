@@ -292,7 +292,7 @@
     }
     collabPlacement.disabled ||= layout === 'C';
     collabPlacement.value = collabSettings?.labelPlacement ?? 'inline';
-    const lifetime = String(collabSettings?.lifetime ?? 120);
+    const lifetime = String(collabSettings?.lifetime ?? 0);
     collabLifetime.querySelector('[data-custom]')?.remove();
     if (!Array.from(collabLifetime.options).some(option => option.value === lifetime)) {
       const option = new Option(lifetime + '초', lifetime);
@@ -463,6 +463,8 @@
   let editorTrigger = null;
   const modeTabs = Array.from(document.querySelectorAll('.mode-tabs [data-mode]'));
   let layers = [];
+  let globalMode = 0;
+  let modeSaveGeneration = 0;
   let running = {};
   let globalCaptureExclude = true;
   let captureExcludeSupported = true;
@@ -501,6 +503,7 @@
   }
 
   function render() {
+    closeSourceModeMenu();
     if (!layers.some(layer => layer.id === selected)) selected = layers[0]?.id ?? null;
     list.replaceChildren(...layers.map(layer => {
       const row = document.createElement('div');
@@ -579,6 +582,19 @@
       row.append(mainWrap);
       const meta = document.createElement('span');
       meta.className = 'row-meta';
+      const modeButton = button('', () => openSourceModeMenu(modeButton));
+      modeButton.className = 'source-mode';
+      modeButton.dataset.sourceId = layer.id;
+      modeButton.setAttribute('aria-haspopup', 'menu');
+      modeButton.setAttribute('aria-controls', 'source-mode-menu');
+      modeButton.setAttribute('aria-expanded', 'false');
+      modeButton.addEventListener('keydown', event => {
+        if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+        event.preventDefault();
+        openSourceModeMenu(modeButton, event.key === 'ArrowUp');
+      });
+      updateSourceModeButton(modeButton, layer);
+      meta.append(modeButton);
       const preset = layer.id === 'chzzk' ? '내 채널' : layer.id === 'ad-hud' ? '광고 HUD' : '';
       if (preset) typeBadge.title = preset;
       if (captureExcludeSupported) {
@@ -758,10 +774,124 @@
     }
   }).catch(() => {});
 
+  const sourceModeMenu = manager.querySelector('#source-mode-menu');
+  let modeMenuTrigger = null;
+
+  function setSourceModeContent(button, mode) {
+    const globalButton = modeTabs.find(tab => Number(tab.dataset.mode) === mode);
+    const icon = globalButton?.querySelector('svg');
+    if (!icon) return;
+    const label = globalButton.textContent.trim();
+    if (button.dataset.mode === String(mode) && button.textContent === label) return;
+    button.dataset.mode = String(mode);
+    button.replaceChildren(icon.cloneNode(true), label);
+  }
+
+  function updateSourceModeButton(trigger, layer) {
+    const inherited = layer.modeOverride == null;
+    const mode = layer.modeOverride ?? globalMode;
+    const label = MODE_TITLES[mode];
+    const scope = inherited ? '전체 모드를 따르는 중' : '이 소스에만 적용 중';
+    setSourceModeContent(trigger, mode);
+    trigger.dataset.inherited = String(inherited);
+    trigger.title = label + ' · ' + scope;
+    trigger.setAttribute('aria-label', layer.name + ': ' + trigger.title + ' · 모드 선택');
+  }
+
+  function closeSourceModeMenu(restoreFocus = false) {
+    const trigger = modeMenuTrigger;
+    modeMenuTrigger = null;
+    if (sourceModeMenu.matches(':popover-open')) sourceModeMenu.hidePopover();
+    trigger?.setAttribute('aria-expanded', 'false');
+    if (restoreFocus && trigger?.isConnected) trigger.focus({ preventScroll: true });
+  }
+
+  sourceModeMenu.addEventListener('beforetoggle', event => {
+    if (event.newState === 'closed') {
+      modeMenuTrigger?.setAttribute('aria-expanded', 'false');
+      modeMenuTrigger = null;
+    }
+  });
+
+  function openSourceModeMenu(trigger, focusLast = false) {
+    if (busy) return;
+    if (modeMenuTrigger === trigger) { closeSourceModeMenu(true); return; }
+    closeSourceModeMenu();
+    const layer = layers.find(item => item.id === trigger.dataset.sourceId);
+    if (!layer) return;
+    const selectedMode = layer.modeOverride ?? null;
+    sourceModeMenu.setAttribute('aria-label', layer.name + ' 모드 선택');
+    sourceModeMenu.replaceChildren(...[1, 2, 0, null].map(mode => {
+      const entry = button(mode == null ? '전체 모드 따르기' : MODE_TITLES[mode], () => {
+        closeSourceModeMenu(true);
+        if (selectedMode === mode) return;
+        perform(async () => {
+          ++modeSaveGeneration;
+          const result = await request('/action', 'POST', { action: 'layerMode', id: layer.id, mode, followGlobal: mode == null });
+          layers = layers.map(item => {
+            if (item.id !== layer.id) return item;
+            const { modeOverride: previous, ...rest } = item;
+            return result.modeOverride == null ? rest : { ...rest, modeOverride: result.modeOverride };
+          });
+          highlightMode(result.mode);
+          announce('소스 모드를 저장했어요.');
+        });
+      });
+      entry.setAttribute('role', 'menuitemradio');
+      entry.setAttribute('aria-checked', String(mode === selectedMode));
+      entry.tabIndex = -1;
+      if (mode == null) entry.classList.add('source-mode-follow');
+      else setSourceModeContent(entry, mode);
+      if (layer.id === 'ad-hud' && mode === 2) {
+        entry.title = '광고 알림은 상호작용 모드에서도 클릭이 통과해요.';
+      }
+      return entry;
+    }));
+    sourceModeMenu.style.left = '0';
+    sourceModeMenu.style.top = '0';
+    modeMenuTrigger = trigger;
+    sourceModeMenu.showPopover({ source: trigger });
+    trigger.setAttribute('aria-expanded', 'true');
+    const menu = sourceModeMenu.getBoundingClientRect();
+    const rect = trigger.getBoundingClientRect();
+    const zoom = sourceModeMenu.currentCSSZoom || 1;
+    const viewport = document.documentElement;
+    const x = Math.max(4, Math.min(rect.right - menu.width, viewport.clientWidth - menu.width - 4));
+    const candidate = rect.bottom + 4 + menu.height <= viewport.clientHeight - 4 ? rect.bottom + 4 : rect.top - menu.height - 4;
+    const y = Math.max(4, Math.min(candidate, viewport.clientHeight - menu.height - 4));
+    sourceModeMenu.style.left = ((x - menu.left) / zoom) + 'px';
+    sourceModeMenu.style.top = ((y - menu.top) / zoom) + 'px';
+    (focusLast ? sourceModeMenu.lastElementChild : sourceModeMenu.firstElementChild).focus({ preventScroll: true });
+  }
+
+  sourceModeMenu.addEventListener('keydown', event => {
+    const entries = [...sourceModeMenu.children];
+    const index = entries.indexOf(document.activeElement);
+    switch (event.key) {
+      case 'ArrowDown': entries[(index + 1) % entries.length]?.focus(); break;
+      case 'ArrowUp': entries[(index - 1 + entries.length) % entries.length]?.focus(); break;
+      case 'Home': entries[0]?.focus(); break;
+      case 'End': entries.at(-1)?.focus(); break;
+      case 'Escape': closeSourceModeMenu(true); break;
+      case 'Tab': closeSourceModeMenu(true); return;
+      default: return;
+    }
+    event.preventDefault();
+  });
+  window.addEventListener('resize', () => closeSourceModeMenu(true));
+  manager.addEventListener('scroll', event => {
+    if (event.target !== sourceModeMenu) closeSourceModeMenu();
+  }, true);
+
   function highlightMode(mode) {
+    globalMode = MODE_TITLES[mode] ? mode : 0;
+    for (const trigger of list.querySelectorAll('.source-mode')) {
+      const layer = layers.find(item => item.id === trigger.dataset.sourceId);
+      if (layer) updateSourceModeButton(trigger, layer);
+    }
     for (const tab of modeTabs) tab.setAttribute('aria-pressed', String(Number(tab.dataset.mode) === mode));
     if (modeBanner) modeBanner.dataset.activeMode = String(mode);
-    if (modeTitle) modeTitle.textContent = MODE_TITLES[mode] || MODE_TITLES[1];
+    if (modeTitle) modeTitle.textContent = '전체: ' + (MODE_TITLES[mode] || MODE_TITLES[1]);
     if (modeDesc) {
       modeDesc.textContent = MODE_DESCRIPTIONS[mode] || MODE_DESCRIPTIONS[1];
       modeDesc.dataset.activeMode = String(mode);
@@ -801,7 +931,11 @@
     if (changed) render();
   }
 
-  async function refresh() { update(await request()); }
+  async function refresh() {
+    const generation = modeSaveGeneration;
+    const data = await request();
+    if (generation === modeSaveGeneration) update(data);
+  }
   async function refreshUntilChanged(id, expected) {
     const previous = running[id];
     for (let attempt = 0; attempt < 12; attempt++) {
@@ -1220,7 +1354,6 @@
     editorStatus.hidden = true;
     perform(async () => {
       if (editing === collabID) {
-        // Only the common name/capture and the two collaboration panes apply.
         const before = layers.find(layer => layer.id === collabID);
         if (!before) throw new Error('합방 채팅 소스를 찾지 못했어요.');
         const name = editor.elements.name.value.trim();
@@ -1234,7 +1367,7 @@
               excludeFromCapture !== editingLayerExclude ? collabID : '');
           } catch (error) {
             if (!updatedChat) throw error;
-            throw new Error('채팅 설정은 저장했지만 소스 이름·캡처 설정을 저장하지 못했어요. 다시 저장해 주세요.');
+            throw new Error('채팅 설정은 저장했지만 소스 설정을 저장하지 못했어요. 다시 저장해 주세요.');
           }
         }
         dialog.close();

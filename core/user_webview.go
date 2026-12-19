@@ -1574,7 +1574,7 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 		if len(cfg.OverlayLayer.BackgroundColor) == 7 {
 			_, _ = fmt.Sscanf(cfg.OverlayLayer.BackgroundColor, "#%x", &overlay.backgroundColor)
 		}
-		overlay.initialize(chromium)
+		overlay.initialize(chromium, cfg.OverlayLayer)
 	} else {
 		chromium.Focus()
 		chromium.SetBackgroundColour(0x0B, 0x0E, 0x11, 255)

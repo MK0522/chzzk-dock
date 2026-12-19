@@ -68,6 +68,11 @@ button:hover,.bar>button{background:#2b2e33}button[aria-pressed=true]{background
     const panel=make('div','panel'), bar=make('div','bar'), count=make('small');
     const options=make('div','pop'), board=make('div','board'), frames=make('div','frames');
     const controls=make('div','controls'), pause=make('button'), status=make('small');
+    pause.type='button';
+    pause.innerHTML='<svg aria-hidden="true" focusable="false" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h3v14H7zm7 0h3v14h-3z"/><path hidden d="M8 5v14l11-7z"/></svg>';
+    const [pauseIcon,resumeIcon]=pause.querySelectorAll('path');
+    const pauseLabel=make('span','','일시정지');
+    pause.append(pauseLabel);
     const back=make('button','','← 합방 채팅'), write=make('button','','채팅 입력'), settings=make('button');
     settings.title='표시 설정';settings.setAttribute('aria-label',settings.title);
     settings.innerHTML='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h6m4 0h8M3 12h11m4 0h3M3 18h3m4 0h11"/><circle cx="11" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg>';
@@ -234,7 +239,10 @@ button:hover,.bar>button{background:#2b2e33}button[aria-pressed=true]{background
       render();
     };
     function updateEmpty(){
-      pause.textContent=paused?'▶ 이어보기':'Ⅱ 일시정지';
+      pauseIcon.toggleAttribute('hidden',paused);
+      resumeIcon.toggleAttribute('hidden',!paused);
+      const label=paused?'이어보기':'일시정지';
+      if(pauseLabel.textContent!==label)pauseLabel.textContent=label;
       status.textContent=paused?'새 채팅 '+pendingCount+'개':'';
       for(const p of panes){
         p.empty.hidden=!!p.feed.querySelector('.row:not([hidden])');
