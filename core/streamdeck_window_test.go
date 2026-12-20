@@ -10,6 +10,9 @@ import (
 )
 
 func TestDeckRestoreOccludedWindow(t *testing.T) {
+	if testing.Short() {
+		t.Skip("requires integration environment")
+	}
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	open := user32.NewProc("CreateDesktopW")

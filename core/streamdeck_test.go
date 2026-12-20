@@ -208,10 +208,10 @@ func TestDeckBridgeParsesNewSignedActions(t *testing.T) {
 	}
 	defer b.Close()
 	for i, body := range []string{
-		string(',') + "\"action\":\"theme.set\",\"theme\":\"light\",\"expectedTheme\":\"dark\"}",
-		string(',') + "\"action\":\"profile.switch\",\"profileId\":\"abcdefghijklmnop1234567890123456\",\"channelId\":\"saved-fixture-channel\",\"accountRevision\":\"20\"}",
+		`"action":"theme.set","theme":"light","expectedTheme":"dark"`,
+		`"action":"profile.switch","profileId":"abcdefghijklmnop1234567890123456","channelId":"saved-fixture-channel","accountRevision":"20"`,
 	} {
-		raw := fmt.Sprintf("{\"at\":%d", time.Now().UnixMilli()) + body
+		raw := fmt.Sprintf(`{"at":%d,%s}`, time.Now().UnixMilli(), body)
 		nonce := fmt.Sprintf("%032x", i+3)
 		r := httptest.NewRequest("POST", "http://127.0.0.1:51019/streamdeck/v1", strings.NewReader(raw))
 		r.RemoteAddr = "127.0.0.1:62221"

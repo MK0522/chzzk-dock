@@ -97,7 +97,10 @@ func TestDeckLiveReadback(t *testing.T) {
 
 func TestDeckLiveStatusWire(t *testing.T) {
 	var live DeckLive
-	raw, _ := json.Marshal(live.Snapshot("channel"))
+	raw, err := json.Marshal(live.Snapshot("channel"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	var fields map[string]any
 	if err := json.Unmarshal(raw, &fields); err != nil {
 		t.Fatal(err)

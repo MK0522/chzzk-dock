@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -66,10 +67,20 @@ type Config struct {
 }
 
 var (
-	credLock       sync.Mutex
-	cachedConfig   *Config
-	cachedConfigMu sync.RWMutex
+	credLock         sync.Mutex
+	volatileSessions map[string][]SessionToken
+	cachedConfig     *Config
+	cachedConfigMu   sync.RWMutex
 )
+
+// UseInMemorySessions selects process-local credentials for an isolated run.
+// Call once at startup, before starting any session readers or workers.
+func UseInMemorySessions() {
+	credLock.Lock()
+	volatileSessions = make(map[string][]SessionToken)
+	credLock.Unlock()
+	InvalidateConfigCache()
+}
 
 // InvalidateConfigCache: 메모리 캐시를 무효화하여 최신 자격 증명을 다시 로드하도록 강제합니다.
 func InvalidateConfigCache() {
@@ -82,6 +93,10 @@ func InvalidateConfigCache() {
 func CredWriteSessions(targetName string, sessions []SessionToken) bool {
 	credLock.Lock()
 	defer credLock.Unlock()
+	if volatileSessions != nil {
+		volatileSessions[targetName] = slices.Clone(sessions)
+		return true
+	}
 
 	blobBytes, err := json.Marshal(sessions)
 	if err != nil {
@@ -128,6 +143,9 @@ func CredWriteSessions(targetName string, sessions []SessionToken) bool {
 func CredReadSessions(targetName string) []SessionToken {
 	credLock.Lock()
 	defer credLock.Unlock()
+	if volatileSessions != nil {
+		return slices.Clone(volatileSessions[targetName])
+	}
 
 	targetNamePtr, err := syscall.UTF16PtrFromString(targetName)
 	if err != nil {
@@ -197,6 +215,10 @@ func CredReadSessions(targetName string) []SessionToken {
 func CredDelete(targetName string) bool {
 	credLock.Lock()
 	defer credLock.Unlock()
+	if volatileSessions != nil {
+		delete(volatileSessions, targetName)
+		return true
+	}
 
 	targetNamePtr, err := syscall.UTF16PtrFromString(targetName)
 	if err != nil {
