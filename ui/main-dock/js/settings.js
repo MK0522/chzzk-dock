@@ -2196,7 +2196,7 @@
       document.getElementById('obs-legacy-later').disabled = obsPluginBusy;
       btn.hidden = !supported || (linked && !upgrading) || legacyWarning;
       btn.disabled = btn.hidden || obsPluginBusy;
-      btn.textContent = changing ? '연결 변경' : upgrading ? '연결 파일 업데이트' : '연결';
+      btn.textContent = changing ? '연결 변경' : upgrading ? 'OBS 플러그인 업데이트' : supported && !plugin.installed ? 'OBS 플러그인 설치' : '연결';
       document.getElementById('obs-link-paths').hidden = !changing;
       document.getElementById('obs-link-current').textContent = changing ? plugin.linked_executable : '';
       document.getElementById('obs-link-next').textContent = changing ? plugin.executable : '';
@@ -2221,6 +2221,8 @@
       } else if (!supported) {
         title = 'OBS 연결 확인 필요';
         description = error ? '' : obsManualHelp;
+      } else if (!plugin.installed && !upgrading) {
+        description = '처음 연결할 때 OBS 플러그인을 설치해요. 설치 후 자동 시작을 켜거나 끌 수 있어요.';
       } else if (linked && !plugin.auto_start) {
         description = '자동 시작이 꺼져 있어요. 앱을 직접 열면 OBS 독이 연결돼요.';
       } else if (linked && currentObsStatus.justLinked) {
@@ -2325,7 +2327,7 @@
           const needsApproval = !plugin.portable;
           const confirmed = await showConfirmModal({
             variant: 'obs-connect',
-            title: upgrade ? 'OBS 연결 파일을 업데이트할까요?' : 'OBS 연결 파일을 추가할까요?',
+            title: upgrade ? 'OBS 플러그인을 업데이트할까요?' : 'OBS 플러그인을 설치할까요?',
             icon: '',
             message: upgrade
               ? '먼저 OBS를 닫아 주세요. 업데이트 후에도 기존 자동 시작 설정은 유지돼요.'
@@ -2337,9 +2339,9 @@
                 ${needsApproval ? '<p>개발 버전은 ‘알 수 없는 게시자’로 표시될 수 있어요.</p>' : ''}
                 앱 경로<code>${escapeHtml(plugin.executable)}</code>
                 OBS 폴더<code>${escapeHtml(path)}</code>
-                연결 파일<code>${escapeHtml(plugin.dll)}</code>
+                OBS 플러그인 파일<code>${escapeHtml(plugin.dll)}</code>
               </details>`,
-            confirmText: upgrade ? '업데이트 및 연결' : '연결',
+            confirmText: upgrade ? '업데이트' : '설치 및 연결',
             cancelText: '취소',
           });
           if (!confirmed) return;
@@ -2347,7 +2349,7 @@
         currentObsStatus = { ...currentObsStatus, error: '', approval_cancelled: false };
         updateObsPluginUI();
         const btn = document.getElementById('btn-obs-script-action');
-        if (btn) btn.textContent = '연결 중…';
+        if (btn) btn.textContent = upgrade ? 'OBS 플러그인 업데이트 중…' : install ? 'OBS 플러그인 설치 중…' : '연결 중…';
         const res = await apiFetch('/obs-plugin/link', {
           method: 'POST',
           timeout: 180000,
@@ -2361,7 +2363,7 @@
         }
         if (!res.ok || data.code !== 200 || !data.plugin?.linked) throw new Error(data.message || 'OBS 연결 상태를 다시 확인해 주세요.');
         currentObsStatus = { ...data, justLinked: true };
-        showToast('연결 설정 완료', 'success', 'OBS를 다시 시작해 주세요.');
+        showToast(upgrade ? 'OBS 플러그인 업데이트 완료' : install ? 'OBS 플러그인 설치 완료' : '연결 설정 완료', 'success', 'OBS를 다시 시작해 주세요.');
       } catch (err) {
         currentObsStatus.error = err.message;
         showToast('OBS 연결 확인 필요', 'error', err.message);

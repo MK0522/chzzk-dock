@@ -22,7 +22,7 @@ const (
 	OBSPluginUpgradeFlag = "--upgrade-obs-plugin"
 	obsModuleName        = "chzzk-dock.dll"
 	obsPathUnavailable   = "OBS 연결 폴더를 확인할 수 없어요."
-	obsFileConflict      = "다른 연결 파일이 있어 덮어쓰지 않았어요."
+	obsFileConflict      = "OBS 플러그인 경로에 다른 파일이 있어 덮어쓰지 않았어요."
 )
 
 var ErrOBSApprovalCancelled = errors.New("관리자 승인을 취소했어요.")

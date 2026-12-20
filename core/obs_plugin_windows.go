@@ -212,7 +212,7 @@ func OBSPluginFor(root string) *OBSPluginStatus {
 		}
 	}
 	if len(obsplugin.DLL) == 0 && module != obsModuleCompatible {
-		return &OBSPluginStatus{Warning: "이 빌드에는 OBS 연결 파일이 없어요."}
+		return &OBSPluginStatus{Warning: "이 빌드에는 OBS 플러그인 설치 파일이 없어요."}
 	}
 	p.UpgradeRequired = len(obsplugin.DLL) != 0 && module.canUpgrade()
 	p.Installed = module == obsModuleCurrent || module == obsModuleCompatible
