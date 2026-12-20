@@ -93,7 +93,7 @@ func handleCollabChatWebview(w http.ResponseWriter, r *http.Request) {
 		if !core.ValidCollabChannelID(cid) {
 			return "login_required"
 		}
-		if err := startToolWebview("--collab-chat-window", strconv.Itoa(activeHttpPort), "window", cid); err != nil {
+		if err := startToolWebviewWithCollabWarm("--collab-chat-window", strconv.Itoa(activeHttpPort), cid, "window", cid); err != nil {
 			core.LogError("[Collab Chat] Could not start window: %v", err)
 			return "unavailable"
 		}
@@ -174,24 +174,52 @@ func getCollabRoster(ctx context.Context) core.CollabRoster {
 	if out.Own == nil {
 		out.Own = &core.CollabChannel{ID: cid, Name: "내 채널"}
 	}
-	req, current := partySession(cid)
-	if current() {
-		ctx, stop := context.WithTimeout(ctx, 4*time.Second)
-		defer stop()
-		p := readParty(ctx, func(ctx context.Context, method, path string) (int, []byte, error) {
-			return req(ctx, method, path, nil, "")
-		}, "/manage/v1/channels/"+cid+"/party")
-		if current() && p != nil && p.Code == http.StatusOK && (!p.Content.Participating || p.Content.Info != nil) {
-			out.PartyKnown = true
-			if p.Content.Participating {
-				out.Party = core.CollectCollabPartyMembers(cid, p.Members(cid))
-			}
-		}
+	if party, known := readCollabParty(ctx, cid); known {
+		out.Party, out.PartyKnown = party, true
 	}
 	if active, revision := dockAccountSnapshot(); active != cid || revision != rev {
 		return core.CollabRoster{Party: []core.CollabChannel{}}
 	}
 	return out
+}
+
+// Keep the existing credential and account revision checks on the party API.
+func readCollabParty(ctx context.Context, cid string) ([]core.CollabChannel, bool) {
+	req, current := partySession(cid)
+	if !current() {
+		return nil, false
+	}
+	ctx, stop := context.WithTimeout(ctx, 4*time.Second)
+	defer stop()
+	p := readParty(ctx, func(ctx context.Context, method, path string) (int, []byte, error) {
+		return req(ctx, method, path, nil, "")
+	}, "/manage/v1/channels/"+cid+"/party")
+	if ctx.Err() != nil || !current() || p == nil || p.Code != http.StatusOK {
+		return nil, false
+	}
+	if !p.Content.Participating {
+		return []core.CollabChannel{}, true
+	}
+	if p.Content.Info == nil {
+		return nil, false
+	}
+	return core.CollectCollabPartyMembers(cid, p.Members(cid)), true
+}
+
+// The channel ID is already known. Profile decoration must not delay when
+// newly learned party channels can connect, regardless of completion order.
+func loadPublicCollabParts(ctx context.Context, id string, profile func(context.Context, string) *core.CollabChannel, party func(context.Context, string) ([]core.CollabChannel, bool), publishParty func([]core.CollabChannel)) *core.CollabChannel {
+	own := make(chan *core.CollabChannel, 1)
+	go func() { own <- profile(ctx, id) }()
+	if channels, known := party(ctx, id); known && ctx.Err() == nil {
+		publishParty(channels)
+	}
+	select {
+	case channel := <-own:
+		return channel
+	case <-ctx.Done():
+		return nil
+	}
 }
 
 func handleCollabChatRoster(w http.ResponseWriter, r *http.Request) {
@@ -240,20 +268,27 @@ func handleCollabChatSearch(w http.ResponseWriter, r *http.Request) {
 
 var collabPartyCache struct {
 	sync.Mutex
-	id         string
-	rev        uint64
-	until      time.Time
-	good       core.CollabRoster
-	refreshing bool
+	id            string
+	rev           uint64
+	until         time.Time
+	good          core.CollabRoster
+	refreshing    bool
+	cancelRefresh context.CancelFunc
 }
 
 func publicRoster(ctx context.Context, needParty bool) core.CollabRoster {
-	id, rev := dockAccountSnapshot()
+	return publicRosterSnapshot(ctx, needParty, true)
+}
+
+func publicRosterSnapshot(ctx context.Context, needParty, refreshParty bool) core.CollabRoster {
+	activeChannelIdLock.RLock()
+	defer activeChannelIdLock.RUnlock()
+	id, rev := cachedActiveChannelId, cachedAccountRevision
 	if !core.ValidCollabChannelID(id) {
 		return core.CollabRoster{}
 	}
 	if !needParty {
-		return core.CollabRoster{Own: &core.CollabChannel{ID: id, Name: "내 채널"}}
+		return core.CollabRoster{Own: &core.CollabChannel{ID: id, Name: "내 채널"}, Notice: currentCollabRosterNotice()}
 	}
 	cache := &collabPartyCache
 	cache.Lock()
@@ -261,42 +296,44 @@ func publicRoster(ctx context.Context, needParty bool) core.CollabRoster {
 		cache.id, cache.rev = id, rev
 		cache.until = time.Time{}
 		cache.refreshing = false
+		if cache.cancelRefresh != nil {
+			cache.cancelRefresh()
+			cache.cancelRefresh = nil
+		}
 		cache.good = core.CollabRoster{Own: &core.CollabChannel{ID: id, Name: "내 채널"}}
 	}
-	if !cache.refreshing && !time.Now().Before(cache.until) {
-		cache.refreshing = true
-		go refreshPublicCollabRoster(ctx, id, rev)
+	if refreshParty && !cache.refreshing && !time.Now().Before(cache.until) {
+		// Outlive the immediate snapshot request, but stop on an account switch.
+		refreshCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 9*time.Second)
+		cache.refreshing, cache.cancelRefresh = true, cancel
+		go refreshPublicCollabRoster(refreshCtx, cancel, id, rev)
 	}
 	view := cache.good
+	view.Notice, _ = collabRosterNotices.snapshot()
 	cache.Unlock()
-	if live, revision := dockAccountSnapshot(); live != id || revision != rev {
-		return core.CollabRoster{}
-	}
 	return view
 }
 
-func refreshPublicCollabRoster(parent context.Context, id string, rev uint64) {
-	// Keep the localhost settings/appearance response quick even during a slow upstream request.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(parent), 9*time.Second)
+func refreshPublicCollabRoster(ctx context.Context, cancel context.CancelFunc, id string, rev uint64) {
 	defer cancel()
-	roster := getCollabRoster(ctx)
+	profile := loadPublicCollabParts(ctx, id, collabProfile, readCollabParty, func(party []core.CollabChannel) {
+		publishCollabParty(id, rev, party)
+	})
+	activeChannelIdLock.RLock()
+	defer activeChannelIdLock.RUnlock()
 	cache := &collabPartyCache
 	cache.Lock()
 	defer cache.Unlock()
 	if cache.id != id || cache.rev != rev {
 		return
 	}
-	cache.refreshing = false
+	cache.refreshing, cache.cancelRefresh = false, nil
 	cache.until = time.Now().Add(6 * time.Second)
-	if live, revision := dockAccountSnapshot(); live != id || revision != rev {
+	if cachedActiveChannelId != id || cachedAccountRevision != rev {
 		return
 	}
-	if roster.Own != nil && roster.Own.ID == id {
-		cache.good.Own = roster.Own
-	}
-	if roster.PartyKnown {
-		cache.good.Party = roster.Party
-		cache.good.PartyKnown = true
+	if profile != nil && profile.ID == id {
+		cache.good.Own = profile
 	}
 }
 
@@ -330,6 +367,7 @@ func handlePublicCollabView(w http.ResponseWriter, r *http.Request) {
 	}
 	view := syncViewerRosterLocked(r.Context(), snapshot)
 	collabSettingsMu.Unlock()
+	w.Header().Set(core.CollabRosterNoticeHeader, strconv.FormatUint(view.RosterNotice, 10))
 	respondOK(w, view)
 }
 

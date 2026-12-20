@@ -759,7 +759,7 @@ func RunOverlayLayerWithOptions(channelID, id string, previewOnly bool) error {
 			return nil
 		}
 		if layer.RequiresChatChannel() {
-			if channelID == "" || (layer.ID == "collab-chat" && !publicCollabSource("https://chzzk.naver.com/live/"+channelID+"/chat")) {
+			if channelID == "" || (layer.ID == "collab-chat" && !ValidCollabChannelID(channelID)) {
 				return errors.New("치지직 채널을 선택해 주세요.")
 			}
 			runChatWebview(channelID, true, layer)

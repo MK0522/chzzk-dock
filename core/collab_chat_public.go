@@ -23,21 +23,25 @@ var publicCollabScript string
 
 const publicCollabReadyMsg = 0x8000 + 106
 
-var publicChatPath = regexp.MustCompile(`^/live/[a-fA-F0-9]{32}/chat/?$`)
+const CollabRendererPath = "/collab-chat/renderer"
+const CollabRendererHTML = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>합방 채팅</title></head><body></body></html>`
+
+func publicCollabRendererURL(port int) string {
+	if !ValidDockPort(port) {
+		return ""
+	}
+	return "http://127.0.0.1:" + strconv.Itoa(port) + CollabRendererPath
+}
+
 var publicCollabClient = &http.Client{
 	Timeout:       6 * time.Second,
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
 
-func publicCollabSource(raw string) bool {
-	u, err := url.Parse(raw)
-	return err == nil && u.Scheme == "https" && u.Host == "chzzk.naver.com" && u.User == nil && publicChatPath.MatchString(u.EscapedPath())
-}
-
-func fetchPublicCollabView(ctx context.Context, layout string) []byte {
+func fetchPublicCollabView(ctx context.Context, layout string) ([]byte, uint64) {
 	port, err := strconv.Atoi(os.Getenv("CHZZK_DOCK_PORT"))
 	if err != nil || !ValidDockPort(port) {
-		return nil
+		return nil, 0
 	}
 	method, path := http.MethodGet, "/collab-chat/public-view"
 	if layout != "" {
@@ -45,22 +49,23 @@ func fetchPublicCollabView(ctx context.Context, layout string) []byte {
 	}
 	req, err := http.NewRequestWithContext(ctx, method, "http://127.0.0.1:"+strconv.Itoa(port)+path, nil)
 	if err != nil {
-		return nil
+		return nil, 0
 	}
 	req.Header.Set("X-Requested-With", "ChzzkDock")
 	res, err := publicCollabClient.Do(req)
 	if err != nil {
-		return nil
+		return nil, 0
 	}
 	defer res.Body.Close()
 	if res.StatusCode != 200 {
-		return nil
+		return nil, 0
 	}
 	raw, err := io.ReadAll(io.LimitReader(res.Body, collabMaxConfigBytes+1))
 	if err != nil || len(raw) > collabMaxConfigBytes || !json.Valid(raw) {
-		return nil
+		return nil, 0
 	}
-	return raw
+	notice, _ := strconv.ParseUint(res.Header.Get(CollabRosterNoticeHeader), 10, 64)
+	return raw, notice
 }
 
 const (
@@ -78,24 +83,22 @@ var collabNicknameColor = regexp.MustCompile(`^(?:rgba?\([\d\s.,/%]+\))?$`)
 // publicCollabBuffer belongs to one Windows reader window and is accessed serially
 // on its UI thread. It has no disk, logging, network, or global chat state.
 type publicCollabBuffer struct {
-	owner                      string
-	accountGeneration          uint64
-	page                       string
-	revision                   uint64
-	pageToken                  string
-	lastConfigRaw              []byte // only validated input for this document and owner
-	lastConfigWire             []byte // immutable, includes the current page token
-	lifetime                   time.Duration
-	lastID                     uint64
-	roster                     []string
-	browserLast                uint64
-	browserIDs, browserReverse map[uint64]uint64
-	all                        list.List // chronological display order
-	painted                    list.List // first render order; queued rows have no expiry yet
-	rooms                      map[string]*collabRoom
-	byID                       map[uint64]*publicCollabEntry
-	view                       collabView                 // per-document visible-page session; released with the buffer
-	before                     map[uint64]publicCollabRow // pre-batch visibility; zero ID means absent
+	owner             string
+	accountGeneration uint64
+	page              string
+	revision          uint64
+	pageToken         string
+	lastConfigRaw     []byte // only validated input for this document and owner
+	lastConfigWire    []byte // immutable, includes the current page token
+	lifetime          time.Duration
+	lastID            uint64
+	roster            []string
+	all               list.List // chronological display order
+	painted           list.List // first render order; queued rows have no expiry yet
+	rooms             map[string]*collabRoom
+	byID              map[uint64]*publicCollabEntry
+	view              collabView                 // per-document visible-page session; released with the buffer
+	before            map[uint64]publicCollabRow // pre-batch visibility; zero ID means absent
 }
 
 // Keep the initial snapshot separate from the rolling live/paused limit.
@@ -258,55 +261,16 @@ func (b *publicCollabBuffer) parseBatch(page, raw string) []publicCollabEvent {
 	return batch.Events
 }
 
-// Browser IDs belong to the fallback document; view and paint IDs belong to Go.
-func (b *publicCollabBuffer) acceptBrowser(now time.Time, page, raw string, useBrowser func(string) bool) publicCollabDelta {
+// The renderer may acknowledge displayed rows, but may never submit message text.
+func (b *publicCollabBuffer) acceptPaint(now time.Time, page, raw string) (bool, publicCollabDelta) {
 	events := b.parseBatch(page, raw)
-	if len(events) == 0 {
-		return publicCollabDelta{}
-	}
-	if b.browserIDs == nil {
-		b.browserIDs = make(map[uint64]uint64)
-		b.browserReverse = make(map[uint64]uint64)
-	}
-	added := make([]uint64, 0, len(events))
-	n := b.lastID
-	out := events[:0]
+	painted := events[:0]
 	for _, e := range events {
-		if b.rooms[e.Channel] == nil || e.ID == 0 || e.ID > (1<<53-1) {
-			continue
-		}
-		if e.Painted {
-			e.Remove = false
-			out = append(out, e)
-			continue
-		}
-		if !useBrowser(e.Channel) {
-			continue
-		}
-		id := b.browserIDs[e.ID]
-		if id == 0 {
-			if e.Remove || e.ID <= b.browserLast {
-				continue
-			}
-			b.browserLast = e.ID
-			n++
-			id = n
-			b.browserIDs[e.ID] = id
-			b.browserReverse[id] = e.ID
-			added = append(added, id)
-		}
-		e.AfterID = b.browserIDs[e.AfterID]
-		e.ID = id
-		out = append(out, e)
-	}
-	d := b.acceptEvents(now, out)
-	for _, id := range added {
-		if b.byID[id] == nil {
-			delete(b.browserIDs, b.browserReverse[id])
-			delete(b.browserReverse, id)
+		if row := b.byID[e.ID]; e.Painted && !e.Remove && row != nil && row.Channel == e.Channel {
+			painted = append(painted, e)
 		}
 	}
-	return d
+	return len(painted) > 0, b.acceptEvents(now, painted)
 }
 
 func (b *publicCollabBuffer) acceptViewer(now time.Time, rows []publicCollabRow) publicCollabDelta {
@@ -515,10 +479,6 @@ func (b *publicCollabBuffer) drop(e *publicCollabEntry) {
 	}
 	b.track(e.ID)
 	delete(b.byID, e.ID)
-	if browserID := b.browserReverse[e.ID]; browserID != 0 {
-		delete(b.browserIDs, browserID)
-		delete(b.browserReverse, e.ID)
-	}
 	b.all.Remove(e.order)
 	e.queue.Remove(e.room)
 }

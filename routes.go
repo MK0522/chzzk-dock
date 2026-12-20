@@ -90,10 +90,23 @@ func buildRouter() http.Handler {
 	wrap("GET /custom-remote-webview", handleCustomRemoteWebview, true)
 	wrap("GET /chat-webview", handleChatWebview, true)
 	wrap("POST /collab-chat-webview", collabChatLocal(handleCollabChatWebview), true)
+	wrap("GET "+core.CollabRendererPath, collabChatLocal(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			w.Header().Set("Allow", http.MethodGet)
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		_, _ = io.WriteString(w, core.CollabRendererHTML)
+	}), false)
 	wrap("GET /collab-chat/roster", collabChatLocal(handleCollabChatRoster), true)
 	wrap("PUT /collab-chat/public-view", collabChatLocal(handlePublicCollabView), true)
 	wrap("GET /collab-chat/public-view", collabChatLocal(handlePublicCollabView), true)
 	wrap("GET "+core.CollabViewerStreamPath, collabChatLocal(handleViewerStream), true)
+	wrap("POST "+core.CollabViewerSelectionPath, collabChatLocal(handleViewerSelection), true)
+	wrap("GET "+core.CollabRosterNoticePath, collabChatLocal(handleCollabRosterNotices), true)
 	wrap("GET /collab-chat/search", collabChatLocal(handleCollabChatSearch), true)
 	wrap("GET /collab-chat/settings", collabChatLocal(handleCollabChatSettings), true)
 	wrap("PUT /collab-chat/settings", collabChatLocal(handleCollabChatSettings), true)
@@ -315,7 +328,10 @@ func tagDockSessionList(views []SessionView, cfg core.Config) bool {
 }
 
 func closeToolWebviewsLocked() {
-	for stdin := range toolWebviews.inputs {
+	for stdin, child := range toolWebviews.inputs {
+		if child.cancelWarm != nil {
+			child.cancelWarm()
+		}
 		_, _ = stdin.Write([]byte{1})
 		_ = stdin.Close()
 		delete(toolWebviews.inputs, stdin)
@@ -924,19 +940,37 @@ func resolveChannelIdFromRequest(r *http.Request) string {
 	return resolveActiveChannelId()
 }
 
-var toolWebviews = struct {
-	sync.Mutex
-	inputs map[io.WriteCloser]struct{}
-}{inputs: make(map[io.WriteCloser]struct{})}
-
-func startToolWebview(mode, channelID string, extra ...string) error {
-
-	toolWebviews.Lock()
-	defer toolWebviews.Unlock()
-	return startToolWebviewLocked(mode, channelID, 0, extra...)
+type toolWebviewChild struct {
+	cancelWarm  func()
+	warmOverlay bool
 }
 
-func startToolWebviewLocked(mode, channelID string, retries int, extra ...string) error {
+var toolWebviews = struct {
+	sync.Mutex
+	inputs map[io.WriteCloser]toolWebviewChild
+}{inputs: make(map[io.WriteCloser]toolWebviewChild)}
+
+func cancelCollabOverlayWarm() {
+	toolWebviews.Lock()
+	defer toolWebviews.Unlock()
+	for _, child := range toolWebviews.inputs {
+		if child.warmOverlay && child.cancelWarm != nil {
+			child.cancelWarm()
+		}
+	}
+}
+
+func startToolWebview(mode, channelID string, extra ...string) error {
+	return startToolWebviewWithCollabWarm(mode, channelID, "", extra...)
+}
+
+func startToolWebviewWithCollabWarm(mode, channelID, warmOwner string, extra ...string) error {
+	toolWebviews.Lock()
+	defer toolWebviews.Unlock()
+	return startToolWebviewLocked(mode, channelID, 0, warmOwner, extra...)
+}
+
+func startToolWebviewLocked(mode, channelID string, retries int, warmOwner string, extra ...string) error {
 	exePath, err := os.Executable()
 	if err != nil {
 		return err
@@ -948,12 +982,14 @@ func startToolWebviewLocked(mode, channelID string, retries int, extra ...string
 	args = append(args, extra...)
 	cmd := exec.Command(exePath, args...)
 	cmd.Env = append(os.Environ(), "CHZZK_DOCK_TOOL_CHILD=1")
-	if mode == "--collab-chat-window" || (mode == "--chat-overlay" && len(extra) > 0 && extra[0] == "collab-chat") {
-		cap, err := collabViewerNonce()
+	collabOverlay := mode == "--chat-overlay" && len(extra) > 0 && extra[0] == "collab-chat"
+	collabWindow := mode == "--collab-chat-window" || collabOverlay
+	if collabWindow {
+		capability, err := collabViewerNonce()
 		if err != nil {
 			return err
 		}
-		cmd.Env = append(cmd.Env, core.CollabViewerTokenEnv+"="+cap)
+		cmd.Env = append(cmd.Env, core.CollabViewerTokenEnv+"="+capability)
 	}
 	if activeHttpPort > 0 {
 		cmd.Env = append(cmd.Env, fmt.Sprintf("CHZZK_DOCK_PORT=%d", activeHttpPort))
@@ -963,14 +999,28 @@ func startToolWebviewLocked(mode, channelID string, retries int, extra ...string
 		return err
 	}
 
+	child := toolWebviewChild{warmOverlay: collabOverlay}
+	if collabWindow && warmOwner != "" {
+		var opening uint64
+		opening, child.cancelWarm = warmCollabViewerOpen(warmOwner)
+		if opening != 0 {
+			cmd.Env = append(cmd.Env, core.CollabViewerOpenEnv+"="+strconv.FormatUint(opening, 10))
+		}
+	}
 	if err := startWebview(cmd); err != nil {
+		if child.cancelWarm != nil {
+			child.cancelWarm()
+		}
 		_ = stdin.Close()
 		return err
 	}
-	toolWebviews.inputs[stdin] = struct{}{}
+	toolWebviews.inputs[stdin] = child
 	go func() {
 		startedAt := time.Now()
 		waitErr := cmd.Wait()
+		if child.cancelWarm != nil {
+			child.cancelWarm()
+		}
 		toolWebviews.Lock()
 		defer toolWebviews.Unlock()
 		_, active := toolWebviews.inputs[stdin]
@@ -988,7 +1038,7 @@ func startToolWebviewLocked(mode, channelID string, retries int, extra ...string
 			if time.Since(startedAt) > 3*time.Second {
 				nextRetries = 0
 			}
-			if err := startToolWebviewLocked(mode, channelID, nextRetries, extra...); err != nil {
+			if err := startToolWebviewLocked(mode, channelID, nextRetries, "", extra...); err != nil {
 				core.LogError("[Chat Overlay] restart failed: %v", err)
 			}
 		}

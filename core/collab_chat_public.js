@@ -1,9 +1,7 @@
 (value) => {
-  const official = 'https://chzzk.naver.com';
-  const channelPath = /^\/live\/([a-f0-9]{32})\/chat\/?$/i;
-  const topChannel = channelPath.exec(location.pathname)?.[1].toLowerCase();
   const bridge = window.chrome?.webview;
-  if (window.top !== window || location.origin !== official || !topChannel || !bridge?.postMessage) return;
+  if (window.top !== window || location.protocol !== 'http:' || location.hostname !== '127.0.0.1' ||
+      location.pathname !== '/collab-chat/renderer' || !bridge?.postMessage) return;
 
   if (!window.__dockPublicCollab) {
     if (!document.body) return;
@@ -17,29 +15,24 @@
     const host = make('div'); host.id = 'dock-public-collab';
     const scope = host.attachShadow({mode:'closed'});
     const docStyle = make('style');
-    docStyle.textContent = [
-      'html.dock-collab-view,html.dock-collab-view body{background:transparent!important;overflow:hidden!important}',
-      'html.dock-collab-view:not(.dock-collab-own) body>#root{position:fixed!important;left:-220vw!important;width:100vw!important;height:100vh!important;pointer-events:none!important}',
-      'html.dock-collab-own body>#root{box-sizing:border-box!important;position:fixed!important;inset:48px 0 0!important;height:calc(100% - 48px)!important}',
-      '#dock-public-collab{display:block!important;position:fixed!important;inset:0;z-index:2147483635;pointer-events:none!important}'
-    ].join('\n');
+    docStyle.textContent='html,body{margin:0;background:transparent;overflow:hidden}#dock-public-collab{display:block;position:fixed;inset:0;pointer-events:none}';
     document.head.append(docStyle);
     document.documentElement.classList.add('dock-collab-view');
     const css = make('style');
     css.textContent = [
       '*{box-sizing:border-box} [hidden]{display:none!important}',
-      '.panel:not(.own){background:rgb(13 16 19 / var(--whole,0))}',
+      '.panel{background:rgb(13 16 19 / var(--whole,0))}',
       '.feed{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;align-items:stretch;gap:4px;padding:4px;pointer-events:auto;scrollbar-width:thin;overflow-anchor:auto}.feed::before{content:"";flex:none;margin-top:auto}',
       '.row{flex:none;border-radius:7px;border-inline-start:3px solid var(--tint);padding:4px 7px;background:color-mix(in srgb,var(--box-color) calc(var(--box,.82) * 100%),transparent);overflow-wrap:anywhere;text-shadow:0 1px 2px #111}',
       '.badge{font-size:.82em;color:var(--tint);margin-inline-end:6px}.panel[data-label=above] .badge{display:block;margin-inline-end:0}.panel[data-label=hidden] .badge{display:none}.who{font-weight:750;margin-inline-end:5px;padding-inline:.18em;border-radius:3px;-webkit-box-decoration-break:clone;box-decoration-break:clone;background-color:var(--nickname-background,#000);-webkit-text-stroke:0 transparent;text-shadow:none;filter:none}.message{white-space:pre-wrap}',
       '.message{-webkit-text-stroke:2px var(--ink-outline,#05080a);paint-order:stroke fill;text-shadow:0 0 2px var(--ink-shadow,#000c)}.badge,.name{-webkit-text-stroke:0 transparent;text-shadow:none}',
       '.panel.glow .row.recent{position:relative}.panel.glow .row.recent::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;border:2px solid var(--tint);box-shadow:inset 0 0 5px color-mix(in srgb,var(--tint) 78%,transparent),0 0 5px color-mix(in srgb,var(--tint) 70%,transparent);opacity:0;animation:dock-chat-arrival 2s ease-out both}@keyframes dock-chat-arrival{0%{opacity:.18}12%,36%{opacity:.95}100%{opacity:0}}@media(prefers-reduced-motion:reduce){.panel.glow .row.recent::after{display:none;animation:none}}',
       '.jump{position:absolute;bottom:8px;inset-inline-end:10px;background:#253c35;color:#d7ffef;pointer-events:auto}.panel.readonly .jump{display:none}',
-      '.empty{margin:auto;text-align:center;padding:8px;color:#eee;background:#15181dd9;border-radius:8px}.frames{position:absolute;inset:48px 0 0;pointer-events:none}.frames iframe{border:0;position:absolute;inset:0;width:100%;height:100%;background:transparent;pointer-events:auto}.frames iframe.parked{transform:translateX(-220vw);pointer-events:none}',
+      '.empty{margin:auto;text-align:center;padding:8px;color:#eee;background:#15181dd9;border-radius:8px}',
       '.panel.readonly .feed{pointer-events:none;scrollbar-width:none}'
     ].join('\n') + `
 .panel{height:100%;display:flex;flex-direction:column;pointer-events:none;position:relative;font:500 14px/1.5 "Malgun Gothic",system-ui,sans-serif;color:#edf2f4}
-:host-context(html:not([data-overlay-mode])) .panel:not(.own){background:#17191c}
+:host-context(html:not([data-overlay-mode])) .panel{background:#17191c}
 .bar,.filters,.heading{display:flex;align-items:center;gap:6px;pointer-events:auto;background:#1d1f22;border-bottom:1px solid #35383e}
 .bar{height:48px;flex:none;padding:0 9px;position:relative;z-index:2}
 .bar strong{white-space:nowrap}.bar small{color:#61efc2;font-weight:700;margin-right:auto;white-space:nowrap}
@@ -50,7 +43,12 @@ button:hover,.bar>button{background:#2b2e33}button[aria-pressed=true]{background
 .pop strong{font-size:12px;padding:3px 6px;color:#bcc2cc}.pop button{justify-content:flex-start;width:100%;white-space:normal;overflow-wrap:anywhere;min-height:37px;text-align:left;flex:none}.pop button[aria-pressed=true]::after{content:"✓";margin-left:auto}
 .pop b{display:grid;place-items:center;width:24px;height:24px;border-radius:6px;background:#ffffff0c}.pop small{white-space:normal;padding:4px}
 .board{flex:1;min-height:0;display:flex;flex-direction:column}.pane{position:relative;min-height:0;min-width:0;flex:1;display:flex;flex-direction:column}
-.filters{padding:6px;gap:3px;background:#181a1d;overflow-x:auto;scrollbar-width:thin;flex:none}.filters button{flex:1;min-width:46px;padding:3px;gap:4px}
+.filters{display:grid;grid-template-columns:auto minmax(0,1fr) auto;padding:5px;gap:4px;background:#181a1d;flex:none}
+.filters button{min-width:0;padding:3px 5px;gap:4px}.channels{display:grid;grid-auto-columns:minmax(0,1fr);grid-auto-flow:column;gap:2px}
+.page-nav{display:flex;align-items:center;gap:2px}.page-nav button{width:28px}.page-nav button:disabled{opacity:.35;cursor:default}
+.pane{container-type:inline-size}@container(max-width:400px){.filters.paged{grid-template-columns:1fr auto}.filters.paged>.channels{grid-column:1/-1;grid-row:2}.filters.paged>button{justify-self:start}}
+
+button.offline .name{color:#a8adb5}button.offline .dot{background:transparent;border:1px solid #a8adb5}
 .name{overflow:hidden;text-overflow:ellipsis}.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--tint);flex:none}
 .heading{flex:none;justify-content:flex-start;background:color-mix(in srgb,var(--tint) 10%,#17191c);color:#f4f5fa;padding:6px 10px;font-size:13px;font-weight:700;min-height:34px;border-radius:0}
 .heading small{margin-left:auto;color:var(--tint);white-space:nowrap}.pin{flex:0 0 40%;border-bottom:1px solid #41454b}
@@ -66,34 +64,34 @@ button:hover,.bar>button{background:#2b2e33}button[aria-pressed=true]{background
 .pop small:empty{display:none}.bar>small{overflow:hidden;text-overflow:ellipsis}.bar>button{flex:none}.pop{z-index:3}.panel.readonly .heading{background:rgb(23 25 28 / var(--whole,0))}.panel.readonly .pin{border:none}
 `;
     const panel=make('div','panel'), bar=make('div','bar'), count=make('small');
-    const options=make('div','pop'), board=make('div','board'), frames=make('div','frames');
+    const options=make('div','pop'), board=make('div','board');
     const controls=make('div','controls'), pause=make('button'), status=make('small');
     pause.type='button';
     pause.innerHTML='<svg aria-hidden="true" focusable="false" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h3v14H7zm7 0h3v14h-3z"/><path hidden d="M8 5v14l11-7z"/></svg>';
     const [pauseIcon,resumeIcon]=pause.querySelectorAll('path');
     const pauseLabel=make('span','','일시정지');
     pause.append(pauseLabel);
-    const back=make('button','','← 합방 채팅'), write=make('button','','채팅 입력'), settings=make('button');
+    const write=make('button','','원본 채팅 열기'), settings=make('button');
     settings.title='표시 설정';settings.setAttribute('aria-label',settings.title);
     settings.innerHTML='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h6m4 0h8M3 12h11m4 0h3M3 18h3m4 0h11"/><circle cx="11" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg>';
     const title=make('strong','','합방 채팅');
-    bar.append(title,count,back,settings,options);
+    bar.append(title,count,settings,options);
     controls.append(pause,status,write);
-    panel.append(bar,board,frames,controls);scope.append(css,panel);document.body.append(host);
+    panel.append(bar,board,controls);scope.append(css,panel);document.body.append(host);
     const colors = ['#60edbf','#cca6ff','#7ccaff','#ffc189'];
-    const maxRooms=200, maxPainted=400, launchInterval=500, connectionWindow=15000;
-    let nextLaunch=0, pauseAt=0, paintFrame=0, pendingCount=0;
-    const rooms = new Map(), logs = new WeakMap(), messages = new Map();
+    const maxRooms=200;
+    let pauseAt=0, paintFrame=0, pendingCount=0;
+    const rooms = new Map(), messages = new Map();
     let roomAt=[]; // Native rows refer to this document's validated config order.
-    const selector = '[class*="_chatting_message_"]';
     let viewRev=0,viewSeq=0,viewKey='',navigation=null;
-    let nextEventId=0, newestRendered=0, page='';
+    let newestRendered=0, page='';
     const prefersReducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-    let selected = '', ownId = '', configured = false;
+    let ownId = '', configured = false;
     let glow=false, boxAlpha=.82;
     const mode = () => document.documentElement.dataset.overlayMode || '2';
     const readOnly = () => mode() !== '2';
-    let layout='A', pendingLayout='', filter='', paused=false, structure='', panes=[];
+    let layout='A', pendingLayout='', filter='', paused=false, structure='', paneMode='', appearance='', panes=[], channelPage=0;
+    const channelPageSize=5, channelButtons=new Map();
     let saveTimer;
     options.append(make('strong','','표시 설정'));
     const note=make('small');
@@ -115,7 +113,7 @@ button:hover,.bar>button{background:#2b2e33}button[aria-pressed=true]{background
       const key='ABC'[i], button=make('button');
       button.append(make('b','',key),name);
       button.onclick=()=>{
-        menu(null);settings.focus();selected='';filter='';
+        menu(null);settings.focus();filter='';channelPage=0;
         if(layout!==key||note.textContent){
           layout=pendingLayout=key;note.textContent='저장 중…';
           clearTimeout(saveTimer);
@@ -129,18 +127,26 @@ button:hover,.bar>button{background:#2b2e33}button[aria-pressed=true]{background
       options.append(button);return button;
     });
     options.append(note);
-    back.onclick=()=>{selected='';menu(null);render(true)};
+    function selectChannel(id){
+      filter=id;
+      // Clearing the view does not cancel previously clicked channels.
+      if(page&&id&&rooms.has(id))bridge.postMessage('collab-public:select:'+JSON.stringify({page,channel:id}));
+    }
     function openChat(id){
-      if(readOnly()||!rooms.has(id))return;
-      restoreLog(rooms.get(id));
-      selected=id;const r=rooms.get(id);if(id!==topChannel&&!r.frame)launchRooms.add(r);menu(null);pumpRooms();render();
+      if(page&&!readOnly()&&rooms.has(id))bridge.postMessage('collab-public:open:'+JSON.stringify({page,channel:id}));
     }
     write.onclick=()=>openChat(filter||ownId);
     const label=r=>r.mine?'내 채널':r.name;
     const atLatest=f=>f.scrollHeight-f.scrollTop-f.clientHeight<=36;
     function updateJump(p){p.jump.hidden=readOnly()||paused||(!p.endId&&atLatest(p.feed))}
     function follow(p){p.feed.scrollTop=p.feed.scrollHeight;updateJump(p)}
-    const resize=new ResizeObserver(()=>{for(const p of panes)readOnly()?follow(p):updateJump(p)});
+    const paneByFeed=new WeakMap();
+    const resize=new ResizeObserver(entries=>{
+      for(const {target} of entries){
+        const p=paneByFeed.get(target);
+        if(p)readOnly()?follow(p):updateJump(p);
+      }
+    });
     // The native buffer owns order, retention, pause boundaries and page cursors.
     // One in-flight revision identifies a complete view (not one source room).
     function requestView(action='',p,force=false){
@@ -152,9 +158,9 @@ button:hover,.bar>button{background:#2b2e33}button[aria-pressed=true]{background
       if(p&&action)p.autoAnchor=action==='anchor';
       bridge.postMessage('collab-public:view:'+JSON.stringify({page,rev:++viewRev,layout,filter,paused,pauseAt,hidden,fixed,action,pane:p?panes.indexOf(p):0,endId:action==='anchor'?p.ids[p.ids.length-1]:0}));
     }
-    function makePane(group,heading,cls=''){
-      const section=make('section','pane '+cls),feed=make('div','feed'),empty=make('p','empty'),jump=make('button','jump','최신 채팅 ↓');
-      const p={feed,empty,jump,group,ids:[],painted:new Set(),endId:0,rowsPerPage:100};panes.push(p);
+    function makePane(group,heading){
+      const section=make('section','pane'),feed=make('div','feed'),empty=make('p','empty'),jump=make('button','jump','최신 채팅 ↓');
+      const p={section,feed,empty,jump,group,individual:heading?.classList.contains('heading'),ids:[],painted:new Set(),endId:0};
       for(const r of group)r.pane=p;
       feed.setAttribute('role','log');feed.setAttribute('aria-live','off');
       feed.setAttribute('aria-label',group.map(label).join(', ')+' 채팅');
@@ -173,73 +179,160 @@ button:hover,.bar>button{background:#2b2e33}button[aria-pressed=true]{background
         }
         if(activeGlow.size)schedulePaint([]);
       };
-      feed.append(empty);section.append(feed,jump);board.append(section);resize.observe(feed);
+      feed.append(empty);section.append(feed,jump);paneByFeed.set(feed,p);resize.observe(feed);return p;
+    }
+    function refreshChannelButton(r){
+      const button=channelButtons.get(r.id);if(!button)return;
+      const labels={offline:'방송 오프라인',retrying:'다시 연결 중',unavailable:'채팅 열 수 없음'};
+      const state=labels[r.source], hint=button.dataset.hint||r.name;
+      button.classList.toggle('offline',r.source==='offline'||r.source==='unavailable');
+      const title=state?hint+' · '+state:hint;
+      if(button.title!==title){button.title=title;button.setAttribute('aria-label',title)}
+    }
+    function updateChannelButton(button,r,hint=''){
+      if(button.style.getPropertyValue('--tint')!==r.tint)button.style.setProperty('--tint',r.tint);
+      if(button.dataset.hint!==hint)button.dataset.hint=hint;
+      const name=button.querySelector('.name'), text=label(r);
+      if(name.textContent!==text)name.textContent=text;
+      channelButtons.set(r.id,button);refreshChannelButton(r);
     }
     function channelButton(r,cls=''){
       const button=make('button',cls);
-      if(r){button.style.setProperty('--tint',r.tint);button.append(make('span','dot'));button.title=r.name}
+      button.type='button';
+      if(r)button.append(make('span','dot'));
       button.append(make('span','name',r?label(r):'전체'));
       return button;
     }
-    function merged(group){
-      const filters=make('div','filters');
-      for(const r of [null,...group]){
-        const b=channelButton(r), id=r?.id||'';
-        b.setAttribute('aria-pressed',String(filter===id));
-        b.onclick=()=>{filter=id;render(true)};
-        filters.append(b);
+
+    // Reconcile by node identity: adding a channel must not remount the chat
+    // panes or filter buttons that are still in use.
+    function syncChildren(parent,next){
+      const keep=new Set(next);
+      for(const node of [...parent.children])if(!keep.has(node))node.remove();
+      let cursor=parent.firstElementChild;
+      for(const node of next){
+        if(node===cursor)cursor=cursor.nextElementSibling;
+        else if(node.parentNode===parent&&parent.moveBefore)parent.moveBefore(node,cursor);
+        else parent.insertBefore(node,cursor);
       }
-      makePane(group.filter(r=>!filter||r.id===filter),filters);
     }
-    function rebuild(list){
-      dirtyPanes.clear();resize.disconnect();
-      for(const p of panes)for(const id of p.painted)unmount(messages.get(id));
-      board.replaceChildren();panes=[];
-      for(const r of list)r.pane=null;
+    function merged(){
+      const filters=make('div','filters'), channels=make('div','channels'), nav=make('div','page-nav');
+      let group=[];
+      const filterButton=r=>{
+        const b=channelButton(r), id=r?.id||'';
+        b.dataset.id=id;
+        b.onclick=()=>{
+          if(filter===id)return;
+          selectChannel(id);render(true);
+          board.querySelector('.filters [aria-pressed="true"]')?.focus({preventScroll:true});
+        };
+        return b;
+      };
+      const all=filterButton(null), prev=make('button','','‹'), next=make('button','','›');
+      for(const [b,name,step] of [[prev,'이전 채널',-1],[next,'다음 채널',1]]){
+        b.type='button';b.title=name;b.setAttribute('aria-label',name);
+        b.onclick=()=>{
+          if(b.disabled)return;
+          channelPage+=step;showPage();
+          if(b.disabled)(step>0?prev:next).focus({preventScroll:true});
+        };
+      }
+      function showPage(){
+        const last=Math.max(0,Math.ceil(group.length/channelPageSize)-1);
+        channelPage=Math.min(channelPage,last);
+        const start=channelPage*channelPageSize;
+        const previous=new Map([...channels.children].map(b=>[b.dataset.id,b]));
+        for(const [id,b] of previous)if(channelButtons.get(id)===b)channelButtons.delete(id);
+        syncChildren(channels,group.slice(start,start+channelPageSize).map(r=>{
+          const b=previous.get(r.id)||filterButton(r);
+          updateChannelButton(b,r);
+          b.setAttribute('aria-pressed',String(filter===r.id));
+          return b;
+        }));
+        all.setAttribute('aria-pressed',String(!filter));
+        prev.disabled=channelPage===0;next.disabled=channelPage===last;
+        nav.setAttribute('aria-label','채널 목록 '+(channelPage+1)+' / '+(last+1)+'페이지');
+        nav.hidden=!last;filters.classList.toggle('paged',!!last);
+      }
+      nav.setAttribute('role','group');nav.append(prev,next);filters.append(all,channels,nav);
+      const p=makePane([],filters);
+      p.updateFilters=list=>{group=list;showPage()};
+      return p;
+    }
+    function syncPanes(list,reset){
+      const previous=new Map(panes.map(p=>[p.key,p])), next=[];
+      channelButtons.clear();
+      function add(key,group,create){
+        const p=(!reset&&previous.get(key))||create();
+        p.key=key;
+        for(const r of p.group)if(r.pane===p)r.pane=null;
+        p.group=group;
+        for(const r of group)r.pane=p;
+        const aria=group.map(label).join(', ')+' 채팅';
+        if(p.feed.getAttribute('aria-label')!==aria)p.feed.setAttribute('aria-label',aria);
+        next.push(p);
+        return p;
+      }
+      function merge(group){
+        const p=add('merged',group.filter(r=>!filter||r.id===filter),merged);
+        p.updateFilters(group);
+      }
+      function channel(r,pinned){
+        const p=add(r.id,[r],()=>{
+          const head=channelButton(r,'heading');
+          head.append(make('small','',pinned?'상단 고정':filter?'분할로 돌아가기':'⛶'));
+          head.onclick=pinned?()=>openChat(r.id):()=>{selectChannel(filter?'':r.id);render(true)};
+          const result=makePane([],head);
+          result.head=head;
+          return result;
+        });
+        updateChannelButton(p.head,r,pinned?'내 채널 원본 채팅 열기':label(r)+(filter?' · 분할로 돌아가기':' 확대'));
+        p.section.classList.toggle('pin',pinned&&list.length>1);
+      }
       board.classList.toggle('grid',layout==='C'&&!filter);
       if(layout==='B'&&ownId){
-        const mine=rooms.get(ownId),head=channelButton(mine,'heading');
-        head.append(make('small','','상단 고정'));head.title='내 채널 원본 채팅 열기';head.onclick=()=>openChat(mine.id);
-        makePane([mine],head,list.length>1?'pin':'');
-        if(list.length>1)merged(list.filter(r=>!r.mine));
+        channel(rooms.get(ownId),true);
+        if(list.length>1)merge(list.filter(r=>!r.mine));
       }else if(layout==='C'&&list.length){
-        for(const r of list){
-          if(filter&&filter!==r.id)continue;
-          const head=channelButton(r,'heading');
-          head.title=label(r)+(filter?' · 분할로 돌아가기':' 확대');
-          head.append(make('small','',filter?'분할로 돌아가기':'⛶'));
-          head.onclick=()=>{filter=filter?'':r.id;render(true)};
-          makePane([r],head);
-        }
-      }else merged(list);
-      for(const p of panes)p.rowsPerPage=Math.max(2,Math.min(200,Math.floor(maxPainted/panes.length)));
-      // A structure change requests a fresh, bounded native snapshot.
+        for(const r of list)if(!filter||filter===r.id)channel(r,false);
+      }else merge(list);
+
+      const keep=new Set(next);
+      for(const p of panes)if(!keep.has(p)){
+        resize.unobserve(p.feed);paneByFeed.delete(p.feed);dirtyPanes.delete(p);
+        for(const r of p.group)if(r.pane===p)r.pane=null;
+        for(const id of p.painted)unmount(messages.get(id));
+
+      }
+      syncChildren(board,next.map(p=>p.section));
+      panes=next;
+    }
+    function refreshCount(){
+      count.textContent=([...rooms.values()].filter(r=>r.source==='ready').length)+'/'+rooms.size+' 수신';
     }
     function render(scroll=false){
-      if(document.hidden){requestView();return;} // Keep receiving; pause display work only.
+      if(document.hidden){requestView();return;}
       const fixed=readOnly();
-      if(fixed){filter='';selected='';menu(null);resume()}
-      const room=rooms.get(selected),list=[...rooms.values()].sort((a,b)=>a.order-b.order);
+      if(fixed){filter='';menu(null);resume()}
+      const list=[...rooms.values()].sort((a,b)=>a.order-b.order);
       if(!rooms.has(filter)||(layout==='B'&&filter===ownId))filter='';
       panel.classList.toggle('readonly',fixed);
-      panel.classList.toggle('own',!!room&&room.id===topChannel);
-      document.documentElement.classList.toggle('dock-collab-own',!!room&&room.id===topChannel);
-      back.hidden=!room;
       write.hidden=!filter&&list.length!==1;
       write.title=(rooms.get(filter||ownId)?.name||'')+' 원본 채팅 열기';
-      count.textContent=room?label(room):(list.filter(r=>r.source==='ready'||r.log?.isConnected).length)+'/'+list.length+' 수신';
+      refreshCount();
       layouts.forEach((b,i)=>b.setAttribute('aria-pressed',String('ABC'[i]===layout)));
-      for(const r of list){
-        if(r!==room&&r.source!=='browser'){launchRooms.delete(r);loadingRooms.delete(r);if(r.frame){r.frame.onload=null;r.frame.remove();r.frame=null;}}
-        if(r.frame){const visible=r===room;r.frame.classList.toggle('parked',!visible);r.frame.inert=!visible;r.frame.setAttribute('aria-hidden',String(!visible))}
+      const nextMode=JSON.stringify([layout,filter,fixed]);
+      const key=JSON.stringify([nextMode,list.map(r=>r.id)]);
+      const style=JSON.stringify(list.map(r=>[r.name,r.mine,r.tint]));
+      if(structure!==key||style!==appearance){
+        const reset=paneMode!==nextMode;
+        paneMode=nextMode;structure=key;appearance=style;
+        syncPanes(list,reset);
+        scroll||=reset;
       }
-      const wasHidden=board.hidden;
-      board.hidden=!!room;controls.hidden=fixed||!!room;
-      if(room){stopDisplay();requestView();return;}
-      const key=JSON.stringify([layout,filter,fixed,list.map(r=>[r.id,r.name,r.mine,r.tint])]);
-      if(structure!==key){structure=key;rebuild(list);scroll=true}
       requestView();
-      if(scroll||wasHidden)schedulePaint();
+      if(scroll)schedulePaint();
       else updateEmpty();
     }
     function resume(){
@@ -259,12 +352,25 @@ button:hover,.bar>button{background:#2b2e33}button[aria-pressed=true]{background
       resumeIcon.toggleAttribute('hidden',!paused);
       const label=paused?'이어보기':'일시정지';
       if(pauseLabel.textContent!==label)pauseLabel.textContent=label;
-      status.textContent=paused?'새 채팅 '+pendingCount+'개':'';
+      const unread=paused?'새 채팅 '+pendingCount+'개':'';
+      if(status.textContent!==unread)status.textContent=unread;
       for(const p of changed){
         p.empty.hidden=p.painted.size>0;
         if(p.empty.hidden)continue;
-        const ready=p.group.some(r=>r.source==='ready'||r.log);
-        p.empty.textContent=!configured?'채널을 확인하고 있어요':!rooms.size?'연결된 채널이 없어요':ready?'새 채팅을 기다리고 있어요':'공개 채팅에 연결 중이에요';
+        const connected=p.group.filter(r=>r.source==='ready');
+        const pending=p.group.some(r=>r.source==='pending');
+        const allOffline=p.group.length>0&&p.group.every(r=>r.source==='offline');
+        const terminal=p.group.length>0&&p.group.every(r=>r.source==='unavailable'||r.source==='offline');
+        const retry=p.group.some(r=>r.source==='retrying');
+        const text=!configured?'채널을 확인하고 있어요':!rooms.size?'연결할 채널이 없어요':
+          allOffline?(filter||p.individual?'지금 방송 중이 아니에요':'현재 방송 중인 채널이 없어요'):
+          terminal?'채팅을 열 수 없어요':
+          connected.some(r=>r.history==='pending')?'최근 채팅을 확인하고 있어요':
+          connected.some(r=>r.history==='late')?'최근 채팅 응답이 늦어요. 새 채팅은 받고 있어요':
+          retry?'공개 채팅에 다시 연결하고 있어요':
+          pending?'공개 채팅에 연결 중이에요':
+          connected.length&&connected.every(r=>r.history==='empty')?'표시할 최근 채팅이 없어요':'새 채팅을 기다리고 있어요';
+        if(p.empty.textContent!==text)p.empty.textContent=text;
       }
     }
     new MutationObserver(()=>render(true)).observe(document.documentElement,{attributes:true,attributeFilter:['data-overlay-mode']});
@@ -314,58 +420,10 @@ button:hover,.bar>button{background:#2b2e33}button[aria-pressed=true]{background
       const badge=r.mine?'내 채널':r.name;
       if(m.badge.textContent!==badge)m.badge.textContent=badge;
     }
-    // A style cache lasts only for one synchronous source-read pass. A later
-    // mutation must re-check moderation, visibility, and nickname paint.
-    function computed(el,cache){
-      if(cache?.has(el))return cache.get(el);
-      const style=el.ownerDocument.defaultView?.getComputedStyle(el);
-      if(cache)cache.set(el,style);
-      return style;
-    }
-    function hidden(el,styles){
-      if(el.matches('[hidden],[aria-hidden="true"],[class*="_is_hidden_"],script,style,template'))return true;
-      const style=computed(el,styles);
-      if(!style)return true;
-      return style.display==='none'||style.visibility==='hidden'||style.visibility==='collapse'||style.opacity==='0'||style.contentVisibility==='hidden';
-    }
-    function visibleText(el, limit, emoji, styles){
-      if(hidden(el,styles))return {text:'',ink:null};
-      // Skip the entire hidden subtree, not just its outer element. A moderation replacement
-      // may retain old markup in the DOM; only the public, rendered version may be copied.
-      const tw=el.ownerDocument.createTreeWalker(el,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT,{
-        acceptNode(n){return n.nodeType===1&&hidden(n,styles)?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT;}
-      });
-      let text='',ink=null;
-      for(let n=tw.nextNode();n && text.length<limit;n=tw.nextNode()){
-        if(n.nodeType===3){text+=n.nodeValue;if(n.nodeValue.trim())ink=n.parentElement;}
-        else if(n.tagName==='IMG'&&emoji)text+=n.alt||'';
-        else if(n.tagName==='BR')text+='\n';
-      }
-      return {text:text.trim().slice(0,limit),ink};
-    }
     const defaultNicknameInk='rgb(237, 242, 244)';
     function opaqueInk(color){
       const channels=rgb(color);
       return channels&&nicknameAlpha(color)>0?cssRGB(channels):'';
-    }
-    function visibleNicknameInk(leaf,button,styles){
-      for(let el=leaf||button;el;el=el.parentElement){
-        const style=computed(el,styles);
-        const paint=style.webkitTextFillColor||style.color;
-        const ink=opaqueInk(paint);
-        if(ink)return ink;
-        // Subscriber names may be transparent with a gradient painted through
-        // the glyphs. Reuse only a solid stop, never remote images or CSS URLs.
-        if((style.backgroundClip||style.webkitBackgroundClip).includes('text')
-          &&/^(?:repeating-)?(?:linear|radial|conic)-gradient\(/i.test(style.backgroundImage)){
-          for(const stop of style.backgroundImage.match(/rgba?\([^)]*\)/gi)||[]){
-            const gradientInk=opaqueInk(stop);
-            if(gradientInk)return gradientInk;
-          }
-        }
-        if(el===button)break;
-      }
-      return defaultNicknameInk;
     }
     function setNickname(m,color){
       const ink=opaqueInk(color)||defaultNicknameInk;
@@ -498,7 +556,7 @@ button:hover,.bar>button{background:#2b2e33}button[aria-pressed=true]{background
         if(m.nick!==row.nick||m.text!==row.text||m.color!==row.color){
           m.nick=row.nick;m.text=row.text;m.color=row.color;m.dirty=true;
         }
-        if(room.pane)repaint.add(room.pane);
+        if(room.pane&&(m.restyle||m.dirty))repaint.add(room.pane);
       }
       if(v.reset)for(const id of messages.keys())retiring.add(id);
       for(const meta of changedPanes){
@@ -506,342 +564,46 @@ button:hover,.bar>button{background:#2b2e33}button[aria-pressed=true]{background
         if(Array.isArray(meta.ids)){
           for(const id of p.ids)retiring.add(id);
           // No duplicated history, browser sort, or retained-history scan.
+          if(p.ids.length!==meta.ids.length||p.ids.some((id,i)=>id!==meta.ids[i]))repaint.add(p);
           p.ids=meta.ids;dirty.set(p,meta.ids);
         }else if(meta.dropFront||Array.isArray(meta.append)){
           const drop=meta.dropFront||0, add=meta.append||[];
           if(!Number.isSafeInteger(drop)||drop<0||drop>p.ids.length||!Array.isArray(add)){requestView('',null,true);return;}
           for(let i=0;i<drop;i++)retiring.add(p.ids[i]);
           p.ids=p.ids.slice(drop).concat(add);dirty.set(p,add);
+          if(drop||add.length)repaint.add(p);
         }
-        p.hasOlder=!!meta.older;p.hasNewer=!!meta.newer;p.endId=meta.anchored?1:0;
-        p.firstUnread=meta.firstUnread||0;repaint.add(p);
+        const older=!!meta.older,newer=!!meta.newer,end=meta.anchored?1:0,unread=meta.firstUnread||0;
+        if(p.hasOlder!==older||p.hasNewer!==newer||p.endId!==end||unread||p.navigate)repaint.add(p);
+        p.hasOlder=older;p.hasNewer=newer;p.endId=end;p.firstUnread=unread;
       }
-      if(v.reset)for(const p of panes)if(!dirty.has(p)){p.ids=[];p.hasOlder=p.hasNewer=false;p.endId=0;repaint.add(p);}
+      if(v.reset)for(const p of panes)if(!dirty.has(p)&&(p.ids.length||p.hasOlder||p.hasNewer||p.endId)){
+        p.ids=[];p.hasOlder=p.hasNewer=false;p.endId=0;repaint.add(p);
+      }
       for(const ids of dirty.values())for(const id of ids){
         if(!messages.has(id)){requestView('',null,true);return;}
         retiring.delete(id);
       }
       for(const id of retiring)drop(id);
       newestRendered=Number(v.newest)||0;pendingCount=Number(v.pending)||0;
-      if(v.reset||repaint.size||oldCount!==pendingCount)schedulePaint(v.reset?panes:repaint);
+      if(repaint.size||oldCount!==pendingCount)schedulePaint(repaint);
     };
 
-    // A single element retains its id through verified in-place moderation edits.
-    // Looking the same does not make different original chat elements the same event.
-    const encoder=new TextEncoder(), maxBatch=64, maxBytes=48*1024;
-    // Snapshot DOM data synchronously. Send one bounded FIFO packet per task on overflow.
-    // Chunk storage releases consumed work without shifting/copying a growing backlog.
-    let first=null,last=null,scheduled=false,epoch=0,sendTimer=0;
-    const sendTasks=typeof MessageChannel==='function'?new MessageChannel():null;
-    if(sendTasks)sendTasks.port1.onmessage=e=>drainSend(e.data);
-    function resetSend(){
-      epoch++;first=last=null;scheduled=false;clearTimeout(sendTimer);sendTimer=0;
-    }
+    // Acknowledgments contain only Go IDs of rows actually displayed.
+    let paintAcks=[],paintAckPending=false,paintEpoch=0;
+    function resetSend(){paintEpoch++;paintAcks=[];paintAckPending=false;}
     function queue(event){
-      if(!last||last.items.length===maxBatch){
-        const c={items:[],pos:0,next:null};
-        if(last)last.next=c;else first=c;last=c;
-      }
-      last.items.push({event,room:rooms.get(event.channel)});
-      if(!scheduled){
-        scheduled=true;const token=epoch;queueMicrotask(()=>drainSend(token));
+      paintAcks.push(event);
+      if(!paintAckPending){
+        paintAckPending=true;const epoch=paintEpoch;queueMicrotask(()=>drainSend(epoch));
       }
     }
-    function drainSend(token){
-      if(token!==epoch)return;
-      if(!page){resetSend();return}
-      const head='{"page":'+JSON.stringify(page)+',"events":[';
-      let bytes=head.length+2,examined=0;const parts=[];
-      while(first&&examined<maxBatch){
-        const slot=first.items[first.pos],e=slot.event;
-        if(rooms.get(e.channel)===slot.room&&slot.room){
-          const json=slot.json??JSON.stringify(e),size=slot.bytes??(encoder.encode(json).byteLength+1);
-          if(parts.length&&bytes+size>maxBytes){slot.json=json;slot.bytes=size;break}
-          parts.push(json);bytes+=size;
-        }
-        first.items[first.pos++]=null;examined++;
-        if(first.pos===first.items.length){first=first.next;if(!first)last=null;}
-      }
-      if(parts.length)bridge.postMessage('collab-public:events:'+head+parts.join(',')+']}');
-      if(token!==epoch)return;
-      if(!first){scheduled=false;return}
-      if(sendTasks)sendTasks.port2.postMessage(token);
-      else sendTimer=setTimeout(()=>drainSend(token),0);
-    }
-    function withdraw(room,state){
-      if(state&&!state.removed){
-        state.removed=true;
-        queue({id:state.id,channel:room.id,remove:true});
-      }
-    }
-    // Read only explicitly dated public row metadata, never guess the date of a bare clock.
-    function messageTime(node){
-      const clock=node.querySelector(':scope > time[datetime],:scope > [class*="_time_"] time[datetime]');
-      for(const raw of [clock?.getAttribute('datetime'),node.getAttribute('data-timestamp'),node.getAttribute('data-message-time')]){
-        if(!raw)continue;
-        let ms;
-        if(/^\d{10}$/.test(raw))ms=Number(raw)*1000;
-        else if(/^\d{13}$/.test(raw))ms=Number(raw);
-        else if(/^\d{4}-\d\d-\d\dT.+(?:Z|[+-]\d\d:\d\d)$/i.test(raw))ms=Date.parse(raw);
-        if(Number.isSafeInteger(ms)&&ms>=946684800000&&ms<=Date.now()+60000)return ms;
-      }
-      // CHZZK's popout currently keeps the timestamp on the React component
-      // rendering this row. Only read its clock, never the backing chat list.
-      const key=Object.keys(node).find(k=>k.startsWith('__reactFiber$'));
-      let fiber=key&&node[key];
-      for(let depth=0;fiber&&depth<5;depth++,fiber=fiber.return){
-        const ms=fiber.memoizedProps?.chatMessage?.time;
-        if(Number.isSafeInteger(ms)&&ms>=1701388800000&&ms<=Date.now()+60000)return ms;
-      }
-      return 0;
-    }
-    // React may attach the clock without mutating the DOM. Retry the most recent
-    // undated rows once, together; later DOM updates can still supply the clock.
-    const missingClocks=new Map();
-    let clockRetry=0;
-    function retryClock(r,node,state){
-      if(missingClocks.size>=512)missingClocks.delete(missingClocks.keys().next().value);
-      missingClocks.set(node,{r,state});
-      if(clockRetry)return;
-      clockRetry=setTimeout(()=>{
-        clockRetry=0;
-        for(const [el,{r,state}] of missingClocks){
-          if(!state.sentAt&&!state.removed&&r.byNode.get(el)===state&&r.log?.contains(el)){
-            const time=messageTime(el);if(time)observeRow(r,el,false,time);
-          }
-        }
-        missingClocks.clear();
-      },1000);
-    }
-    // Replay only a small slice per frame. Live observer events still use the
-    // regular microtask bridge, so they do not wait behind snapshot extraction.
-    const replayNodes=new Map();
-    let replayFrame=0,replayTimer=0;
-    function drainReplay(){
-      const background=document.hidden,limit=background?4:16,until=performance.now()+(background?1:3);
-      const styles=new WeakMap();
-      for(let count=0;replayNodes.size&&count<limit&&(count===0||performance.now()<until);count++){
-        const [node,{room,log,time}]=replayNodes.entries().next().value;
-        replayNodes.delete(node);
-        if(rooms.get(room.id)===room&&room.log===log&&log.contains(node))observeRow(room,node,true,time,styles);
-      }
-      scheduleReplay();
-    }
-    function scheduleReplay(){
-      if(!replayNodes.size)return;
-      if(document.hidden){
-        // Rendering can pause, but parked source logs still virtualize older rows.
-        if(replayFrame){cancelAnimationFrame(replayFrame);replayFrame=0;}
-        if(!replayTimer)replayTimer=setTimeout(()=>{replayTimer=0;drainReplay()},100);
-      }else{
-        if(replayTimer){clearTimeout(replayTimer);replayTimer=0;}
-        if(!replayFrame)replayFrame=requestAnimationFrame(()=>{replayFrame=0;drainReplay()});
-      }
-    }
-    function queueReplay(room,node,time){
-      if(replayNodes.has(node))return;
-      replayNodes.set(node,{room,log:room.log,time});
-      scheduleReplay();
-    }
-    function dropReplay(log){
-      for(const [node,entry] of replayNodes)if(entry.log===log)replayNodes.delete(node);
-    }
-    function observeRow(r,node,history=false,snapshotTime,styles){
-      let state=r.byNode.get(node);
-      if(!r.log?.contains(node)){
-        if(state&&hidden(node,styles))withdraw(r,state);
-        return; // ordinary eviction/virtualization is not affirmative moderation.
-      }
-      for(let e=node;e;e=e.parentElement){
-        if(hidden(e,styles)){withdraw(r,state);return;}
-        if(e===r.log)break;
-      }
-      const name=node.querySelector(':scope > button[class*="_nickname_"]'), body=node.querySelector(':scope > span[class*="_text_"]');
-      if(!name||!body){withdraw(r,state);return;}
-      const nickname=visibleText(name,100,false,styles),nick=nickname.text,text=visibleText(body,2000,true,styles).text;
-      if(!nick||!text){withdraw(r,state);return;}
-      const color=visibleNicknameInk(nickname.ink,name,styles);
-      if(!state){
-        if(r.seen.has(node))return;
-        r.seen.add(node);
-        const sentAt=snapshotTime??messageTime(node);
-        const historical=history||Boolean(sentAt&&sentAt<r.connectedAt);
-        const afterId=historical&&!sentAt?r.historyAnchor:undefined;
-        state={id:++nextEventId,sentAt,afterId,history:historical};
-        if(historical&&sentAt)r.historyAnchor=state.id;
-        r.byNode.set(node,state);
-        if(!sentAt)retryClock(r,node,state);
-      }else if(!state.removed&&!state.sentAt){
-        state.sentAt=snapshotTime||messageTime(node);
-      }
-      if(state.removed)return;
-      const prev=state.lastSent;
-      if(prev&&prev.nick===nick&&prev.text===text&&prev.color===color&&prev.sentAt===state.sentAt&&prev.held===paused)return;
-      const event={id:state.id,channel:r.id,nick,text,color,held:paused,history:state.history,sentAt:state.sentAt,afterId:state.afterId};
-      state.lastSent=event;queue(event);
-    }
-    // One observer across same-origin chat documents preserves mutation-delivery
-    // order globally, including A/B/A in one browser task. No text-based dedup.
-    const observeOptions={childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['class','hidden','aria-hidden','style','datetime','data-timestamp','data-message-time']};
-    function consume(records){
-      if(!records.length)return;
-      const changed=new Map(), initialCounts=new Map();
-      const now=Date.now();
-      function note(e,scan){
-        if(e?.nodeType!==1)return;
-        const row=e.closest(selector);
-        const add=node=>{
-          const log=node.closest('[role="log"]');
-          const room=log&&logs.get(log);
-          if(!room||room.log!==log||changed.has(node))return;
-          changed.set(node,room);
-          if(room.awaitingInitial)initialCounts.set(room,(initialCounts.get(room)||0)+1);
-        };
-        if(row)add(row);
-        else if(scan)for(const child of e.querySelectorAll(selector))add(child);
-      }
-      for(const record of records){
-        const el=record.target.nodeType===1?record.target:record.target.parentElement;
-        note(el,record.type==='attributes');
-        for(const added of record.addedNodes)note(added,true);
-      }
-      // An empty log can mount first and receive its snapshot in a later
-      // mutation. Undated history must not get a newer clock than live rows
-      // from a channel already connected. Keep global observer order intact.
-      const styles=new WeakMap();
-      for(const [node,room] of changed){
-        if(replayNodes.has(node))continue;
-        const bulk=(initialCounts.get(room)||0)>1&&now-room.connectedAt<=connectionWindow;
-        const readingHistory=bulk||Boolean(room.historyStyle);
-        const time=readingHistory?messageTime(node):undefined;
-        if(!room.byNode.has(node)&&readingHistory&&((bulk&&!time)||(time&&time<room.connectedAt))){
-          queueReplay(room,node,time||undefined);
-        }else{
-          observeRow(room,node,false,time,styles);
-        }
-      }
-      for(const room of initialCounts.keys()){
-        room.awaitingInitial=false;
-        expandLog(room);
-      }
-    }
-    const chatObserver=new MutationObserver(consume);
-    function rebind(){
-      consume(chatObserver.takeRecords());chatObserver.disconnect();
-      for(const r of rooms.values())if(r.log)chatObserver.observe(r.log,observeOptions);
-    }
-    function currentDocument(r) {
-      if(!r.frame)return r.id===topChannel?document:null;
-      try{
-        const f=r.frame.contentWindow, loc=f.location;
-        if(loc.origin===official && channelPath.exec(loc.pathname)?.[1].toLowerCase()===r.id)return f.document;
-      }catch{} // An unavailable origin/login redirect is never read or bypassed.
-      return null;
-    }
-    // A chat log can mount after load or be replaced while the client connects.
-    // Observe its document so the next polling tick is not the first chance to
-    // read it. The shared row observer still owns message ordering and edits.
-    function watchLog(r,d){
-      if(r.watched===d)return;
-      r.logWatch?.disconnect();
-      r.watched=d;
-      if(!d)return;
-      r.logWatch??=new MutationObserver(records=>{
-        if(r.log?.isConnected&&r.log.getAttribute('role')==='log')return;
-        if(rooms.get(r.id)===r&&(r.log||records.some(record=>record.type==='attributes'||record.addedNodes.length))){
-          attach(r);planRooms();
-        }
-      });
-      r.logWatch.observe(d,{childList:true,subtree:true,attributes:true,attributeFilter:['role']});
-    }
-    // The public log virtualizes rows to its viewport. Expand only the
-    // parked source, never the reader or the user's active input window.
-    const expansionQueue=new Map();let expanding=null,expansionQueued=false;
-    function pumpExpansion(){
-      if(expanding||expansionQueued||!expansionQueue.size||document.hidden)return;
-      expansionQueued=true;
-      queueMicrotask(()=>{
-        expansionQueued=false;if(expanding||document.hidden)return;
-        for(const [r,log] of expansionQueue){
-          expansionQueue.delete(r);
-          if(selected===r.id||rooms.get(r.id)!==r||r.log!==log||!log.isConnected)continue;
-          expanding=r;
-          const doc=log.ownerDocument,style=r.historyStyle=doc.createElement('style');
-          style.textContent='[data-dock-history]{height:32768px!important;min-height:32768px!important}';
-          doc.head.append(style);log.setAttribute('data-dock-history','');
-          r.restoreTimer=setTimeout(()=>restoreLog(r),1500);break;
-        }
-      });
-    }
-    function restoreLog(r){
-      expansionQueue.delete(r);clearTimeout(r.restoreTimer);
-      r.historyStyle?.remove();r.historyStyle=null;
-      r.log?.removeAttribute('data-dock-history');
-      if(expanding===r){expanding=null;pumpExpansion();}
-    }
-    function expandLog(r){
-      if(!r.log||selected===r.id||expanding===r)return;
-      expansionQueue.set(r,r.log);pumpExpansion();
-    }
-    function attach(r){
-      if(r.source!=='browser'){retryRooms.delete(r);return;}
-      const d=currentDocument(r);
-      watchLog(r,d);
-      const log=d?.querySelector('[role="log"]')||null;
-      const previous=r.log;
-      if(log)retryRooms.delete(r);else retryRooms.add(r);
-      if(log===r.log)return;
-      restoreLog(r);
-      if(r.log){consume(chatObserver.takeRecords());dropReplay(r.log);logs.delete(r.log);}
-      r.log=log;
-      if(log){
-        logs.set(log,r);
-        r.connectedAt=Date.now();r.historyAnchor=undefined;
-        // Snapshot the same public rows the viewer can see, in their DOM order.
-        const initial=log.querySelectorAll(selector);
-        r.awaitingInitial=initial.length===0;
-        if(initial.length)expandLog(r);
-        // Keep every valid timestamp even when adjacent rows lack one or arrive out of order.
-        for(const node of initial)queueReplay(r,node);
-      }
-      if(log&&!previous)chatObserver.observe(log,observeOptions);else rebind();
-      if(!board.hidden&&r.pane)updateEmpty([r.pane]);
-    }
-    const launchRooms=new Set(),retryRooms=new Set(),loadingRooms=new Set();
-    let roomTimer=0;
-    function purgeLoads(now){for(const r of loadingRooms)if(r.loadingUntil<=now)loadingRooms.delete(r)}
-    function planRooms(){
-      clearTimeout(roomTimer);roomTimer=0;if(document.hidden)return;
-      const now=performance.now();let due=Infinity;
-      if(launchRooms.size){
-        purgeLoads(now);let gate=now;
-        if(loadingRooms.size>=3)gate=Math.min(...Array.from(loadingRooms,r=>r.loadingUntil));
-        due=Math.max(nextLaunch,gate);
-      }
-      for(const r of retryRooms)due=Math.min(due,r.checkAt||0);
-      if(Number.isFinite(due))roomTimer=setTimeout(pumpRooms,Math.max(0,Math.ceil(due-now)));
-    }
-    function pumpRooms(){
-      clearTimeout(roomTimer);roomTimer=0;if(document.hidden)return;
-      const now=performance.now();purgeLoads(now);
-      if(launchRooms.size&&now>=nextLaunch&&loadingRooms.size<3){
-        const target=rooms.get(selected),r=launchRooms.has(target)?target:launchRooms.values().next().value;
-        launchRooms.delete(r);loadingRooms.add(r);if(r.source==='browser')retryRooms.add(r);
-        nextLaunch=now+launchInterval;r.loadingUntil=now+connectionWindow;
-        const frame=r.frame=make('iframe','parked');frame.inert=true;frame.referrerPolicy='no-referrer';frame.title=r.name+' 채팅';
-        frame.onload=()=>{
-          if(rooms.get(r.id)!==r)return;
-          loadingRooms.delete(r);r.checkDelay=500;r.checkAt=0;attach(r);planRooms();
-        };
-        frame.src='/live/'+r.id+'/chat';frames.append(frame);
-        if(selected===r.id){frame.classList.remove('parked');frame.inert=false;frame.setAttribute('aria-hidden','false')}
-      }
-      for(const r of retryRooms){
-        if(r.checkAt>now)continue;
-        attach(r);r.checkDelay=r.log?500:Math.min(30000,(r.checkDelay||250)*2);r.checkAt=now+r.checkDelay;
-      }
-      // Once all logs are attached there is no timer; document observers and onload wake us.
-      planRooms();
+    function drainSend(epoch){
+      if(epoch!==paintEpoch)return;
+      const events=paintAcks.splice(0,64).filter(e=>rooms.has(e.channel));
+      if(page&&events.length)bridge.postMessage('collab-public:paint:'+JSON.stringify({page,events}));
+      if(paintAcks.length)setTimeout(()=>drainSend(epoch),0);
+      else paintAckPending=false;
     }
     function sync(data){
       if(typeof data.page!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(data.page))return;
@@ -849,8 +611,8 @@ button:hover,.bar>button{background:#2b2e33}button[aria-pressed=true]{background
       page=data.page;configured=true;
       const saved=['A','B','C'].includes(data.layout)?data.layout:'A';
       if(saved===pendingLayout){pendingLayout='';clearTimeout(saveTimer);note.textContent=''}
-      if(!pendingLayout&&layout!==saved){layout=saved;filter=''}
-      if(newPage){nextEventId=0;newestRendered=0;viewKey='';viewRev=viewSeq=0;}
+      if(!pendingLayout&&layout!==saved){layout=saved;filter='';channelPage=0}
+      if(newPage){newestRendered=0;viewKey='';viewRev=viewSeq=0;}
       const wanted=new Set(), next=(data.enabled && Array.isArray(data.channels)?data.channels:[]).slice(0,maxRooms);
       const nextOwn=next.find(c=>c?.mine && /^[a-f0-9]{32}$/.test(c.id))?.id||'';
       glow=data.glow===true;if(!glow)stopEffects();
@@ -860,65 +622,46 @@ button:hover,.bar>button{background:#2b2e33}button[aria-pressed=true]{background
       const prevAlpha=boxAlpha;boxAlpha=alpha(data.box,18);
       panel.style.setProperty('--box',String(boxAlpha));panel.style.setProperty('--whole',String(alpha(data.whole,100)));
       if(newPage||ownId!==nextOwn){
-        ownId=nextOwn;selected='';filter='';paused=false;chatObserver.takeRecords();resetSend();
-        clearFeed();replayNodes.clear();
-        for(const r of rooms.values()){
-          restoreLog(r);watchLog(r,null);r.checkAt=0;
-          r.source='pending';launchRooms.delete(r);retryRooms.delete(r);loadingRooms.delete(r);
-          if(r.frame){r.frame.onload=null;r.frame.remove();r.frame=null;}
-          r.byNode=new WeakMap();r.seen=new WeakSet();
-          if(r.log){logs.delete(r.log);r.log=null;} // Reattach only after matching the new room list.
-        }
+        ownId=nextOwn;filter='';channelPage=0;structure=paneMode='';paused=false;resetSend();clearFeed();
+        for(const r of rooms.values()){r.source='pending';r.history=''}
       }
       roomAt=[];
       for(const [i,c] of (nextOwn?next:[]).entries()){
         if(!c || !/^[a-f0-9]{32}$/.test(c.id)||wanted.has(c.id))continue;wanted.add(c.id);
         let r=rooms.get(c.id);
         if(!r){
-          r={id:c.id,frame:null,log:null,source:'pending',byNode:new WeakMap(),seen:new WeakSet()};
-          rooms.set(c.id,r);structure='';
+          r={id:c.id,source:'pending'};
+          rooms.set(c.id,r);
         }
         roomAt[i]=r;
-        if(r.source==='browser')queueBrowser(r);
         const custom=/^#[a-f0-9]{6}$/i.test(c.color), nextTint=custom?c.color:colors[i%colors.length], nextName=String(c.name||'채널').slice(0,60), mine=!!c.mine;
         const restyle=r.tint!==nextTint||r.name!==nextName||r.mine!==mine||r.custom!==custom||prevAlpha!==boxAlpha;
         r.mine=mine;r.name=nextName;r.tint=nextTint;r.custom=custom;
         r.box=mix(dark,rgb(nextTint),custom ? .78 : .28);r.surface=mix(base,r.box,boxAlpha);
-        r.order=i;if(r.frame)r.frame.title=r.name+' 채팅';
+        r.order=i;
         if(restyle&&r.pane)for(const id of r.pane.painted){
           const m=messages.get(id);if(m?.room!==r||!m.out)continue;
           if(board.hidden||document.hidden)m.restyle=true;else styleRow(m);
         }
       }
-      let needsRebind=newPage;
       if(rooms.size>wanted.size)discardRoomsExcept(wanted);
-      for(const [id,r] of rooms)if(!wanted.has(id)){
-        structure='';restoreLog(r);
-        if(r.log){dropReplay(r.log);logs.delete(r.log);r.log=null;needsRebind=true;}
-        watchLog(r,null);launchRooms.delete(r);retryRooms.delete(r);loadingRooms.delete(r);
-        if(r.frame){r.frame.onload=null;r.frame.remove();}rooms.delete(id);
-      }
-      if(needsRebind)rebind();
-      if(!rooms.has(selected))selected='';
-      pumpRooms();render();
+      for(const id of rooms.keys())if(!wanted.has(id))rooms.delete(id);
+      render();
     }
-    function queueBrowser(r){
-      if(!r.frame&&r.id!==topChannel)launchRooms.add(r);
-      else if(!r.log?.isConnected)retryRooms.add(r);
-    }
-    window.__dockCollabSource=(token,id,browser)=>{
-      const r=rooms.get(id);
-      if(token!==page||!r)return;
-      r.source=browser?'browser':'ready';
-      if(browser)queueBrowser(r);
-      pumpRooms();render();
+    window.__dockCollabSource=(token,id,_browser,offline,retrying,unavailable,history)=>{
+      const r=rooms.get(id);if(token!==page||!r)return;
+      r.source=offline?'offline':retrying?'retrying':unavailable?'unavailable':'ready';
+      if(r.source!=='ready')r.history='';
+      else if(history==='pending'||history==='late'||history==='empty'||history==='loaded')r.history=history;
+      refreshChannelButton(r);refreshCount();
+      if(r.pane)updateEmpty([r.pane]);
     };
     window.__dockPublicCollab=sync;
     // A missing reply is not a verified settings/account change.
     const tick=()=>{if(!document.hidden)bridge.postMessage(pendingLayout?'collab-public:layout:'+pendingLayout:'collab-public:sync');};
     setInterval(tick,2600);document.addEventListener('visibilitychange',()=>{
-      if(document.hidden){requestView();stopDisplay();scheduleReplay();clearTimeout(roomTimer);roomTimer=0;return;}
-      tick();pumpRooms();render(true);scheduleReplay();pumpExpansion();
+      if(document.hidden){requestView();stopDisplay();return;}
+      tick();render(true);
     });tick();
   }
   if(value)window.__dockPublicCollab(value);

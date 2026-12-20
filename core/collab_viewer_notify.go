@@ -35,7 +35,7 @@ func (d *collabViewerNotifyDrain) drain(updates <-chan collabViewerUpdate, apply
 				return false
 			}
 		}
-		final := update.browser || len(update.rows) <= collabMaxBatch
+		final := update.unavailable || len(update.rows) <= collabMaxBatch
 		if final {
 			d.remainder = collabViewerUpdate{}
 		} else {

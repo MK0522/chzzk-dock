@@ -270,6 +270,8 @@ func (n *collabRank) firstPending() *collabRank {
 }
 
 func (v *collabView) rebuild(b *publicCollabBuffer, roster []string, layout, filter string) {
+	oldPanes, oldGroups := v.panes, v.groups
+	keepAnchors := v.layout == layout && v.filter == filter
 	v.roster, v.layout, v.filter = roster, layout, filter
 	v.groups = make(map[string]int, len(roster))
 	n := 1
@@ -300,6 +302,21 @@ func (v *collabView) rebuild(b *publicCollabBuffer, roster []string, layout, fil
 		}
 	}
 	v.panes = make([]collabViewPane, max(1, n))
+	if keepAnchors {
+		// Only anchors carry across a roster update; rows are projected from the
+		// new membership. Split panes follow channel IDs, not slot numbers.
+		if layout == "C" {
+			for id, dst := range v.groups {
+				if src, exists := oldGroups[id]; exists {
+					v.panes[dst].anchor, v.panes[dst].retiredEnd = oldPanes[src].anchor, oldPanes[src].retiredEnd
+				}
+			}
+		} else {
+			for i := range min(len(v.panes), len(oldPanes)) {
+				v.panes[i].anchor, v.panes[i].retiredEnd = oldPanes[i].anchor, oldPanes[i].retiredEnd
+			}
+		}
+	}
 	v.limit = max(2, min(200, 400/len(v.panes)))
 	v.nodes = make(map[uint64]*collabRank)
 	// b.all is sorted already. Build each pane's Cartesian tree along its

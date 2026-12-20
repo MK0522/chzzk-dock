@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -32,21 +33,31 @@ type viewerTap struct {
 	key      viewerHubKey
 	wake     chan struct{}
 	detached chan struct{}
+	chosen   bool
 	source   *viewerUpstream
 	cursor   uint64
 	initial  []publicCollabRow
 	started  bool
+	offline  bool
+	retrying bool
+	history  viewerHistoryState
 }
 type viewerUpstream struct {
-	id       uint64
-	terminal string
-	ctx      context.Context
-	cancel   context.CancelFunc
-	done     chan struct{}
-	ready    bool
-	seq      uint64
-	recent   []publicCollabRow // cyclic, capped at the per-channel retention limit
-	taps     map[*viewerTap]bool
+	id          uint64
+	terminal    string
+	attempted   bool
+	choiceHolds int
+	choiceWake  chan struct{}
+	ctx         context.Context
+	cancel      context.CancelFunc
+	done        chan struct{}
+	ready       bool
+	offline     bool
+	retrying    bool
+	history     viewerHistoryState
+	seq         uint64
+	recent      []publicCollabRow // cyclic, capped at the per-channel retention limit
+	taps        map[*viewerTap]bool
 }
 
 func (s *viewerUpstream) remember(rows []publicCollabRow) {
@@ -89,21 +100,36 @@ func (s *viewerUpstream) snapshot() []publicCollabRow {
 }
 
 type CollabViewerHub struct {
-	mu      sync.Mutex
-	scope   CollabViewerScope
-	view    PublicCollabView // channels are immutable snapshots from the parent
-	allowed map[string]bool
-	rooms   map[viewerHubKey]*viewerUpstream
-	slots   chan struct{}
-	next    time.Time
-	spacing time.Duration
-	serial  uint64
-	backoff []time.Duration
-	stream  func(context.Context, string, func([]publicCollabRow)) error
+	mu                sync.Mutex
+	scope             CollabViewerScope
+	view              PublicCollabView // channels are immutable snapshots from the parent
+	allowed           map[string]bool
+	rooms             map[viewerHubKey]*viewerUpstream
+	slots             chan struct{}
+	choices           map[*viewerUpstream]*viewerChoice
+	choiceQueue       []*viewerChoice
+	fastBusy          bool
+	serial            uint64
+	warm              map[uint64]*viewerWarmOpening
+	backoff           []time.Duration
+	rateLimitedUntil  atomic.Int64
+	offlineDelay      func(string, bool) time.Duration
+	stream            func(context.Context, string, func([]publicCollabRow)) error // mock hook
+	streamWithHistory func(context.Context, string, func(viewerStreamUpdate)) error
 }
 
+const collabViewerConnectLimit = 10
+
 func NewCollabViewerHub() *CollabViewerHub {
-	return &CollabViewerHub{rooms: make(map[viewerHubKey]*viewerUpstream), slots: make(chan struct{}, 3), spacing: 500 * time.Millisecond, backoff: []time.Duration{time.Second, 2 * time.Second, 4 * time.Second}, stream: newPublicViewerChat().stream}
+	return NewCollabViewerHubWithPublicLookup(nil)
+}
+
+// NewCollabViewerHubWithPublicLookup optionally reuses the parent application's
+// existing anonymous public room lookup. The guest token/socket stay separate.
+func NewCollabViewerHubWithPublicLookup(lookup func(context.Context, string, bool) (int, []byte, error)) *CollabViewerHub {
+	viewer := newPublicViewerChat()
+	viewer.roomLookup = lookup
+	return &CollabViewerHub{rooms: make(map[viewerHubKey]*viewerUpstream), slots: make(chan struct{}, collabViewerConnectLimit), backoff: []time.Duration{time.Second, 2 * time.Second, 4 * time.Second}, streamWithHistory: viewer.streamWithHistory, offlineDelay: viewerOfflineDelay}
 }
 
 // SetRoster is called only from trusted parent state. Ignore older refreshes.
@@ -126,18 +152,32 @@ func (h *CollabViewerHub) SetRoster(scope CollabViewerScope, view PublicCollabVi
 		}
 	}
 	h.scope, h.allowed = scope, allowed
+	for id, opening := range h.warm {
+		for channel := range opening.taps {
+			if opening.scope != scope || !allowed[channel] {
+				h.dropWarmTap(id, opening, channel)
+			}
+		}
+	}
 	for key, s := range h.rooms {
 		if key.CollabViewerScope != scope || !allowed[key.channel] {
 			for t := range s.taps {
 				h.detach(s, t)
 			}
 			s.cancel()
+			h.finishChoice(s)
 		}
 	}
 }
 func (h *CollabViewerHub) detach(s *viewerUpstream, t *viewerTap) {
 	if s.taps[t] {
 		delete(s.taps, t)
+		if t.chosen {
+			s.choiceHolds--
+			if s.choiceHolds == 0 && s.terminal != "" && h.rooms[t.key] == s {
+				delete(h.rooms, t.key)
+			}
+		}
 		close(t.detached)
 	}
 	if len(s.taps) == 0 {
@@ -148,6 +188,10 @@ func (h *CollabViewerHub) subscribe(ctx context.Context, key viewerHubKey) (*vie
 	return h.resume(ctx, key, viewerCursor{})
 }
 func (h *CollabViewerHub) resume(ctx context.Context, key viewerHubKey, cursor viewerCursor) (*viewerTap, func(), bool) {
+	return h.resumeWindow(ctx, key, cursor, 0)
+}
+
+func (h *CollabViewerHub) resumeWindow(ctx context.Context, key viewerHubKey, cursor viewerCursor, openingID uint64) (*viewerTap, func(), bool) {
 	for {
 		h.mu.Lock()
 		if key.CollabViewerScope != h.scope || !h.allowed[key.channel] || ctx.Err() != nil {
@@ -155,7 +199,15 @@ func (h *CollabViewerHub) resume(ctx context.Context, key viewerHubKey, cursor v
 			return nil, nil, false
 		}
 		s := h.rooms[key]
-		if s != nil && s.ctx.Err() != nil {
+		opening := h.warm[openingID]
+		var held *viewerTap
+		if opening != nil && opening.scope == key.CollabViewerScope {
+			held = opening.taps[key.channel]
+		}
+		if s == nil && held != nil && held.source.terminal != "" {
+			// A definitive result during startup must not trigger a second request.
+			s = held.source
+		} else if s != nil && s.ctx.Err() != nil && (s.terminal == "" || s.choiceHolds == 0) {
 			done := s.done
 			h.mu.Unlock()
 			select {
@@ -166,37 +218,49 @@ func (h *CollabViewerHub) resume(ctx context.Context, key viewerHubKey, cursor v
 			}
 		}
 		if s == nil {
-			c, cancel := context.WithCancel(context.Background())
-			h.serial++
-			s = &viewerUpstream{id: h.serial, ctx: c, cancel: cancel, done: make(chan struct{}), taps: make(map[*viewerTap]bool)}
-			h.rooms[key] = s
-			go h.run(key, s)
+			s = h.startUpstream(key)
 		}
 		t := &viewerTap{key: key, source: s, cursor: s.seq, wake: make(chan struct{}, 1), detached: make(chan struct{})}
 		if cursor.Run == s.id && cursor.Seq <= s.seq {
 			t.cursor = cursor.Seq
-			t.started = true
 		} else if s.ready {
 			t.initial = s.snapshot()
 		}
 		s.taps[t] = true
+		if held != nil {
+			h.dropWarmTap(openingID, opening, key.channel)
+		}
 		h.mu.Unlock()
 		return t, func() { h.mu.Lock(); defer h.mu.Unlock(); h.detach(s, t) }, true
 	}
 }
+
+// Caller holds h.mu. All actual and provisional subscribers use the same upstream.
+func (h *CollabViewerHub) startUpstream(key viewerHubKey) *viewerUpstream {
+	ctx, cancel := context.WithCancel(context.Background())
+	h.serial++
+	s := &viewerUpstream{id: h.serial, ctx: ctx, cancel: cancel, done: make(chan struct{}), taps: make(map[*viewerTap]bool), choiceWake: make(chan struct{}, 1)}
+	h.rooms[key] = s
+	go h.run(key, s)
+	return s
+}
+
 func (h *CollabViewerHub) run(key viewerHubKey, s *viewerUpstream) {
 	terminal := h.receive(key, s)
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	s.terminal = terminal
-	if terminal == viewerFallbackHard {
+	if terminal == viewerTerminalRestricted {
 		s.recent = nil
 		for t := range s.taps {
 			t.initial = nil
 		}
 	}
 	s.cancel()
-	delete(h.rooms, key)
+	h.finishChoice(s)
+	if h.rooms[key] == s && (terminal == "" || s.choiceHolds == 0) {
+		delete(h.rooms, key)
+	}
 	close(s.done)
 }
 
@@ -214,16 +278,17 @@ func (h *CollabViewerHub) nextPacket(ctx context.Context, t *viewerTap) (viewerW
 			h.mu.Unlock()
 			return viewerWirePacket{Detached: true}, true
 		}
-		if s.terminal == viewerFallbackHard {
+		if s.terminal == viewerTerminalRestricted {
 			h.mu.Unlock()
-			return viewerWirePacket{Terminal: viewerFallbackHard}, true
+			return viewerWirePacket{Terminal: viewerTerminalRestricted}, true
 		}
 		if t.initial != nil {
 			rows := t.initial
 			t.initial = nil
 			t.started = true
+			t.offline, t.retrying, t.history = s.offline, s.retrying, s.history
 			h.mu.Unlock()
-			return viewerWirePacket{Rows: rows}, true
+			return viewerWirePacket{Rows: rows, Offline: t.offline, Retrying: t.retrying, History: t.history}, true
 		}
 		if t.cursor < s.seq {
 			t.cursor = max(t.cursor, s.seq-uint64(len(s.recent)))
@@ -234,13 +299,22 @@ func (h *CollabViewerHub) nextPacket(ctx context.Context, t *viewerTap) (viewerW
 				t.cursor++
 			}
 			t.started = true
+			t.offline, t.retrying, t.history = s.offline, s.retrying, s.history
 			h.mu.Unlock()
-			return viewerWirePacket{Rows: rows}, true
+			return viewerWirePacket{Rows: rows, Offline: t.offline, Retrying: t.retrying, History: t.history}, true
 		}
-		if !t.started && s.ready {
-			t.started = true
+		if t.offline != s.offline || t.retrying != s.retrying || t.history != s.history {
+			t.offline, t.retrying, t.history = s.offline, s.retrying, s.history
+			if !t.offline && !t.retrying {
+				t.started = true
+			}
 			h.mu.Unlock()
-			return viewerWirePacket{}, true
+			return viewerWirePacket{Offline: t.offline, Retrying: t.retrying, History: t.history}, true
+		}
+		if !t.started && s.ready && !s.offline && !s.retrying {
+			t.started, t.history = true, s.history
+			h.mu.Unlock()
+			return viewerWirePacket{History: t.history}, true
 		}
 		ended := s.ctx.Err() != nil
 		terminal := s.terminal
@@ -258,24 +332,28 @@ func (h *CollabViewerHub) nextPacket(ctx context.Context, t *viewerTap) (viewerW
 	}
 }
 
-// An explicit control packet prevents revoked/stale subscriptions from turning
-// into browser fallback. Only an explicit upstream terminal permits browser fallback.
+// A revoked/stale subscription detaches; an upstream terminal describes only
+// this direct transport. A browser is never a replacement transport.
 type viewerCursor struct {
 	Run uint64 `json:"run,omitempty"`
 	Seq uint64 `json:"seq,omitempty"`
 }
 type viewerWirePacket struct {
 	viewerCursor
-	Terminal string            `json:"terminal,omitempty"`
-	Authors  []string          `json:"authors,omitempty"` // optional source identities, internal loopback only
-	Rows     []publicCollabRow `json:"rows,omitempty"`
-	Detached bool              `json:"detached,omitempty"`
+	Terminal string             `json:"terminal,omitempty"`
+	Authors  []string           `json:"authors,omitempty"` // optional source identities, internal loopback only
+	Rows     []publicCollabRow  `json:"rows,omitempty"`
+	Detached bool               `json:"detached,omitempty"`
+	Offline  bool               `json:"offline,omitempty"`
+	Retrying bool               `json:"retrying,omitempty"`
+	History  viewerHistoryState `json:"history,omitempty"`
 }
 
 func (h *CollabViewerHub) ServeWindow(w http.ResponseWriter, r *http.Request, scope CollabViewerScope, channel string) {
 	run, _ := strconv.ParseUint(r.URL.Query().Get("run"), 10, 64)
 	seq, _ := strconv.ParseUint(r.URL.Query().Get("seq"), 10, 64)
-	tap, leave, ok := h.resume(r.Context(), viewerHubKey{scope, channel}, viewerCursor{run, seq})
+	opening, _ := strconv.ParseUint(r.Header.Get(CollabViewerOpenHeader), 10, 64)
+	tap, leave, ok := h.resumeWindow(r.Context(), viewerHubKey{scope, channel}, viewerCursor{run, seq}, opening)
 	if !ok {
 		http.Error(w, "subscription changed", http.StatusConflict)
 		return

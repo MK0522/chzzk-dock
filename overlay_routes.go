@@ -203,6 +203,9 @@ func handleOverlayLayers(w http.ResponseWriter, r *http.Request) {
 }
 
 func changeOverlayVisibility(layer core.OverlayLayer, show bool, channel string) error {
+	if show && layer.ID == "collab-chat" && layer.URL == "" && core.CollabTimingEnabled() {
+		core.LogCollabTiming("app", core.NextCollabTimingID(), "overlay_enable", "mark", "ok", 0, 0)
+	}
 	if show && layer.IsAdHud() {
 		core.CloseAdHudPreview()
 		globalAdMonitor.ClearPendingPreview()
@@ -222,13 +225,20 @@ func changeOverlayVisibility(layer core.OverlayLayer, show bool, channel string)
 		if warmChat {
 			core.DiscardParkedOverlayLayer(layer.ID)
 		}
-		if err := startToolWebview("--chat-overlay", channel, layer.ID); err != nil {
+		warmOwner := ""
+		if layer.ID == "collab-chat" && layer.URL == "" {
+			warmOwner = channel
+		}
+		if err := startToolWebviewWithCollabWarm("--chat-overlay", channel, warmOwner, layer.ID); err != nil {
 			if rollback := core.SetOverlayLayerEnabled(layer.ID, false, ""); rollback != nil {
 				core.LogWarn("[Overlay] 실행 실패 후 활성화 되돌림 실패: %v", rollback)
 			}
 			return err
 		}
 	} else if !warmChat || !core.SetWarmChatOverlayVisible(false) {
+		if layer.ID == "collab-chat" {
+			cancelCollabOverlayWarm()
+		}
 		core.CloseOverlayLayer(layer.ID)
 	}
 	globalAdMonitor.NotifyConfigChanged()

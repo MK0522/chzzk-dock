@@ -49,6 +49,7 @@ type CollabRoster struct {
 	Own        *CollabChannel  `json:"own"`
 	Party      []CollabChannel `json:"party"`
 	PartyKnown bool            `json:"partyKnown"`
+	Notice     uint64          `json:"-"`
 }
 
 const CollabMaxPartyMembers = collabMaxChannels // CHZZK counts the host and all guests.
@@ -78,6 +79,7 @@ type publicCollabPane struct {
 	Color string `json:"color,omitempty"`
 }
 type PublicCollabView struct {
+	RosterNotice      uint64             `json:"-"`
 	AccountGeneration uint64             `json:"accountGeneration,omitempty"`
 	Enabled           bool               `json:"enabled"`
 	Box               int                `json:"box"`

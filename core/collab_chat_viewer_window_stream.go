@@ -13,7 +13,10 @@ import (
 
 const CollabViewerTokenEnv = "CHZZK_DOCK_COLLAB_VIEWER_CAP"
 const CollabViewerTokenHeader = "X-Dock-Viewer-Cap"
+const CollabViewerOpenEnv = "CHZZK_DOCK_COLLAB_VIEWER_OPEN"
+const CollabViewerOpenHeader = "X-Dock-Viewer-Open"
 const CollabViewerStreamPath = "/collab-chat/viewer-stream"
+const CollabViewerSelectionPath = "/collab-chat/viewer-selection"
 
 var viewerChildToken = func() string {
 	capability := os.Getenv(CollabViewerTokenEnv)
@@ -23,10 +26,17 @@ var viewerChildToken = func() string {
 	}
 	return capability
 }()
+var viewerChildOpening = func() string {
+	opening := os.Getenv(CollabViewerOpenEnv)
+	if opening != "" {
+		_ = os.Unsetenv(CollabViewerOpenEnv)
+	}
+	return opening
+}()
 var viewerWindowHTTP = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 var errViewerSubscriptionExpired = errors.New("viewer subscription expired")
 
-var errViewerRetriesExhausted = errors.New("viewer retry budget exhausted")
+var errViewerTerminalUnavailable = errors.New("viewer direct stream unavailable")
 
 type viewerLocalResume struct {
 	cursor  viewerCursor
@@ -56,7 +66,7 @@ func (c *viewerLocalResume) apply(frame viewerWirePacket, emit func([]publicColl
 	c.cursor = frame.viewerCursor
 	emit(rows)
 }
-func streamParentViewer(ctx context.Context, scope CollabViewerScope, channel string, emit func([]publicCollabRow)) error {
+func streamParentViewer(ctx context.Context, scope CollabViewerScope, channel string, emit func([]publicCollabRow, bool, bool, viewerHistoryState)) error {
 	port, err := strconv.Atoi(os.Getenv("CHZZK_DOCK_PORT"))
 	if err != nil || !ValidDockPort(port) || viewerChildToken == "" {
 		return errViewerSubscriptionExpired
@@ -65,7 +75,7 @@ func streamParentViewer(ctx context.Context, scope CollabViewerScope, channel st
 	c := viewerLocalResume{}
 	for delay := 250 * time.Millisecond; ; delay = min(4*time.Second, delay*2) {
 		err := readViewerPackets(ctx, addr, scope, channel, &c, emit)
-		if err == errViewerSubscriptionExpired || err == errViewerChatUnavailable || err == errViewerRetriesExhausted {
+		if err == errViewerSubscriptionExpired || err == errViewerChatUnavailable || err == errViewerTerminalUnavailable {
 			return err
 		}
 		// A broken loopback connection is not a moderation decision or an upstream end.
@@ -75,7 +85,7 @@ func streamParentViewer(ctx context.Context, scope CollabViewerScope, channel st
 		}
 	}
 }
-func readViewerPackets(ctx context.Context, addr string, scope CollabViewerScope, channel string, c *viewerLocalResume, emit func([]publicCollabRow)) error {
+func readViewerPackets(ctx context.Context, addr string, scope CollabViewerScope, channel string, c *viewerLocalResume, emit func([]publicCollabRow, bool, bool, viewerHistoryState)) error {
 	q := url.Values{"owner": {scope.Owner}, "generation": {strconv.FormatUint(scope.Generation, 10)}, "channel": {channel}, "run": {strconv.FormatUint(c.cursor.Run, 10)}, "seq": {strconv.FormatUint(c.cursor.Seq, 10)}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, addr+"?"+q.Encode(), nil)
 	if err != nil {
@@ -83,6 +93,9 @@ func readViewerPackets(ctx context.Context, addr string, scope CollabViewerScope
 	}
 	req.Header.Set("X-Requested-With", "ChzzkDock")
 	req.Header.Set(CollabViewerTokenHeader, viewerChildToken)
+	if viewerChildOpening != "" {
+		req.Header.Set(CollabViewerOpenHeader, viewerChildOpening)
+	}
 	resp, err := viewerWindowHTTP.Do(req)
 	if err != nil {
 		return err
@@ -104,11 +117,11 @@ func readViewerPackets(ctx context.Context, addr string, scope CollabViewerScope
 			return errViewerSubscriptionExpired
 		}
 		switch frame.Terminal {
-		case viewerFallbackHard:
+		case viewerTerminalRestricted:
 			return errViewerChatUnavailable
-		case viewerFallbackSoft:
-			return errViewerRetriesExhausted
+		case viewerTerminalUnavailable:
+			return errViewerTerminalUnavailable
 		}
-		c.apply(frame, emit)
+		c.apply(frame, func(rows []publicCollabRow) { emit(rows, frame.Offline, frame.Retrying, frame.History) })
 	}
 }

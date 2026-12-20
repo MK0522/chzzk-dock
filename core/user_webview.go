@@ -1127,6 +1127,20 @@ func publicCollabNavigationComplete(args *edge.ICoreWebView2NavigationCompletedE
 }
 
 func RunToolWebview(cfg ToolWebviewConfig) {
+	var timing func(string)
+	if cfg.PublicCollab && CollabTimingEnabled() {
+		started := time.Now()
+		id := NextCollabTimingID()
+		seen := make(map[string]bool)
+		timing = func(stage string) {
+			if !seen[stage] {
+				seen[stage] = true
+				LogCollabTiming("window", id, stage, "mark", "ok", time.Since(started), 0)
+			}
+		}
+		timing("child_start")
+	}
+	timingPainted := false
 	if cfg.ChatOverlay {
 		// The overlay runs in its own process. Make its initial surface transparent before Embed.
 		_ = os.Setenv("WEBVIEW2_DEFAULT_BACKGROUND_COLOR", "00000000")
@@ -1195,12 +1209,14 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 	var closing int32
 	// Feed state, navigation state and UI dispatch belong to this Win32 thread.
 	type collabReply struct {
-		generation uint64
-		payload    []byte
-		ackLayout  bool
+		generation                      uint64
+		requestedNotice, receivedNotice uint64
+		payload                         []byte
+		ackLayout                       bool
 	}
 	var publicCollabPayload atomic.Pointer[collabReply]
-	var publicCollabRequest context.CancelFunc
+	var publicCollabRequest, publicCollabWatch context.CancelFunc
+	var requestedRosterNotice, latestRosterNotice uint64
 	var collabFeed publicCollabBuffer
 	var viewerSources *collabViewerSources
 	if cfg.PublicCollab {
@@ -1220,11 +1236,16 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 		if viewerSources != nil {
 			viewerSources.stop()
 		}
+		viewerDrain = collabViewerNotifyDrain{}
 		if publicCollabRequest != nil {
 			publicCollabRequest()
 			publicCollabRequest = nil
 		}
-		viewerDrain = collabViewerNotifyDrain{}
+		if publicCollabWatch != nil {
+			publicCollabWatch()
+			publicCollabWatch = nil
+		}
+		requestedRosterNotice, latestRosterNotice = 0, 0
 		collabPage = ""
 		collabEvalGuard = ""
 		collabFeed = publicCollabBuffer{}
@@ -1232,7 +1253,7 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 	}
 	defer resetCollab()
 	trustedCollabSource := func(source string) bool {
-		return publicCollabSource(source) && overlaySourceMatches(source, cfg.TargetURL, false)
+		return cfg.PublicCollab && source == cfg.TargetURL
 	}
 	collabPresentation := func(payload []byte, delta publicCollabDelta, ackLayout bool) string {
 		if collabPage == "" || activeChromium == nil || atomic.LoadInt32(&closing) != 0 {
@@ -1253,6 +1274,25 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 	}
 	pushCollab := func(payload []byte, delta publicCollabDelta, ackLayout bool) {
 		evalCollab(collabPresentation(payload, delta, ackLayout))
+	}
+	requestCollab := func(hwnd uintptr, layout string) {
+		ctx, cancel := context.WithCancel(context.Background())
+		publicCollabRequest = cancel
+		generation, requested := collabGeneration, latestRosterNotice
+		go func() {
+			payload, notice := fetchPublicCollabView(ctx, layout)
+			reply := &collabReply{generation: generation, payload: payload, requestedNotice: requested, receivedNotice: notice, ackLayout: layout != ""}
+			for ctx.Err() == nil {
+				prior := publicCollabPayload.Load()
+				if prior != nil && prior.generation > generation {
+					return
+				}
+				if publicCollabPayload.CompareAndSwap(prior, reply) {
+					procPostMessageW.Call(hwnd, publicCollabReadyMsg, 0, 0)
+					return
+				}
+			}
+		}()
 	}
 	var overlay *chatOverlayWindow
 	if cfg.ChatOverlay {
@@ -1286,6 +1326,15 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 	}
 
 	wndProc := func(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintptr {
+		if cfg.PublicCollab && msg == publicCollabRosterMsg {
+			if uint64(wParam) == collabGeneration && collabPage != "" && atomic.LoadInt32(&closing) == 0 {
+				latestRosterNotice = max(latestRosterNotice, uint64(lParam))
+				if publicCollabRequest == nil && latestRosterNotice > requestedRosterNotice {
+					requestCollab(uintptr(hwnd), "")
+				}
+			}
+			return 0
+		}
 		if cfg.PublicCollab && msg == publicCollabReadyMsg {
 			reply := publicCollabPayload.Swap(nil)
 			if reply == nil || reply.generation != collabGeneration || collabPage == "" || publicCollabRequest == nil || atomic.LoadInt32(&closing) != 0 {
@@ -1293,10 +1342,14 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 			}
 			publicCollabRequest()
 			publicCollabRequest = nil
+			requestedRosterNotice = max(requestedRosterNotice, reply.requestedNotice, reply.receivedNotice)
 			if view, err := activeChromium.GetController().GetCoreWebView2(); err == nil && view != nil {
 				defer view.Release()
 				if source, err := view.GetSource(); err == nil && trustedCollabSource(source) {
 					if len(reply.payload) != 0 {
+						if timing != nil {
+							timing("roster_received")
+						}
 						payload, delta := collabFeed.configure(time.Now(), collabPage, reply.payload)
 						if payload != nil {
 							if delta.Reset {
@@ -1306,6 +1359,9 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 							viewerSources.reconcile(&collabFeed, notifyViewer)
 						}
 						pushCollab(payload, delta, reply.ackLayout)
+					}
+					if latestRosterNotice > requestedRosterNotice {
+						requestCollab(uintptr(hwnd), "")
 					}
 				}
 			}
@@ -1319,24 +1375,31 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 				if source == nil || collabPage == "" || activeChromium == nil || atomic.LoadInt32(&closing) != 0 || viewerSources.source[source.channel] != source {
 					return
 				}
-				if update.browser {
-					// Permission/moderation changes revoke old rows. A transport-only
-					// fallback keeps previously permitted history.
-					batch.flush()
-					source.browser = true
-					room := collabFeed.rooms[source.channel]
-					if update.clear && room != nil {
+				if source.admitted.Load() {
+					viewerSources.releaseSelection(source)
+				}
+				if update.clear {
+					// Only authoritative access/moderation invalidation can revoke old rows.
+					if room := collabFeed.rooms[source.channel]; room != nil {
+						batch.flush()
 						collabFeed.trimRoom(&room.history, 0)
 						collabFeed.trimRoom(&room.live, 0)
 						pushCollab(nil, collabFeed.project(false), false)
 					}
-				} else if len(update.rows) > 0 {
+				}
+				if len(update.rows) > 0 {
+					if timing != nil {
+						timing("native_first_rows")
+					}
 					batch.add(collabPresentation(nil, collabFeed.acceptViewer(time.Now(), update.rows), false))
 				}
-				if final && (!source.ready || update.browser) {
+				if final && (!source.ready || source.offline != update.offline || source.retrying != update.retrying || source.unavailable != update.unavailable || (update.history != "" && source.history != update.history)) {
 					batch.flush()
-					source.ready = true
-					args, _ := json.Marshal([]any{collabFeed.pageToken, source.channel, update.browser})
+					source.ready, source.offline, source.retrying, source.unavailable = true, update.offline, update.retrying, update.unavailable
+					if update.history != "" {
+						source.history = update.history
+					}
+					args, _ := json.Marshal([]any{collabFeed.pageToken, source.channel, false, update.offline, update.retrying, update.unavailable, source.history})
 					evalCollab("window.__dockCollabSource?.(..." + string(args) + ");")
 				}
 			})
@@ -1562,8 +1625,25 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 			if err != nil || !trustedCollabSource(current) {
 				return
 			}
-			if raw, ok := strings.CutPrefix(message, "collab-public:events:"); ok {
-				pushCollab(nil, collabFeed.acceptBrowser(time.Now(), collabPage, raw, func(id string) bool { s := viewerSources.source[id]; return s != nil && s.browser }), false)
+			if raw, ok := strings.CutPrefix(message, "collab-public:paint:"); ok {
+				painted, delta := collabFeed.acceptPaint(time.Now(), collabPage, raw)
+				if timing != nil && !timingPainted && painted {
+					timing("first_dom_rows_ack")
+					timingPainted = true
+				}
+				pushCollab(nil, delta, false)
+			} else if raw, ok := strings.CutPrefix(message, "collab-public:open:"); ok {
+				var request struct{ Page, Channel string }
+				if len(raw) < 256 && json.Unmarshal([]byte(raw), &request) == nil &&
+					request.Page == collabFeed.pageToken && collabFeed.rooms[request.Channel] != nil {
+					OpenBrowser("https://chzzk.naver.com/live/" + request.Channel + "/chat")
+				}
+			} else if raw, ok := strings.CutPrefix(message, "collab-public:select:"); ok {
+				var request struct{ Page, Channel string }
+				if len(raw) < 256 && json.Unmarshal([]byte(raw), &request) == nil &&
+					request.Page == collabFeed.pageToken && collabFeed.rooms[request.Channel] != nil {
+					viewerSources.choose(request.Channel)
+				}
 			} else if raw, ok := strings.CutPrefix(message, "collab-public:view:"); ok {
 				if projected := collabFeed.view.request(&collabFeed, raw); projected != nil {
 					pushCollab(nil, publicCollabDelta{Page: collabFeed.pageToken, View: projected}, false)
@@ -1577,22 +1657,7 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 				default:
 					return
 				}
-				ctx, cancel := context.WithCancel(context.Background())
-				publicCollabRequest = cancel
-				generation := collabGeneration
-				go func() {
-					reply := &collabReply{generation: generation, payload: fetchPublicCollabView(ctx, layout), ackLayout: layout != ""}
-					for ctx.Err() == nil {
-						prior := publicCollabPayload.Load()
-						if prior != nil && prior.generation > generation {
-							return
-						}
-						if publicCollabPayload.CompareAndSwap(prior, reply) {
-							procPostMessageW.Call(hwnd, publicCollabReadyMsg, 0, 0)
-							return
-						}
-					}
-				}()
+				requestCollab(hwnd, layout)
 			}
 			return
 		}
@@ -1687,13 +1752,21 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 		src, _ := sender.GetSource()
 		LogInfo("[%s] 웹뷰 페이지 로드 완료: %s", cfg.Title, redactURLForLog(src))
 		if cfg.PublicCollab && publicCollabNavigationComplete(args, collabNavID) && trustedCollabSource(src) {
+			if timing != nil {
+				timing("chat_document_ready")
+			}
 			resetCollab()
-			// Recheck in the renderer as ExecuteScript can be queued across
-			// navigation. Literal paths are sourced only from validated URLs.
-			u, _ := url.Parse(src)
-			path, _ := json.Marshal(strings.TrimRight(u.Path, "/"))
-			collabEvalGuard = fmt.Sprintf("(()=>{if(window.top===window&&location.origin==='https://chzzk.naver.com'&&location.pathname.replace(/\\/$/,'')===%s){", path)
+			// ExecuteScript may be queued across a navigation; require exact origin and path.
+			target, _ := json.Marshal(cfg.TargetURL)
+			collabEvalGuard = fmt.Sprintf("(()=>{if(window.top===window&&location.href===%s){", target)
 			collabPage = strconv.FormatUint(collabGeneration, 10)
+			ctx, cancel := context.WithCancel(context.Background())
+			publicCollabWatch = cancel
+			generation := collabGeneration
+			hwnd := activeHwnd
+			go watchCollabRoster(ctx, func(notice uint64) {
+				procPostMessageW.Call(hwnd, publicCollabRosterMsg, uintptr(generation), uintptr(notice))
+			})
 			chromium.Eval(collabEvalGuard + "(" + publicCollabScript + ")(null);}})();")
 		}
 		if overlay != nil {
@@ -1879,7 +1952,17 @@ func runChatWebview(channelId string, overlay bool, layer OverlayLayer) {
 		cfg.ClassName = overlayLayerClass(layer.ID)
 		cfg.MutexName = overlayLayerMutex(layer.ID)
 		cfg.StateFileName = overlayLayerStateFile(layer.ID)
-		configureOverlayLogin(&cfg, layer)
+		if cfg.PublicCollab {
+			port, _ := strconv.Atoi(os.Getenv("CHZZK_DOCK_PORT"))
+			cfg.TargetURL = publicCollabRendererURL(port)
+			if cfg.TargetURL == "" {
+				return
+			}
+			cfg.CookieInjector = nil
+			cfg.ProfileDir = filepath.Join(appDataDir(), "collab_renderer_overlay_profile")
+		} else {
+			configureOverlayLogin(&cfg, layer)
+		}
 	}
 	RunToolWebview(cfg)
 }

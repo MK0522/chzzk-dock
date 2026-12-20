@@ -5,8 +5,8 @@ import "path/filepath"
 const CollabChatReaderWindow ToolWindow = "ChzzkCollabChatReaderWindowClass"
 
 func RunCollabChatWebview(port int, view, channelID string) {
-	target := "https://chzzk.naver.com/live/" + channelID + "/chat"
-	if !ValidDockPort(port) || view != "window" || !publicCollabSource(target) {
+	target := publicCollabRendererURL(port)
+	if target == "" || view != "window" || !ValidCollabChannelID(channelID) {
 		return
 	}
 	className := string(CollabChatReaderWindow)
@@ -19,6 +19,6 @@ func RunCollabChatWebview(port int, view, channelID string) {
 		AlignRight:   true,
 		TargetURL:    target,
 		PublicCollab: true,
-		ProfileDir:   filepath.Join(appDataDir(), "collab_chat_webview_profile"),
+		ProfileDir:   filepath.Join(appDataDir(), "collab_renderer_window_profile"),
 	})
 }

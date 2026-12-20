@@ -15,23 +15,49 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gorilla/websocket"
 )
 
-// Viewer protocol, not the developer API. Keep this transport separate from
-// the renderer; unsupported viewer sessions fall back to the original chat page.
+// Viewer protocol, not the developer API. All CHZZK chat transport lives in Go.
 type publicViewerChat struct {
-	http               *http.Client
-	liveBase, tokenURL string
-	dial               func(context.Context, string) (*websocket.Conn, error)
+	// Only public room metadata may use the dock's established anonymous client.
+	roomLookup                     func(context.Context, string, bool) (int, []byte, error)
+	http                           *http.Client
+	liveBase, statusBase, tokenURL string
+	dial                           func(context.Context, string) (*websocket.Conn, error)
+	socketDeadlines                viewerSocketDeadlines
+}
+
+type viewerSocketDeadlines struct {
+	ack, history, idle time.Duration
+}
+
+type viewerHistoryState string
+
+const (
+	viewerHistoryPending viewerHistoryState = "pending"
+	viewerHistoryLate    viewerHistoryState = "late"
+	viewerHistoryEmpty   viewerHistoryState = "empty"
+	viewerHistoryLoaded  viewerHistoryState = "loaded"
+)
+
+// Rows belong to the recipient after publication; history only describes this
+// source's one initial request, not its transport state.
+type viewerStreamUpdate struct {
+	rows        []publicCollabRow
+	history     viewerHistoryState
+	historyOnly bool
 }
 
 var (
 	// Unavailable is definitive for this guest session: no network retry.
 	errViewerChatUnavailable = errors.New("public viewer chat unavailable")
 	errViewerChatTransient   = errors.New("public viewer chat temporarily unavailable")
+	errViewerChatOffline     = errors.New("public viewer chat channel offline")
+	errViewerChatRateLimited = fmt.Errorf("%w: upstream rate limited", errViewerChatTransient)
 )
 var (
 	viewerRoomID   = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
@@ -40,9 +66,10 @@ var (
 
 func newPublicViewerChat() publicViewerChat {
 	return publicViewerChat{
-		http:     &http.Client{Timeout: 6 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
-		liveBase: "https://api.chzzk.naver.com/service/v3/channels/",
-		tokenURL: "https://comm-api.game.naver.com/nng_main/v1/chats/access-token",
+		http:       &http.Client{Timeout: 6 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
+		liveBase:   "https://api.chzzk.naver.com/service/v3/channels/",
+		statusBase: "https://api.chzzk.naver.com/polling/v2/channels/",
+		tokenURL:   "https://comm-api.game.naver.com/nng_main/v1/chats/access-token",
 		dial: func(ctx context.Context, room string) (*websocket.Conn, error) {
 			shard := 0
 			for _, ch := range room {
@@ -66,7 +93,9 @@ func viewerHTTPError(ctx context.Context, status int) error {
 		return err
 	}
 	switch status {
-	case http.StatusRequestTimeout, http.StatusTooManyRequests, http.StatusInternalServerError,
+	case http.StatusTooManyRequests:
+		return errViewerChatRateLimited
+	case http.StatusRequestTimeout, http.StatusInternalServerError,
 		http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
 		return errViewerChatTransient
 	default:
@@ -84,7 +113,7 @@ func viewerTransportError(ctx context.Context, err error) error {
 		return context.Canceled
 	}
 	if errors.Is(err, errViewerChatTransient) {
-		return errViewerChatTransient
+		return err
 	}
 	if errors.Is(err, errViewerChatUnavailable) {
 		return errViewerChatUnavailable
@@ -149,36 +178,120 @@ func (v publicViewerChat) get(ctx context.Context, addr string, dst any) error {
 	return nil
 }
 
+type viewerLiveMetadata struct {
+	Code    int
+	Content struct {
+		Status        string
+		ChatChannelID string
+		Adult         *bool
+	}
+}
+
+const viewerRoomLookupTimeout = 1500 * time.Millisecond
+
+// Resolve room and access together. Only a successful but incomplete polling
+// response may fall through to live-detail; do not retry a denial or a 429.
+func (v publicViewerChat) resolveRoom(parent context.Context, channel string) (string, error) {
+	return v.resolveRoomWithTiming(parent, channel, nil)
+}
+
+func (v publicViewerChat) resolveRoomWithTiming(parent context.Context, channel string, timing *viewerChatTiming) (string, error) {
+	ctx, cancel := context.WithTimeout(parent, viewerRoomLookupTimeout)
+	defer cancel()
+	urls := []string{v.statusBase + channel + "/live-status", v.liveBase + channel + "/live-detail"}
+	for i, addr := range urls {
+		stage := "metadata_status"
+		if i == 1 {
+			stage = "metadata_detail"
+		}
+		timing.begin(stage)
+		var live viewerLiveMetadata
+		var err error
+		if v.roomLookup == nil {
+			err = v.get(ctx, addr, &live)
+		} else {
+			var status int
+			var raw []byte
+			status, raw, err = v.roomLookup(ctx, channel, i == 1)
+			if err != nil {
+				err = viewerTransportError(ctx, err)
+			} else if status != http.StatusOK {
+				err = viewerHTTPError(ctx, status)
+			} else if len(raw) > 1<<20 || json.Unmarshal(raw, &live) != nil {
+				err = errViewerChatUnavailable
+			}
+		}
+		if err == nil {
+			err = ctx.Err()
+		}
+		if err != nil {
+			if parent.Err() == nil && ctx.Err() == context.DeadlineExceeded {
+				timing.end("timeout")
+				return "", errViewerChatTransient
+			}
+			return "", err
+		}
+		if live.Code != http.StatusOK {
+			return "", viewerHTTPError(ctx, live.Code)
+		}
+		c := live.Content
+		if c.Adult != nil && *c.Adult {
+			return "", errViewerChatUnavailable
+		}
+		if c.Status == "CLOSE" || c.Status == "CLOSED" {
+			return "", errViewerChatOffline
+		}
+		if c.Status != "" && c.Status != "OPEN" {
+			return "", errViewerChatUnavailable
+		}
+		if c.Status == "OPEN" && c.Adult != nil && viewerRoomID.MatchString(c.ChatChannelID) {
+			timing.end("ok")
+			return c.ChatChannelID, nil
+		}
+		timing.end("incomplete")
+	}
+	return "", errViewerChatUnavailable
+}
+
 // stream receives one channel in guest READ mode, without browser cookies.
 // The caller owns the session lifetime; a rejected or ended stream stops.
 func (v publicViewerChat) stream(ctx context.Context, channel string, emit func([]publicCollabRow)) error {
-	if !collabChannelID.MatchString(channel) || emit == nil {
-		return errViewerChatUnavailable
-	}
-	var live struct {
-		Code    int
-		Content struct {
-			Status        string
-			ChatChannelID string
-			Adult         *bool
+	return v.streamWithTiming(ctx, channel, emit, newViewerChatTiming())
+}
+
+func (v publicViewerChat) streamWithTiming(ctx context.Context, channel string, emit func([]publicCollabRow), timing *viewerChatTiming) error {
+	var publish func(viewerStreamUpdate)
+	if emit != nil {
+		publish = func(update viewerStreamUpdate) {
+			if !update.historyOnly {
+				emit(update.rows)
+			}
 		}
 	}
-	if err := v.get(ctx, v.liveBase+channel+"/live-detail", &live); err != nil {
-		return err
+	return v.streamWithUpdates(ctx, channel, publish, timing)
+}
+
+func (v publicViewerChat) streamWithHistory(ctx context.Context, channel string, publish func(viewerStreamUpdate)) error {
+	return v.streamWithUpdates(ctx, channel, publish, newViewerChatTiming())
+}
+
+func (v publicViewerChat) streamWithUpdates(ctx context.Context, channel string, publish func(viewerStreamUpdate), timing *viewerChatTiming) (streamErr error) {
+	if timing != nil {
+		defer func() { timing.finish(streamErr) }()
 	}
-	if live.Code != http.StatusOK {
-		return viewerHTTPError(ctx, live.Code)
-	}
-	if live.Content.Status != "OPEN" || live.Content.Adult == nil || *live.Content.Adult ||
-		!viewerRoomID.MatchString(live.Content.ChatChannelID) {
+	if !collabChannelID.MatchString(channel) || publish == nil {
 		return errViewerChatUnavailable
 	}
-	room := live.Content.ChatChannelID
+	room, err := v.resolveRoomWithTiming(ctx, channel, timing)
+	if err != nil {
+		return err
+	}
 	q := url.Values{"channelId": {room}, "chatType": {"STREAMING"}}
 	var token struct {
 		Code    int
 		Content struct{ AccessToken string }
 	}
+	timing.begin("token")
 	if err := v.get(ctx, v.tokenURL+"?"+q.Encode(), &token); err != nil {
 		return err
 	}
@@ -188,10 +301,13 @@ func (v publicViewerChat) stream(ctx context.Context, channel string, emit func(
 	if token.Content.AccessToken == "" {
 		return errViewerChatUnavailable
 	}
+	timing.end("ok")
+	timing.begin("ws_upgrade")
 	conn, err := v.dial(ctx, room)
 	if err != nil {
 		return viewerTransportError(ctx, err)
 	}
+	timing.end("ok")
 	defer conn.Close()
 	defer context.AfterFunc(ctx, func() { _ = conn.Close() })()
 	conn.SetReadLimit(1 << 20)
@@ -205,13 +321,55 @@ func (v publicViewerChat) stream(ctx context.Context, channel string, emit func(
 		}
 		return conn.WriteJSON(fields)
 	}
+	timing.begin("session_send")
 	if err := send(100, map[string]any{"svcid": "game", "cid": room, "tid": 1,
 		"bdy": map[string]any{"uid": nil, "devType": 2001, "accTkn": token.Content.AccessToken, "auth": "READ"}}); err != nil {
 		return viewerTransportError(ctx, err)
 	}
-	deadline := time.Now().Add(8 * time.Second)
-	connected, recent := false, false
+	timing.end("ok")
+	timing.begin("session_ack")
+	limits := v.socketDeadlines
+	if limits == (viewerSocketDeadlines{}) {
+		limits = viewerSocketDeadlines{ack: 8 * time.Second, history: 8 * time.Second, idle: 75 * time.Second}
+	}
+	deadline := time.Now().Add(limits.ack)
+	connected, historyPending := false, false
+	var historyUntil time.Time
+	var historyTimer *time.Timer
 	var initialLive, initialHistory map[viewerReplayKey]int
+
+	// Serialize the one status timer with socket publications. It never
+	// reads, writes, or closes the websocket, and cannot publish once this
+	// attempt is finished or its history reply was accepted.
+	var eventMu sync.Mutex
+	noticePending := false
+	emit := func(update viewerStreamUpdate) {
+		eventMu.Lock()
+		defer eventMu.Unlock()
+		if ctx.Err() != nil {
+			return
+		}
+		switch update.history {
+		case viewerHistoryPending:
+			noticePending = true
+		case viewerHistoryLate:
+			if !noticePending {
+				return
+			}
+			noticePending = false
+		case viewerHistoryEmpty, viewerHistoryLoaded:
+			noticePending = false
+		}
+		publish(update)
+	}
+	defer func() {
+		if historyTimer != nil {
+			historyTimer.Stop()
+			eventMu.Lock()
+			noticePending = false
+			eventMu.Unlock()
+		}
+	}()
 	for {
 		if err := conn.SetReadDeadline(deadline); err != nil {
 			return viewerTransportError(ctx, err)
@@ -222,7 +380,15 @@ func (v publicViewerChat) stream(ctx context.Context, channel string, emit func(
 			CID     string
 			Body    json.RawMessage `json:"bdy"`
 		}
-		if err := conn.ReadJSON(&frame); err != nil {
+		err := conn.ReadJSON(&frame)
+		now := time.Now()
+		// Optional history can miss its target without poisoning the socket's
+		// next read. Keep accepting the one pending reply and bounded overlap.
+		if !historyUntil.IsZero() && !now.Before(historyUntil) {
+			historyUntil = time.Time{}
+			timing.end("late")
+		}
+		if err != nil {
 			return viewerTransportError(ctx, err)
 		}
 		if err := ctx.Err(); err != nil {
@@ -231,13 +397,13 @@ func (v publicViewerChat) stream(ctx context.Context, channel string, emit func(
 		if frame.Cmd == nil || frame.RetCode != 0 || (frame.CID != "" && frame.CID != room) {
 			return errViewerChatUnavailable
 		}
-		if recent {
-			deadline = time.Now().Add(75 * time.Second)
-		}
 		switch *frame.Cmd {
 		case 0:
 			if err := send(10000, nil); err != nil {
 				return viewerTransportError(ctx, err)
+			}
+			if connected {
+				deadline = now.Add(limits.idle)
 			}
 		case 10100:
 			var body struct{ SID string }
@@ -245,29 +411,57 @@ func (v publicViewerChat) stream(ctx context.Context, channel string, emit func(
 				return errViewerChatUnavailable
 			}
 			connected = true
+			timing.end("ok")
+			timing.begin("history_send")
 			if err := send(5101, map[string]any{"svcid": "game", "cid": room, "sid": body.SID, "tid": 2, "bdy": map[string]int{"recentMessageCount": viewerRecentCount}}); err != nil {
 				return viewerTransportError(ctx, err)
 			}
+			timing.end("ok")
+			timing.begin("history_wait")
+			started := time.Now()
+			deadline = started.Add(limits.idle)
+			historyPending = true
+			historyUntil = started.Add(limits.history)
+			// Signal readiness without waiting for history or live rows.
+			emit(viewerStreamUpdate{history: viewerHistoryPending})
+			historyTimer = time.AfterFunc(time.Until(historyUntil), func() {
+				emit(viewerStreamUpdate{history: viewerHistoryLate, historyOnly: true})
+			})
 		case 15101, 93101:
 			if !connected {
 				return errViewerChatUnavailable
 			}
 			old := *frame.Cmd == 15101
-			if old && recent {
-				continue
+			if old {
+				if !historyPending {
+					break // Duplicate history cannot extend liveness.
+				}
+				if historyUntil.IsZero() {
+					timing.begin("history_decode_late")
+				} else {
+					timing.end("ok")
+					timing.begin("history_decode")
+				}
 			}
 			rows, err := decodePublicViewerRows(channel, frame.Body, old)
 			if err != nil {
 				return errViewerChatUnavailable
 			}
+			deadline = now.Add(limits.idle)
+			var historyState viewerHistoryState
 			if old {
+				historyTimer.Stop()
+				historyState = viewerHistoryLoaded
+				if len(rows) == 0 {
+					historyState = viewerHistoryEmpty
+				}
 				rows = dedupeViewerReplay(rows, initialLive, &initialHistory)
 				initialLive = nil
-				recent = true
-				deadline = time.Now().Add(75 * time.Second)
+				historyPending = false
+				historyUntil = time.Time{}
 			}
 			if !old {
-				if !recent {
+				if historyPending {
 					if initialLive == nil {
 						initialLive = make(map[viewerReplayKey]int)
 					}
@@ -283,12 +477,25 @@ func (v publicViewerChat) stream(ctx context.Context, channel string, emit func(
 					rows = dedupeViewerReplay(rows, initialHistory, nil)
 				}
 			}
+			if old && timing != nil {
+				result := "ok"
+				if len(rows) == 0 {
+					result = "empty"
+				}
+				timing.end(result)
+			}
+			if len(rows) > 0 {
+				timing.noteRows(old)
+			}
 			if old || len(rows) > 0 {
-				emit(rows)
+				emit(viewerStreamUpdate{rows: rows, history: historyState})
 			}
 		case 94005, 94006, 94008, 94015:
 			// End on permission or moderation changes until parity is verified.
 			return errViewerChatUnavailable
+		}
+		if connected && historyUntil.IsZero() && timing != nil && timing.firstRows {
+			timing.finish(nil)
 		}
 	}
 }
