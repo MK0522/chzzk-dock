@@ -14,47 +14,9 @@ import (
 	"chzzk-dock/core"
 )
 
-type AdTimelineItem struct {
-	TS      int64  `json:"ts"`
-	AdCount int    `json:"adCount"`
-	AdType  string `json:"adType,omitempty"`
-}
-
-type AdTimelineState struct {
-	ChannelID                        string           `json:"channelId"`
-	IsLive                           bool             `json:"isLive"`
-	LiveStatus                       string           `json:"liveStatus"`
-	RemainedSecond                   *int             `json:"remainedSecond"`
-	RemainedPostponeCount            *int             `json:"remainedPostponeCount"`
-	MaxPostponeCount                 int              `json:"maxPostponeCount"`
-	PostponeRechargingRemainedSecond *int             `json:"postponeRechargingRemainedSecond"`
-	ManualPlayCoolDown               *int             `json:"manualPlayCoolDown"`
-	IsWaiting                        bool             `json:"isWaiting"`
-	AdControlType                    string           `json:"adControlType,omitempty"`
-	PaidProductID                    any              `json:"paidProductId,omitempty"`
-	AdList                           []AdTimelineItem `json:"adList"`
-	AdReminder                       string           `json:"adReminder"`
-	WarnThresholdSec                 int              `json:"warnThresholdSec"`
-	State                            string           `json:"state"`
-	PostponeBlockedReason            string           `json:"postponeBlockedReason,omitempty"`
-	FetchedAt                        int64            `json:"fetchedAt"`
-}
-
-type AdHudEvent struct {
-	Type          string `json:"type"`
-	State         string `json:"state,omitempty"`
-	Reason        string `json:"reason,omitempty"`
-	Title         string `json:"title,omitempty"`
-	RemainingSec  *int   `json:"remainingSec"`
-	PostponeCount *int   `json:"postponeCount"`
-	MaxPostpone   int    `json:"maxPostpone,omitempty"`
-	DurationSec   int    `json:"durationSec,omitempty"`
-	Shake         bool   `json:"shake,omitempty"`
-	Gen           uint64 `json:"gen,omitempty"`
-	BgOpacity     int    `json:"bgOpacity"`
-	CrispAccent   bool   `json:"crispAccent"`
-	Preview       bool   `json:"preview,omitempty"`
-}
+type AdTimelineItem = core.AdTimelineItem
+type AdTimelineState = core.AdTimelineState
+type AdHudEvent = core.AdHudEvent
 
 type adReminderCacheEntry struct {
 	reminder  string
@@ -68,16 +30,7 @@ var (
 )
 
 func adReminderToThresholdSec(adReminder string) (string, int) {
-	switch strings.ToUpper(strings.TrimSpace(adReminder)) {
-	case "TWO_MINUTES_AGO":
-		return "TWO_MINUTES_AGO", 120
-	case "OFF":
-		return "OFF", 0
-	case "FIVE_MINUTES_AGO":
-		return "FIVE_MINUTES_AGO", 300
-	default:
-		return "FIVE_MINUTES_AGO", 300
-	}
+	return core.AdReminderToThresholdSec(adReminder)
 }
 
 func fetchAdReminderSetting(ctx context.Context, channelID string) (string, int, error) {
@@ -131,79 +84,11 @@ func invalidateAdReminderCache(channelID string) {
 }
 
 func normalizeAdSeconds(val *int, field string) *int {
-	if val == nil {
-		return nil
-	}
-	v := *val
-	if v > 86400 || v < -86400 {
-		norm := v / 1000
-		core.LogWarn("[AdHUD] 단위 이상 감지(%s=%d) -> 초 단위 정규화(%d)", field, v, norm)
-		return &norm
-	}
-	return &v
-}
-
-func hasNonEmptyPaidProduct(v any) bool {
-	if v == nil {
-		return false
-	}
-	switch t := v.(type) {
-	case string:
-		return strings.TrimSpace(t) != ""
-	case float64:
-		return t != 0
-	case int:
-		return t != 0
-	case bool:
-		return t
-	default:
-		return true
-	}
+	return core.NormalizeAdSeconds(val, field)
 }
 
 func classifyAdTimelineState(st *AdTimelineState) {
-	if st == nil {
-		return
-	}
-	if st.MaxPostponeCount <= 0 {
-		st.MaxPostponeCount = 2
-	}
-	if !st.IsLive {
-		st.State = "OFFLINE"
-		st.PostponeBlockedReason = "OFFLINE"
-		st.IsWaiting = false
-		return
-	}
-
-	st.IsWaiting = st.PostponeRechargingRemainedSecond != nil && *st.PostponeRechargingRemainedSecond > 0
-
-	switch {
-	case st.RemainedSecond != nil && (*st.RemainedSecond < 0 || (*st.RemainedSecond == 0 && len(st.AdList) > 0)):
-		st.State = "PLAYING"
-	case st.RemainedSecond != nil && *st.RemainedSecond > 0 && *st.RemainedSecond <= 10:
-		st.State = "URGENT_10S"
-	case st.RemainedSecond != nil && st.WarnThresholdSec > 0 && *st.RemainedSecond > 10 && *st.RemainedSecond <= st.WarnThresholdSec:
-		st.State = "WARN_10M"
-	default:
-		st.State = "IDLE"
-	}
-
-	switch {
-	case st.State == "PLAYING":
-		st.PostponeBlockedReason = "PLAYING"
-	case strings.EqualFold(strings.TrimSpace(st.AdControlType), "INTEGRATION_CONTROL") || hasNonEmptyPaidProduct(st.PaidProductID):
-		st.PostponeBlockedReason = "NOT_ALLOWED"
-	case st.RemainedPostponeCount != nil && *st.RemainedPostponeCount <= 0:
-		st.PostponeBlockedReason = "EXHAUSTED"
-	case st.IsWaiting:
-		st.PostponeBlockedReason = "RECHARGING"
-	case st.RemainedSecond != nil && *st.RemainedSecond >= 0 && *st.RemainedSecond <= 60:
-		st.PostponeBlockedReason = "UNDER_1MIN"
-	case st.RemainedSecond == nil:
-		st.PostponeBlockedReason = "NO_SCHEDULE"
-	default:
-		st.PostponeBlockedReason = ""
-	}
+	core.ClassifyAdTimelineState(st)
 }
 
 func fetchLiveStatusWithCtx(ctx context.Context, channelID string) (*CleanLiveStatus, error) {
@@ -232,41 +117,7 @@ func fetchLiveStatusWithCtx(ctx context.Context, channelID string) (*CleanLiveSt
 }
 
 func parseAdTimelinePayload(channelID string, isLive bool, liveStatus string, adReminder string, threshold int, data []byte) (*AdTimelineState, error) {
-	var raw struct {
-		Content struct {
-			RemainedSecond                   *int             `json:"remainedSecond"`
-			RemainedPostponeCount            *int             `json:"remainedPostponeCount"`
-			PostponeRechargingRemainedSecond *int             `json:"postponeRechargingRemainedSecond"`
-			ManualPlayCoolDown               *int             `json:"manualPlayCoolDown"`
-			AdControlType                    string           `json:"adControlType"`
-			PaidProductID                    any              `json:"paidProductId"`
-			AdList                           []AdTimelineItem `json:"adList"`
-		} `json:"content"`
-	}
-	if err := json.Unmarshal(data, &raw); err != nil {
-		return nil, fmt.Errorf("ad-timeline 파싱 실패: %w", err)
-	}
-	if raw.Content.AdList == nil {
-		raw.Content.AdList = []AdTimelineItem{}
-	}
-	st := &AdTimelineState{
-		ChannelID:                        channelID,
-		IsLive:                           isLive,
-		LiveStatus:                       liveStatus,
-		RemainedSecond:                   normalizeAdSeconds(raw.Content.RemainedSecond, "remainedSecond"),
-		RemainedPostponeCount:            raw.Content.RemainedPostponeCount,
-		MaxPostponeCount:                 2,
-		PostponeRechargingRemainedSecond: normalizeAdSeconds(raw.Content.PostponeRechargingRemainedSecond, "postponeRechargingRemainedSecond"),
-		ManualPlayCoolDown:               normalizeAdSeconds(raw.Content.ManualPlayCoolDown, "manualPlayCoolDown"),
-		AdControlType:                    raw.Content.AdControlType,
-		PaidProductID:                    raw.Content.PaidProductID,
-		AdList:                           raw.Content.AdList,
-		AdReminder:                       adReminder,
-		WarnThresholdSec:                 threshold,
-		FetchedAt:                        time.Now().Unix(),
-	}
-	classifyAdTimelineState(st)
-	return st, nil
+	return core.ParseAdTimelinePayload(channelID, isLive, liveStatus, adReminder, threshold, data)
 }
 
 func fetchAdTimelineState(ctx context.Context, channelID string) (*AdTimelineState, string, error) {
@@ -668,7 +519,7 @@ func (m *AdMonitor) evaluateTransitions(st *AdTimelineState, layer core.OverlayL
 		m.autoPostponeRetryAfter = time.Time{}
 		m.mu.Unlock()
 	} else {
-		eligible := st.canPostpone()
+		eligible := st.CanPostpone()
 		shouldStart := eligible && !m.autoPostponing && (m.autoPostponeRetryAfter.IsZero() || !now.Before(m.autoPostponeRetryAfter))
 		if shouldStart {
 			m.autoPostponing = true
@@ -850,7 +701,7 @@ func (m *AdMonitor) HandlePostponeHotkey() {
 	m.cachedAt = time.Now()
 	m.mu.Unlock()
 
-	if !st.canPostpone() {
+	if !st.CanPostpone() {
 		core.LogInfo("[AdHUD] 미루기 불가 판정 (reason=%s state=%s rem=%s count=%s recharge=%s) -> 횟수 차감 없이 흔들림",
 			st.PostponeBlockedReason, st.State, formatIntPtrLog(st.RemainedSecond),
 			formatIntPtrLog(st.RemainedPostponeCount), formatIntPtrLog(st.PostponeRechargingRemainedSecond))
@@ -863,7 +714,7 @@ func (m *AdMonitor) HandlePostponeHotkey() {
 }
 
 func (m *AdMonitor) executePostpone(cid string, layer core.OverlayLayer, prev *AdTimelineState, isAuto bool, request core.PartyRequest, current func() bool) (*AdTimelineState, bool) {
-	if !current() || !prev.canPostpone() {
+	if !current() || !prev.CanPostpone() {
 		return nil, false
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
@@ -954,13 +805,13 @@ func (m *AdMonitor) executeAutoPostponeLoop(cid string, layer core.OverlayLayer,
 	}
 	defer adPostponeMu.Unlock()
 	request, current := partySession(cid)
-	if !current() || !initial.canPostpone() {
+	if !current() || !initial.CanPostpone() {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	cur, _, err := fetchAdTimelineState(ctx, cid)
 	cancel()
-	if err != nil || !current() || !cur.canPostpone() {
+	if err != nil || !current() || !cur.CanPostpone() {
 		return
 	}
 	// Reject an actual slot change, but don't use the rounded fallback key as
@@ -991,7 +842,7 @@ func (m *AdMonitor) executeAutoPostponeLoop(cid string, layer core.OverlayLayer,
 			break
 		}
 		cur = after
-		if !after.canPostpone() {
+		if !after.CanPostpone() {
 			break
 		}
 	}

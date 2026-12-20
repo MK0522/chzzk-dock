@@ -2418,7 +2418,7 @@ func handleChzzkRemoteAdPostponePost(w http.ResponseWriter, r *http.Request) {
 		respondErr(w, http.StatusBadGateway, "현재 광고 상태를 확인할 수 없습니다.")
 		return
 	}
-	if !before.canPostpone() {
+	if !before.CanPostpone() {
 		respondErr(w, http.StatusConflict, "현재 상태에서는 중간 광고를 미룰 수 없습니다.")
 		return
 	}
