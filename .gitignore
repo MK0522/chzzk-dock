@@ -31,6 +31,7 @@ Thumbs.db
 .gemini/
 
 # Internal Planning & Private Documents
+docs/IMPROVEMENTS.md
 BACKLOG.md
 BACKLOG_HISTORY.md
 docs/RELEASE_HISTORY.md
