@@ -15,6 +15,10 @@ window.remoteLive = (() => {
     generation = next;
     return true;
   }
+  function resetHistory() {
+    historyScope = '';
+    historyRevision = 0;
+  }
   function acceptHistory(typeFilters, data) {
     if (!currentGeneration(data.generation)) return false;
     if (typeFilters !== historyScope) {
@@ -216,7 +220,7 @@ window.remoteLive = (() => {
       if (isOpen() && !document.hidden && channel === userChannelId) loadRemoteState();
     },450);
   }
-  return { receive, reset, key, merge, markCards, acceptHistory, observeGeneration: currentGeneration, viewToken, connected:()=>online };
+  return { receive, reset, resetHistory, key, merge, markCards, acceptHistory, observeGeneration: currentGeneration, viewToken, connected:()=>online };
 })();
 
 window.receiveRemoteFeed = window.remoteLive.receive;

@@ -156,6 +156,7 @@ func (v publicViewerChat) get(ctx context.Context, addr string, dst any) error {
 		return errViewerChatUnavailable
 	}
 	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
 	res, err := v.http.Do(req)
 	if err != nil {
 		return viewerTransportError(ctx, err)
@@ -561,12 +562,18 @@ func readViewerAuthor(uid, profileHash json.RawMessage, sentAt int64) string {
 
 func decodePublicViewerRows(channel string, raw json.RawMessage, history bool) ([]publicCollabRow, error) {
 	var messages []struct {
-		Msg           string
-		MsgTime       int64
-		MsgTypeCode   int
-		MsgStatusType string
-		UID           json.RawMessage
-		Profile       json.RawMessage
+		Msg               string
+		Content           string
+		MsgTime           int64
+		MessageTime       int64
+		CreateTime        int64
+		MsgTypeCode       int
+		MessageTypeCode   int
+		MsgStatusType     string
+		MessageStatusType string
+		UID               json.RawMessage
+		UserID            json.RawMessage
+		Profile           json.RawMessage
 	}
 	if history {
 		var body struct{ MessageList json.RawMessage }
@@ -580,7 +587,31 @@ func decodePublicViewerRows(channel string, raw json.RawMessage, history bool) (
 	}
 	out := make([]publicCollabRow, 0, len(messages))
 	for _, m := range messages {
-		if m.MsgTypeCode != 1 || m.MsgStatusType != "NORMAL" || strings.TrimSpace(m.Msg) == "" {
+		msg := m.Msg
+		msgTime := m.MsgTime
+		msgTypeCode := m.MsgTypeCode
+		msgStatusType := m.MsgStatusType
+		uid := m.UID
+		if history {
+			if m.Content != "" {
+				msg = m.Content
+			}
+			if m.MessageTime != 0 {
+				msgTime = m.MessageTime
+			} else if m.CreateTime != 0 {
+				msgTime = m.CreateTime
+			}
+			if m.MessageTypeCode != 0 {
+				msgTypeCode = m.MessageTypeCode
+			}
+			if m.MessageStatusType != "" {
+				msgStatusType = m.MessageStatusType
+			}
+			if len(m.UserID) > 0 {
+				uid = m.UserID
+			}
+		}
+		if msgTypeCode != 1 || msgStatusType != "NORMAL" || strings.TrimSpace(msg) == "" {
 			continue
 		}
 		var profile struct {
@@ -599,8 +630,8 @@ func decodePublicViewerRows(channel string, raw json.RawMessage, history bool) (
 		if json.Unmarshal(p, &profile) != nil || strings.TrimSpace(profile.Nickname) == "" {
 			continue
 		}
-		row := publicCollabRow{Channel: channel, Nick: profile.Nickname, Text: m.Msg, SentAt: m.MsgTime, History: history,
-			viewerAuthor: readViewerAuthor(m.UID, profile.UserIDHash, m.MsgTime)}
+		row := publicCollabRow{Channel: channel, Nick: profile.Nickname, Text: msg, SentAt: msgTime, History: history,
+			viewerAuthor: readViewerAuthor(uid, profile.UserIDHash, msgTime)}
 		hex := strings.TrimPrefix(profile.StreamingProperty.NicknameColor.ColorCode, "#")
 		if len(hex) == 6 {
 			if c, err := strconv.ParseUint(hex, 16, 24); err == nil {

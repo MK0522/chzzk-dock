@@ -275,6 +275,40 @@ func TestRemoteHistoryCommandInvalidation(t *testing.T) {
 	}
 }
 
+func TestRemoteHistoryRecoversAfterTransientInactive(t *testing.T) {
+	h := newRemoteHistoryBroker(func(dockEvent) {})
+	a := remoteHistoryAccount{"fixture", 22}
+	sc := remoteHistoryScope{a, "VIDEO", 20}
+	started, release := make(chan struct{}), make(chan struct{})
+	var calls atomic.Int32
+	var active atomic.Bool
+	active.Store(true)
+	request := func(_ context.Context, method, path string, body io.Reader, contentType string) (int, []byte, error) {
+		if calls.Add(1) == 1 {
+			close(started)
+			<-release
+			return 200, []byte(`{"code":200,"content":[{"id":"stale"}]}`), nil
+		}
+		return 200, []byte(`{"code":200,"content":[{"id":"fresh"}]}`), nil
+	}
+	job := h.watch("remote-view-one", sc, request, active.Load)
+	<-started
+	active.Store(false)
+	close(release)
+	first := awaitRemoteHistory(t, job)
+	if first.status != http.StatusConflict {
+		t.Fatalf("expected conflict while inactive, got %+v", first)
+	}
+	active.Store(true)
+	second := awaitRemoteHistory(t, h.watch("remote-view-one", sc, request, active.Load))
+	if second.status != http.StatusOK || !strings.Contains(string(second.feeds), "fresh") {
+		t.Fatalf("expected recovery after active=true, got %+v", second)
+	}
+	if calls.Load() != 2 {
+		t.Fatalf("expected 2 fetches, got %d", calls.Load())
+	}
+}
+
 func TestRemoteAdPostponePolicy(t *testing.T) {
 	one, zero := 1, 0
 	for _, tc := range []struct {
@@ -288,7 +322,7 @@ func TestRemoteAdPostponePolicy(t *testing.T) {
 		{&AdTimelineState{IsLive: true}, false},
 		{&AdTimelineState{IsLive: true, RemainedPostponeCount: &one}, true},
 	} {
-		if tc.status.canPostpone() != tc.can {
+		if tc.status.CanPostpone() != tc.can {
 			t.Fatalf("wrong eligibility: %+v", tc.status)
 		}
 		if projection := adTimelineDisplay(tc.status); tc.status == nil && projection != nil ||

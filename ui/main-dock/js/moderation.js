@@ -889,6 +889,7 @@ function switchRemoteTab(tab) {
   if (activeRemoteTab !== tab) {
     clearTimeout(missionDeadlineTimer);
     cachedNewsFeeds = [];
+    window.remoteLive?.resetHistory?.();
     document.getElementById('remote-feed-list')?.replaceChildren();
     if (tab === 'mission') renderMissionList([]);
   }
@@ -1000,6 +1001,7 @@ async function fetchNewsFeed(silent = false, fresh = false) {
   const typeFilters = getActiveTypeFiltersForTab();
   if (tabAtRequest === 'all' && !typeFilters) {
     cachedNewsFeeds = [];
+    window.remoteLive?.resetHistory?.();
     isFetchingNewsFeed = false;
     remoteEmpty('모든 필터가 꺼져 있습니다.', '전체 켜기', () => {
       for (const key of Object.keys(remoteFilterChips)) setRemoteFilterChip(key, true);

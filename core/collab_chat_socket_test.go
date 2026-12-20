@@ -67,7 +67,7 @@ func TestViewerChatGuestSocket(t *testing.T) {
 			return
 		}
 		ws.WriteJSON(json.RawMessage(`{"cmd":93101,"cid":"room_1","bdy":[{"msg":"live","msgTime":1763456789001,"msgTypeCode":1,"msgStatusType":"NORMAL","profile":{"nickname":"viewer","streamingProperty":{"nicknameColor":{"colorCode":"FF8040"}}}},{"msg":"private","msgTypeCode":1,"msgStatusType":"HIDDEN","profile":{"nickname":"hidden"}}]}`))
-		ws.WriteJSON(json.RawMessage(`{"cmd":15101,"cid":"room_1","bdy":{"messageList":[{"msg":"old","msgTime":1763456788000,"msgTypeCode":1,"msgStatusType":"NORMAL","profile":"{\"nickname\":\"other\"}"}]}}`))
+		ws.WriteJSON(json.RawMessage(`{"cmd":15101,"cid":"room_1","bdy":{"messageList":[{"content":"old","messageTime":1763456788000,"messageTypeCode":1,"messageStatusType":"NORMAL","profile":"{\"nickname\":\"other\"}"}]}}`))
 		if err := ws.WriteJSON(json.RawMessage(`{"cmd":94008}`)); err != nil {
 			t.Error(err)
 			return
@@ -254,7 +254,7 @@ func TestViewerChatHistoryWaitIsIndependent(t *testing.T) {
 				return
 			}
 		}
-		if !send(`{"cmd":15101,"cid":"room_1","bdy":{"messageList":[{"msg":"first","msgTime":1763456789001,"msgTypeCode":1,"msgStatusType":"NORMAL","uid":"0123456789abcdef0123456789abcdef","profile":{"nickname":"viewer"}},{"msg":"late history","msgTime":1763456788000,"msgTypeCode":1,"msgStatusType":"NORMAL","profile":{"nickname":"other"}}]}}`) ||
+		if !send(`{"cmd":15101,"cid":"room_1","bdy":{"messageList":[{"content":"first","messageTime":1763456789001,"messageTypeCode":1,"messageStatusType":"NORMAL","userId":"0123456789abcdef0123456789abcdef","profile":{"nickname":"viewer"}},{"content":"late history","messageTime":1763456788000,"messageTypeCode":1,"messageStatusType":"NORMAL","profile":{"nickname":"other"}}]}}`) ||
 			!send(`{"cmd":93101,"cid":"room_1","bdy":[{"msg":"still live","msgTypeCode":1,"msgStatusType":"NORMAL","profile":{"nickname":"viewer"}}]}`) {
 			return
 		}
@@ -302,7 +302,7 @@ func TestViewerChatEmptyHistoryStillReceivesLive(t *testing.T) {
 		}
 		for _, frame := range []string{
 			`{"cmd":15101,"cid":"room_1","bdy":{"messageList":[]}}`,
-			`{"cmd":15101,"bdy":{"messageList":[{"msg":"ignore duplicate history","msgTypeCode":1,"msgStatusType":"NORMAL","profile":{"nickname":"viewer"}}]}}`,
+			`{"cmd":15101,"bdy":{"messageList":[{"content":"ignore duplicate history","messageTypeCode":1,"messageStatusType":"NORMAL","profile":{"nickname":"viewer"}}]}}`,
 			`{"cmd":93101,"bdy":[{"msg":"live","msgTypeCode":1,"msgStatusType":"NORMAL","profile":{"nickname":"viewer"}}]}`,
 			`{"cmd":94008}`,
 		} {

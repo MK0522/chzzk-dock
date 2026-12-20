@@ -174,6 +174,10 @@ func (h *remoteHistoryBroker) startLocked(scope remoteHistoryScope, entry *remot
 		h.mu.Lock()
 		defer h.mu.Unlock()
 		if h.scopes[scope] != entry || !entry.current() {
+			if entry.job == job {
+				entry.job = nil
+			}
+			entry.again = false
 			job.result = remoteHistoryResult{status: http.StatusConflict}
 			return
 		}
