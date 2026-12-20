@@ -6,9 +6,9 @@ OBS Studio 안에서 독을 연결하면 치지직(CHZZK) 방송 정보와 설�
 
 | CHZZK OBS Dock | Twitch Info Dock (비교용) |
 | :---: | :---: |
-| <img src="preview.png" width="380" alt="CHZZK OBS Dock 메인 화면의 방송 제목, 카테고리, 같이보기와 태그 설정"> | <img src="twitch.png" width="380" alt="Twitch Info Dock의 방송 제목, 생방송 알림, 카테고리와 태그 설정"> |
+| <img src="images/preview.png" width="380" alt="CHZZK OBS Dock 메인 화면의 방송 제목, 카테고리, 같이보기와 태그 설정"> | <img src="images/twitch.png" width="380" alt="Twitch Info Dock의 방송 제목, 생방송 알림, 카테고리와 태그 설정"> |
 
-`v0.7.8` 기준
+`v0.8.2-beta1` 기준
 
 ---
 
@@ -55,6 +55,8 @@ OBS Studio 안에서 독을 연결하면 치지직(CHZZK) 방송 정보와 설�
 
 합방 채팅은 창을 준비하면서 이미 아는 채널에 연결합니다. 과거 기록이 늦어도 실시간 채팅을 계속 받고, 파티원 변경 시에는 기존 채팅과 스크롤을 유지하면서 변경된 채널만 반영합니다. 공개 배포 이력은 [릴리스 노트](RELEASE_NOTES.md)에서 볼 수 있습니다.
 
+[Stream Deck 오버레이 연동 가이드](guides/STREAM_DECK_OVERLAY_API.md)
+
 ---
 
 ## 📁 프로젝트 구조
@@ -62,6 +64,11 @@ OBS Studio 안에서 독을 연결하면 치지직(CHZZK) 방송 정보와 설�
 ```text
 chzzk-dock/
 ├── core/                         # 백엔드 핵심 로직 및 Windows 창·트레이 제어
+│   ├── app/                      # 앱 시작·종료, HTTP 서버, 방송·후원·합방·Stream Deck 연동
+│   │   ├── startup.go            # 트레이, 단일 인스턴스, 서버 수명 관리
+│   │   ├── resources.go          # 임베디드 UI, 아이콘, 버전 정보 읽기
+│   │   ├── routes.go             # HTTP 라우팅과 UI 응답
+│   │   └── chzzkdock_handlers.go # 방송·채팅·후원·리모컨 API 처리
 │   ├── auth_webview.go           # 네이버 로그인 WebView2 팝업 인증
 │   ├── chat_overlay.go, .js      # 투명 오버레이 창 모드 전환, 전역 단축키 및 드래그/스타일 주입
 │   ├── credentials.go            # Windows 자격 증명 관리자 기반 다중 계정 저장
@@ -78,12 +85,13 @@ chzzk-dock/
 │   ├── tray.go                   # Windows 시스템 트레이 아이콘 및 메뉴
 │   ├── user_webview.go           # 메인 독·채팅·리모컨·오버레이 WebView2 창 관리
 │   └── watchdog.go               # OBS 종료 감시 및 자동 종료 타이머
-├── docs/                         # 문서 및 이미지 리소스
-│   ├── icon.png, preview.png     # 앱 아이콘 및 미리보기 이미지
+├── docs/                         # 공개 문서 및 이미지
+│   ├── guides/                   # 외부 연동 가이드
+│   ├── images/                   # 미리보기와 사용 안내 이미지
+│   ├── icon.png                  # 앱에 포함되는 아이콘
 │   ├── licenses/                 # 오픈소스 라이선스 전문
 │   ├── README.md                 # 프로젝트 안내 문서
-│   ├── RELEASE_NOTES.md          # 최신 릴리즈 노트
-│   └── twitch.png                # Twitch Info Dock 비교 이미지
+│   └── RELEASE_NOTES.md          # 최신 릴리스 노트
 ├── obs-plugin/                   # OBS 33 네이티브 플러그인 및 Go 임베드
 ├── scripts/                      # 빌드·자동화 스크립트
 │   ├── bump_version.ps1          # 버전 문자열 일괄 갱신 스크립트
@@ -96,18 +104,14 @@ chzzk-dock/
 │   ├── overlay-settings/         # 오버레이 소스·모드 관리 UI
 │   ├── shared/                   # 공통 API 클라이언트, 유틸리티 및 테마 CSS
 │   └── stats-dock/               # OBS 방송/녹화 통계 독 UI
-├── ad_hud.go                     # 중간 광고 타임라인 감시 및 HUD 이벤트 제어
 ├── app.manifest                  # Windows DPI 및 실행 매니페스트
 ├── build.bat                     # 실행 파일 빌드 스크립트
-├── chzzkdock_handlers.go         # 치지직 방송·채팅·후원·리모컨 API 핸들러
 ├── go.mod, go.sum                # Go 모듈 및 의존성 정의
 ├── icon.ico                      # Windows 실행 파일 아이콘
 ├── installer.iss                 # Inno Setup 설치 파일 생성 스크립트
 ├── LICENSE                       # 프로젝트 라이선스 (MPL-2.0)
-├── main.go                       # 서버 시작, 정적 UI 임베드 및 단일 인스턴스 제어
-├── overlay_routes.go             # 오버레이·단축키 HTTP 핸들러
+├── main.go                       # 실행 진입점과 리소스 임베드
 ├── resource_windows_amd64.syso   # Windows 실행 파일 리소스
-├── routes.go                     # HTTP 라우팅 및 정적 UI 서빙
 ├── tailwind.config.js            # Tailwind CSS 설정
 └── versioninfo.json              # 실행 파일 버전 및 메타데이터
 ```
@@ -115,6 +119,8 @@ chzzk-dock/
 ---
 
 ## 🛠️ 개발자 빌드 가이드
+
+프로젝트 루트에서 `go test -short ./...`로 일반 테스트를 실행합니다. Windows 데스크톱에서 WebView2, Chrome 또는 Edge, Node.js를 준비한 뒤 `go test ./...`로 브라우저와 창 동작까지 확인할 수 있습니다. 오버레이 재사용 검증도 실행하려면 PowerShell에서 `$env:CHZZK_OVERLAY_INTEGRATION = "1"`을 먼저 설정합니다.
 
 `go.mod`의 도구 체인 설정(`go1.27.4`)을 적용한 Windows 환경에서 `build.bat`을 실행하거나 아래 명령어로 직접 빌드합니다.
 
