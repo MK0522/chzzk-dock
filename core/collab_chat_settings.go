@@ -1,10 +1,10 @@
 package core
 
 import (
+	"bytes"
 	"encoding/json"
 	"io"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 )
@@ -90,26 +90,13 @@ func DecodeCollabSettings(r io.Reader) (CollabSettings, bool) {
 }
 
 func SaveCollabSettings(path string, s CollabSettings) error {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return err
-	}
-	f, err := os.CreateTemp(dir, ".collab-chat-settings-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(f.Name())
-	enc := json.NewEncoder(f)
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false) // Local JSON file; long avatar query strings need no HTML escaping.
-	err = enc.Encode(s)
-	closeErr := f.Close()
-	if err != nil {
+	if err := enc.Encode(s); err != nil {
 		return err
 	}
-	if closeErr != nil {
-		return closeErr
-	}
-	return os.Rename(f.Name(), path)
+	return writeFileAtomic(path, buf.Bytes(), ".collab-chat-settings-*")
 }
 
 func ValidCollabLayout(layout string) bool { return layout == "A" || layout == "B" || layout == "C" }

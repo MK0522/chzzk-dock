@@ -50,7 +50,6 @@ type AppSettings struct {
 	SplitStreamOptions   bool               `json:"split_stream_options,omitempty"`
 	ShowViewerCount      *bool              `json:"show_viewer_count,omitempty"`      // 상단 실시간 시청자 수 표시 여부 (기본값: false)
 	SkipUpdateVersion    string             `json:"skip_update_version,omitempty"`    // 건너뛴 업데이트 버전 태그
-	SkipScriptVersion    int                `json:"skip_script_version,omitempty"`    // 건너뛴 OBS Lua 스크립트 버전 번호
 	ObsScriptsDir        string             `json:"obs_scripts_dir,omitempty"`        // 사용자가 지정하거나 마지막으로 설치한 OBS scripts 폴더 경로
 	LastCleanedVersion   string             `json:"last_cleaned_version,omitempty"`   // 마지막으로 레거시 잔재 청소를 완료한 앱 버전
 	BroadcastPresets        []BroadcastPreset       `json:"broadcast_presets,omitempty"`          // 방송 정보 프리셋 목록 (최대 10개)
@@ -418,23 +417,32 @@ func UpdateSettings(edit func(*AppSettings) error) (AppSettings, error) {
 	if err != nil {
 		return AppSettings{}, err
 	}
-	tmp, err := os.CreateTemp(dir, ".settings-*.tmp")
-	if err != nil {
-		return AppSettings{}, err
-	}
-	defer os.Remove(tmp.Name())
-	if _, err = tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		return AppSettings{}, err
-	}
-	if err = tmp.Close(); err != nil {
-		return AppSettings{}, err
-	}
-	if err = os.Rename(tmp.Name(), path); err != nil {
+	if err = writeFileAtomic(path, data, ".settings-*.tmp"); err != nil {
 		return AppSettings{}, err
 	}
 	cachedSettings, cachedSettingsPath, settingsLoaded = s, path, true
 	return s, nil
+}
+
+func writeFileAtomic(path string, data []byte, pattern string) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, pattern)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	_, err = tmp.Write(data)
+	closeErr := tmp.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	return os.Rename(tmp.Name(), path)
 }
 
 // SaveSettings explicitly replaces the whole settings document. Use UpdateSettings

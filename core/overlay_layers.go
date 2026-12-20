@@ -173,19 +173,7 @@ func saveOverlaySettingsLocked(settings overlaySettings) error {
 	if err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(dir, "overlay-settings-*.tmp")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp.Name(), filepath.Join(dir, "overlay_settings.json")); err != nil {
+	if err := writeFileAtomic(filepath.Join(dir, "overlay_settings.json"), data, "overlay-settings-*.tmp"); err != nil {
 		return err
 	}
 	cacheOverlaySettingsLocked(dir, settings)
