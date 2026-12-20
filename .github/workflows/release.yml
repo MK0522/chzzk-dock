@@ -5,11 +5,17 @@ on:
     tags:
       - 'v*'
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: 'Publish GitHub Release after build (false = build-only verification)'
+        type: boolean
+        required: false
+        default: false
 
 jobs:
   build-and-release:
-    # Keep the tested VS 2026 toolchain for OBS 33.0.3 while this image remains available.
-    # Revalidate on a supported successor before switching off this retiring label.
+    # Note: actions/runner-images announced deprecation of windows-2025-vs2026 starting Dec 1, 2026.
+    # Test Visual Studio 2026/2027 compatibility on a dry-run workflow_dispatch before switching labels.
     runs-on: windows-2025-vs2026
     permissions:
       contents: write
@@ -98,14 +104,24 @@ jobs:
             throw "ISCC compiler not found"
           }
 
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: chzzk-dock-build-${{ github.sha }}
+          if-no-files-found: error
+          path: |
+            chzzk-dock-setup.exe
+            obs-plugin/build/plugin/Release/chzzk-dock.dll
+
       - name: Prepare Release Notes
         id: release_notes
+        if: startsWith(github.ref, 'refs/tags/') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
         shell: pwsh
         run: .\scripts\prepare_release_notes.ps1
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
-        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+        if: startsWith(github.ref, 'refs/tags/') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
         with:
           tag_name: ${{ github.ref_name }}
           name: ${{ steps.release_notes.outputs.release_title }}
