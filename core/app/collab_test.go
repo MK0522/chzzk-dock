@@ -27,14 +27,14 @@ func TestCollabPartyPublishesBeforeProfile(t *testing.T) {
 			case <-ctx.Done():
 			}
 			return nil
-		}, func(ctx context.Context, _ string) ([]core.CollabChannel, bool) {
+		}, func(ctx context.Context, _ string) (collabPartySnapshot, bool) {
 			select {
 			case <-profileEntered:
-				return []core.CollabChannel{{ID: "guest"}}, true
+				return collabPartySnapshot{members: []core.CollabChannel{{ID: "guest"}}}, true
 			case <-ctx.Done():
-				return nil, false
+				return collabPartySnapshot{}, false
 			}
-		}, func(party []core.CollabChannel) { published <- party[0].ID })
+		}, func(party collabPartySnapshot) { published <- party.members[0].ID })
 	}()
 	select {
 	case got := <-published:
@@ -71,18 +71,18 @@ func TestCollabPartyMembershipNoticesAndScope(t *testing.T) {
 		collabPartyCache.id, collabPartyCache.rev, collabPartyCache.good = oldCacheID, oldCacheRev, oldRoster
 	})
 	baseline := currentCollabRosterNotice()
-	publishCollabParty(owner, 700, []core.CollabChannel{{ID: "stale"}})
-	publishCollabParty(owner, 701, nil) // no new channels
+	publishCollabParty(owner, 700, collabPartySnapshot{members: []core.CollabChannel{{ID: "stale"}}})
+	publishCollabParty(owner, 701, collabPartySnapshot{members: nil}) // no new channels
 	if currentCollabRosterNotice() != baseline {
 		t.Fatal("stale generation or unchanged empty result notified")
 	}
 	party := []core.CollabChannel{{ID: "a"}, {ID: "b"}}
-	publishCollabParty(owner, 701, party)
-	publishCollabParty(owner, 701, []core.CollabChannel{{ID: "b"}, {ID: "a", Name: "changed label"}})
+	publishCollabParty(owner, 701, collabPartySnapshot{members: party})
+	publishCollabParty(owner, 701, collabPartySnapshot{members: []core.CollabChannel{{ID: "b"}, {ID: "a", Name: "changed label"}}})
 	if currentCollabRosterNotice() != baseline+1 {
 		t.Fatal("a changed membership should notify once; order/name alone should not")
 	}
-	publishCollabParty(owner, 701, []core.CollabChannel{{ID: "b"}})
+	publishCollabParty(owner, 701, collabPartySnapshot{members: []core.CollabChannel{{ID: "b"}}})
 	if currentCollabRosterNotice() != baseline+2 {
 		t.Fatal("removal did not notify")
 	}
@@ -197,5 +197,20 @@ func TestCollabViewerNativeViewerAccessBoundary(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestCollabAppearancePreservesSavedRoster(t *testing.T) {
+	saved := core.DefaultCollabSettings()
+	saved.Manual = []core.CollabChannel{{ID: strings.Repeat("a", 32)}}
+	saved.Exclusion = &core.CollabExclusion{Party: "P", IDs: []string{strings.Repeat("b", 32)}}
+	draft := core.DefaultCollabSettings()
+	draft.Auto = false
+	draft.Manual = []core.CollabChannel{{ID: strings.Repeat("c", 32)}}
+	draft.Scale = 140
+	draft.Layout = "C"
+	got := collabAppearance(&saved, &draft)
+	if !got.Auto || got.Manual[0] != saved.Manual[0] || got.Exclusion != saved.Exclusion || got.Scale != 140 || got.Layout != "C" || saved.Scale != 100 || draft.Auto {
+		t.Fatal(got)
 	}
 }

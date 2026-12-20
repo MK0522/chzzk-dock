@@ -19,6 +19,14 @@ import (
 var collabSettingsMu sync.Mutex
 var collabSettingsCache core.CollabSettingsSnapshotCache
 
+type collabPreview struct {
+	appearance *core.CollabSettings
+	base       *core.CollabSettings
+	merged     *core.CollabSettings
+}
+
+var collabPreviewSettings *collabPreview
+
 // Only access while holding collabSettingsMu. publicRoster publishes immutable
 // slices; compare just the own/party fields which can affect the public view.
 var collabViewCache struct {
@@ -37,7 +45,7 @@ func collabPublicRosterEqual(a, b core.CollabRoster, auto bool) bool {
 	if !auto {
 		return true
 	}
-	if len(a.Party) != len(b.Party) {
+	if a.PartyKey != b.PartyKey || len(a.Party) != len(b.Party) {
 		return false
 	}
 	if len(a.Party) == 0 || &a.Party[0] == &b.Party[0] {
@@ -175,7 +183,7 @@ func getCollabRoster(ctx context.Context) core.CollabRoster {
 		out.Own = &core.CollabChannel{ID: cid, Name: "내 채널"}
 	}
 	if party, known := readCollabParty(ctx, cid); known {
-		out.Party, out.PartyKnown = party, true
+		out.Party, out.PartyKnown, out.PartyKey = party.members, true, party.key
 	}
 	if active, revision := dockAccountSnapshot(); active != cid || revision != rev {
 		return core.CollabRoster{Party: []core.CollabChannel{}}
@@ -184,10 +192,15 @@ func getCollabRoster(ctx context.Context) core.CollabRoster {
 }
 
 // Keep the existing credential and account revision checks on the party API.
-func readCollabParty(ctx context.Context, cid string) ([]core.CollabChannel, bool) {
+type collabPartySnapshot struct {
+	members []core.CollabChannel
+	key     string
+}
+
+func readCollabParty(ctx context.Context, cid string) (collabPartySnapshot, bool) {
 	req, current := partySession(cid)
 	if !current() {
-		return nil, false
+		return collabPartySnapshot{}, false
 	}
 	ctx, stop := context.WithTimeout(ctx, 4*time.Second)
 	defer stop()
@@ -195,20 +208,20 @@ func readCollabParty(ctx context.Context, cid string) ([]core.CollabChannel, boo
 		return req(ctx, method, path, nil, "")
 	}, "/manage/v1/channels/"+cid+"/party")
 	if ctx.Err() != nil || !current() || p == nil || p.Code != http.StatusOK {
-		return nil, false
+		return collabPartySnapshot{}, false
 	}
 	if !p.Content.Participating {
-		return []core.CollabChannel{}, true
+		return collabPartySnapshot{members: []core.CollabChannel{}}, true
 	}
 	if p.Content.Info == nil {
-		return nil, false
+		return collabPartySnapshot{}, false
 	}
-	return core.CollectCollabPartyMembers(cid, p.Members(cid)), true
+	return collabPartySnapshot{core.CollectCollabPartyMembers(cid, p.Members(cid)), cid + ":" + strconv.FormatInt(p.Content.Info.PartyNo, 10)}, true
 }
 
 // The channel ID is already known. Profile decoration must not delay when
 // newly learned party channels can connect, regardless of completion order.
-func loadPublicCollabParts(ctx context.Context, id string, profile func(context.Context, string) *core.CollabChannel, party func(context.Context, string) ([]core.CollabChannel, bool), publishParty func([]core.CollabChannel)) *core.CollabChannel {
+func loadPublicCollabParts(ctx context.Context, id string, profile func(context.Context, string) *core.CollabChannel, party func(context.Context, string) (collabPartySnapshot, bool), publishParty func(collabPartySnapshot)) *core.CollabChannel {
 	own := make(chan *core.CollabChannel, 1)
 	go func() { own <- profile(ctx, id) }()
 	if channels, known := party(ctx, id); known && ctx.Err() == nil {
@@ -223,6 +236,17 @@ func loadPublicCollabParts(ctx context.Context, id string, profile func(context.
 }
 
 func handleCollabChatRoster(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodPost {
+		settings, ok := core.DecodeCollabSettings(http.MaxBytesReader(w, r.Body, core.CollabSettingsMaxBytes))
+		if !ok {
+			respondErr(w, 400, "채널 설정을 확인해 주세요.")
+			return
+		}
+		page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+		plan := core.PlanCollabChannels(settings, publicRoster(r.Context(), true))
+		respondOK(w, plan.PartyPage(page))
+		return
+	}
 	respondOK(w, publicRoster(r.Context(), true))
 }
 
@@ -316,7 +340,7 @@ func publicRosterSnapshot(ctx context.Context, needParty, refreshParty bool) cor
 
 func refreshPublicCollabRoster(ctx context.Context, cancel context.CancelFunc, id string, rev uint64) {
 	defer cancel()
-	profile := loadPublicCollabParts(ctx, id, collabProfile, readCollabParty, func(party []core.CollabChannel) {
+	profile := loadPublicCollabParts(ctx, id, collabProfile, readCollabParty, func(party collabPartySnapshot) {
 		publishCollabParty(id, rev, party)
 	})
 	activeChannelIdLock.RLock()
@@ -345,6 +369,14 @@ func handlePublicCollabView(w http.ResponseWriter, r *http.Request) {
 	}
 	collabSettingsMu.Lock()
 	snapshot := collabSettingsCache.Load(path)
+	if r.Method == http.MethodGet && collabPreviewSettings != nil {
+		preview := collabPreviewSettings
+		if preview.base != snapshot {
+			preview.base = snapshot
+			preview.merged = collabAppearance(snapshot, preview.appearance)
+		}
+		snapshot = preview.merged
+	}
 	settings := *snapshot // scalars may change below; cached maps and slices stay immutable
 	if r.Method == http.MethodPut {
 		layout := r.URL.Query().Get("layout")
@@ -393,6 +425,7 @@ func handleCollabChatSettings(w http.ResponseWriter, r *http.Request) {
 	err = core.SaveCollabSettings(path, settings)
 	collabSettingsCache = core.CollabSettingsSnapshotCache{}
 	if err == nil {
+		collabPreviewSettings = nil
 		syncViewerRosterLocked(r.Context(), collabSettingsCache.Load(path))
 	}
 	collabSettingsMu.Unlock()
@@ -400,5 +433,37 @@ func handleCollabChatSettings(w http.ResponseWriter, r *http.Request) {
 		respondErr(w, 500, "합방 채팅 설정을 저장하지 못했어요.")
 		return
 	}
+	collabRosterNotices.publish()
 	respondOK(w, settings)
+}
+
+// Only the persisted roster may drive subscriptions, even during an appearance preview.
+func collabAppearance(saved, preview *core.CollabSettings) *core.CollabSettings {
+	result := *preview
+	result.Manual, result.Auto, result.Exclusion, result.Enabled = saved.Manual, saved.Auto, saved.Exclusion, saved.Enabled
+	return &result
+}
+
+func handleCollabChatPreview(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodDelete {
+		collabSettingsMu.Lock()
+		hadPreview := collabPreviewSettings != nil
+		collabPreviewSettings = nil
+		collabSettingsMu.Unlock()
+		if hadPreview {
+			collabRosterNotices.publish()
+		}
+		respondOK(w, map[string]any{"code": 200})
+		return
+	}
+	settings, ok := core.DecodeCollabSettings(http.MaxBytesReader(w, r.Body, core.CollabSettingsMaxBytes))
+	if !ok {
+		respondErr(w, 400, "합방 채팅 설정을 확인해 주세요.")
+		return
+	}
+	collabSettingsMu.Lock()
+	collabPreviewSettings = &collabPreview{appearance: &settings}
+	collabSettingsMu.Unlock()
+	collabRosterNotices.publish()
+	respondOK(w, map[string]any{"code": 200})
 }

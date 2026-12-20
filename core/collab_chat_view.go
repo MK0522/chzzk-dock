@@ -62,10 +62,11 @@ type collabViewPanePacket struct {
 type collabViewRow struct {
 	ID         uint64 `json:"id"`
 	Room       int    `json:"room"`
-	Nick       string `json:"nick"`
-	Text       string `json:"text"`
-	Color      string `json:"color,omitempty"`
-	OrderAt    int64  `json:"orderAt"`
+	Nick       string            `json:"nick"`
+	Text       string            `json:"text"`
+	Color      string            `json:"color,omitempty"`
+	Emojis     map[string]string `json:"emojis,omitempty"`
+	OrderAt    int64             `json:"orderAt"`
 	Background string `json:"bg"`
 	Shown      bool   `json:"shown,omitempty"`
 	Fresh      bool   `json:"fresh,omitempty"`
@@ -627,7 +628,7 @@ func (v *collabView) paint(b *publicCollabBuffer, i int, reset bool, changed map
 			continue
 		}
 		shown := !e.shownAt.IsZero()
-		pkt.Rows = append(pkt.Rows, collabViewRow{ID: e.ID, Room: room.rank, Nick: e.Nick, Text: e.Text, Color: e.Color, OrderAt: e.OrderAt,
+		pkt.Rows = append(pkt.Rows, collabViewRow{ID: e.ID, Room: room.rank, Nick: e.Nick, Text: e.Text, Color: e.Color, Emojis: e.Emojis, OrderAt: e.OrderAt,
 			Background: v.palette.background(e.Color, room.tint), Shown: shown, Fresh: !shown && !e.History})
 	}
 	p.ids, p.older, p.newer, p.anchored, p.firstUnread = ids, older, newer, anchored, 0

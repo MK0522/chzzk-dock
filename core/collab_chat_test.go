@@ -254,3 +254,140 @@ func TestCollabViewerNotifyEvalBoundNeverDropsLargeUpdate(t *testing.T) {
 		t.Fatalf("unexpected split or loss; Eval sizes %v", got)
 	}
 }
+
+func TestCollabEmojisPropagateToView(t *testing.T) {
+	var b publicCollabBuffer
+	ch := strings.Repeat("a", 32)
+	now := time.Now()
+	cfg, _ := json.Marshal(map[string]any{"enabled": true, "channels": []map[string]any{{"id": ch, "mine": true}}})
+	b.configure(now, "qa", cfg)
+	b.acceptViewer(now, []publicCollabRow{{
+		Channel: ch,
+		Nick:    "tester",
+		Text:    "hello {:sub_1:}",
+		Emojis: map[string]string{
+			"sub_1": "https://ssl.pstatic.net/static/nng/glive/icon/sub_1.png",
+			"bad":   "https://evil.example/bad.png",
+		},
+	}})
+	req, _ := json.Marshal(collabViewRequest{Page: b.pageToken, Rev: 1, Layout: "A"})
+	pkt := b.view.request(&b, string(req))
+	if pkt == nil || len(pkt.Rows) != 1 {
+		t.Fatalf("expected 1 painted row, got %+v", pkt)
+	}
+	if len(pkt.Rows[0].Emojis) != 1 || pkt.Rows[0].Emojis["sub_1"] != "https://ssl.pstatic.net/static/nng/glive/icon/sub_1.png" {
+		t.Fatalf("unexpected view emojis: %+v", pkt.Rows[0].Emojis)
+	}
+}
+
+func TestCollabSettingsScaleValidation(t *testing.T) {
+	s, ok := DecodeCollabSettings(strings.NewReader(`{"layout":"A","auto":true,"manual":[],"box":18,"whole":100,"colors":{},"labelPlacement":"inline","lifetime":0}`))
+	if !ok || s.Scale != 100 {
+		t.Fatalf("missing scale should default to 100: ok=%v scale=%d", ok, s.Scale)
+	}
+	for _, valid := range []int{80, 100, 170} {
+		raw := fmt.Sprintf(`{"layout":"A","auto":true,"manual":[],"box":18,"whole":100,"scale":%d,"colors":{},"labelPlacement":"inline","lifetime":0}`, valid)
+		got, ok := DecodeCollabSettings(strings.NewReader(raw))
+		if !ok || got.Scale != valid {
+			t.Fatalf("scale %d rejected: ok=%v got=%d", valid, ok, got.Scale)
+		}
+		if view := MakePublicCollabView(got, CollabRoster{}); view.Scale != valid {
+			t.Fatalf("MakePublicCollabView dropped scale: got %d want %d", view.Scale, valid)
+		}
+	}
+	for _, invalid := range []int{79, 171} {
+		raw := fmt.Sprintf(`{"layout":"A","auto":true,"manual":[],"box":18,"whole":100,"scale":%d,"colors":{},"labelPlacement":"inline","lifetime":0}`, invalid)
+		if _, ok := DecodeCollabSettings(strings.NewReader(raw)); ok {
+			t.Fatalf("invalid scale %d must be rejected", invalid)
+		}
+	}
+	if s.TextColor != "#edf2f4" || s.TextOutlineColor != "#05080a" || s.TextOpacity != 0 || s.TextOutlineOpacity != 0 || s.OutlineOpacity != 0 {
+		t.Fatalf("unexpected default text/outline settings: color=%q outColor=%q textOp=%d textOutOp=%d outlineOp=%d", s.TextColor, s.TextOutlineColor, s.TextOpacity, s.TextOutlineOpacity, s.OutlineOpacity)
+	}
+	if s.TextOutlineWidth == nil || *s.TextOutlineWidth != 2 {
+		t.Fatalf("unexpected default textOutlineWidth: %v", s.TextOutlineWidth)
+	}
+	colored, ok := DecodeCollabSettings(strings.NewReader(`{"layout":"A","auto":true,"manual":[],"box":18,"whole":100,"scale":100,"textColor":"#FFE066","textOutlineColor":"#112233","textOutlineWidth":1.5,"textOpacity":25,"textOutlineOpacity":40,"outlineOpacity":60,"colors":{},"labelPlacement":"inline","lifetime":0}`))
+	if !ok || colored.TextColor != "#ffe066" || colored.TextOutlineColor != "#112233" || colored.TextOutlineWidth == nil || *colored.TextOutlineWidth != 1.5 || colored.TextOpacity != 25 || colored.TextOutlineOpacity != 40 || colored.OutlineOpacity != 60 {
+		t.Fatalf("custom text/outline settings failed: ok=%v color=%q outColor=%q width=%v textOp=%d textOutOp=%d outlineOp=%d", ok, colored.TextColor, colored.TextOutlineColor, colored.TextOutlineWidth, colored.TextOpacity, colored.TextOutlineOpacity, colored.OutlineOpacity)
+	}
+	if view := MakePublicCollabView(colored, CollabRoster{}); view.TextColor != "#ffe066" || view.TextOutlineColor != "#112233" || view.TextOutlineWidth != 1.5 || view.TextOpacity != 25 || view.TextOutlineOpacity != 40 || view.OutlineOpacity != 60 {
+		t.Fatalf("MakePublicCollabView dropped text/outline settings: color=%q outColor=%q width=%v textOp=%d textOutOp=%d outlineOp=%d", view.TextColor, view.TextOutlineColor, view.TextOutlineWidth, view.TextOpacity, view.TextOutlineOpacity, view.OutlineOpacity)
+	}
+	for _, invalid := range []string{
+		`{"layout":"A","auto":true,"manual":[],"box":18,"whole":100,"scale":100,"textColor":"red","colors":{},"labelPlacement":"inline","lifetime":0}`,
+		`{"layout":"A","auto":true,"manual":[],"box":18,"whole":100,"scale":100,"textOutlineColor":"blue","colors":{},"labelPlacement":"inline","lifetime":0}`,
+		`{"layout":"A","auto":true,"manual":[],"box":18,"whole":100,"scale":100,"textOutlineWidth":4.5,"colors":{},"labelPlacement":"inline","lifetime":0}`,
+		`{"layout":"A","auto":true,"manual":[],"box":18,"whole":100,"scale":100,"textOutlineWidth":-0.5,"colors":{},"labelPlacement":"inline","lifetime":0}`,
+		`{"layout":"A","auto":true,"manual":[],"box":18,"whole":100,"scale":100,"textOpacity":101,"colors":{},"labelPlacement":"inline","lifetime":0}`,
+		`{"layout":"A","auto":true,"manual":[],"box":18,"whole":100,"scale":100,"textOutlineOpacity":101,"colors":{},"labelPlacement":"inline","lifetime":0}`,
+		`{"layout":"A","auto":true,"manual":[],"box":18,"whole":100,"scale":100,"outlineOpacity":-1,"colors":{},"labelPlacement":"inline","lifetime":0}`,
+	} {
+		if _, ok := DecodeCollabSettings(strings.NewReader(invalid)); ok {
+			t.Fatalf("invalid setting must be rejected: %s", invalid)
+		}
+	}
+}
+
+func TestCollabPartyExcludeAndRestore(t *testing.T) {
+	own := CollabChannel{ID: strings.Repeat("a", 32)}
+	one := CollabChannel{ID: strings.Repeat("b", 32)}
+	two := CollabChannel{ID: strings.Repeat("c", 32)}
+	r := CollabRoster{Own: &own, Party: []CollabChannel{one, two}, PartyKey: "A"}
+	s := DefaultCollabSettings()
+	s.Exclusion = &CollabExclusion{Party: "A", IDs: []string{one.ID, one.ID}}
+	path := t.TempDir() + "/settings.json"
+	if err := SaveCollabSettings(path, s); err != nil {
+		t.Fatal(err)
+	}
+	s = LoadCollabSettings(path)
+	if s.Exclusion == nil || len(s.Exclusion.IDs) != 1 {
+		t.Fatal("lost exclusion")
+	}
+	plan := PlanCollabChannels(s, r)
+	if plan.Active != 2 || plan.Waiting != 0 || plan.Rows[1].Kind != "excluded" || plan.Rows[2].Slot != 1 {
+		t.Fatal(plan)
+	}
+	if got := MakePublicCollabView(s, r).Channels; len(got) != 2 || got[1].ID != two.ID {
+		t.Fatal(got)
+	}
+	s.Manual = []CollabChannel{one}
+	if got := MakePublicCollabView(s, r).Channels; len(got) != 3 || got[1].ID != one.ID {
+		t.Fatal(got)
+	}
+	s.Manual = nil
+	r.PartyKey = "B"
+	if len(MakePublicCollabView(s, r).Channels) != 3 {
+		t.Fatal("exclusion crossed party boundary")
+	}
+	s.Auto = false
+	if err := SaveCollabSettings(path, s); err != nil {
+		t.Fatal(err)
+	}
+	s = LoadCollabSettings(path)
+	s.Auto = true
+	r.PartyKey = "A"
+	if len(MakePublicCollabView(s, r).Channels) != 3 {
+		t.Fatal("auto re-enabled with exclusions")
+	}
+}
+
+func TestCollabExcludedPageAndCapacity(t *testing.T) {
+	r := CollabRoster{Own: &CollabChannel{ID: strings.Repeat("a", 32)}, PartyKey: "p"}
+	s := DefaultCollabSettings()
+	for i := 0; i < 190; i++ {
+		s.Manual = append(s.Manual, CollabChannel{ID: fmt.Sprintf("%032x", i)})
+	}
+	for i := 190; i < 201; i++ {
+		r.Party = append(r.Party, CollabChannel{ID: fmt.Sprintf("%032x", i), Name: fmt.Sprint(i)})
+	}
+	p := PlanCollabChannels(s, r).PartyPage(1)
+	if p.Waiting != 2 || p.Displaced != "198" || p.Pages != 2 || len(p.Rows) != 192 {
+		t.Fatal(p.Waiting, p.Displaced, p.Pages, len(p.Rows))
+	}
+	s.Exclusion = &CollabExclusion{Party: "p", IDs: []string{r.Party[0].ID}}
+	p = PlanCollabChannels(s, r).PartyPage(1)
+	if p.Waiting != 1 || p.Page != 0 || p.Pages != 1 || p.Displaced != "199" {
+		t.Fatal(p.Waiting, p.Displaced, p.Pages)
+	}
+}

@@ -7,6 +7,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -79,6 +80,62 @@ const (
 
 var collabChannelID = regexp.MustCompile(`^[a-f0-9]{32}$`)
 var collabNicknameColor = regexp.MustCompile(`^(?:rgba?\([\d\s.,/%]+\))?$`)
+var collabEmojiToken = regexp.MustCompile(`\{:([A-Za-z0-9_-]{1,64}):\}`)
+
+func safeCollabEmojiURL(raw string) string {
+	if len(raw) == 0 || len(raw) > 512 {
+		return ""
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.User != nil || u.Port() != "" {
+		return ""
+	}
+	host := strings.ToLower(u.Hostname())
+	if !strings.HasSuffix(host, ".pstatic.net") && !strings.HasSuffix(host, ".naver.net") {
+		return ""
+	}
+	return u.String()
+}
+
+func sanitizeCollabEmojis(text string, raw map[string]string) map[string]string {
+	if len(raw) == 0 || !strings.Contains(text, "{:") {
+		return nil
+	}
+	matches := collabEmojiToken.FindAllStringSubmatch(text, -1)
+	if len(matches) == 0 {
+		return nil
+	}
+	var out map[string]string
+	for _, m := range matches {
+		key := m[1]
+		if _, exists := out[key]; exists {
+			continue
+		}
+		if len(out) >= 30 {
+			break
+		}
+		if img := safeCollabEmojiURL(raw[key]); img != "" {
+			if out == nil {
+				out = make(map[string]string)
+			}
+			out[key] = img
+		}
+	}
+	return out
+}
+
+func collabRowEqual(a, b publicCollabRow) bool {
+	return a.viewerAuthor == b.viewerAuthor &&
+		a.ID == b.ID &&
+		a.Channel == b.Channel &&
+		a.Nick == b.Nick &&
+		a.Text == b.Text &&
+		a.Color == b.Color &&
+		a.History == b.History &&
+		a.SentAt == b.SentAt &&
+		a.OrderAt == b.OrderAt &&
+		maps.Equal(a.Emojis, b.Emojis)
+}
 
 // publicCollabBuffer belongs to one Windows reader window and is accessed serially
 // on its UI thread. It has no disk, logging, network, or global chat state.
@@ -112,10 +169,11 @@ type publicCollabRow struct {
 	viewerAuthor string // optional observed source identity; never rendered or persisted
 	ID           uint64 `json:"id"`
 	Channel      string `json:"channel"`
-	Nick         string `json:"nick"`
-	Text         string `json:"text"`
-	Color        string `json:"color,omitempty"`
-	History      bool   `json:"history,omitempty"`
+	Nick         string            `json:"nick"`
+	Text         string            `json:"text"`
+	Color        string            `json:"color,omitempty"`
+	Emojis       map[string]string `json:"emojis,omitempty"`
+	History      bool              `json:"history,omitempty"`
 	SentAt       int64  `json:"sentAt,omitempty"` // observed source time; absent if unavailable
 	OrderAt      int64  `json:"orderAt"`          // assigned by this buffer, not the bridge
 }
@@ -336,6 +394,7 @@ func (b *publicCollabBuffer) acceptEvents(now time.Time, events []publicCollabEv
 		if len(row.Color) > 70 || !collabNicknameColor.MatchString(row.Color) {
 			row.Color = ""
 		}
+		row.Emojis = sanitizeCollabEmojis(row.Text, row.Emojis)
 		if entry != nil {
 			b.track(row.ID)
 			row.History = entry.History
@@ -533,7 +592,7 @@ func (b *publicCollabBuffer) project(reset bool) publicCollabDelta {
 		for id, old := range b.before {
 			if entry := b.byID[id]; entry != nil {
 				row := entry.publicCollabRow
-				if row != old {
+				if !collabRowEqual(row, old) {
 					d.Rows = append(d.Rows, row)
 				}
 			} else if old.ID != 0 {

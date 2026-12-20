@@ -622,3 +622,52 @@ func TestViewerChatBoundedMetadataTimeout(t *testing.T) {
 		})
 	}
 }
+
+func TestDecodePublicViewerRowsEmojis(t *testing.T) {
+	liveRaw := json.RawMessage(`[
+		{
+			"msg": "hi {:sub_1:} {:bad_1:}",
+			"msgTime": 1763456789001,
+			"msgTypeCode": 1,
+			"msgStatusType": "NORMAL",
+			"profile": {"nickname": "viewer"},
+			"extras": "{\"emojis\":{\"sub_1\":\"https://ssl.pstatic.net/static/nng/glive/icon/sub_1.png?type=f60_60\",\"bad_1\":\"https://evil.example/a.png\",\"unused\":\"https://ssl.pstatic.net/static/nng/glive/icon/unused.png\"}}"
+		},
+		{
+			"msg": "empty extras",
+			"msgTime": 1763456789002,
+			"msgTypeCode": 1,
+			"msgStatusType": "NORMAL",
+			"profile": {"nickname": "viewer2"},
+			"extras": "{\"emojis\":\"\"}"
+		}
+	]`)
+	liveRows, err := decodePublicViewerRows(viewerTestChannel, liveRaw, false)
+	if err != nil || len(liveRows) != 2 {
+		t.Fatalf("live decode failed: len=%d err=%v", len(liveRows), err)
+	}
+	if len(liveRows[0].Emojis) != 1 || liveRows[0].Emojis["sub_1"] != "https://ssl.pstatic.net/static/nng/glive/icon/sub_1.png?type=f60_60" {
+		t.Fatalf("unexpected live emojis: %+v", liveRows[0].Emojis)
+	}
+	if liveRows[1].Emojis != nil {
+		t.Fatalf("expected nil emojis for empty string, got %+v", liveRows[1].Emojis)
+	}
+
+	histRaw := json.RawMessage(`{"messageList":[
+		{
+			"content": "old {:hist_ok:}",
+			"messageTime": 1763456788000,
+			"messageTypeCode": 1,
+			"messageStatusType": "NORMAL",
+			"profile": "{\"nickname\":\"other\"}",
+			"extras": {"emojis": {"hist_ok": "https://nng-phinf.pstatic.net/emoji/hist_ok.gif"}}
+		}
+	]}`)
+	histRows, err := decodePublicViewerRows(viewerTestChannel, histRaw, true)
+	if err != nil || len(histRows) != 1 {
+		t.Fatalf("history decode failed: len=%d err=%v", len(histRows), err)
+	}
+	if len(histRows[0].Emojis) != 1 || histRows[0].Emojis["hist_ok"] != "https://nng-phinf.pstatic.net/emoji/hist_ok.gif" {
+		t.Fatalf("unexpected history emojis: %+v", histRows[0].Emojis)
+	}
+}

@@ -54,7 +54,8 @@ func sameCollabPartyMembership(before, after []core.CollabChannel) bool {
 	return true
 }
 
-func publishCollabParty(id string, generation uint64, party []core.CollabChannel) {
+func publishCollabParty(id string, generation uint64, snapshot collabPartySnapshot) {
+	party := snapshot.members
 	activeChannelIdLock.RLock()
 	defer activeChannelIdLock.RUnlock()
 	if cachedActiveChannelId != id || cachedAccountRevision != generation {
@@ -66,7 +67,8 @@ func publishCollabParty(id string, generation uint64, party []core.CollabChannel
 	if cache.id != id || cache.rev != generation {
 		return
 	}
-	changed := !sameCollabPartyMembership(cache.good.Party, party)
+	changed := cache.good.PartyKey != snapshot.key || !sameCollabPartyMembership(cache.good.Party, party)
+	cache.good.PartyKey = snapshot.key
 	cache.good.Party, cache.good.PartyKnown = party, true
 	if changed {
 		collabRosterNotices.publish()

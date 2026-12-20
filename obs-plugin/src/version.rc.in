@@ -1,0 +1,33 @@
+#include <winver.h>
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION @CHZZK_DOCK_VER_MAJOR@,@CHZZK_DOCK_VER_MINOR@,@CHZZK_DOCK_VER_PATCH@,@CHZZK_DOCK_VER_BUILD@
+ PRODUCTVERSION @CHZZK_DOCK_VER_MAJOR@,@CHZZK_DOCK_VER_MINOR@,@CHZZK_DOCK_VER_PATCH@,@CHZZK_DOCK_VER_BUILD@
+ FILEFLAGSMASK 0x3fL
+#ifdef _DEBUG
+ FILEFLAGS 0x1L
+#else
+ FILEFLAGS 0x0L
+#endif
+ FILEOS 0x40004L
+ FILETYPE 0x2L
+ FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "041204b0"
+        BEGIN
+            VALUE "CompanyName", "Dingteus"
+            VALUE "FileDescription", "CHZZK OBS Dock Native Plugin"
+            VALUE "FileVersion", "@CHZZK_DOCK_FILE_VERSION@"
+            VALUE "InternalName", "chzzk-dock.dll"
+            VALUE "OriginalFilename", "chzzk-dock.dll"
+            VALUE "ProductName", "CHZZK OBS Dock"
+            VALUE "ProductVersion", "@CHZZK_DOCK_PRODUCT_VERSION@"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0412, 1200
+    END
+END

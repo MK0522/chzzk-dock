@@ -4,13 +4,16 @@ import (
 	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
+	"debug/pe"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
+	"strconv"
 	"strings"
+	"unicode/utf16"
 	"unsafe"
 
 	obsplugin "chzzk-dock/obs-plugin"
@@ -26,23 +29,7 @@ const (
 )
 
 var ErrOBSApprovalCancelled = errors.New("관리자 승인을 취소했어요.")
-
-// Accept only exact earlier builds that this app installed.
-var previousOBSModules = map[uint32][]string{
-	54272:  {"933c2fb6709d18c513e2c6890f01712e6349a21183df8f778a992e5dc2d89d52"},
-	73728:  {"dc588da25cdb24cbcc1d66edf146164c9f205b3e45ad6efc0665fa226d63b0e8"},
-	175616: {"ac9cb1acd4ca0424cdad4ab04365bf09d502e49a890aa8f2bc215944873b8604"},
-	181760: {
-		"1b11a9d131dbd9c190e44972abeb5e9adb9207df3089b7d361f96b4ed028959f",
-		"7a17ae72f6dc0af7b86aa2a6600d5e149b13a5b7e4c188c5dd7678c91ccc7eb4",
-	},
-	216064: {"5e5acb942e0f58ee08776c95a93ff0b2479021d9dc52943d5c6abb71127df41f"},
-	224256: {"1624b3b721046255fc4f0f62b5f9fe56099b6c15e1f4cdbf1938e49eb34e679b"},
-	237568: {"8744805f6c50e3c4c41a9467fb72b8477c496cf8414ebc30a960677462692f8c"},
-	242688: {"91b1f56beb85adb82cee2da94fe18a2c62ba351e2edd762214c054088f25e826"},
-	249344: {"d18defdc38782c9fe913238329c1472ef95dff77794319979555945e9f53e903"},
-	250368: {"c67d9c156f95854a5088493246ab5cd759169f308e28022b61075eade1f6b3ee"},
-}
+var ErrOBSRunning = errors.New("OBS를 닫고 다시 연결해 주세요.")
 
 func elevatedOBSInstaller() (bool, error) {
 	var value [4]byte
@@ -138,6 +125,12 @@ const (
 const compatibleOBSModuleSize = 256000
 const compatibleOBSModuleSHA = "25627f65c281beea4e908f95579f422e89a8199e9334f5917bbc57fe6bb24c01"
 
+const (
+	maxOBSModuleSize    = 4 << 20
+	obsProductName      = "CHZZK OBS Dock"
+	obsInternalFileName = "chzzk-dock.dll"
+)
+
 func (m obsModuleState) canUpgrade() bool {
 	return m == obsModulePrevious || m == obsModuleCompatible
 }
@@ -157,26 +150,177 @@ func obsModuleAt(path string) obsModuleState {
 
 func identifyOBSModule(f *os.File) obsModuleState {
 	var info windows.ByHandleFileInformation
+	maxSize := uint32(maxOBSModuleSize)
+	if uint32(len(obsplugin.DLL)) > maxSize {
+		maxSize = uint32(len(obsplugin.DLL))
+	}
 	if windows.GetFileInformationByHandle(windows.Handle(f.Fd()), &info) != nil || info.NumberOfLinks != 1 ||
 		info.FileAttributes&(windows.FILE_ATTRIBUTE_REPARSE_POINT|windows.FILE_ATTRIBUTE_DIRECTORY) != 0 ||
-		info.FileSizeHigh != 0 || (int(info.FileSizeLow) != len(obsplugin.DLL) && info.FileSizeLow != compatibleOBSModuleSize && len(previousOBSModules[info.FileSizeLow]) == 0) || info.FileSizeLow == 0 {
+		info.FileSizeHigh != 0 || info.FileSizeLow == 0 || info.FileSizeLow > maxSize {
 		return obsModuleConflict
 	}
 	b := make([]byte, info.FileSizeLow)
 	if _, err := io.ReadFull(f, b); err != nil {
 		return obsModuleConflict
 	}
-	if bytes.Equal(b, obsplugin.DLL) {
+	if len(obsplugin.DLL) != 0 && bytes.Equal(b, obsplugin.DLL) {
 		return obsModuleCurrent
 	}
 	digest := fmt.Sprintf("%x", sha256.Sum256(b))
 	if info.FileSizeLow == compatibleOBSModuleSize && digest == compatibleOBSModuleSHA {
 		return obsModuleCompatible
 	}
-	if len(obsplugin.DLL) != 0 && info.FileAttributes&windows.FILE_ATTRIBUTE_READONLY == 0 && slices.Contains(previousOBSModules[info.FileSizeLow], digest) {
+	if len(obsplugin.DLL) != 0 && info.FileAttributes&windows.FILE_ATTRIBUTE_READONLY == 0 && isUpgradableOBSModuleBytes(b) {
 		return obsModulePrevious
 	}
 	return obsModuleConflict
+}
+
+// isUpgradableOBSModuleBytes accepts a PE DLL that either belongs to this plugin
+// (matching ProductName and InternalName) or has no version resource (legacy build).
+func isUpgradableOBSModuleBytes(data []byte) bool {
+	f, err := pe.NewFile(bytes.NewReader(data))
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	if f.FileHeader.Characteristics&pe.IMAGE_FILE_DLL == 0 {
+		return false
+	}
+	verData, ok := readPEVersionResource(f, data)
+	if !ok {
+		return true
+	}
+	stringsMap := parsePEVersionStrings(verData)
+	if len(stringsMap) == 0 {
+		return true
+	}
+	return strings.EqualFold(strings.TrimSpace(stringsMap["ProductName"]), obsProductName) &&
+		strings.EqualFold(strings.TrimSpace(stringsMap["InternalName"]), obsInternalFileName)
+}
+
+func readPEVersionResource(f *pe.File, data []byte) ([]byte, bool) {
+	sec := f.Section(".rsrc")
+	if sec == nil {
+		return nil, false
+	}
+	rsrc, err := sec.Data()
+	if err != nil || len(rsrc) < 16 {
+		return nil, false
+	}
+	// Walk 3-level Windows resource directory: type(16=RT_VERSION) -> name -> lang.
+	typeOff, ok := walkPEResourceDir(rsrc, 0, 16, true)
+	if !ok {
+		return nil, false
+	}
+	nameOff, ok := walkPEResourceDir(rsrc, typeOff, 0, true)
+	if !ok {
+		return nil, false
+	}
+	dataEntryOff, ok := walkPEResourceDir(rsrc, nameOff, 0, false)
+	if !ok || dataEntryOff+16 > len(rsrc) {
+		return nil, false
+	}
+	rva := binary.LittleEndian.Uint32(rsrc[dataEntryOff : dataEntryOff+4])
+	size := binary.LittleEndian.Uint32(rsrc[dataEntryOff+4 : dataEntryOff+8])
+	if rva < sec.VirtualAddress || size == 0 {
+		return nil, false
+	}
+	off := uint64(sec.Offset) + uint64(rva-sec.VirtualAddress)
+	if off+uint64(size) > uint64(len(data)) {
+		return nil, false
+	}
+	return data[off : off+uint64(size)], true
+}
+
+func walkPEResourceDir(rsrc []byte, off int, wantID uint32, wantSubdir bool) (int, bool) {
+	if off < 0 || off+16 > len(rsrc) {
+		return 0, false
+	}
+	named := int(binary.LittleEndian.Uint16(rsrc[off+12 : off+14]))
+	idCount := int(binary.LittleEndian.Uint16(rsrc[off+14 : off+16]))
+	start, count := off+16, named+idCount
+	if wantID != 0 {
+		start, count = off+16+named*8, idCount
+	}
+	for i := 0; i < count; i++ {
+		pos := start + i*8
+		if pos+8 > len(rsrc) {
+			return 0, false
+		}
+		id := binary.LittleEndian.Uint32(rsrc[pos : pos+4])
+		target := binary.LittleEndian.Uint32(rsrc[pos+4 : pos+8])
+		if (wantID == 0 || id == wantID) && (target&0x80000000 != 0) == wantSubdir {
+			return int(target & 0x7fffffff), true
+		}
+	}
+	return 0, false
+}
+
+func parsePEVersionStrings(buf []byte) map[string]string {
+	out := make(map[string]string)
+	var walk func(b []byte, inStringTable bool)
+	walk = func(b []byte, inStringTable bool) {
+		if len(b) < 6 {
+			return
+		}
+		wLength := int(binary.LittleEndian.Uint16(b[0:2]))
+		wValueLength := int(binary.LittleEndian.Uint16(b[2:4]))
+		wType := binary.LittleEndian.Uint16(b[4:6])
+		if wLength < 6 || wLength > len(b) {
+			return
+		}
+		block := b[:wLength]
+		key, pos := readUTF16Z(block, 6)
+		if pos < 0 {
+			return
+		}
+		pos = (pos + 3) &^ 3
+		if inStringTable && wType == 1 {
+			valBytes := wValueLength * 2
+			if pos+valBytes <= len(block) {
+				val, _ := readUTF16Z(block[pos:pos+valBytes], 0)
+				out[key] = val
+			}
+			return
+		}
+		if wType == 0 {
+			pos += wValueLength
+		} else {
+			pos += wValueLength * 2
+		}
+		pos = (pos + 3) &^ 3
+		childInTable := inStringTable
+		if key == "StringFileInfo" {
+			childInTable = false
+		} else if len(key) == 8 {
+			if _, err := strconv.ParseUint(key, 16, 32); err == nil {
+				childInTable = true
+			}
+		}
+		for pos+6 <= len(block) {
+			childLen := int(binary.LittleEndian.Uint16(block[pos : pos+2]))
+			if childLen < 6 || pos+childLen > len(block) {
+				break
+			}
+			walk(block[pos:pos+childLen], childInTable)
+			pos = (pos + childLen + 3) &^ 3
+		}
+	}
+	walk(buf, false)
+	return out
+}
+
+func readUTF16Z(b []byte, start int) (string, int) {
+	var u16 []uint16
+	for i := start; i+2 <= len(b); i += 2 {
+		c := binary.LittleEndian.Uint16(b[i : i+2])
+		if c == 0 {
+			return string(utf16.Decode(u16)), i + 2
+		}
+		u16 = append(u16, c)
+	}
+	return string(utf16.Decode(u16)), len(b)
 }
 
 // Pin the installer image during UAC or the destination directory during publication.
@@ -243,6 +387,9 @@ func standardOBSInstall(root string) (path string, module obsModuleState, warnin
 		return path, obsModuleConflict, obsPathUnavailable
 	}
 	module = obsModuleAt(path)
+	if len(obsplugin.DLL) == 0 && module != obsModuleCompatible && module != obsModuleMissing {
+		return path, obsModuleConflict, "이 빌드에는 OBS 플러그인 설치 파일이 없어요."
+	}
 	if module == obsModuleConflict || (module != obsModuleMissing && !protectedOBSChain(path)) {
 		return path, obsModuleConflict, obsFileConflict
 	}
@@ -453,7 +600,7 @@ func installStandardOBS(executable string, upgrade bool) error {
 	case 12:
 		return errors.New(obsPathUnavailable + " 기존 파일은 변경하지 않았습니다.")
 	case 13:
-		return errors.New("OBS를 닫고 다시 연결해 주세요.")
+		return ErrOBSRunning
 	case 15:
 		return errOBSRestore
 	default:

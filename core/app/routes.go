@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -98,10 +99,11 @@ func buildRouter() http.Handler {
 			return
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src https://*.pstatic.net https://*.naver.net; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		_, _ = io.WriteString(w, core.CollabRendererHTML)
 	}), false)
+	wrap("POST /collab-chat/roster", collabChatLocal(handleCollabChatRoster), true)
 	wrap("GET /collab-chat/roster", collabChatLocal(handleCollabChatRoster), true)
 	wrap("PUT /collab-chat/public-view", collabChatLocal(handlePublicCollabView), true)
 	wrap("GET /collab-chat/public-view", collabChatLocal(handlePublicCollabView), true)
@@ -111,6 +113,8 @@ func buildRouter() http.Handler {
 	wrap("GET /collab-chat/search", collabChatLocal(handleCollabChatSearch), true)
 	wrap("GET /collab-chat/settings", collabChatLocal(handleCollabChatSettings), true)
 	wrap("PUT /collab-chat/settings", collabChatLocal(handleCollabChatSettings), true)
+	wrap("PUT /collab-chat/preview", collabChatLocal(handleCollabChatPreview), true)
+	wrap("DELETE /collab-chat/preview", collabChatLocal(handleCollabChatPreview), true)
 	wrap("GET /overlay-layers", handleOverlayLayers, true)
 	wrap("PUT /overlay-layers", handleOverlayLayers, true)
 	wrap("POST /overlay-layers/action", handleOverlayAction, true)
@@ -1245,6 +1249,7 @@ func handleAppSettingsGet(w http.ResponseWriter, r *http.Request) {
 		"font_scale":                    st.FontScale,
 		"theme_mode":                    st.GetThemeMode(),
 		"remote_filter_colors":          st.RemoteFilterColors,
+		"remote_filter_enabled":         st.RemoteFilterEnabled,
 		"dismissed_watch_party_notices": st.DismissedWatchPartyNotices,
 		"dismissed_beta_notices":        st.DismissedBetaNotices,
 		"obs_connect_intro_hidden":      st.OBSConnectIntroHidden,
@@ -1442,6 +1447,9 @@ func handleAppSettingsPut(w http.ResponseWriter, r *http.Request) {
 		if rawColors, exists := patch["remote_filter_colors"]; exists {
 			st.RemoteFilterColors = sanitizeRemoteFilterColors(rawColors)
 		}
+		if rawEnabled, exists := patch["remote_filter_enabled"]; exists {
+			st.RemoteFilterEnabled = sanitizeRemoteFilterEnabled(rawEnabled)
+		}
 		if rawDismissed, exists := patch["dismissed_watch_party_notices"]; exists {
 			st.DismissedWatchPartyNotices = sanitizeBoolFlagMap(rawDismissed)
 		}
@@ -1516,6 +1524,26 @@ func sanitizeRemoteFilterColors(raw any) map[string]string {
 		}
 		if s, ok := v.(string); ok && hexColorPattern.MatchString(s) {
 			cleaned[k] = strings.ToUpper(s)
+		}
+	}
+	if len(cleaned) == 0 {
+		return nil
+	}
+	return cleaned
+}
+
+func sanitizeRemoteFilterEnabled(raw any) map[string]bool {
+	m, ok := raw.(map[string]any)
+	if !ok || len(m) == 0 {
+		return nil
+	}
+	cleaned := make(map[string]bool, len(m))
+	for k, v := range m {
+		if !validRemoteFilterKeys[k] {
+			continue
+		}
+		if b, ok := v.(bool); ok {
+			cleaned[k] = b
 		}
 	}
 	if len(cleaned) == 0 {
@@ -1713,7 +1741,10 @@ func handleLinkOBSPlugin(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := core.LinkOBSPlugin(req); err != nil {
 		sendJSON(w, map[string]any{
-			"code": http.StatusConflict, "message": err.Error(), "approval_cancelled": err == core.ErrOBSApprovalCancelled,
+			"code":               http.StatusConflict,
+			"message":            err.Error(),
+			"approval_cancelled": errors.Is(err, core.ErrOBSApprovalCancelled),
+			"obs_running":        errors.Is(err, core.ErrOBSRunning),
 		}, http.StatusConflict)
 		return
 	}

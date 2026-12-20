@@ -280,7 +280,7 @@ func LinkOBSPlugin(req OBSPluginRequest) error {
 	}
 	if req.Install || req.Upgrade {
 		if IsProcessRunning("obs64.exe") || IsProcessRunning("obs32.exe") {
-			return errors.New("OBS를 닫고 다시 연결해 주세요.")
+			return ErrOBSRunning
 		}
 		if !p.Portable {
 			if err := installStandardOBS(p.Executable, req.Upgrade); err != nil {

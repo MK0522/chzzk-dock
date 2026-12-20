@@ -441,6 +441,9 @@
       if (typeof applyRemoteFilterColors === 'function') {
         applyRemoteFilterColors(data.remote_filter_colors || {});
       }
+      if (typeof applyRemoteFilterChips === 'function') {
+        applyRemoteFilterChips(data.remote_filter_enabled || {});
+      }
       if (typeof dismissedWatchPartyNotices !== 'undefined') {
         dismissedWatchPartyNotices = (data.dismissed_watch_party_notices && typeof data.dismissed_watch_party_notices === 'object')
           ? { ...data.dismissed_watch_party_notices }
@@ -2181,7 +2184,7 @@
       const warningBox = document.getElementById('obs-script-warning-box');
       if (!btn || !status || !nextStep) return;
 
-      const { path, plugin, error, approval_cancelled: cancelled } = currentObsStatus;
+      const { path, plugin, error, approval_cancelled: cancelled, obs_running: obsRunning } = currentObsStatus;
       const heading = document.getElementById('obs-script-heading');
       const supported = !!path && canLinkObsPlugin(plugin);
       const linked = supported && plugin.linked === true;
@@ -2215,12 +2218,15 @@
       if (cancelled) {
         title = '관리자 승인을 취소했어요';
         description = '연결하려면 Windows 관리자 승인이 필요해요.';
+      } else if (obsRunning) {
+        title = 'OBS 종료 필요';
+        description = 'OBS를 닫고 다시 연결해 주세요.';
       } else if (!path) {
         if (error) title = 'OBS 연결 확인 필요';
         description = error ? '' : 'OBS를 찾지 못했어요.';
       } else if (!supported) {
         title = 'OBS 연결 확인 필요';
-        description = error ? '' : obsManualHelp;
+        description = (error || plugin?.warning) ? '' : obsManualHelp;
       } else if (!plugin.installed && !upgrading) {
         description = '처음 연결할 때 OBS 플러그인을 설치해요. 설치 후 자동 시작을 켜거나 끌 수 있어요.';
       } else if (linked && !plugin.auto_start) {
@@ -2231,7 +2237,7 @@
         description = '연결하면 자동 시작을 켜거나 끌 수 있어요.';
       }
       heading.textContent = title;
-      heading.dataset.warning = String((!supported && !!(path || error)) || !!cancelled);
+      heading.dataset.warning = String((!supported && !!(path || error)) || !!cancelled || !!obsRunning);
       nextStep.textContent = description;
       nextStep.hidden = !description;
       if (pathInfo) {
@@ -2346,7 +2352,7 @@
           });
           if (!confirmed) return;
         }
-        currentObsStatus = { ...currentObsStatus, error: '', approval_cancelled: false };
+        currentObsStatus = { ...currentObsStatus, error: '', approval_cancelled: false, obs_running: false };
         updateObsPluginUI();
         const btn = document.getElementById('btn-obs-script-action');
         if (btn) btn.textContent = upgrade ? 'OBS 플러그인 업데이트 중…' : install ? 'OBS 플러그인 설치 중…' : '연결 중…';
@@ -2359,6 +2365,11 @@
         if (renderOBSLegacyWarning(path, data.legacy_collections)) return;
         if (data.approval_cancelled) {
           currentObsStatus.approval_cancelled = true;
+          return;
+        }
+        if (data.obs_running) {
+          currentObsStatus.obs_running = true;
+          showToast('OBS 종료 필요', 'error', data.message || 'OBS를 닫고 다시 연결해 주세요.');
           return;
         }
         if (!res.ok || data.code !== 200 || !data.plugin?.linked) throw new Error(data.message || 'OBS 연결 상태를 다시 확인해 주세요.');

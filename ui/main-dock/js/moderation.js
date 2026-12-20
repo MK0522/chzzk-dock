@@ -780,9 +780,19 @@ function setRemoteFilterChip(key, enabled) {
   btn?.setAttribute('aria-pressed', String(enabled));
 }
 
+function applyRemoteFilterChips(enabledMap) {
+  Object.keys(remoteFilterChips).forEach(key => {
+    const enabled = (enabledMap && typeof enabledMap[key] === 'boolean') ? enabledMap[key] : true;
+    setRemoteFilterChip(key, enabled);
+  });
+}
+
 function toggleRemoteFilterChip(key) {
   if (!(key in remoteFilterChips)) return;
   setRemoteFilterChip(key, !remoteFilterChips[key]);
+  if (typeof saveAppSettingField === 'function') {
+    void saveAppSettingField('remote_filter_enabled', { ...remoteFilterChips });
+  }
   fetchNewsFeed();
 }
 

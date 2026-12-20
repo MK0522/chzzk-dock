@@ -39,6 +39,7 @@ type AppSettings struct {
 	FontScale            float64            `json:"font_scale"`                       // 독 화면/폰트 배율 (기본값: 1.2)
 	ThemeMode            string             `json:"theme_mode,omitempty"`             // 화면 테마 ("dark" 기본 / "light")
 	RemoteFilterColors         map[string]string  `json:"remote_filter_colors,omitempty"`          // 리모컨 필터 칩 커스텀 포인트 색상 (키: FOLLOW/SUB/DONATION/AD/SHOP)
+	RemoteFilterEnabled        map[string]bool    `json:"remote_filter_enabled,omitempty"`         // 리모컨 필터 칩 표시 On/Off 상태 (기본값: 모두 true)
 	DismissedWatchPartyNotices map[string]bool    `json:"dismissed_watch_party_notices,omitempty"` // 다시 보지 않음 선택한 같이보기 안내 인덱스 ("0", "1", ...)
 	OBSConnectIntroHidden      bool               `json:"obs_connect_intro_hidden,omitempty"`
 	DismissedBetaNotices       map[string]bool    `json:"dismissed_beta_notices,omitempty"`        // 다시 보지 않음 선택한 베타 기능 안내 키 ("revenue", "remote", ...)

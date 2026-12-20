@@ -574,6 +574,7 @@ func decodePublicViewerRows(channel string, raw json.RawMessage, history bool) (
 		UID               json.RawMessage
 		UserID            json.RawMessage
 		Profile           json.RawMessage
+		Extras            json.RawMessage
 	}
 	if history {
 		var body struct{ MessageList json.RawMessage }
@@ -630,7 +631,27 @@ func decodePublicViewerRows(channel string, raw json.RawMessage, history bool) (
 		if json.Unmarshal(p, &profile) != nil || strings.TrimSpace(profile.Nickname) == "" {
 			continue
 		}
+		var rawEmojis map[string]string
+		if ex := bytes.TrimSpace(m.Extras); len(ex) > 0 {
+			if ex[0] == '"' {
+				var embedded string
+				if json.Unmarshal(ex, &embedded) == nil {
+					ex = bytes.TrimSpace([]byte(embedded))
+				} else {
+					ex = nil
+				}
+			}
+			if len(ex) > 0 {
+				var extras struct{ Emojis json.RawMessage }
+				if json.Unmarshal(ex, &extras) == nil {
+					if em := bytes.TrimSpace(extras.Emojis); len(em) > 0 && em[0] == '{' {
+						_ = json.Unmarshal(em, &rawEmojis)
+					}
+				}
+			}
+		}
 		row := publicCollabRow{Channel: channel, Nick: profile.Nickname, Text: msg, SentAt: msgTime, History: history,
+			Emojis:       sanitizeCollabEmojis(msg, rawEmojis),
 			viewerAuthor: readViewerAuthor(uid, profile.UserIDHash, msgTime)}
 		hex := strings.TrimPrefix(profile.StreamingProperty.NicknameColor.ColorCode, "#")
 		if len(hex) == 6 {

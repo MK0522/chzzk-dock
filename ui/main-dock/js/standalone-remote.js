@@ -9,7 +9,7 @@ function checkLoginGuard() {
 }
 
 async function saveAppSettingField(field, value, successMessage = '') {
-  if (field !== 'remote_filter_colors' && field !== 'dismissed_beta_notices') return false;
+  if (field !== 'remote_filter_colors' && field !== 'remote_filter_enabled' && field !== 'dismissed_beta_notices') return false;
   try {
     const response = await apiFetch('/app-settings', {
       method: 'PUT', body: JSON.stringify({ [field]: value }), skipSessionCheck: true,
@@ -58,6 +58,7 @@ async function saveAppSettingField(field, value, successMessage = '') {
     }
     if (typeof data.remote_card_pulse === 'boolean') root.dataset.remoteCardPulse = String(data.remote_card_pulse);
     if (Object.hasOwn(data, 'remote_filter_colors')) applyRemoteFilterColors(data.remote_filter_colors);
+    if (Object.hasOwn(data, 'remote_filter_enabled')) applyRemoteFilterChips(data.remote_filter_enabled);
     if (data.dismissed_beta_notices && typeof data.dismissed_beta_notices === 'object') {
       dismissedBetaNotices = { ...data.dismissed_beta_notices };
     }

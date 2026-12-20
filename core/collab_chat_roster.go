@@ -46,6 +46,7 @@ func CollabAvatar(raw string) string {
 }
 
 type CollabRoster struct {
+	PartyKey   string          `json:"partyKey"`
 	Own        *CollabChannel  `json:"own"`
 	Party      []CollabChannel `json:"party"`
 	PartyKnown bool            `json:"partyKnown"`
@@ -79,40 +80,140 @@ type publicCollabPane struct {
 	Color string `json:"color,omitempty"`
 }
 type PublicCollabView struct {
-	RosterNotice      uint64             `json:"-"`
-	AccountGeneration uint64             `json:"accountGeneration,omitempty"`
-	Enabled           bool               `json:"enabled"`
-	Box               int                `json:"box"`
-	Whole             int                `json:"whole"`
-	Channels          []publicCollabPane `json:"channels"`
-	Layout            string             `json:"layout"`
-	LabelPlacement    string             `json:"labelPlacement"`
-	Lifetime          int                `json:"lifetime"`
-	Glow              bool               `json:"glow"`
+	RosterNotice       uint64             `json:"-"`
+	AccountGeneration  uint64             `json:"accountGeneration,omitempty"`
+	Enabled            bool               `json:"enabled"`
+	Box                int                `json:"box"`
+	Whole              int                `json:"whole"`
+	Scale              int                `json:"scale"`
+	TextColor          string             `json:"textColor,omitempty"`
+	TextOutlineColor   string             `json:"textOutlineColor,omitempty"`
+	TextOutlineWidth   float64            `json:"textOutlineWidth"`
+	TextOpacity        int                `json:"textOpacity"`
+	TextOutlineOpacity int                `json:"textOutlineOpacity"`
+	TextShadowOpacity  int                `json:"textShadowOpacity"`
+	OutlineOpacity     int                `json:"outlineOpacity"`
+	GlowOpacity        int                `json:"glowOpacity"`
+	Channels           []publicCollabPane `json:"channels"`
+	Layout             string             `json:"layout"`
+	LabelPlacement     string             `json:"labelPlacement"`
+	Lifetime           int                `json:"lifetime"`
+	Glow               bool               `json:"glow"`
 }
 
 func MakePublicCollabView(settings CollabSettings, roster CollabRoster) PublicCollabView {
-	view := PublicCollabView{Layout: settings.Layout, Enabled: true, Box: settings.Box, Whole: settings.Whole, Channels: []publicCollabPane{}, LabelPlacement: settings.LabelPlacement, Lifetime: settings.Lifetime, Glow: settings.Glow}
+	outlineWidth := 2.0
+	if settings.TextOutlineWidth != nil {
+		outlineWidth = *settings.TextOutlineWidth
+	}
+	view := PublicCollabView{Layout: settings.Layout, Enabled: true, Box: settings.Box, Whole: settings.Whole, Scale: settings.Scale, TextColor: settings.TextColor, TextOutlineColor: settings.TextOutlineColor, TextOutlineWidth: outlineWidth, TextOpacity: settings.TextOpacity, TextOutlineOpacity: settings.TextOutlineOpacity, TextShadowOpacity: settings.TextShadowOpacity, OutlineOpacity: settings.OutlineOpacity, GlowOpacity: settings.GlowOpacity, Channels: []publicCollabPane{}, LabelPlacement: settings.LabelPlacement, Lifetime: settings.Lifetime, Glow: settings.Glow}
 	if roster.Own == nil {
 		return view
 	}
-	seen := map[string]bool{}
-	add := func(c CollabChannel, mine bool) {
-		c.ID = strings.ToLower(c.ID)
-		if seen[c.ID] || len(view.Channels) >= CollabMaxPartyMembers || !ValidCollabChannelID(c.ID) {
-			return
+	for _, row := range PlanCollabChannels(settings, roster).Rows {
+		if row.Slot < 0 {
+			continue
 		}
-		seen[c.ID] = true
-		view.Channels = append(view.Channels, publicCollabPane{ID: c.ID, Name: c.Name, Mine: mine, Color: settings.Colors[c.ID]})
-	}
-	add(*roster.Own, true)
-	for _, c := range settings.Manual {
-		add(c, false)
-	}
-	if settings.Auto {
-		for _, c := range roster.Party {
-			add(c, false)
-		}
+		c := row.CollabChannel
+		view.Channels = append(view.Channels, publicCollabPane{ID: c.ID, Name: c.Name, Mine: row.Kind == "own", Color: settings.Colors[c.ID]})
 	}
 	return view
+}
+
+// A negative slot means the row does not consume a receiver.
+type CollabRow struct {
+	CollabChannel
+	Kind    string `json:"kind"`
+	Slot    int    `json:"slot"`
+	InParty bool   `json:"inParty"`
+}
+
+type CollabPlan struct {
+	LiveParty map[string]bool `json:"liveParty"`
+	Displaced string          `json:"displaced"`
+
+	Rows       []CollabRow `json:"rows"`
+	Active     int         `json:"active"`
+	Waiting    int         `json:"waiting"`
+	Limit      int         `json:"limit"`
+	PartyKey   string      `json:"partyKey"`
+	PartyKnown bool        `json:"partyKnown"`
+	PartyCount int         `json:"partyCount"`
+	Page       int         `json:"page"`
+	Pages      int         `json:"pages"`
+}
+
+// PlanCollabChannels resolves priority and exclusions for both the editor and viewer.
+func PlanCollabChannels(s CollabSettings, r CollabRoster) CollabPlan {
+	p := CollabPlan{LiveParty: map[string]bool{}, Rows: []CollabRow{}, Limit: CollabMaxPartyMembers, PartyKey: r.PartyKey, PartyKnown: r.PartyKnown}
+	excluded := map[string]bool{}
+	if x := s.Exclusion; x != nil && x.Party == r.PartyKey {
+		for _, id := range x.IDs {
+			excluded[id] = true
+		}
+	}
+	seen := map[string]int{}
+	add := func(c CollabChannel, kind string) {
+		c.ID = strings.ToLower(c.ID)
+		if !ValidCollabChannelID(c.ID) {
+			return
+		}
+		if i, ok := seen[c.ID]; ok {
+			if kind == "party" {
+				p.Rows[i].InParty = true
+			}
+			return
+		}
+		seen[c.ID] = len(p.Rows)
+		slot := -1
+		if kind == "party" && excluded[c.ID] {
+			kind = "excluded"
+		} else if r.Own != nil && p.Active < p.Limit {
+			slot = p.Active
+			p.Active++
+		} else {
+			p.Waiting++
+		}
+		if kind == "party" {
+			p.PartyCount++
+			if slot >= 0 {
+				p.LiveParty[c.ID] = true
+			}
+			if slot == p.Limit-1 {
+				p.Displaced = c.Name
+			}
+		}
+		p.Rows = append(p.Rows, CollabRow{c, kind, slot, kind == "party" || kind == "excluded"})
+	}
+	if r.Own != nil {
+		add(*r.Own, "own")
+	}
+	for _, c := range s.Manual {
+		add(c, "manual")
+	}
+	if s.Auto {
+		for _, c := range r.Party {
+			add(c, "party")
+		}
+	}
+	return p
+}
+
+func (p CollabPlan) PartyPage(page int) CollabPlan {
+	const size = 10
+	p.Pages = max(1, (p.PartyCount+size-1)/size)
+	p.Page = max(0, min(page, p.Pages-1))
+	rows := []CollabRow{}
+	index := 0
+	for _, row := range p.Rows {
+		if row.Kind == "party" {
+			index++
+			if (index-1)/size != p.Page {
+				continue
+			}
+		}
+		rows = append(rows, row)
+	}
+	p.Rows = rows
+	return p
 }
