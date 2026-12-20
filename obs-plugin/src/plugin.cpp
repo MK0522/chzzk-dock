@@ -306,7 +306,7 @@ struct ThumbnailJob final : QObject {
     OBSWeakSource scene;
     QElapsedTimer timer;
     QPointer<QLabel> countdown;
-    QByteArray id;
+    QByteArray id, writer;
     int delayMs = 0;
     bool studio = false;
     bool program = false;
@@ -375,7 +375,7 @@ bool thumbnailSceneMatches(const ThumbnailJob *job)
     return source && startingScene && static_cast<obs_source_t *>(source) == static_cast<obs_source_t *>(startingScene);
 }
 
-void finishThumbnail(const QByteArray &reason = {}, const QByteArray &jpeg = {})
+void finishThumbnail(const QByteArray &reason = {}, const QByteArray &jpeg = {}, bool binary = false)
 {
     auto *job = thumbnailJob.data();
     if (!job)
@@ -383,8 +383,8 @@ void finishThumbnail(const QByteArray &reason = {}, const QByteArray &jpeg = {})
     thumbnailJob.clear();
     delete job->countdown.data();
     if (job->view && job->endpoint == current)
-        browser.thumbnail(job->view, job->endpoint.port, job->id, jpeg.isEmpty() ? ThumbnailStep::Cancel : ThumbnailStep::Image,
-                          jpeg.isEmpty() ? reason : jpeg);
+        browser.thumbnail(job->view, job->endpoint.port, job->id, jpeg.isEmpty() ? ThumbnailStep::Cancel : binary ? ThumbnailStep::ImageBytes : ThumbnailStep::Image,
+                          jpeg.isEmpty() ? reason : binary ? QByteArray{} : jpeg);
     job->deleteLater();
     if (thumbnailControls)
         thumbnailControls->setEnabled(!rechecking);
@@ -433,7 +433,7 @@ void capturePreview(bool program = false, int delay = 0)
     thumbnailJob = job;
     thumbnailControls->setEnabled(false);
     browser.onThumbnailDecision(job->view, job, job->id, [job](int seconds) { showThumbnailTick(job, seconds); },
-                                [job](bool ready) {
+                                [job](bool ready, const QByteArray &writer) {
         if (thumbnailJob != job)
             return;
         if (!ready || job->endpoint != current || !thumbnailDockReady() || job->view != panels[0].view) {
@@ -447,6 +447,7 @@ void capturePreview(bool program = false, int delay = 0)
             return;
         }
         job->grabbing = true;
+        job->writer = writer;
         delete job->countdown.data();
         const auto source = OBSGetStrongRef(job->scene);
         captureThumbnail(job, source, !job->studio || job->program, [job](const QByteArray &jpeg) {
@@ -456,6 +457,18 @@ void capturePreview(bool program = false, int delay = 0)
                 finishThumbnail();
             else if (!thumbnailSceneMatches(job))
                 finishThumbnail("scene");
+            else if (!jpeg.isEmpty() && !job->writer.isEmpty()) {
+                uploadDockThumbnail(job, job->endpoint, job->id, job->writer, jpeg, [job, jpeg](bool sent) {
+                    if (thumbnailJob != job)
+                        return;
+                    if (!thumbnailDockReady() || job->view != panels[0].view || job->endpoint != current)
+                        finishThumbnail();
+                    else if (!thumbnailSceneMatches(job))
+                        finishThumbnail("scene");
+                    else
+                        finishThumbnail({}, jpeg, sent);
+                });
+            }
             else
                 finishThumbnail(jpeg.isEmpty() ? "capture" : "", jpeg);
         });

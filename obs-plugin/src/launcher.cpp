@@ -9,8 +9,10 @@
 #include <QScopeGuard>
 #include <QSaveFile>
 #include <QTcpSocket>
+#include <QTimer>
 #include <QtEndian>
 #include <algorithm>
+#include <utility>
 #include <windows.h>
 #include <iphlpapi.h>
 #include <tlhelp32.h>
@@ -279,6 +281,62 @@ quint64 processBirth(HANDLE process)
     return (quint64(start.dwHighDateTime) << 32) | start.dwLowDateTime;
 }
 
+
+class ThumbnailUpload final : public QTcpSocket {
+    const DockEndpoint endpoint;
+    const QByteArray job, writer, jpeg;
+    std::function<void(bool)> completion;
+
+    void finish(bool sent)
+    {
+        auto complete = std::exchange(completion, {});
+        if (!complete)
+            return;
+        abort();
+        deleteLater();
+        complete(sent);
+    }
+
+    void send()
+    {
+        // Check the process and the accepted loopback socket before releasing scene bytes.
+        const auto accepted = listenerFor({endpoint.pid}, localPort());
+        if (accepted.pid != endpoint.pid || accepted.port != endpoint.port || !verifiedProcessStillRunning(endpoint)) {
+            finish(false);
+            return;
+        }
+        const QByteArray header = "POST /obs-plugin/thumbnail/write HTTP/1.1\r\nHost: 127.0.0.1:" +
+            QByteArray::number(endpoint.port) + "\r\nX-Requested-With: ChzzkDock\r\nX-ChzzkDock-Thumbnail-Job: " + job +
+            "\r\nX-ChzzkDock-Thumbnail-Key: " + writer + "\r\nContent-Type: image/jpeg\r\nContent-Length: " +
+            QByteArray::number(jpeg.size()) + "\r\nConnection: close\r\n\r\n";
+        if (write(header) != header.size() || write(jpeg) != jpeg.size())
+            finish(false);
+    }
+
+public:
+    ThumbnailUpload(QObject *owner, const DockEndpoint &dock, const QByteArray &id, const QByteArray &key, const QByteArray &data,
+                    std::function<void(bool)> result)
+        : QTcpSocket(owner), endpoint(dock), job(id), writer(key), jpeg(data), completion(std::move(result))
+    {
+        setProxy(QNetworkProxy::NoProxy);
+        setReadBufferSize(1024);
+        connect(this, &QTcpSocket::connected, this, [this] { send(); });
+        connect(this, &QTcpSocket::readyRead, this, [this] {
+            if (canReadLine())
+                finish(readLine(1024) == "HTTP/1.1 204 No Content\r\n");
+            else if (bytesAvailable() >= 1024)
+                finish(false);
+        });
+        connect(this, &QTcpSocket::disconnected, this, [this] { finish(false); });
+        connect(this, &QTcpSocket::errorOccurred, this, [this](QAbstractSocket::SocketError error) {
+            if (error != QAbstractSocket::RemoteHostClosedError)
+                finish(false);
+        });
+        QTimer::singleShot(2500, this, [this] { finish(false); });
+        connectToHost(QHostAddress::LocalHost, endpoint.port);
+    }
+};
+
 const char *probeStage(Probe result)
 {
     switch (result) {
@@ -346,6 +404,12 @@ Probe ready(const DockEndpoint &endpoint, const QList<quint32> &pids)
     return Probe::Transport;
 }
 } // namespace
+
+void uploadDockThumbnail(QObject *owner, const DockEndpoint &endpoint, const QByteArray &id, const QByteArray &key,
+                         const QByteArray &jpeg, std::function<void(bool)> completion)
+{
+    new ThumbnailUpload(owner, endpoint, id, key, jpeg, std::move(completion));
+}
 
 bool verifiedProcessStillRunning(const DockEndpoint &endpoint)
 {

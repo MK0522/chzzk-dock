@@ -1,6 +1,9 @@
 #pragma once
 
 #include <QString>
+#include <functional>
+
+class QObject;
 
 struct LaunchResult {
     const char *code;
@@ -36,6 +39,8 @@ struct LinkCheck {
 };
 
 bool verifiedProcessStillRunning(const DockEndpoint &endpoint);
+void uploadDockThumbnail(QObject *owner, const DockEndpoint &endpoint, const QByteArray &id, const QByteArray &key,
+                         const QByteArray &jpeg, std::function<void(bool)> completion);
 DockEndpoint linkedEndpoint(const QString &configPath, AppStatus *status = nullptr,
                             const AppStatus &selection = {}, LinkCheck *check = nullptr);
 bool saveSelectedApp(const QString &configPath, const AppStatus &selection);

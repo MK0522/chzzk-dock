@@ -2,6 +2,7 @@
 
 // OBS Studio 33.0.3: obsproject/obs-browser@08a0ada1d77b7003735823ff07cf1be1fb427ac1, panel/browser-panel.hpp.
 #include <browser-panel.hpp>
+#include <algorithm>
 
 DockBrowser::DockBrowser() = default;
 DockBrowser::~DockBrowser() = default;
@@ -43,10 +44,10 @@ class ThumbnailDecision final : public QObject {
     const QString cancel;
     const QString tickSuffix;
     const std::function<void(int)> progress;
-    const std::function<void(bool)> decision;
+    const std::function<void(bool, const QByteArray &)> decision;
 
 public:
-    ThumbnailDecision(QObject *owner, const QByteArray &id, std::function<void(int)> tick, std::function<void(bool)> callback)
+    ThumbnailDecision(QObject *owner, const QByteArray &id, std::function<void(int)> tick, std::function<void(bool, const QByteArray &)> callback)
         : QObject(owner), ready(QStringLiteral("__chzzk_thumbnail_ready:") + QString::fromLatin1(id)),
           cancel(QStringLiteral("__chzzk_thumbnail_cancel:") + QString::fromLatin1(id)),
           tickSuffix(QLatin1Char(':') + QString::fromLatin1(id)), progress(std::move(tick)), decision(std::move(callback)) {}
@@ -55,8 +56,14 @@ public slots:
     void titleChanged(const QString &title)
     {
         if (title == ready || title == cancel)
-            decision(title == ready);
-        else if (title.startsWith(QStringLiteral("__chzzk_thumbnail_tick:")) && title.endsWith(tickSuffix)) {
+            decision(title == ready, {});
+        else if (title.startsWith(ready + QLatin1Char(':'))) {
+            const auto key = title.mid(ready.size() + 1).toLatin1();
+            if (key.size() == 32 && std::all_of(key.cbegin(), key.cend(), [](char c) {
+                    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+                }))
+                decision(true, key);
+        } else if (title.startsWith(QStringLiteral("__chzzk_thumbnail_tick:")) && title.endsWith(tickSuffix)) {
             const int seconds = title.section(QLatin1Char(':'), 1, 1).toInt();
             if (seconds > 0)
                 progress(seconds);
@@ -65,7 +72,7 @@ public slots:
 };
 } // namespace
 
-void DockBrowser::onThumbnailDecision(QWidget *widget, QObject *owner, const QByteArray &id, std::function<void(int)> tick, std::function<void(bool)> decision)
+void DockBrowser::onThumbnailDecision(QWidget *widget, QObject *owner, const QByteArray &id, std::function<void(int)> tick, std::function<void(bool, const QByteArray &)> decision)
 {
     // This Qt signal is visible via the panel's meta-object, not as an exported C++ symbol.
     auto *relay = new ThumbnailDecision(owner, id, std::move(tick), std::move(decision));
@@ -78,7 +85,7 @@ void DockBrowser::thumbnail(QWidget *widget, quint16 port, const QByteArray &id,
     QByteArray script = "if(location.href==='http://127.0.0.1:" + QByteArray::number(port) + "/'){";
     switch (step) {
     case ThumbnailStep::Countdown:
-        script += "if(window.startObsThumbnailCountdown)startObsThumbnailCountdown('" + id + "','" + data + "'," + QByteArray::number(delay) +
+        script += "if(window.startObsThumbnailCountdown)startObsThumbnailCountdown('" + id + "','" + data + "'," + QByteArray::number(delay) + ",true" +
                   ");else window.showToast?.('썸네일 캡처','warn','치지직 독을 업데이트해 주세요.');";
         break;
     case ThumbnailStep::Cancel:
@@ -86,6 +93,9 @@ void DockBrowser::thumbnail(QWidget *widget, quint16 port, const QByteArray &id,
         break;
     case ThumbnailStep::Image:
         script += "window.receiveObsThumbnail?.('" + id + "','" + data.toBase64() + "');";
+        break;
+    case ThumbnailStep::ImageBytes:
+        script += "window.receiveObsThumbnailBinary?.('" + id + "');";
         break;
     }
     script += "}";
