@@ -40,12 +40,70 @@ func deckBroadcastStatus(ctx context.Context, channel string) *bool {
 	return nil
 }
 
+type deckAdCache struct {
+	channel     string
+	revision    uint64
+	isLive      *bool
+	canPostpone *bool
+	remained    *int
+}
+
 type deckController struct {
 	command      sync.Mutex
 	profiles     deckProfileCache
 	liveMu       sync.Mutex
 	live         *core.DeckLive
 	liveRevision uint64
+	adMu         sync.Mutex
+	ad           deckAdCache
+}
+
+func (d *deckController) storeAd(cid string, revision uint64, st *AdTimelineState) {
+	d.adMu.Lock()
+	defer d.adMu.Unlock()
+	if st == nil {
+		d.ad = deckAdCache{channel: cid, revision: revision}
+		return
+	}
+	isLive := st.IsLive
+	can := st.CanPostpone()
+	var remained *int
+	if st.RemainedPostponeCount != nil {
+		v := *st.RemainedPostponeCount
+		remained = &v
+	}
+	d.ad = deckAdCache{channel: cid, revision: revision, isLive: &isLive, canPostpone: &can, remained: remained}
+}
+
+func (d *deckController) adSnapshot(cid string, revision uint64) deckAdCache {
+	d.adMu.Lock()
+	defer d.adMu.Unlock()
+	if cid == "" || d.ad.channel != cid || d.ad.revision != revision {
+		d.ad = deckAdCache{}
+		return deckAdCache{}
+	}
+	out := deckAdCache{channel: d.ad.channel, revision: d.ad.revision}
+	if d.ad.isLive != nil {
+		v := *d.ad.isLive
+		out.isLive = &v
+	}
+	if d.ad.canPostpone != nil {
+		v := *d.ad.canPostpone
+		out.canPostpone = &v
+	}
+	if d.ad.remained != nil {
+		v := *d.ad.remained
+		out.remained = &v
+	}
+	return out
+}
+
+func (d *deckController) refreshAd(ctx context.Context, cid string, revision uint64) {
+	adCtx, adCancel := context.WithTimeout(ctx, 4*time.Second)
+	defer adCancel()
+	if st, _, err := fetchAdTimelineState(adCtx, cid); err == nil && st != nil {
+		d.storeAd(cid, revision, st)
+	}
 }
 
 func (d *deckController) liveState(revision uint64) *core.DeckLive {
@@ -85,9 +143,13 @@ type deckSnapshot struct {
 	DockTopmost      *bool         `json:"dockTopmost"`
 	ChatWindow       string        `json:"chatWindow"`
 	ChatTopmost      *bool         `json:"chatTopmost"`
-	RemoteWindow     string        `json:"remoteWindow"`
-	RemoteTopmost    *bool         `json:"remoteTopmost"`
-	RemotePanel      *bool         `json:"remotePanel"`
+	RemoteWindow       string        `json:"remoteWindow"`
+	RemoteTopmost      *bool         `json:"remoteTopmost"`
+	RemotePanel        *bool         `json:"remotePanel"`
+	CollabWindow     string        `json:"collabWindow"`
+	CollabTopmost    *bool         `json:"collabTopmost"`
+	AdCanPostpone    *bool         `json:"adCanPostpone"`
+	AdRemained       *int          `json:"adRemained"`
 	Mode             uint32        `json:"mode"`
 	CaptureSupported bool          `json:"captureSupported"`
 	CaptureExcluded  bool          `json:"captureExcluded"`
@@ -136,8 +198,10 @@ func (d *deckController) run(ctx context.Context, c core.DeckCommand) any {
 			failure = setDeckTheme(c.ExpectedTheme, c.Theme)
 		case "dock.open", "dock.toggle", "dock.pin":
 			failure = deckMainWindow(ctx, c)
-		case "chat.toggle", "remote.toggle":
+		case "chat.toggle", "remote.toggle", "collab.toggle":
 			failure = deckWindow(ctx, c, cid)
+		case "ad.postpone":
+			failure = d.postponeAd(ctx, cid, revision)
 		case "overlay.mode", "overlay.layer.mode", "overlay.toggle", "overlay.capture":
 			failure = deckOverlay(ctx, c, cid)
 		case "chat.emoji", "chat.slow", "remote.pause", "remote.skip", "state":
@@ -192,7 +256,18 @@ func (d *deckController) run(ctx context.Context, c core.DeckCommand) any {
 	state.DockWindow, state.DockTopmost = core.DeckMainWindow()
 	state.ChatWindow, state.ChatTopmost = core.ChatWindow.DeckWindow()
 	state.RemoteWindow, state.RemoteTopmost = core.CustomRemoteWindow.DeckWindow()
+	state.CollabWindow, state.CollabTopmost = core.CollabChatReaderWindow.DeckWindow()
 	state.RemotePanel, _ = core.DockRemoteState()
+	if cid != "" && slices.Contains(c.Groups, "ad") {
+		d.refreshAd(ctx, cid, revision)
+	}
+	if ad := d.adSnapshot(cid, revision); cid != "" {
+		state.AdCanPostpone = ad.canPostpone
+		state.AdRemained = ad.remained
+		if state.IsLive == nil && ad.isLive != nil {
+			state.IsLive = ad.isLive
+		}
+	}
 	layers, err := core.LoadOverlayLayers()
 	exclude, err2 := core.LoadOverlayCaptureExclude()
 	state.CaptureExcluded = exclude
@@ -212,6 +287,57 @@ func deckAccountScoped(action string) bool {
 		return false
 	}
 	return true
+}
+
+func (d *deckController) postponeAd(ctx context.Context, cid string, revision uint64) string {
+	if cid == "" {
+		return "login_required"
+	}
+	if !adPostponeMu.TryLock() {
+		return "busy"
+	}
+	defer adPostponeMu.Unlock()
+	request, current := partySession(cid)
+	if !current() {
+		return "channel_changed"
+	}
+	ctx, cancel := context.WithTimeout(ctx, 4500*time.Millisecond)
+	defer cancel()
+	before, _, err := fetchAdTimelineState(ctx, cid)
+	if !current() {
+		return "channel_changed"
+	}
+	if err != nil {
+		return "unavailable"
+	}
+	d.storeAd(cid, revision, before)
+	if !before.CanPostpone() {
+		if !before.IsLive {
+			return "offline"
+		}
+		return "state_changed"
+	}
+	path := "/manage/v2/channels/" + cid + "/live-ad-schedule/postpone"
+	status, data, err := core.RequestManagementJSON(ctx, request, "POST", path, nil)
+	if !current() {
+		return "channel_changed"
+	}
+	if err != nil || status != 200 {
+		return "unavailable"
+	}
+	if _, ok := core.ManagementContent(data); !ok {
+		return "unavailable"
+	}
+	after, _, err := fetchAdTimelineState(ctx, cid)
+	if !current() {
+		return "channel_changed"
+	}
+	if err == nil && after != nil {
+		d.storeAd(cid, revision, after)
+		globalAdMonitor.NotifyExternalPostpone(after)
+	}
+	notifyRemoteChange(cid, "refresh")
+	return ""
 }
 
 func deckMainWindow(ctx context.Context, c core.DeckCommand) string {
@@ -305,11 +431,14 @@ func confirmToolWindow(ctx context.Context, operation string, start, state func(
 func deckWindow(ctx context.Context, c core.DeckCommand, cid string) string {
 	if c.Enabled != nil {
 		tool := core.ChatWindow
-		if c.Action == "remote.toggle" {
+		switch c.Action {
+		case "remote.toggle":
 			if !c.NewWindow {
 				return "unsupported"
 			}
 			tool = core.CustomRemoteWindow
+		case "collab.toggle":
+			tool = core.CollabChatReaderWindow
 		}
 		if !toolWindowCommand.TryLock() {
 			return "busy"
@@ -347,6 +476,19 @@ func deckWindow(ctx context.Context, c core.DeckCommand, cid string) string {
 	tool, mode, arg := core.ChatWindow, "--chat", cid
 	if c.Action == "remote.toggle" {
 		tool, mode, arg = core.CustomRemoteWindow, "--custom-remote", strconv.Itoa(activeHttpPort)
+	}
+	if c.Action == "collab.toggle" {
+		tool = core.CollabChatReaderWindow
+		_, failure := runToolWindow(ctx, tool, true, func() string {
+			if cid == "" {
+				return "login_required"
+			}
+			if err := startToolWebviewWithCollabWarm("--collab-chat-window", strconv.Itoa(activeHttpPort), cid, "window", cid); err != nil {
+				return "unavailable"
+			}
+			return ""
+		})
+		return failure
 	}
 	_, failure := runToolWindow(ctx, tool, true, func() string {
 		if cid == "" {

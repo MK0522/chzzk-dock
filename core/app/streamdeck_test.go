@@ -503,3 +503,21 @@ func TestDeckManagementContracts(t *testing.T) {
 		}
 	})
 }
+
+func TestDeckAdCachePersistsAndResetsOnAccountChange(t *testing.T) {
+	var d deckController
+	remained := 2
+	d.storeAd("ch1", 1, &AdTimelineState{IsLive: true, RemainedPostponeCount: &remained})
+
+	snap := d.adSnapshot("ch1", 1)
+	if snap.isLive == nil || !*snap.isLive || snap.canPostpone == nil || !*snap.canPostpone || snap.remained == nil || *snap.remained != 2 {
+		t.Fatalf("expected cached ad state to persist across non-group polls, got %+v", snap)
+	}
+	if other := d.adSnapshot("ch2", 1); other.canPostpone != nil || other.isLive != nil || other.remained != nil {
+		t.Fatalf("expected cache reset on channel change, got %+v", other)
+	}
+	d.storeAd("ch1", 1, &AdTimelineState{IsLive: true, RemainedPostponeCount: &remained})
+	if otherRev := d.adSnapshot("ch1", 2); otherRev.canPostpone != nil {
+		t.Fatalf("expected cache reset on revision change, got %+v", otherRev)
+	}
+}
