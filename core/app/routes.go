@@ -1,10 +1,11 @@
-package main
+package app
 
 import (
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"mime"
 	"mime/multipart"
 	"net/http"
@@ -622,7 +623,7 @@ func handleLoginWebview(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleLoginWait(w http.ResponseWriter, r *http.Request) {
-	// main.go 서버의 WriteTimeout(15초)으로 인해 180초 로그인 대기 중 소켓이 끊기지 않도록 응답 마감 시한 연장
+	// startup.go 서버의 WriteTimeout(15초)으로 인해 180초 로그인 대기 중 소켓이 끊기지 않도록 응답 마감 시한 연장
 	rc := http.NewResponseController(w)
 	_ = rc.SetWriteDeadline(time.Now().Add(190 * time.Second))
 
@@ -1848,7 +1849,7 @@ func handleStaticUI(w http.ResponseWriter, r *http.Request) {
 	}
 
 	slashPath := "ui/" + filepath.ToSlash(cleanRel)
-	if data, err := embeddedUI.ReadFile(slashPath); err == nil {
+	if data, err := fs.ReadFile(embeddedUI, slashPath); err == nil {
 		if slashPath == "ui/main-dock/index.html" {
 			data = getRenderedHTML()
 		}
