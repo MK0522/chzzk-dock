@@ -31,7 +31,7 @@ call go run github.com/josephspurrier/goversioninfo/cmd/goversioninfo@v1.7.0 -64
 if errorlevel 1 goto :fail
 
 echo [*] Building chzzk-dock.exe for fast testing...
-call go build -tags obsplugin -trimpath -ldflags="-H windowsgui" -o chzzk-dock.exe .
+call go build -tags obsplugin -trimpath -ldflags="-H windowsgui -s -w" -o chzzk-dock.exe .
 if errorlevel 1 goto :fail
 
 echo [SUCCESS] chzzk-dock.exe build completed!

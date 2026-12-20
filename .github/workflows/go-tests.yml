@@ -1,0 +1,26 @@
+name: Go tests
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27'
+      - name: Build Windows application
+        run: go build ./...
+      - name: Run isolated Go tests
+        run: go test -short -count=1 ./...

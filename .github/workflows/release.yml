@@ -84,8 +84,9 @@ jobs:
           CGO_ENABLED: '0'
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          go test -tags obsplugin ./...
-          go build -tags obsplugin -trimpath -ldflags="-H windowsgui" -o chzzk-dock.exe .
+          # Interactive Windows and browser suites run separately on a desktop.
+          go test -short -tags obsplugin ./...
+          go build -tags obsplugin -trimpath -ldflags="-H windowsgui -s -w" -o chzzk-dock.exe .
 
       - name: Build Inno Setup Installer
         run: |
