@@ -104,6 +104,20 @@ jobs:
             throw "ISCC compiler not found"
           }
 
+      - name: Verify release artifact versions
+        shell: pwsh
+        env:
+          PUBLISH_REQUESTED: ${{ inputs.publish_release == true }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            .\scripts\check-release-versions.ps1 -ReleaseTag $env:GITHUB_REF_NAME
+          } elseif ($env:PUBLISH_REQUESTED -eq 'true') {
+            throw 'Publication requires a matching version tag.'
+          } else {
+            .\scripts\check-release-versions.ps1
+          }
+
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v7
         with:
@@ -115,14 +129,15 @@ jobs:
 
       - name: Prepare Release Notes
         id: release_notes
-        if: startsWith(github.ref, 'refs/tags/') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
+        if: github.ref_type == 'tag' && (github.event_name == 'push' || inputs.publish_release == true)
         shell: pwsh
         run: .\scripts\prepare_release_notes.ps1
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
-        if: startsWith(github.ref, 'refs/tags/') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
+        if: github.ref_type == 'tag' && (github.event_name == 'push' || inputs.publish_release == true)
         with:
+          overwrite_files: false
           tag_name: ${{ github.ref_name }}
           name: ${{ steps.release_notes.outputs.release_title }}
           body_path: ${{ steps.release_notes.outputs.has_custom_notes == 'true' && 'release_body.md' || '' }}
@@ -131,3 +146,24 @@ jobs:
           files: chzzk-dock-setup.exe
           prerelease: ${{ contains(github.ref_name, 'alpha') || contains(github.ref_name, 'beta') || contains(github.ref_name, 'rc') || contains(github.ref_name, '-') }}
           generate_release_notes: ${{ steps.release_notes.outputs.has_custom_notes != 'true' }}
+
+      - name: Mark installer as supporting EXE-only replacement
+        if: github.ref_type == 'tag' && (github.event_name == 'push' || inputs.publish_release == true)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $tag = [Uri]::EscapeDataString($env:RELEASE_TAG)
+          $release = gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/$tag" | ConvertFrom-Json
+          $assets = @($release.assets | Where-Object { $_.name -ceq 'chzzk-dock-setup.exe' -and $_.state -ceq 'uploaded' })
+          if ($assets.Count -ne 1) { throw 'Expected exactly one uploaded installer.' }
+          $asset = $assets[0]
+          $digest = 'sha256:' + (Get-FileHash -LiteralPath 'chzzk-dock-setup.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($asset.digest -cne $digest -or !$asset.id) { throw 'Uploaded installer digest or ID did not match.' }
+          $updated = gh api --method PATCH "repos/$env:GITHUB_REPOSITORY/releases/assets/$($asset.id)" -f 'label=chzzk-dock-setup.exe (Windows Installer; EXE update v2)' | ConvertFrom-Json
+          if ($updated.label -cne 'chzzk-dock-setup.exe (Windows Installer; EXE update v2)' -or $updated.digest -cne $digest) {
+            throw 'Installer capability label could not be verified.'
+          }
