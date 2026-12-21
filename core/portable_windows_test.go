@@ -3,7 +3,6 @@ package core
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -12,8 +11,15 @@ func TestPortableDataRootAndSettings(t *testing.T) {
 	t.Setenv("LOCALAPPDATA", installRoot)
 	exe := filepath.Join(t.TempDir(), "renamed.exe")
 	dir, err := preparePortableData(exe)
-	if want := filepath.Join(filepath.Dir(exe), "Data"); err != nil || !strings.EqualFold(dir, want) {
-		t.Fatalf("data=%q, want %q, err=%v", dir, want, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := os.Stat(filepath.Join(filepath.Dir(exe), "Data"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.Stat(dir); err != nil || !got.IsDir() || !os.SameFile(got, want) {
+		t.Fatalf("data=%q is not the Data directory next to the executable: %v", dir, err)
 	}
 	oldEdition, oldDir := distribution, portableDataDir
 	t.Cleanup(func() { distribution, portableDataDir = oldEdition, oldDir })

@@ -157,7 +157,7 @@ jobs:
           prerelease: ${{ contains(github.ref_name, 'alpha') || contains(github.ref_name, 'beta') || contains(github.ref_name, 'rc') || contains(github.ref_name, '-') }}
           generate_release_notes: ${{ steps.release_notes.outputs.has_custom_notes != 'true' }}
 
-      - name: Verify release assets and mark installer capability
+      - name: Verify release assets
         if: github.ref_type == 'tag' && (github.event_name == 'push' || inputs.publish_release == true)
         shell: pwsh
         env:
@@ -168,16 +168,9 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           $tag = [Uri]::EscapeDataString($env:RELEASE_TAG)
           $release = gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/$tag" | ConvertFrom-Json
-          $verified = @{}
           foreach ($name in @('chzzk-dock-setup.exe', 'chzzk-dock-portable-win-x64.zip')) {
             $assets = @($release.assets | Where-Object { $_.name -ceq $name -and $_.state -ceq 'uploaded' })
             if ($assets.Count -ne 1 -or !$assets[0].id) { throw "Expected exactly one uploaded asset: $name" }
             $digest = 'sha256:' + (Get-FileHash -LiteralPath $name -Algorithm SHA256).Hash.ToLowerInvariant()
             if ($assets[0].digest -cne $digest) { throw "Uploaded asset digest did not match: $name" }
-            $verified[$name] = $assets[0]
-          }
-          $installer = $verified['chzzk-dock-setup.exe']
-          $updated = gh api --method PATCH "repos/$env:GITHUB_REPOSITORY/releases/assets/$($installer.id)" -f 'label=chzzk-dock-setup.exe (Windows Installer; EXE update v2)' | ConvertFrom-Json
-          if ($updated.label -cne 'chzzk-dock-setup.exe (Windows Installer; EXE update v2)' -or $updated.digest -cne $installer.digest) {
-            throw 'Installer capability label could not be verified.'
           }

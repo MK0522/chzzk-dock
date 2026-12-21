@@ -365,8 +365,12 @@ func lockOBSPath(target string, directory bool) (string, func(), error) {
 			}
 			canonical = strings.TrimPrefix(windows.UTF16ToString(buf[:count]), `\\?\`)
 			if !strings.EqualFold(canonical, target) {
-				closeAll()
-				return "", func() {}, errors.New("installer path changed")
+				// TEMP may contain an 8.3 alias. Expand names without following links.
+				n, err := windows.GetLongPathName(windowsPath(target), &buf[0], uint32(len(buf)))
+				if err != nil || n == 0 || n >= uint32(len(buf)) || !strings.EqualFold(canonical, windows.UTF16ToString(buf[:n])) {
+					closeAll()
+					return "", func() {}, errors.New("installer path changed")
+				}
 			}
 		}
 		if path == filepath.Dir(path) {

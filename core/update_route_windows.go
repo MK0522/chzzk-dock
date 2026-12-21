@@ -26,7 +26,6 @@ import (
 )
 
 const setupAssetName = "chzzk-dock-setup.exe"
-const replaceAssetLabel = "chzzk-dock-setup.exe (Windows Installer; EXE update v2)"
 const replaceConfirmFlag = "--chzzk-update-confirm="
 const replaceVersionFlag = "--chzzk-update-version="
 const uninstallRecord = `SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{C8B3E4D1-0A8F-4D3B-9A2E-4F8A3B1C5D7E}_is1`
@@ -39,7 +38,6 @@ var errReplaceUnavailable = errors.New("이 릴리스는 옮긴 EXE의 제자리
 
 type setupAsset struct {
 	Name   string `json:"name"`
-	Label  string `json:"label"`
 	Size   int64  `json:"size"`
 	Digest string `json:"digest"`
 	URL    string `json:"browser_download_url"`
@@ -64,7 +62,7 @@ func selectNamedUpdateAsset(assets []setupAsset, name string) (setupAsset, bool)
 }
 
 func (a setupAsset) supportsReplacement(tag string) bool {
-	return normalizeReplaceTag(tag) != "" && a.Name == setupAssetName && a.Label == replaceAssetLabel && a.Size > 0 &&
+	return normalizeReplaceTag(tag) != "" && a.Name == setupAssetName && a.Size > 0 &&
 		strings.HasPrefix(a.Digest, "sha256:") && normalizeSHA256Hex(a.Digest) != "" &&
 		a.URL == updateDownloadPrefix+url.PathEscape(tag)+"/"+setupAssetName
 }

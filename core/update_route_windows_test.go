@@ -54,13 +54,16 @@ func TestUpdateOfferRequiresUsableInstaller(t *testing.T) {
 	}
 }
 
-func TestSetupCapabilityGate(t *testing.T) {
+func TestOfficialSetupAssetEnablesReplacement(t *testing.T) {
 	sha := "sha256:" + strings.Repeat("a", 64)
-	a := setupAsset{setupAssetName, replaceAssetLabel, 5, sha, "https://github.com/MK0522/chzzk-dock/releases/download/v1.0.0/" + setupAssetName}
-	if !a.supportsReplacement("v1.0.0") {
-		t.Fatal("exact release should be accepted")
+	a := setupAsset{
+		Name: setupAssetName, Size: 5, Digest: sha,
+		URL: "https://github.com/MK0522/chzzk-dock/releases/download/v1.0.0/" + setupAssetName,
 	}
-	cases := []func(*setupAsset){func(x *setupAsset) { x.Label = "" }, func(x *setupAsset) { x.Label = "chzzk-dock-setup.exe (Windows Installer)" }, func(x *setupAsset) { x.Name = "other-setup.exe" }, func(x *setupAsset) { x.Size = 0 }, func(x *setupAsset) { x.Digest = "sha256:" + strings.Repeat("g", 64) }, func(x *setupAsset) { x.URL += "?redirect=1" }, func(x *setupAsset) { x.URL = strings.Replace(x.URL, "v1.0.0", "v1.0.1", 1) }}
+	if !a.supportsReplacement("v1.0.0") {
+		t.Fatal("official installer should be accepted without a label")
+	}
+	cases := []func(*setupAsset){func(x *setupAsset) { x.Name = "other-setup.exe" }, func(x *setupAsset) { x.Size = 0 }, func(x *setupAsset) { x.Digest = "sha256:" + strings.Repeat("g", 64) }, func(x *setupAsset) { x.URL += "?redirect=1" }, func(x *setupAsset) { x.URL = strings.Replace(x.URL, "v1.0.0", "v1.0.1", 1) }}
 	for _, mutate := range cases {
 		x := a
 		mutate(&x)
@@ -408,6 +411,42 @@ func fixturePortablePE(t *testing.T, machine, characteristics uint16, version, d
 	out.Write(make([]byte, dataOffset-out.Len()))
 	out.Write(section)
 	return out.Bytes()
+}
+
+func TestUpdateLockAcceptsShortTempPath(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "runneradmin-test-directory")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	long, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf [32768]uint16
+	n, err := windows.GetShortPathName(windowsPath(long), &buf[0], uint32(len(buf)))
+	if err != nil || n == 0 || n >= uint32(len(buf)) {
+		t.Fatalf("GetShortPathName: %d, %v", n, err)
+	}
+	short := windows.UTF16ToString(buf[:n])
+	if strings.EqualFold(short, long) {
+		t.Skip("8.3 names unavailable on this volume")
+	}
+	const file = "download.exe"
+	if err := os.WriteFile(filepath.Join(long, file), []byte("fixture"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for label, name := range map[string]string{"stage": "", "download": file} {
+		t.Run(label, func(t *testing.T) {
+			got, release, err := lockOBSPath(filepath.Join(short, name), name == "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer release()
+			if !strings.EqualFold(got, filepath.Join(long, name)) {
+				t.Fatalf("unexpected locked path %q", got)
+			}
+		})
+	}
 }
 
 func TestStagePortableUpdateEXE(t *testing.T) {
