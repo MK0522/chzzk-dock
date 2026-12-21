@@ -724,7 +724,7 @@ func BrowseForObsFolder(title string) (string, error) {
 	iidIFileOpenDialog := winGUID{0xd57c7288, 0xd4ad, 0x4768, [8]byte{0xbe, 0x02, 0x9d, 0x96, 0x95, 0x32, 0xd9, 0x60}}
 	iidIShellItem := winGUID{0x43826d1e, 0xe718, 0x42ee, [8]byte{0xbc, 0x55, 0xa1, 0xe2, 0x61, 0xc3, 0x7b, 0xfe}}
 
-	var dlg uintptr
+	var dlg **[28]uintptr
 	hr, _, _ := procCoCreateInstance.Call(
 		uintptr(unsafe.Pointer(&clsidFileOpenDialog)),
 		0,
@@ -732,34 +732,34 @@ func BrowseForObsFolder(title string) (string, error) {
 		uintptr(unsafe.Pointer(&iidIFileOpenDialog)),
 		uintptr(unsafe.Pointer(&dlg)),
 	)
-	if hr == 0 && dlg != 0 {
-		vtable := *(*[28]uintptr)(unsafe.Pointer(*(*uintptr)(unsafe.Pointer(dlg))))
+	if hr == 0 && dlg != nil {
+		vtable := *dlg
 		// IUnknown::Release (index 2)
-		defer syscall.SyscallN(vtable[2], dlg)
+		defer syscall.SyscallN(vtable[2], uintptr(unsafe.Pointer(dlg)))
 
 		var opts uint32
 		// IFileDialog::GetOptions (index 10) & SetOptions (index 9)
-		_, _, _ = syscall.SyscallN(vtable[10], dlg, uintptr(unsafe.Pointer(&opts)))
-		_, _, _ = syscall.SyscallN(vtable[9], dlg, uintptr(opts|fosPickFolders|fosForceFileSystem|fosPathMustExist))
+		_, _, _ = syscall.SyscallN(vtable[10], uintptr(unsafe.Pointer(dlg)), uintptr(unsafe.Pointer(&opts)))
+		_, _, _ = syscall.SyscallN(vtable[9], uintptr(unsafe.Pointer(dlg)), uintptr(opts|fosPickFolders|fosForceFileSystem|fosPathMustExist))
 		// IFileDialog::SetTitle (index 17)
-		_, _, _ = syscall.SyscallN(vtable[17], dlg, uintptr(unsafe.Pointer(titleUTF16)))
+		_, _, _ = syscall.SyscallN(vtable[17], uintptr(unsafe.Pointer(dlg)), uintptr(unsafe.Pointer(titleUTF16)))
 
 		// 초기 폴더 설정 (C:\Program Files\obs-studio 우선, 없으면 C:\Program Files)
 		for _, initDir := range []string{`C:\Program Files\obs-studio`, `C:\Program Files (x86)\obs-studio`, `C:\Program Files`} {
 			if st, statErr := os.Stat(initDir); statErr == nil && st.IsDir() {
 				if pInit, pErr := syscall.UTF16PtrFromString(initDir); pErr == nil {
-					var folderItem uintptr
+					var folderItem **[8]uintptr
 					hrItem, _, _ := procSHCreateItemFromParsingName.Call(
 						uintptr(unsafe.Pointer(pInit)),
 						0,
 						uintptr(unsafe.Pointer(&iidIShellItem)),
 						uintptr(unsafe.Pointer(&folderItem)),
 					)
-					if hrItem == 0 && folderItem != 0 {
+					if hrItem == 0 && folderItem != nil {
 						// IFileDialog::SetFolder (index 12)
-						_, _, _ = syscall.SyscallN(vtable[12], dlg, folderItem)
-						itemVtable := *(*[8]uintptr)(unsafe.Pointer(*(*uintptr)(unsafe.Pointer(folderItem))))
-						syscall.SyscallN(itemVtable[2], folderItem)
+						_, _, _ = syscall.SyscallN(vtable[12], uintptr(unsafe.Pointer(dlg)), uintptr(unsafe.Pointer(folderItem)))
+						itemVtable := *folderItem
+						syscall.SyscallN(itemVtable[2], uintptr(unsafe.Pointer(folderItem)))
 					}
 				}
 				break
@@ -767,20 +767,20 @@ func BrowseForObsFolder(title string) (string, error) {
 		}
 
 		// IModalWindow::Show (index 3)
-		hrShow, _, _ := syscall.SyscallN(vtable[3], dlg, fgHwnd)
+		hrShow, _, _ := syscall.SyscallN(vtable[3], uintptr(unsafe.Pointer(dlg)), fgHwnd)
 		if uint32(hrShow) == hrCancelled {
 			return "", nil
 		}
 		if hrShow == 0 {
-			var resultItem uintptr
+			var resultItem **[8]uintptr
 			// IFileDialog::GetResult (index 20)
-			hrRes, _, _ := syscall.SyscallN(vtable[20], dlg, uintptr(unsafe.Pointer(&resultItem)))
-			if hrRes == 0 && resultItem != 0 {
-				itemVtable := *(*[8]uintptr)(unsafe.Pointer(*(*uintptr)(unsafe.Pointer(resultItem))))
-				defer syscall.SyscallN(itemVtable[2], resultItem)
+			hrRes, _, _ := syscall.SyscallN(vtable[20], uintptr(unsafe.Pointer(dlg)), uintptr(unsafe.Pointer(&resultItem)))
+			if hrRes == 0 && resultItem != nil {
+				itemVtable := *resultItem
+				defer syscall.SyscallN(itemVtable[2], uintptr(unsafe.Pointer(resultItem)))
 				var pszPath *uint16
 				// IShellItem::GetDisplayName (index 5)
-				hrName, _, _ := syscall.SyscallN(itemVtable[5], resultItem, sigdnFileSysPath, uintptr(unsafe.Pointer(&pszPath)))
+				hrName, _, _ := syscall.SyscallN(itemVtable[5], uintptr(unsafe.Pointer(resultItem)), sigdnFileSysPath, uintptr(unsafe.Pointer(&pszPath)))
 				if selected, ok := takeCOMString(hrName, pszPath); ok && selected != "" {
 					return selected, nil
 				}

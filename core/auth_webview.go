@@ -126,7 +126,7 @@ var (
 
 // COM vtable definitions for ICoreWebView2GetCookiesCompletedHandler
 type ICoreWebView2GetCookiesCompletedHandler interface {
-	Invoke(errorCode int32, result uintptr) int32
+	Invoke(errorCode int32, result *edge.ICoreWebView2CookieList) int32
 }
 
 type iCoreWebView2GetCookiesCompletedHandler interface {
@@ -135,12 +135,12 @@ type iCoreWebView2GetCookiesCompletedHandler interface {
 }
 
 type cookiesCompletedHandler struct {
-	onDone func(uintptr, error)
+	onDone func(*edge.ICoreWebView2CookieList, error)
 }
 
-func (h *cookiesCompletedHandler) Invoke(errorCode int32, result uintptr) int32 {
+func (h *cookiesCompletedHandler) Invoke(errorCode int32, result *edge.ICoreWebView2CookieList) int32 {
 	if errorCode != 0 {
-		h.onDone(0, fmt.Errorf("GetCookies failed: 0x%X", uint32(errorCode)))
+		h.onDone(nil, fmt.Errorf("GetCookies failed: 0x%X", uint32(errorCode)))
 		return 0
 	}
 	h.onDone(result, nil)
@@ -154,13 +154,13 @@ func init() {
 	)
 }
 
-func _iCoreWebView2GetCookiesCompletedHandlerInvoke(this uintptr, errorCode uintptr, result uintptr) uintptr {
+func _iCoreWebView2GetCookiesCompletedHandlerInvoke(this uintptr, errorCode uintptr, result *edge.ICoreWebView2CookieList) uintptr {
 	res := combridge.Resolve[iCoreWebView2GetCookiesCompletedHandler](this).Invoke(int32(errorCode), result)
 	return uintptr(res)
 }
 
 // callGetCookies executes ICoreWebView2CookieManager::GetCookies via COM vtable
-func callGetCookies(cm *edge.ICoreWebView2CookieManager, uri string, onDone func(uintptr, error)) error {
+func callGetCookies(cm *edge.ICoreWebView2CookieManager, uri string, onDone func(*edge.ICoreWebView2CookieList, error)) error {
 	uriUTF16, err := syscall.UTF16PtrFromString(uri)
 	if err != nil {
 		return err
@@ -170,8 +170,7 @@ func callGetCookies(cm *edge.ICoreWebView2CookieManager, uri string, onDone func
 	comPtr := combridge.New[iCoreWebView2GetCookiesCompletedHandler](handlerObj)
 	defer comPtr.Close()
 
-	vtablePtr := *(*uintptr)(unsafe.Pointer(cm))
-	vtable := (*[10]uintptr)(unsafe.Pointer(vtablePtr))
+	vtable := *(**[6]uintptr)(unsafe.Pointer(cm))
 	getCookiesProc := vtable[5]
 
 	hr, _, _ := syscall.SyscallN(
@@ -214,18 +213,17 @@ func cookieString(cookie *edge.ICoreWebView2Cookie, slot int) (string, bool) {
 }
 
 // 콜백이 빌려준 목록은 해제하지 않고 GetItem으로 받은 개별 쿠키만 한 번씩 해제한다.
-func forEachSessionCookie(listPtr uintptr, visit func(string, *edge.ICoreWebView2Cookie) bool) bool {
-	if listPtr == 0 {
+func forEachSessionCookie(listPtr *edge.ICoreWebView2CookieList, visit func(string, *edge.ICoreWebView2Cookie) bool) bool {
+	if listPtr == nil {
 		return false
 	}
-	list := (*edge.ICoreWebView2CookieList)(unsafe.Pointer(listPtr))
-	count, err := list.GetCount()
+	count, err := listPtr.GetCount()
 	if err != nil {
 		return false
 	}
 	ok := true
 	for i := uint32(0); i < count; i++ {
-		cookie, err := list.GetItem(i)
+		cookie, err := listPtr.GetItem(i)
 		if err != nil || cookie == nil {
 			ok = false
 			continue
@@ -243,7 +241,7 @@ func forEachSessionCookie(listPtr uintptr, visit func(string, *edge.ICoreWebView
 	return ok
 }
 
-func deleteSessionCookiesInList(cm *edge.ICoreWebView2CookieManager, listPtr uintptr) {
+func deleteSessionCookiesInList(cm *edge.ICoreWebView2CookieManager, listPtr *edge.ICoreWebView2CookieList) {
 	if cm == nil {
 		return
 	}
@@ -274,11 +272,11 @@ func purgeSessionCookiesSync(cm *edge.ICoreWebView2CookieManager, timeout time.D
 	done := false
 	defer func() { done = true }()
 	phase2Pending := len(verifyTargets)
-	onVerify := func(listPtr uintptr, err error) {
+	onVerify := func(listPtr *edge.ICoreWebView2CookieList, err error) {
 		if done {
 			return
 		}
-		if err == nil && listPtr != 0 {
+		if err == nil && listPtr != nil {
 			deleteSessionCookiesInList(cm, listPtr)
 		}
 		phase2Pending--
@@ -299,11 +297,11 @@ func purgeSessionCookiesSync(cm *edge.ICoreWebView2CookieManager, timeout time.D
 	}
 
 	phase1Pending := len(deleteTargets)
-	onDeleteList := func(listPtr uintptr, err error) {
+	onDeleteList := func(listPtr *edge.ICoreWebView2CookieList, err error) {
 		if done {
 			return
 		}
-		if err == nil && listPtr != 0 {
+		if err == nil && listPtr != nil {
 			deleteSessionCookiesInList(cm, listPtr)
 		}
 		phase1Pending--
@@ -355,7 +353,7 @@ func noteCookieReadFailure() {
 	}
 }
 
-func inspectCookies(listPtr uintptr) (aut, ses string, found bool) {
+func inspectCookies(listPtr *edge.ICoreWebView2CookieList) (aut, ses string, found bool) {
 	ok := forEachSessionCookie(listPtr, func(name string, cookie *edge.ICoreWebView2Cookie) bool {
 		value, read := cookieString(cookie, 4)
 		if !read {
@@ -430,11 +428,11 @@ func loginWndProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintp
 			cm, err := activeChromium.GetCookieManager()
 			if err == nil && cm != nil {
 				defer cm.Release()
-				handleList := func(listPtr uintptr, err error) {
+				handleList := func(listPtr *edge.ICoreWebView2CookieList, err error) {
 					if cookieCaptured {
 						return
 					}
-					if err != nil || listPtr == 0 {
+					if err != nil || listPtr == nil {
 						noteCookieReadFailure()
 						return
 					}
@@ -484,8 +482,8 @@ func loginWndProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintp
 						// only requests window closure; release stays on the COM thread.
 						fallbackTimer := time.AfterFunc(1500*time.Millisecond, postClose)
 						cleanupPending := 2
-						onCleanupBarrier := func(bListPtr uintptr, bErr error) {
-							if bErr == nil && bListPtr != 0 {
+						onCleanupBarrier := func(bListPtr *edge.ICoreWebView2CookieList, bErr error) {
+							if bErr == nil && bListPtr != nil {
 								deleteSessionCookiesInList(cm2, bListPtr)
 							}
 							cleanupPending--

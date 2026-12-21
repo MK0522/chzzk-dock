@@ -69,8 +69,10 @@ type overlayMonitorMatch struct {
 	found  bool
 }
 
-var matchOverlayMonitor = syscall.NewCallback(func(monitor, _, _, param uintptr) uintptr {
-	match := (*overlayMonitorMatch)(unsafe.Pointer(param))
+var matchOverlayMonitor = syscall.NewCallback(func(monitor, _, _ uintptr, match *overlayMonitorMatch) uintptr {
+	if match == nil {
+		return 0
+	}
 	if work, device, ok := overlayMonitorWork(monitor); ok && strings.EqualFold(device, match.device) {
 		match.work, match.found = work, true
 		return 0

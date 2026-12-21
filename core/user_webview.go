@@ -249,6 +249,15 @@ type MINMAXINFO struct {
 	PtMaxTrackSize POINT
 }
 
+// WM_GETMINMAXINFO supplies a borrowed buffer. Only update the minimum size.
+func setMinTrackSize(param uintptr, width, height int32) {
+	if param == 0 {
+		return
+	}
+	size := POINT{X: width, Y: height}
+	procMoveMemory.Call(param+unsafe.Offsetof(MINMAXINFO{}.PtMinTrackSize), uintptr(unsafe.Pointer(&size)), unsafe.Sizeof(size))
+}
+
 const IDM_DOCK_TOPMOST = 0x1002
 
 var (
@@ -422,9 +431,7 @@ func dockWndProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintpt
 
 	case 0x0024: // WM_GETMINMAXINFO: 최소 창 크기 제한
 		if lParam != 0 {
-			mmi := (*MINMAXINFO)(unsafe.Pointer(lParam))
-			mmi.PtMinTrackSize.X = 360
-			mmi.PtMinTrackSize.Y = 480
+			setMinTrackSize(lParam, 360, 480)
 			return 0
 		}
 
@@ -1081,11 +1088,14 @@ type publicCollabNavigationSink struct {
 
 // Reuse the ICoreWebView2NavigationStartingEventHandler ABI already
 // registered by the isolated link viewer.
-func (s *publicCollabNavigationSink) Invoke(_ uintptr, args uintptr) uintptr {
+func (s *publicCollabNavigationSink) Invoke(_ *edge.ICoreWebView2, args unsafe.Pointer) uintptr {
 	// ICoreWebView2NavigationStartingEventArgs::get_NavigationId (slot 9).
-	vtable := *(**[10]edge.ComProc)(unsafe.Pointer(args))
+	if args == nil {
+		return 0x80004003
+	}
+	vtable := *(**[10]edge.ComProc)(args)
 	var id uint64
-	hr, _, _ := vtable[9].Call(args, uintptr(unsafe.Pointer(&id)))
+	hr, _, _ := vtable[9].Call(uintptr(args), uintptr(unsafe.Pointer(&id)))
 	if hr == 0 {
 		s.begin(id)
 	}

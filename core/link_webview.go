@@ -96,13 +96,13 @@ func RunLinkViewer(target string) {
 
 type linkNavigationStartHandler interface {
 	combridge.IUnknown
-	Invoke(sender, args uintptr) uintptr
+	Invoke(sender *edge.ICoreWebView2, args unsafe.Pointer) uintptr
 }
 
 // Distinct Invoke method names keep the Go interface types disjoint in combridge.
 type linkNewWindowEventHandler interface {
 	combridge.IUnknown
-	NewWindow(sender, args uintptr) uintptr
+	NewWindow(sender *edge.ICoreWebView2, args unsafe.Pointer) uintptr
 }
 
 type linkViewerEventSink struct{}
@@ -110,21 +110,21 @@ type linkViewerEventSink struct{}
 func init() {
 	combridge.RegisterVTable[combridge.IUnknown, linkNavigationStartHandler](
 		"{9adbe429-f36d-432b-9ddc-f8881fbd76e3}",
-		func(this, sender, args uintptr) uintptr {
+		func(this uintptr, sender *edge.ICoreWebView2, args unsafe.Pointer) uintptr {
 			return combridge.Resolve[linkNavigationStartHandler](this).Invoke(sender, args)
 		},
 	)
 	combridge.RegisterVTable[combridge.IUnknown, linkNewWindowEventHandler](
 		"{d4c185fe-c81c-4989-97af-2d3fa7ab5651}",
-		func(this, sender, args uintptr) uintptr {
+		func(this uintptr, sender *edge.ICoreWebView2, args unsafe.Pointer) uintptr {
 			return combridge.Resolve[linkNewWindowEventHandler](this).NewWindow(sender, args)
 		},
 	)
 }
 
-func linkViewerEventURI(args uintptr, getURI edge.ComProc) string {
+func linkViewerEventURI(args unsafe.Pointer, getURI edge.ComProc) string {
 	var uri *uint16
-	hr, _, _ := getURI.Call(args, uintptr(unsafe.Pointer(&uri)))
+	hr, _, _ := getURI.Call(uintptr(args), uintptr(unsafe.Pointer(&uri)))
 	if hr != 0 || uri == nil {
 		return ""
 	}
@@ -132,29 +132,34 @@ func linkViewerEventURI(args uintptr, getURI edge.ComProc) string {
 	return windows.UTF16PtrToString(uri)
 }
 
-func (*linkViewerEventSink) Invoke(_ uintptr, args uintptr) uintptr {
+func (*linkViewerEventSink) Invoke(_ *edge.ICoreWebView2, args unsafe.Pointer) uintptr {
 	// ICoreWebView2NavigationStartingEventArgs: get_Uri (3), put_Cancel (8).
-	vtable := *(**[9]edge.ComProc)(unsafe.Pointer(args))
+	if args == nil {
+		return 0x80004003
+	}
+	vtable := *(**[9]edge.ComProc)(args)
 	if !validWebLink(linkViewerEventURI(args, vtable[3])) {
-		hr, _, _ := vtable[8].Call(args, 1)
+		hr, _, _ := vtable[8].Call(uintptr(args), 1)
 		return hr
 	}
 	return 0
 }
 
-func (*linkViewerEventSink) NewWindow(sender, args uintptr) uintptr {
+func (*linkViewerEventSink) NewWindow(sender *edge.ICoreWebView2, args unsafe.Pointer) uintptr {
 	// ICoreWebView2NewWindowRequestedEventArgs: get_Uri (3), put_Handled (6), get_IsUserInitiated (8).
-	vtable := *(**[9]edge.ComProc)(unsafe.Pointer(args))
-	hr, _, _ := vtable[6].Call(args, 1)
+	if args == nil {
+		return 0x80004003
+	}
+	vtable := *(**[9]edge.ComProc)(args)
+	hr, _, _ := vtable[6].Call(uintptr(args), 1)
 	if hr != 0 {
 		return hr
 	}
 	var userInitiated int32
-	hr, _, _ = vtable[8].Call(args, uintptr(unsafe.Pointer(&userInitiated)))
-	if hr == 0 && userInitiated != 0 {
+	hr, _, _ = vtable[8].Call(uintptr(args), uintptr(unsafe.Pointer(&userInitiated)))
+	if hr == 0 && userInitiated != 0 && sender != nil {
 		if target := linkViewerEventURI(args, vtable[3]); validWebLink(target) {
-			view := (*edge.ICoreWebView2)(unsafe.Pointer(sender))
-			_ = view.Navigate(target)
+			_ = sender.Navigate(target)
 		}
 	}
 	return 0

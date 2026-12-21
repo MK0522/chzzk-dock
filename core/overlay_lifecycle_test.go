@@ -18,6 +18,28 @@ import (
 	"unsafe"
 )
 
+func TestMinTrackSizeUpdatesOnlyMinimum(t *testing.T) {
+	setMinTrackSize(0, 1, 2)
+	info := &MINMAXINFO{PtMaxSize: POINT{X: 1920, Y: 1080}, PtMaxTrackSize: POINT{X: 900, Y: 700}}
+	want := *info
+	want.PtMinTrackSize = POINT{X: 360, Y: 480}
+	var pin runtime.Pinner
+	pin.Pin(info)
+	defer pin.Unpin()
+	setMinTrackSize(uintptr(unsafe.Pointer(info)), 360, 480)
+	if *info != want {
+		t.Fatalf("unexpected window bounds: %+v", info)
+	}
+}
+
+func TestWebViewCallbacksRejectMissingArgs(t *testing.T) {
+	link := &linkViewerEventSink{}
+	nav := &publicCollabNavigationSink{}
+	if link.Invoke(nil, nil) != 0x80004003 || link.NewWindow(nil, nil) != 0x80004003 || nav.Invoke(nil, nil) != 0x80004003 {
+		t.Fatal("missing event arguments must return E_POINTER")
+	}
+}
+
 func runMemoryTargetHelper(t *testing.T) {
 	runHelperWebview(t, func(hwnd syscall.Handle, chromium *edge.Chromium, _ *edge.ICoreWebView2CookieManager, _ *[]*combridge.ComObject[iCoreWebView2GetCookiesCompletedHandler]) {
 		base, err := chromium.GetController().GetCoreWebView2()
@@ -27,17 +49,17 @@ func runMemoryTargetHelper(t *testing.T) {
 		defer base.Release()
 		baseVtbl := *(**[3]uintptr)(unsafe.Pointer(base))
 		iid := edge.NewGUID("{6921f954-79b0-437f-a997-c85811897c68}")
-		var view uintptr
+		var view **[121]uintptr
 		syscall.SyscallN(baseVtbl[0], uintptr(unsafe.Pointer(base)), uintptr(unsafe.Pointer(iid)), uintptr(unsafe.Pointer(&view)))
-		if view == 0 {
+		if view == nil {
 			t.Fatal("WebView2 runtime does not support memory target")
 		}
-		vtbl := *(**[121]uintptr)(unsafe.Pointer(view))
-		defer syscall.SyscallN(vtbl[2], view)
+		vtbl := *view
+		defer syscall.SyscallN(vtbl[2], uintptr(unsafe.Pointer(view)))
 		for _, want := range []uint32{1, 0} {
 			setWebViewMemoryTarget(chromium, want == 1)
 			var got uint32
-			hr, _, _ := syscall.SyscallN(vtbl[119], view, uintptr(unsafe.Pointer(&got)))
+			hr, _, _ := syscall.SyscallN(vtbl[119], uintptr(unsafe.Pointer(view)), uintptr(unsafe.Pointer(&got)))
 			if hr != 0 || got != want {
 				t.Fatalf("memory target: got %d, want %d, HRESULT %#x", got, want, hr)
 			}

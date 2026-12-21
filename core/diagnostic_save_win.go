@@ -69,14 +69,15 @@ func pickDiagnosticLogPath(hwnd uintptr, dir, name string) (string, error) {
 	iidIFileSaveDialog := winGUID{0x84BCCD23, 0x5FDE, 0x4CDB, [8]byte{0xAE, 0xA4, 0xAF, 0x64, 0xB8, 0x3D, 0x78, 0xAB}}
 	iidIShellItem := winGUID{0x43826D1E, 0xE718, 0x42EE, [8]byte{0xBC, 0x55, 0xA1, 0xE2, 0x61, 0xC3, 0x7B, 0xFE}}
 
-	var dialog, folder, selected uintptr
+	var dialog **[27]uintptr
+	var folder, selected **[8]uintptr
 	hr, _, _ := procCoCreateInstance.Call(uintptr(unsafe.Pointer(&clsidFileSaveDialog)), 0, 1,
 		uintptr(unsafe.Pointer(&iidIFileSaveDialog)), uintptr(unsafe.Pointer(&dialog)))
-	if int32(hr) < 0 || dialog == 0 {
+	if int32(hr) < 0 || dialog == nil {
 		return "", fmt.Errorf("저장 대화상자 생성 실패 (0x%08X)", uint32(hr))
 	}
-	methods := *(*[27]uintptr)(unsafe.Pointer(*(*uintptr)(unsafe.Pointer(dialog))))
-	defer syscall.SyscallN(methods[2], dialog) // IUnknown::Release
+	methods := *dialog
+	defer syscall.SyscallN(methods[2], uintptr(unsafe.Pointer(dialog))) // IUnknown::Release
 
 	dirPtr, err := syscall.UTF16PtrFromString(dir)
 	if err != nil {
@@ -84,11 +85,11 @@ func pickDiagnosticLogPath(hwnd uintptr, dir, name string) (string, error) {
 	}
 	hr, _, _ = procSHCreateItemFromParsingName.Call(uintptr(unsafe.Pointer(dirPtr)), 0,
 		uintptr(unsafe.Pointer(&iidIShellItem)), uintptr(unsafe.Pointer(&folder)))
-	if int32(hr) < 0 || folder == 0 {
+	if int32(hr) < 0 || folder == nil {
 		return "", fmt.Errorf("로그 폴더 열기 실패 (0x%08X)", uint32(hr))
 	}
-	folderMethods := *(*[8]uintptr)(unsafe.Pointer(*(*uintptr)(unsafe.Pointer(folder))))
-	defer syscall.SyscallN(folderMethods[2], folder)
+	folderMethods := *folder
+	defer syscall.SyscallN(folderMethods[2], uintptr(unsafe.Pointer(folder)))
 
 	const options = 0x8 | 0x40 | 0x800 | 0x02000000 // NoChangeDir, ForceFileSystem, PathMustExist, DontAddToRecent
 	namePtr, err := syscall.UTF16PtrFromString(name)
@@ -97,31 +98,31 @@ func pickDiagnosticLogPath(hwnd uintptr, dir, name string) (string, error) {
 	}
 	titlePtr, _ := syscall.UTF16PtrFromString("진단 로그 저장 (새 파일)")
 	extPtr, _ := syscall.UTF16PtrFromString("log")
-	if result, _, _ := syscall.SyscallN(methods[9], dialog, options); int32(result) < 0 { // SetOptions
+	if result, _, _ := syscall.SyscallN(methods[9], uintptr(unsafe.Pointer(dialog)), options); int32(result) < 0 { // SetOptions
 		return "", fmt.Errorf("저장 대화상자 옵션 설정 실패 (0x%08X)", uint32(result))
 	}
-	if result, _, _ := syscall.SyscallN(methods[12], dialog, folder); int32(result) < 0 { // SetFolder
+	if result, _, _ := syscall.SyscallN(methods[12], uintptr(unsafe.Pointer(dialog)), uintptr(unsafe.Pointer(folder))); int32(result) < 0 { // SetFolder
 		return "", fmt.Errorf("저장 시작 폴더 설정 실패 (0x%08X)", uint32(result))
 	}
 	// syscall 호출 시 포인터를 직접 전달하여 UTF-16 문자열의 수명을 유지한다.
-	_, _, _ = syscall.SyscallN(methods[15], dialog, uintptr(unsafe.Pointer(namePtr)))  // SetFileName
-	_, _, _ = syscall.SyscallN(methods[17], dialog, uintptr(unsafe.Pointer(titlePtr))) // SetTitle
-	_, _, _ = syscall.SyscallN(methods[22], dialog, uintptr(unsafe.Pointer(extPtr)))   // SetDefaultExtension
-	hr, _, _ = syscall.SyscallN(methods[3], dialog, hwnd)                              // Show
-	if uint32(hr) == 0x800704C7 {                                                      // ERROR_CANCELLED
+	_, _, _ = syscall.SyscallN(methods[15], uintptr(unsafe.Pointer(dialog)), uintptr(unsafe.Pointer(namePtr)))  // SetFileName
+	_, _, _ = syscall.SyscallN(methods[17], uintptr(unsafe.Pointer(dialog)), uintptr(unsafe.Pointer(titlePtr))) // SetTitle
+	_, _, _ = syscall.SyscallN(methods[22], uintptr(unsafe.Pointer(dialog)), uintptr(unsafe.Pointer(extPtr)))   // SetDefaultExtension
+	hr, _, _ = syscall.SyscallN(methods[3], uintptr(unsafe.Pointer(dialog)), hwnd)                              // Show
+	if uint32(hr) == 0x800704C7 {                                                                               // ERROR_CANCELLED
 		return "", nil
 	}
 	if int32(hr) < 0 {
 		return "", fmt.Errorf("저장 대화상자 표시 실패 (0x%08X)", uint32(hr))
 	}
-	hr, _, _ = syscall.SyscallN(methods[20], dialog, uintptr(unsafe.Pointer(&selected))) // GetResult
-	if int32(hr) < 0 || selected == 0 {
+	hr, _, _ = syscall.SyscallN(methods[20], uintptr(unsafe.Pointer(dialog)), uintptr(unsafe.Pointer(&selected))) // GetResult
+	if int32(hr) < 0 || selected == nil {
 		return "", fmt.Errorf("선택한 경로 읽기 실패 (0x%08X)", uint32(hr))
 	}
-	selectedMethods := *(*[8]uintptr)(unsafe.Pointer(*(*uintptr)(unsafe.Pointer(selected))))
-	defer syscall.SyscallN(selectedMethods[2], selected)
+	selectedMethods := *selected
+	defer syscall.SyscallN(selectedMethods[2], uintptr(unsafe.Pointer(selected)))
 	var path *uint16
-	hr, _, _ = syscall.SyscallN(selectedMethods[5], selected, 0x80058000, uintptr(unsafe.Pointer(&path))) // SIGDN_FILESYSPATH
+	hr, _, _ = syscall.SyscallN(selectedMethods[5], uintptr(unsafe.Pointer(selected)), 0x80058000, uintptr(unsafe.Pointer(&path))) // SIGDN_FILESYSPATH
 	if result, ok := takeCOMString(hr, path); ok && result != "" {
 		return result, nil
 	}

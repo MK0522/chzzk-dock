@@ -314,16 +314,18 @@ func diagnosticWndProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) 
 	switch msg {
 	case 0x0083: // WM_NCCALCSIZE: remove the caption but leave native sizing borders.
 		if lParam != 0 {
-			client := (*RECT)(unsafe.Pointer(lParam))
-			window := *client
+			var window RECT
+			procMoveMemory.Call(uintptr(unsafe.Pointer(&window)), lParam, unsafe.Sizeof(window))
 			result, _, _ := procDefWindowProcW.Call(h, uintptr(msg), wParam, lParam)
-			client.Top = window.Top + (client.Left - window.Left)
+			var left int32
+			procMoveMemory.Call(uintptr(unsafe.Pointer(&left)), lParam, unsafe.Sizeof(left))
+			top := window.Top + (left - window.Left)
+			procMoveMemory.Call(lParam+unsafe.Offsetof(window.Top), uintptr(unsafe.Pointer(&top)), unsafe.Sizeof(top))
 			return result
 		}
 	case 0x0024: // WM_GETMINMAXINFO
 		if lParam != 0 {
-			info := (*MINMAXINFO)(unsafe.Pointer(lParam))
-			info.PtMinTrackSize = POINT{X: 420, Y: 290}
+			setMinTrackSize(lParam, 420, 290)
 			return 0
 		}
 	case WM_CLOSE_VAL:

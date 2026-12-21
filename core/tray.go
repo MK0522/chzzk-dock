@@ -41,6 +41,7 @@ var (
 	procEmptyClipboard   = user32.NewProc("EmptyClipboard")
 	procSetClipboardData = user32.NewProc("SetClipboardData")
 	procGlobalAlloc      = kernel32.NewProc("GlobalAlloc")
+	procMoveMemory       = kernel32.NewProc("RtlMoveMemory")
 	procGlobalLock       = kernel32.NewProc("GlobalLock")
 	procGlobalUnlock     = kernel32.NewProc("GlobalUnlock")
 	procGlobalFree       = kernel32.NewProc("GlobalFree")
@@ -353,8 +354,7 @@ func SetClipboardText(text string) error {
 		return fmt.Errorf("GlobalLock failed: %v", err)
 	}
 
-	dest := unsafe.Slice((*uint16)(unsafe.Pointer(ptr)), len(utf16))
-	copy(dest, utf16)
+	procMoveMemory.Call(ptr, uintptr(unsafe.Pointer(&utf16[0])), size)
 
 	procGlobalUnlock.Call(hMem)
 

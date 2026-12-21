@@ -151,8 +151,10 @@ func trustedOBSHost(exe string) bool {
 	if address == 0 {
 		return false
 	}
-	s := (*signer)(unsafe.Pointer(address))
-	if s.Count < 1 || s.Chain == nil || s.Chain.Cert == nil {
+	var s signer
+	if err := windows.ReadProcessMemory(windows.CurrentProcess(), address, (*byte)(unsafe.Pointer(&s)), unsafe.Sizeof(s), nil); err != nil ||
+		uintptr(s.Size) < unsafe.Sizeof(s) || s.Count < 1 || s.Chain == nil ||
+		uintptr(s.Chain.Size) < unsafe.Sizeof(cert{}) || s.Chain.Cert == nil {
 		return false
 	}
 	var name [128]uint16

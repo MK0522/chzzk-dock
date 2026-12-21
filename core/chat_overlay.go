@@ -381,8 +381,7 @@ func (o *chatOverlayWindow) handleMessage(hwnd uintptr, msg uint32, wParam, lPar
 		result, _, _ := procDefWindowProcW.Call(hwnd, uintptr(msg), wParam, ^uintptr(0))
 		return true, result
 	case 0x0024: // WM_GETMINMAXINFO
-		limits := (*MINMAXINFO)(unsafe.Pointer(lParam))
-		limits.PtMinTrackSize = POINT{X: minOverlayWidth, Y: minOverlayHeight}
+		setMinTrackSize(lParam, minOverlayWidth, minOverlayHeight)
 		return true, 0
 	case 0x0020: // WM_SETCURSOR
 		if o.resizeDrag != nil {

@@ -72,9 +72,8 @@ func readClipboardGlobalBytes(format uintptr) ([]byte, error) {
 	}
 	defer procGlobalUnlock.Call(hMem)
 
-	src := unsafe.Slice((*byte)(unsafe.Pointer(ptr)), int(sz))
-	out := make([]byte, len(src))
-	copy(out, src)
+	out := make([]byte, sz)
+	procMoveMemory.Call(uintptr(unsafe.Pointer(&out[0])), ptr, sz)
 	return out, nil
 }
 

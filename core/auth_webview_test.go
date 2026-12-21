@@ -67,7 +67,7 @@ func TestAuthWebviewHelper(t *testing.T) {
 }
 
 // safeCallGetCookiesForTest queries cookies without releasing listPtr (the COM [in] parameter owned by WebView2).
-func safeCallGetCookiesForTest(cm *edge.ICoreWebView2CookieManager, uri string, keepAlive *[]*combridge.ComObject[iCoreWebView2GetCookiesCompletedHandler], onDone func(uintptr, error)) error {
+func safeCallGetCookiesForTest(cm *edge.ICoreWebView2CookieManager, uri string, keepAlive *[]*combridge.ComObject[iCoreWebView2GetCookiesCompletedHandler], onDone func(*edge.ICoreWebView2CookieList, error)) error {
 	uriUTF16, err := syscall.UTF16PtrFromString(uri)
 	if err != nil {
 		return err
@@ -77,8 +77,7 @@ func safeCallGetCookiesForTest(cm *edge.ICoreWebView2CookieManager, uri string, 
 	comPtr := combridge.New[iCoreWebView2GetCookiesCompletedHandler](handlerObj)
 	*keepAlive = append(*keepAlive, comPtr)
 
-	vtablePtr := *(*uintptr)(unsafe.Pointer(cm))
-	vtable := (*[10]uintptr)(unsafe.Pointer(vtablePtr))
+	vtable := *(**[6]uintptr)(unsafe.Pointer(cm))
 	getCookiesProc := vtable[5]
 
 	hr, _, _ := syscall.SyscallN(
@@ -95,43 +94,22 @@ func safeCallGetCookiesForTest(cm *edge.ICoreWebView2CookieManager, uri string, 
 }
 
 // safeExtractNamedCookies reads NID_AUT, NID_SES, NID_JST from listPtr WITHOUT releasing listPtr itself.
-func safeExtractNamedCookies(listPtr uintptr, found map[string]string) {
-	if listPtr == 0 {
+func safeExtractNamedCookies(listPtr *edge.ICoreWebView2CookieList, found map[string]string) {
+	if listPtr == nil {
 		return
 	}
-	vtablePtr := *(*uintptr)(unsafe.Pointer(listPtr))
-	vtable := (*[10]uintptr)(unsafe.Pointer(vtablePtr))
-
-	var count uint32
-	hr, _, _ := syscall.SyscallN(vtable[3], listPtr, uintptr(unsafe.Pointer(&count)))
-	if hr != 0 || count == 0 {
+	count, err := listPtr.GetCount()
+	if err != nil {
 		return
 	}
-
-	for i := uint32(0); i < count; i++ {
-		var cookiePtr uintptr
-		hr, _, _ := syscall.SyscallN(vtable[4], listPtr, uintptr(i), uintptr(unsafe.Pointer(&cookiePtr)))
-		if hr != 0 || cookiePtr == 0 {
+	for i := range count {
+		cookie, err := listPtr.GetItem(i)
+		if err != nil || cookie == nil {
 			continue
 		}
-
-		cookieVtablePtr := *(*uintptr)(unsafe.Pointer(cookiePtr))
-		cookieVtable := (*[15]uintptr)(unsafe.Pointer(cookieVtablePtr))
-
-		var namePtr, valPtr *uint16
-		syscall.SyscallN(cookieVtable[3], cookiePtr, uintptr(unsafe.Pointer(&namePtr)))
-		syscall.SyscallN(cookieVtable[4], cookiePtr, uintptr(unsafe.Pointer(&valPtr)))
-
-		cName := ""
-		cVal := ""
-		if namePtr != nil {
-			cName = syscall.UTF16ToString((*[4096]uint16)(unsafe.Pointer(namePtr))[:])
-			procCoTaskMemFree.Call(uintptr(unsafe.Pointer(namePtr)))
-		}
-		if valPtr != nil {
-			cVal = syscall.UTF16ToString((*[4096]uint16)(unsafe.Pointer(valPtr))[:])
-			procCoTaskMemFree.Call(uintptr(unsafe.Pointer(valPtr)))
-		}
+		cName, _ := cookieString(cookie, 3)
+		cVal, _ := cookieString(cookie, 4)
+		cookie.Release()
 
 		switch cName {
 		case "NID_AUT", "NID_SES", "NID_JST":
@@ -140,7 +118,6 @@ func safeExtractNamedCookies(listPtr uintptr, found map[string]string) {
 			}
 		}
 
-		syscall.SyscallN(cookieVtable[2], cookiePtr)
 	}
 }
 
@@ -275,7 +252,7 @@ func runSeedCookiesHelper(t *testing.T, includeSession bool) {
 		// Barrier GetCookies on chzzk.naver.com & nid.naver.com to flush IPC and confirm persistence
 		found := make(map[string]string)
 		pending := 2
-		onQuery := func(listPtr uintptr, err error) {
+		onQuery := func(listPtr *edge.ICoreWebView2CookieList, err error) {
 			if err == nil {
 				safeExtractNamedCookies(listPtr, found)
 			}
@@ -345,7 +322,7 @@ func runCheckProfileCookiesHelper(t *testing.T, runPurgeFirst bool) {
 		}
 		found := make(map[string]string)
 		pending := 2
-		onQuery := func(listPtr uintptr, err error) {
+		onQuery := func(listPtr *edge.ICoreWebView2CookieList, err error) {
 			if err == nil {
 				safeExtractNamedCookies(listPtr, found)
 			}
@@ -683,8 +660,7 @@ func allocCoTaskUTF16(s string) uintptr {
 	if ptr == 0 {
 		return 0
 	}
-	dst := unsafe.Slice((*uint16)(unsafe.Pointer(ptr)), len(u16))
-	copy(dst, u16)
+	procMoveMemory.Call(ptr, uintptr(unsafe.Pointer(&u16[0])), size)
 	return ptr
 }
 
@@ -711,15 +687,15 @@ func TestCookieListCallbackDoesNotReleaseList(t *testing.T) {
 		}
 		return 0
 	})
-	cookieVtbl[3] = syscall.NewCallback(func(this uintptr, outPtr uintptr) uintptr {
-		if c := cookieMap[this]; c != nil && outPtr != 0 {
-			*(*uintptr)(unsafe.Pointer(outPtr)) = allocCoTaskUTF16(c.name)
+	cookieVtbl[3] = syscall.NewCallback(func(this uintptr, outPtr *uintptr) uintptr {
+		if c := cookieMap[this]; c != nil && outPtr != nil {
+			*outPtr = allocCoTaskUTF16(c.name)
 		}
 		return 0
 	})
-	cookieVtbl[4] = syscall.NewCallback(func(this uintptr, outPtr uintptr) uintptr {
-		if c := cookieMap[this]; c != nil && outPtr != 0 {
-			*(*uintptr)(unsafe.Pointer(outPtr)) = allocCoTaskUTF16(c.val)
+	cookieVtbl[4] = syscall.NewCallback(func(this uintptr, outPtr *uintptr) uintptr {
+		if c := cookieMap[this]; c != nil && outPtr != nil {
+			*outPtr = allocCoTaskUTF16(c.val)
 		}
 		return 0
 	})
@@ -731,15 +707,15 @@ func TestCookieListCallbackDoesNotReleaseList(t *testing.T) {
 		}
 		return 0
 	})
-	listVtbl[3] = syscall.NewCallback(func(this uintptr, countPtr uintptr) uintptr {
-		if l := listMap[this]; l != nil && countPtr != 0 {
-			*(*uint32)(unsafe.Pointer(countPtr)) = uint32(len(l.cookies))
+	listVtbl[3] = syscall.NewCallback(func(this uintptr, countPtr *uint32) uintptr {
+		if l := listMap[this]; l != nil && countPtr != nil {
+			*countPtr = uint32(len(l.cookies))
 		}
 		return 0
 	})
-	listVtbl[4] = syscall.NewCallback(func(this uintptr, idx uintptr, outPtr uintptr) uintptr {
-		if l := listMap[this]; l != nil && outPtr != 0 && int(idx) < len(l.cookies) {
-			*(*uintptr)(unsafe.Pointer(outPtr)) = uintptr(unsafe.Pointer(l.cookies[int(idx)]))
+	listVtbl[4] = syscall.NewCallback(func(this uintptr, idx uintptr, outPtr *uintptr) uintptr {
+		if l := listMap[this]; l != nil && outPtr != nil && int(idx) < len(l.cookies) {
+			*outPtr = uintptr(unsafe.Pointer(l.cookies[int(idx)]))
 		}
 		return 0
 	})
@@ -758,7 +734,7 @@ func TestCookieListCallbackDoesNotReleaseList(t *testing.T) {
 	listPtr := uintptr(unsafe.Pointer(list))
 	listMap[listPtr] = list
 
-	aut, ses, found := inspectCookies(listPtr)
+	aut, ses, found := inspectCookies((*edge.ICoreWebView2CookieList)(unsafe.Pointer(list)))
 	if !found || aut != "aut_token_123" || ses != "ses_token_456" {
 		t.Fatalf("unexpected inspectCookies result: found=%v aut=%q ses=%q", found, aut, ses)
 	}
