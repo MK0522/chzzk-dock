@@ -7,6 +7,9 @@
 #define MyAppPublisher "CHZZK OBS Dock"
 #define MyAppURL "https://github.com/MK0522/chzzk-dock"
 #define MyAppExeName "chzzk-dock.exe"
+#if GetStringFileInfo(MyAppExeName, "FileDescription") != "CHZZK OBS Dock Server"
+  #error Expected the installed edition of chzzk-dock.exe
+#endif
 
 [Setup]
 ; 고유 AppId
@@ -68,3 +71,5 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall; Check: not CheckForMutexes('Local\ChzzkDock')
+
+#include "scripts\installer-replace.iss"
