@@ -6,7 +6,7 @@
   // Committed values arrive via app-settings; do not overwrite them with a stale UI snapshot.
   const savedSettingsControls = new Set([
     'input-font-scale-pct', 'slider-font-scale', 'toggle-show-viewer-count', 'toggle-popup-on-start',
-    'toggle-shutdown-notify', 'toggle-enable-gpu', 'toggle-external-browser', 'toggle-beta-updates',
+    'toggle-shutdown-notify', 'toggle-enable-gpu', 'toggle-external-browser', 'select-update-channel',
     'toggle-auto-check-update', 'toggle-donation-banner', 'toggle-remote-card-pulse', 'toggle-split-stream-options'
   ]);
   // 방송 값은 아래의 변경분으로만 공유한다. 일반 UI 스냅샷에 같은 입력을 중복 저장하지 않는다.

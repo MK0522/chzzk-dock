@@ -1371,6 +1371,16 @@
 
                 <div class="pt-2 border-t border-[#1E2738]/80 flex items-center justify-between">
                   <div class="pr-2">
+                    <h3 class="settings-item-title">앱 시작 시 독 창 열기</h3>
+                  </div>
+                  <label class="toggle-switch">
+                    <input type="checkbox" id="toggle-popup-on-start" aria-label="프로그램 시작 시 독 팝업창 열기" onchange="saveAppSettingField('popup_on_start', this.checked, this.checked ? '프로그램 시작 시 독 팝업창이 자동으로 열립니다.' : '프로그램 시작 시 팝업창을 띄우지 않고 트레이로만 실행됩니다.')">
+                    <span class="toggle-slider"></span>
+                  </label>
+                </div>
+
+                <div class="pt-2 border-t border-[#1E2738]/80 flex items-center justify-between">
+                  <div class="pr-2">
                     <h3 class="settings-item-title">앱 시작 알림</h3>
                     <div class="text-[9px] text-chzzk-muted leading-tight mt-0.5">꺼도 오류와 포트 충돌은 알려드려요.</div>
                   </div>
@@ -1436,18 +1446,6 @@
           <section class="semantic-group" aria-labelledby="settings-behavior-title">
             <h2 id="settings-behavior-title" class="settings-group-title">고급 설정</h2>
             <div class="group-rows">
-              <div class="section-card p-2.5 bg-chzzk-card/70 border border-chzzk-border space-y-2">
-                <div class="flex items-center justify-between">
-                  <div class="pr-2">
-                    <h3 class="settings-item-title">앱 시작 시 독 창 열기</h3>
-                  </div>
-                  <label class="toggle-switch">
-                    <input type="checkbox" id="toggle-popup-on-start" aria-label="프로그램 시작 시 독 팝업창 열기" onchange="saveAppSettingField('popup_on_start', this.checked, this.checked ? '프로그램 시작 시 독 팝업창이 자동으로 열립니다.' : '프로그램 시작 시 팝업창을 띄우지 않고 트레이로만 실행됩니다.')">
-                    <span class="toggle-slider"></span>
-                  </label>
-                </div>
-              </div>
-
               <div class="section-card p-2.5 bg-chzzk-card/70 border border-chzzk-border space-y-2">
                 <div class="flex items-center justify-between">
                   <div class="pr-2">
@@ -1578,7 +1576,8 @@
               </div>
             </div>
 
-            <div class="update-options-first flex items-center justify-between">
+            <p id="update-availability" class="hidden text-[11px] text-chzzk-muted" role="status"></p>
+            <div data-auto-update class="update-options-first flex items-center justify-between">
               <div>
                 <div class="text-[11px] font-semibold text-white/90 flex items-center gap-1.5">
                   <span>시작 시 확인</span>
@@ -1591,17 +1590,16 @@
               </label>
             </div>
 
-            <div class="pt-2 border-t border-chzzk-border/40 flex items-center justify-between">
-              <div>
-                <div class="text-[11px] font-semibold text-white/90 flex items-center gap-1.5">
-                  <span>베타 업데이트 받기</span>
-                </div>
-
+            <div data-auto-update class="pt-2 border-t border-chzzk-border/40 flex items-center justify-between">
+              <div class="pr-2">
+                <label class="settings-item-title" for="select-update-channel">업데이트 채널</label>
+                <div id="update-channel-help" class="text-[9px] text-chzzk-muted leading-tight mt-0.5" aria-live="polite">정식 버전만 받습니다.</div>
               </div>
-              <label class="toggle-switch">
-                <input type="checkbox" id="toggle-beta-updates" aria-label="베타 업데이트" onchange="saveBetaUpdatesSetting(this.checked)">
-                <span class="toggle-slider"></span>
-              </label>
+              <select id="select-update-channel" aria-describedby="update-channel-help" class="chzzk-input text-[11px] py-1 w-20" onchange="saveUpdateChannelSetting(this.value)">
+                <option value="stable">정식</option>
+                <option value="rc">RC</option>
+                <option value="preview">알파·베타</option>
+              </select>
             </div>
           </div>
 

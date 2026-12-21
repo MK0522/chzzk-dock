@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,6 +20,31 @@ import (
 
 	"chzzk-dock/core"
 )
+
+// Redirect only the fixture's exact GitHub release asset to its loopback server.
+// This keeps production capability parsing and execution active in browser tests.
+type e2eReleaseTransport struct {
+	base string
+	next http.RoundTripper
+}
+
+func (rt e2eReleaseTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.URL.Host == "github.com" && strings.HasPrefix(r.URL.Path, "/MK0522/chzzk-dock/releases/download/") {
+		file := "/download"
+		if strings.Contains(r.URL.Path, "/v9.9.8/") {
+			file = "/withdrawn"
+		}
+		target, e := url.Parse(rt.base + file)
+		if e != nil {
+			return nil, e
+		}
+		cp := r.Clone(r.Context())
+		cp.URL = target
+		cp.Host = target.Host
+		return rt.next.RoundTrip(cp)
+	}
+	return rt.next.RoundTrip(r)
+}
 
 func TestE2ERealDockServerHelper(t *testing.T) {
 	if os.Getenv("CHZZK_E2E_ROLE") != "real_dock_server" {
@@ -43,6 +69,7 @@ func TestE2ERealDockServerHelper(t *testing.T) {
 
 	if relAPI := os.Getenv("CHZZK_E2E_RELEASE_API"); relAPI != "" {
 		core.GithubReleasesAPI = relAPI
+		http.DefaultTransport = e2eReleaseTransport{strings.TrimSuffix(relAPI, "/releases/latest"), http.DefaultTransport}
 	}
 	if stubAPI := os.Getenv("CHZZK_E2E_STUB_API"); stubAPI != "" {
 		chzzkApiBaseURL = stubAPI
@@ -280,12 +307,33 @@ async function connectPage(cdpPort, targetId) {
     await cdp.send('Page.navigate', { url: baseUrl });
     await initialLoad;
 
-    if (mode === 'update-foreground' || mode === 'update-background') {
+    if (mode === 'update-channel-peer') {
+      const prompt = "!document.getElementById('modal-updater').classList.contains('hidden') && document.getElementById('update-latest-ver').textContent";
+      await cdp.waitFor("(" + prompt + ") === 'v9.9.9'");
+      const { targetId } = await cdp.send('Target.createTarget', {url: 'about:blank'});
+      const peer = await connectPage(port, targetId);
+      const loaded = peer.waitLoad();
+      await peer.send('Page.navigate', {url: baseUrl});
+      await loaded;
+      await peer.waitFor("(" + prompt + ") === 'v9.9.9'");
+      for (const channel of ['rc', 'preview']) {
+        await peer.evalJS("saveUpdateChannelSetting('" + channel + "')");
+        await cdp.waitFor("document.getElementById('select-update-channel').value === '" + channel + "'");
+        await cdp.waitFor("(" + prompt + ") === 'v9.9.10-rc1'", 5000);
+      }
+      const status = await cdp.evalJS("apiFetch('/execute-update',{method:'POST', headers:{'X-Update-Version':'v9.9.10-rc1','X-Update-Channel':'rc'}}).then(r=>r.status)");
+      assert.equal(status, 409);
+      assert.equal(await cdp.evalJS("apiFetch('/update-status').then(r=>r.json()).then(s=>s.progress.active)"), false);
+      peer.ws.close();
+    } else if (mode === 'update-foreground' || mode === 'update-background') {
       await cdp.waitFor("!document.getElementById('modal-updater').classList.contains('hidden')");
       if (mode === 'update-foreground') {
+        assert.equal(await cdp.evalJS("document.getElementById('update-channel').textContent"), 'RC');
         await cdp.waitFor("document.getElementById('label-run-update').textContent.includes('v9.9.8') && document.getElementById('btn-check-update').classList.contains('hidden')");
         await cdp.evalJS("closeUpdateModal(); document.getElementById('btn-run-update').click()");
         await cdp.waitFor("document.getElementById('label-run-update').textContent.includes('v9.9.9')");
+        await cdp.waitFor("!document.getElementById('update-prompt-view').classList.contains('hidden') && document.getElementById('update-latest-ver').textContent === 'v9.9.9'");
+        await cdp.evalJS("document.getElementById('btn-start-update-label').closest('button').click()");
       } else {
         await cdp.evalJS("document.getElementById('btn-start-update-label').closest('button').click()");
       }
@@ -323,6 +371,11 @@ async function connectPage(cdpPort, targetId) {
       await cdp.waitFor("document.getElementById('update-channel').textContent === '안정' && document.getElementById('btn-run-update').classList.contains('hidden')");
       await cdp.waitFor("document.getElementById('toast-container').textContent.includes('업데이트 완료')");
       assert.equal(await cdp.evalJS("document.getElementById('modal-updater').classList.contains('hidden')"), true);
+      if (mode === 'update-foreground') {
+        await cdp.evalJS("renderUpdateActions({current_version:'v1.0.0-alpha1', manual_only:true, has_update:false})");
+        assert.equal(await cdp.evalJS("document.getElementById('update-channel').textContent"), '알파');
+        assert.equal(await cdp.evalJS("document.getElementById('update-availability').textContent.includes('수동') && document.querySelectorAll('[data-auto-update].hidden').length === 2 && document.getElementById('btn-check-update').classList.contains('hidden')"), true);
+      }
     } else if (mode === 'update-corrupt-error') {
       await cdp.waitFor("!document.getElementById('modal-updater').classList.contains('hidden')");
       await cdp.evalJS("document.getElementById('btn-start-update-label').closest('button').click()");
@@ -619,13 +672,16 @@ func newLocalReleaseServer(t *testing.T, payload []byte, digest string, corrupt,
 	var srv *httptest.Server
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/releases/latest":
-			version, download := "v9.9.9", "/download"
+		case "/releases/latest", "/releases":
+			version := "v9.9.9"
+			if r.URL.Path == "/releases" {
+				version = "v9.9.10-rc1"
+			}
 			if advanceVersion && !announced.Swap(true) {
-				version, download = "v9.9.8", "/withdrawn"
+				version = "v9.9.8"
 			}
 			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]any{
+			release := map[string]any{
 				"tag_name": version,
 				"name":     version,
 				"html_url": srv.URL + "/notes",
@@ -634,10 +690,17 @@ func newLocalReleaseServer(t *testing.T, payload []byte, digest string, corrupt,
 						"name":                 "chzzk-dock-setup.exe",
 						"size":                 len(payload),
 						"digest":               digest,
-						"browser_download_url": srv.URL + download,
+						"label":                "chzzk-dock-setup.exe (Windows Installer; EXE update v2)",
+						"browser_download_url": "https://github.com/MK0522/chzzk-dock/releases/download/" + version + "/chzzk-dock-setup.exe",
 					},
 				},
-			})
+			}
+			if r.URL.Path == "/releases" {
+				release["prerelease"] = true
+				_ = json.NewEncoder(w).Encode([]map[string]any{release})
+			} else {
+				_ = json.NewEncoder(w).Encode(release)
+			}
 		case "/download":
 			if corrupt {
 				w.Header().Set("Content-Length", strconv.Itoa(len("bad")))
@@ -798,6 +861,15 @@ func TestRealBrowserE2EFlows(t *testing.T) {
 
 	t.Run("failure detection: no reload when v2 never starts", func(t *testing.T) {
 		runUpdateE2E(t, "expect-timeout-without-v2", false)
+	})
+
+	t.Run("channel change refreshes peer prompt and rejects stale approval", func(t *testing.T) {
+		port := reserveLocalPort(t)
+		rel := newLocalReleaseServer(t, mockExe, mockDigest, false, false)
+		defer rel.Close()
+		srv := startE2EDockServer(t, testBin, port, "v0.6.3-rc3", t.TempDir(), t.TempDir(), rel.URL+"/releases/latest", stubChzzk.URL)
+		defer srv.Process.Kill()
+		runBrowserDriver(t, browserBin, driverPath, "update-channel-peer", fmt.Sprintf("http://127.0.0.1:%d/", port), nil)
 	})
 
 	t.Run("corrupted download stops polling loop and restores prompt", func(t *testing.T) {

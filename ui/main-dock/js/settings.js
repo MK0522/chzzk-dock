@@ -476,11 +476,33 @@
       notify_on_shutdown: 'toggle-shutdown-notify',
       enable_gpu: 'toggle-enable-gpu',
       external_browser_guard: 'toggle-external-browser',
-      enable_beta_updates: 'toggle-beta-updates',
       auto_check_update: 'toggle-auto-check-update'
     };
 
+    const updateChannelControlId = 'select-update-channel';
+    const updateChannelHelp = {
+      stable: '정식 버전만 받습니다.',
+      rc: 'RC와 정식 버전을 받습니다.',
+      preview: '알파, 베타, RC, 정식 버전을 받습니다.'
+    };
+
+    function applySavedUpdateChannel(channel) {
+      if (!Object.hasOwn(updateChannelHelp, channel)) return;
+      const select = document.getElementById(updateChannelControlId);
+      const previous = select?.dataset.savedValue ?? cachedUpdateInfo?.update_channel;
+      if (select) {
+        select.value = channel;
+        select.dataset.savedValue = channel;
+      }
+      const help = document.getElementById('update-channel-help');
+      if (help) help.textContent = updateChannelHelp[channel];
+      if (previous && previous !== channel && !isUpdateInProgress) {
+        void checkForUpdate(true, true);
+      }
+    }
+
     function applySavedDockControls(data) {
+      applySavedUpdateChannel(data.update_channel);
       const categoryStatsChanged = typeof data?.show_category_stats === 'boolean' && categoryStatsEnabled() !== data.show_category_stats;
       if (typeof data.font_scale === 'number') setFontScale(data.font_scale, false);
       for (const [field, id] of Object.entries({
@@ -520,8 +542,11 @@
 
     async function saveAppSettingField(field, value, successMsg = '') {
       const toggle = savedToggleIds[field] && document.getElementById(savedToggleIds[field]);
-      if (toggle?.disabled) return false;
-      if (toggle) toggle.disabled = true;
+      const select = field === 'update_channel' ? document.getElementById(updateChannelControlId) : null;
+      const control = toggle || select;
+      const expectedType = toggle ? 'boolean' : 'string';
+      if (control?.disabled) return false;
+      if (control) control.disabled = true;
       try {
         let saved = value;
         try {
@@ -536,16 +561,16 @@
             return false;
           }
           if (data?.code !== 200) throw new Error('설정 저장 응답을 확인하지 못했습니다.');
-          if (toggle && typeof data.settings?.[field] === 'boolean') saved = data.settings[field];
+          if (control && typeof data.settings?.[field] === expectedType) saved = data.settings[field];
         } catch (err) {
-          if (!toggle) throw err;
-          // 응답만 유실됐을 수 있어 이 스위치의 저장값만 다시 확인한다.
+          if (!control) throw err;
+          // 응답만 유실됐을 수 있어 이 항목의 저장값만 다시 확인한다.
           const res = await apiFetch('/app-settings', { cache: 'no-store' });
           const data = res.ok && await res.json();
-          if (data?.code !== 200 || typeof data[field] !== 'boolean') throw err;
+          if (data?.code !== 200 || typeof data[field] !== expectedType) throw err;
           saved = data[field];
         }
-        if (toggle) applySavedDockControls({ [field]: saved });
+        if (control) applySavedDockControls({ [field]: saved });
         if (saved !== value) {
           showToast('설정 저장 실패', 'error', '변경 사항이 저장되지 않았습니다.');
           return false;
@@ -553,13 +578,12 @@
         if (successMsg) showToast('설정 저장 완료', 'success', successMsg);
         return true;
       } catch (err) {
-        showToast('통신 오류', 'error', toggle ? '저장 여부를 확인하지 못했습니다. 설정을 다시 열어 확인해 주세요.' : err.message);
+        showToast('통신 오류', 'error', control ? '저장 여부를 확인하지 못했습니다. 설정을 다시 열어 확인해 주세요.' : err.message);
         return false;
       } finally {
-        if (toggle) {
-          toggle.checked = toggle.defaultChecked;
-          toggle.disabled = false;
-        }
+        if (toggle) toggle.checked = toggle.defaultChecked;
+        if (select) select.value = select.dataset.savedValue || 'stable';
+        if (control) control.disabled = false;
       }
     }
 
@@ -594,9 +618,9 @@
       return saveAppSettingField('show_viewer_count', checked, checked ? '메인 UI에 시청자 수가 표시됩니다.' : '메인 UI에서 시청자 수가 숨겨집니다.');
     }
 
-    async function saveBetaUpdatesSetting(checked) {
-      const ok = await saveAppSettingField('enable_beta_updates', checked, checked ? '테스트(Beta) 버전 업데이트 확인이 활성화되었습니다.' : '안정화(정식) 버전만 업데이트를 받습니다.');
-      if (ok && typeof checkForUpdate === 'function') checkForUpdate(true);
+    async function saveUpdateChannelSetting(channel) {
+      if (!Object.hasOwn(updateChannelHelp, channel)) return;
+      await saveAppSettingField('update_channel', channel);
     }
 
     const MAX_PRESET_NAME_LEN = 10;
@@ -1779,6 +1803,7 @@
     let cachedUpdateInfo = null;
     let updatePollTimer = null;
     let isCheckingUpdate = false;
+    let recheckUpdateChannel = false;
     let isUpdateInProgress = false;
     let isPollingUpdateStatus = false;
     let updateRestartWaitStart = 0;
@@ -1790,9 +1815,9 @@
       const channel = document.getElementById('update-channel');
       if (!value || !channel) return;
       if (version) value.textContent = version;
-      const prerelease = /-/.test(value.textContent.trim().split('+')[0]);
+      const prerelease = value.textContent.trim().split('+')[0].split('-')[1];
       channel.dataset.channel = prerelease ? 'beta' : 'stable';
-      channel.textContent = prerelease ? '베타' : '안정';
+      channel.textContent = !prerelease ? '안정' : /^rc/i.test(prerelease) ? 'RC' : /^alpha/i.test(prerelease) ? '알파' : '베타';
       channel.hidden = false;
     }
 
@@ -1801,13 +1826,27 @@
     function renderUpdateActions(info) {
       cachedUpdateInfo = info;
       renderUpdateVersion(info.current_version);
-      document.getElementById('btn-check-update')?.classList.toggle('hidden', info.has_update);
+      const manualOnly = !!info.manual_only;
+      document.querySelectorAll('[data-auto-update]').forEach(el => el.classList.toggle('hidden', manualOnly));
+      const notice = document.getElementById('update-availability');
+      if (notice) {
+        notice.textContent = manualOnly ? '이 버전은 수동 업데이트만 지원합니다.' : info.unavailable_reason || '';
+        notice.classList.toggle('hidden', !notice.textContent);
+      }
+      document.getElementById('btn-check-update')?.classList.toggle('hidden', manualOnly || info.has_update);
       document.getElementById('btn-run-update')?.classList.toggle('hidden', !info.has_update);
       const label = document.getElementById('label-run-update');
       if (label && info.has_update) label.textContent = info.latest_version + ' 업데이트';
     }
 
-    async function checkForUpdate(manual = false) {
+    async function checkForUpdate(manual = false, channelChanged = false) {
+      if (channelChanged) {
+        if (!isUpdateInProgress && cachedUpdateInfo?.has_update) {
+          closeUpdateModal();
+          renderUpdateActions({ current_version: cachedUpdateInfo.current_version, has_update: false });
+        }
+        recheckUpdateChannel = isCheckingUpdate;
+      }
       if (isCheckingUpdate) return;
       isCheckingUpdate = true;
 
@@ -1821,6 +1860,7 @@
 
       try {
         const res = await apiFetch(`/check-update?force=${manual ? 'true' : 'false'}`);
+        if (recheckUpdateChannel) return;
         if (!res.ok) {
           if (manual) {
             showToast('업데이트 확인 실패', 'error', '서버 통신에 실패했습니다.');
@@ -1830,15 +1870,14 @@
           return;
         }
         const data = await res.json();
+        if (recheckUpdateChannel) return;
         if (data.code === 200 && data.info) {
           if (isUpdateInProgress) return;
           renderUpdateActions(data.info);
-          if (data.info.has_update) {
-            if (data.info.should_prompt) openUpdateModal();
-          } else {
-            if (manual) {
-              showToast('✅ 최신 버전 사용 중', 'info', `현재 최신 버전(${data.info.current_version})을 사용하고 있습니다.`);
-            }
+          if (data.info.manual_only || data.info.unavailable_reason) return;
+          if (data.info.should_prompt) openUpdateModal();
+          if (manual && !data.info.has_update) {
+            showToast('✅ 최신 버전 사용 중', 'info', `현재 최신 버전(${data.info.current_version})을 사용하고 있습니다.`);
           }
         } else if (manual) {
           showToast('업데이트 확인 안내', 'warn', data.message || '최신 버전을 확인할 수 없습니다.');
@@ -1846,6 +1885,7 @@
           console.warn('[Updater] Silent startup check returned non-200 code:', data.message);
         }
       } catch (err) {
+        if (recheckUpdateChannel) return;
         if (manual) {
           showToast('업데이트 확인 오류', 'error', err.message);
         } else {
@@ -1856,6 +1896,10 @@
         if (btnCheck) {
           btnCheck.disabled = false;
           btnCheck.textContent = '업데이트 확인';
+        }
+        if (recheckUpdateChannel) {
+          recheckUpdateChannel = false;
+          void checkForUpdate(true);
         }
       }
     }
@@ -1935,6 +1979,11 @@
     function resetUpdateModalToPrompt(errorMessage = '') {
       resetUpdaterState();
       resetUpdateProgressUI();
+      const channel = document.getElementById(updateChannelControlId)?.dataset.savedValue;
+      if (channel && cachedUpdateInfo?.update_channel && channel !== cachedUpdateInfo.update_channel) {
+        void checkForUpdate(true, true);
+        return;
+      }
       if (cachedUpdateInfo) {
         cachedUpdateInfo.already_downloaded = false;
         cachedUpdateInfo.last_error = errorMessage || '';
@@ -2082,9 +2131,21 @@
 
       try {
         const res = await apiFetch('/execute-update', {
-          method: 'POST'
+          method: 'POST',
+          headers: {
+            'X-Update-Version': cachedUpdateInfo.latest_version,
+            'X-Update-Channel': cachedUpdateInfo.update_channel
+          }
         });
         const execData = await res.json().catch(() => ({}));
+        if (res.status === 409 && execData.info?.has_update) {
+          resetUpdaterState();
+          resetUpdateProgressUI();
+          renderUpdateActions(execData.info);
+          openUpdateModal(false);
+          showToast('업데이트 대상 변경', 'warn', execData.message);
+          return;
+        }
         if (!res.ok) {
           throw new Error(execData.message || '업데이트 실행 요청 실패');
         }
@@ -2093,6 +2154,10 @@
         if (!execData.info.has_update) {
           resetUpdaterState();
           closeUpdateModal();
+          if (execData.info.manual_only || execData.info.unavailable_reason) {
+            showToast('업데이트 안내', 'warn', execData.info.unavailable_reason || '수동 업데이트만 지원합니다.');
+            return;
+          }
           showToast('최신 버전을 사용 중입니다.', 'info');
           return;
         }
