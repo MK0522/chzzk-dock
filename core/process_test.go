@@ -143,9 +143,9 @@ func TestProcessLifecycleHelper(t *testing.T) {
 		sum := sha256.Sum256(data)
 		digest := "sha256:" + hex.EncodeToString(sum[:])
 
-		err = ExecuteUpdate(version, "", int64(len(data)), digest, func() {
+		err = executeUpdate(UpdateInfo{Channel: UpdateChannelStable, LatestVersion: version, AssetSize: int64(len(data)), AssetDigest: digest}, func() {
 			fmt.Println("SHUTDOWN_CALLED")
-		})
+		}, mockRegisteredRoute)
 		if err != nil {
 			fmt.Printf("EXEC_FAIL:%v\n", err)
 			return

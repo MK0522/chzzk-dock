@@ -206,16 +206,7 @@ func startReplacement() error {
 		return err
 	}
 
-	var cleanArgs []string
-	for i := 1; i < len(os.Args); i++ {
-		if (os.Args[i] == "--port" || os.Args[i] == "-p") && i+1 < len(os.Args) {
-			i++
-			continue
-		}
-		cleanArgs = append(cleanArgs, os.Args[i])
-	}
-
-	cmd := exec.Command(exePath, cleanArgs...)
+	cmd := exec.Command(exePath, restartArgs(os.Args[1:])...)
 	cmd.Env = append(os.Environ(), restartParentEnv+"="+strconv.Itoa(os.Getpid()),
 		reopenDockEnv+"="+strconv.FormatBool(core.DockWindowVisible()))
 	core.DetachFromJob(cmd)
@@ -224,6 +215,20 @@ func startReplacement() error {
 	}
 	_ = cmd.Process.Release()
 	return nil
+}
+
+func restartArgs(args []string) []string {
+	var clean []string
+	for i := 0; i < len(args); i++ {
+		if (args[i] == "--port" || args[i] == "-p") && i+1 < len(args) {
+			i++
+			continue
+		}
+		if !core.IsUpdateStartupArg(args[i]) {
+			clean = append(clean, args[i])
+		}
+	}
+	return clean
 }
 
 // Wait before acquiring the single-instance mutex or opening the same WebView profile.
@@ -249,13 +254,40 @@ func startupNotificationMessage(port int, fallbackPort, enabled bool) string {
 	return fmt.Sprintf("치지직 OBS 독 서버가 시작되었습니다.\n독 URL: http://localhost:%d", port)
 }
 
-func runTray(silentMode, reopenDock bool) {
+func runTray(silentMode, reopenDock bool, updateReadyBy time.Time) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
 	tray := core.NewPureWinTrayIcon(fmt.Sprintf("ChzzkDock-%s, port:%d", APP_VERSION, activeHttpPort))
 	tray.HeaderTitle = "CHZZK OBS Dock"
 	tray.HeaderVersion = APP_VERSION
+	if globalMutexHandle != 0 && appVersionLoadErr == nil && len(os.Args) == 3 {
+		tray.OnReady = func() {
+			ctx, cancel := context.WithDeadline(context.Background(), updateReadyBy)
+			defer cancel()
+			client := &http.Client{Timeout: 2 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+			err := core.ConfirmUpdateStartup(ctx, os.Args[1:], APP_VERSION, func(ctx context.Context) bool {
+				req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("http://127.0.0.1:%d/update-status", activeHttpPort), nil)
+				if err != nil {
+					return false
+				}
+				req.Header.Set("X-Requested-With", "ChzzkDock")
+				resp, err := client.Do(req)
+				if err != nil {
+					return false
+				}
+				defer resp.Body.Close()
+				var s struct {
+					Code    int
+					Version string
+				}
+				return resp.StatusCode == http.StatusOK && json.NewDecoder(io.LimitReader(resp.Body, 32768)).Decode(&s) == nil && s.Code == 200 && s.Version == APP_VERSION
+			})
+			if err != nil {
+				core.LogWarn("[Updater] 새 버전 시작 확인 실패: %v", err)
+			}
+		}
+	}
 	tray.ThemeProvider = func() string {
 		return core.LoadSettings().GetThemeMode()
 	}
@@ -631,6 +663,7 @@ func startHttpServer(listener net.Listener) {
 
 // Run starts the Windows dock with the resources embedded by the executable.
 func Run(resources fs.FS) {
+	updateReadyBy := time.Now().Add(15 * time.Second)
 	if err := core.InitPortableData(); err != nil {
 		showMessageBox("CHZZK OBS Dock (포터블)", "실행 파일 옆 Data 폴더에 쓸 수 없습니다. 압축을 쓰기 가능한 위치에 풀고 다시 실행해 주세요.")
 		os.Exit(1)
@@ -700,6 +733,5 @@ func Run(resources fs.FS) {
 		}
 	}()
 	time.Sleep(150 * time.Millisecond)
-
-	runTray(silentMode, reopenDock)
+	runTray(silentMode, reopenDock, updateReadyBy)
 }

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"mime"
 	"mime/multipart"
 	"net/http"
@@ -1235,18 +1236,39 @@ func handleSavePort(w http.ResponseWriter, r *http.Request) {
 
 var obsConnectIntroSnoozed atomic.Bool
 
+func appSettingsControls(st core.AppSettings) map[string]any {
+	channel := st.GetUpdateChannel()
+	return map[string]any{
+		"font_scale":             st.FontScale,
+		"donation_banner":        st.DonationBanner == nil || *st.DonationBanner,
+		"remote_card_pulse":      st.RemoteCardPulse == nil || *st.RemoteCardPulse,
+		"split_stream_options":   st.SplitStreamOptions,
+		"show_category_stats":    st.ShowCategoryStats,
+		"show_viewer_count":      st.IsShowViewerCount(),
+		"popup_on_start":         st.IsPopupOnStart(),
+		"notify_on_startup":      st.IsNotifyOnStartup(),
+		"notify_on_shutdown":     st.IsNotifyOnShutdown(),
+		"enable_gpu":             st.IsEnableGPU(),
+		"external_browser_guard": st.IsExternalBrowserGuard(),
+		"update_channel":         channel,
+		"enable_beta_updates":    channel == core.UpdateChannelPreview,
+		"auto_check_update":      st.IsAutoCheckUpdate(),
+		"watchdog_timeout_sec":   st.WatchdogTimeoutSec,
+	}
+}
+
 // settings.json의 모든 일반 설정 및 런타임 상태(포트, 기본 브라우저)를 단일 JSON 객체로 반환
 func handleAppSettingsGet(w http.ResponseWriter, r *http.Request) {
 	st := core.LoadSettings()
-	respondOK(w, map[string]any{
+	data := appSettingsControls(st)
+	maps.Copy(data, map[string]any{
 		"code":                          200,
 		"http_port":                     st.HttpPort,
 		"active_port":                   activeHttpPort,
-		"configured_port":               core.GetConfiguredPort(),
+		"configured_port":               st.HttpPort,
 		"is_fallback":                   isFallbackPort,
 		"fallback_reason":               portFallbackReason,
 		"default_browser":               core.GetDefaultBrowserName(),
-		"font_scale":                    st.FontScale,
 		"theme_mode":                    st.GetThemeMode(),
 		"remote_filter_colors":          st.RemoteFilterColors,
 		"remote_filter_enabled":         st.RemoteFilterEnabled,
@@ -1256,20 +1278,8 @@ func handleAppSettingsGet(w http.ResponseWriter, r *http.Request) {
 		"obs_connect_intro_snoozed":     obsConnectIntroSnoozed.Load(),
 		"collapsed_category_sections":   st.CollapsedCategorySections,
 		"overlay_source_columns":        st.OverlaySourceColumns,
-		"donation_banner":               st.DonationBanner == nil || *st.DonationBanner,
-		"remote_card_pulse":             st.RemoteCardPulse == nil || *st.RemoteCardPulse,
-		"split_stream_options":          st.SplitStreamOptions,
-		"show_category_stats":           st.ShowCategoryStats,
-		"show_viewer_count":             st.IsShowViewerCount(),
-		"popup_on_start":                st.IsPopupOnStart(),
-		"notify_on_startup":             st.IsNotifyOnStartup(),
-		"notify_on_shutdown":            st.IsNotifyOnShutdown(),
-		"enable_gpu":                    st.IsEnableGPU(),
-		"external_browser_guard":        st.IsExternalBrowserGuard(),
-		"enable_beta_updates":           st.IsEnableBetaUpdates(),
-		"auto_check_update":             st.IsAutoCheckUpdate(),
-		"watchdog_timeout_sec":          st.WatchdogTimeoutSec,
 	})
+	respondOK(w, data)
 }
 
 var (
@@ -1384,6 +1394,15 @@ func handleAppSettingsPut(w http.ResponseWriter, r *http.Request) {
 	dockSettingsPatchMu.Lock()
 	defer dockSettingsPatchMu.Unlock()
 	themeUpdated := false
+	var channel core.UpdateChannel
+	if raw, exists := patch["update_channel"]; exists {
+		value, _ := raw.(string)
+		channel = core.UpdateChannel(value)
+		if !channel.Valid() {
+			respondErr(w, http.StatusBadRequest, "업데이트 채널을 올바르게 선택해 주세요.")
+			return
+		}
+	}
 	watchdog, watchdogChanged := 0, false
 	if raw, exists := patch["watchdog_timeout_sec"]; exists {
 		v, ok := raw.(float64)
@@ -1419,7 +1438,9 @@ func handleAppSettingsPut(w http.ResponseWriter, r *http.Request) {
 		if v, ok := patch["auto_check_update"].(bool); ok {
 			st.SetAutoCheckUpdate(v)
 		}
-		if v, ok := patch["enable_beta_updates"].(bool); ok {
+		if channel.Valid() {
+			st.SetUpdateChannel(channel)
+		} else if v, ok := patch["enable_beta_updates"].(bool); ok {
 			st.SetEnableBetaUpdates(v)
 		}
 		if v, ok := patch["enable_gpu"].(bool); ok {
@@ -1478,27 +1499,16 @@ func handleAppSettingsPut(w http.ResponseWriter, r *http.Request) {
 	if themeUpdated {
 		broadcastDockEvent("theme", st.GetThemeMode())
 	}
-	changedControls := map[string]any{}
-	for field, value := range map[string]any{
-		"font_scale":             st.FontScale,
-		"donation_banner":        st.DonationBanner == nil || *st.DonationBanner,
-		"remote_card_pulse":      st.RemoteCardPulse == nil || *st.RemoteCardPulse,
-		"split_stream_options":   st.SplitStreamOptions,
-		"show_category_stats":    st.ShowCategoryStats,
-		"show_viewer_count":      st.IsShowViewerCount(),
-		"popup_on_start":         st.IsPopupOnStart(),
-		"notify_on_startup":      st.IsNotifyOnStartup(),
-		"notify_on_shutdown":     st.IsNotifyOnShutdown(),
-		"enable_gpu":             st.IsEnableGPU(),
-		"external_browser_guard": st.IsExternalBrowserGuard(),
-		"enable_beta_updates":    st.IsEnableBetaUpdates(),
-		"auto_check_update":      st.IsAutoCheckUpdate(),
-		"watchdog_timeout_sec":   st.WatchdogTimeoutSec,
-	} {
-		if _, present := patch[field]; present {
-			changedControls[field] = value
+	changedControls := appSettingsControls(st)
+	_, channelChanged := patch["update_channel"]
+	_, legacyChanged := patch["enable_beta_updates"].(bool)
+	maps.DeleteFunc(changedControls, func(field string, _ any) bool {
+		if field == "update_channel" || field == "enable_beta_updates" {
+			return !channelChanged && !legacyChanged
 		}
-	}
+		_, present := patch[field]
+		return !present
+	})
 	if len(changedControls) > 0 {
 		if b, err := json.Marshal(changedControls); err == nil {
 			broadcastDockEvent("app-settings", string(b))
@@ -1787,18 +1797,6 @@ func handleBrowseObsFolder(w http.ResponseWriter, r *http.Request) {
 
 func handleCheckUpdate(w http.ResponseWriter, r *http.Request) {
 	force := r.URL.Query().Get("force") == "true"
-	if !force && !core.LoadSettings().IsAutoCheckUpdate() {
-		respondOK(w, map[string]any{
-			"code": 200,
-			"info": &core.UpdateInfo{
-				CurrentVersion: runtimeAppVersion,
-				LatestVersion:  runtimeAppVersion,
-				HasUpdate:      false,
-				ShouldPrompt:   false,
-			},
-		})
-		return
-	}
 	info, err := core.CheckForUpdate(runtimeAppVersion, force)
 	if err != nil {
 		core.LogWarn("[Updater] 업데이트 확인 실패: %v", err)
@@ -1827,13 +1825,13 @@ func handleExecuteUpdate(w http.ResponseWriter, r *http.Request) {
 		respondOK(w, map[string]any{"code": 200, "info": info})
 		return
 	}
-	if info.DownloadURL == "" {
-		respondErr(w, http.StatusBadRequest, "사용 가능한 업데이트 정보를 찾을 수 없습니다.")
+	if r.Header.Get("X-Update-Version") != info.LatestVersion || r.Header.Get("X-Update-Channel") != string(info.Channel) {
+		sendJSON(w, map[string]any{"code": 409, "info": info, "message": "업데이트 대상이 변경되었습니다. 새 버전을 확인한 뒤 다시 선택해 주세요."}, http.StatusConflict)
 		return
 	}
-	if err := core.ExecuteUpdate(info.LatestVersion, info.DownloadURL, info.AssetSize, info.AssetDigest, updateShutdownFn); err != nil {
+	if err := core.ExecuteUpdate(*info, updateShutdownFn); err != nil {
 		core.LogError("[Updater] 업데이트 실행 실패: %v", err)
-		respondErr(w, http.StatusInternalServerError, "업데이트를 시작할 수 없습니다.")
+		respondErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	respondOK(w, map[string]any{"code": 200, "info": info, "message": "업데이트 다운로드를 시작했습니다."})

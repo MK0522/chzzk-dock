@@ -2,6 +2,7 @@ package core
 
 import (
 	"cmp"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -10,7 +11,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -25,36 +25,37 @@ import (
 
 // AppSettings: 애플리케이션의 비보안/일반 설정 모델
 type AppSettings struct {
-	SchemaVersion        int               `json:"schema_version,omitempty"`        // 설정 스키마 버전 (기본값: 1)
-	WatchdogTimeoutSec   int               `json:"watchdog_timeout_sec"`             // OBS 미감지 시 자체 종료 대기 시간 (초, 0: 즉시 종료, -1: 비활성화)
-	WatchdogDisabled     bool              `json:"watchdog_disabled,omitempty"`     // OBS 자동 종료 비활성화 여부
-	HttpPort             int               `json:"http_port"`                        // 기본 HTTP 서버 포트 (기본값: 8081)
-	PopupOnStart         *bool             `json:"popup_on_start,omitempty"`         // 프로그램 시작 시 웹뷰 팝업창 자동 열기 (기본값: false)
-	NotifyOnStartup      *bool             `json:"notify_on_startup,omitempty"`      // 정상 시작 시 Windows 알림 (기본값: true)
-	NotifyOnShutdown     *bool             `json:"notify_on_shutdown,omitempty"`     // OBS 종료/미감지로 자동 종료 시 Windows 알림 표시 (기본값: true)
-	EnableGPU            *bool             `json:"enable_gpu,omitempty"`             // 웹뷰 창 GPU 하드웨어 가속 여부 (기본값: true)
-	ExternalBrowserGuard *bool             `json:"external_browser_guard,omitempty"` // 네이버 외 외부 링크 클릭 시 기본 브라우저로 열기 (기본값: true)
-	EnableBetaUpdates    *bool             `json:"enable_beta_updates,omitempty"`    // 테스트(Beta) 버전 업데이트 수신 여부 (기본값: false)
-	AutoCheckUpdate      *bool             `json:"auto_check_update,omitempty"`      // 앱 시작 시 업데이트 자동 확인 여부 (기본값: true)
-	FontScale            float64            `json:"font_scale"`                       // 독 화면/폰트 배율 (기본값: 1.2)
-	ThemeMode            string             `json:"theme_mode,omitempty"`             // 화면 테마 ("dark" 기본 / "light")
+	SchemaVersion              int                `json:"schema_version,omitempty"`         // 설정 스키마 버전 (기본값: 1)
+	WatchdogTimeoutSec         int                `json:"watchdog_timeout_sec"`             // OBS 미감지 시 자체 종료 대기 시간 (초, 0: 즉시 종료, -1: 비활성화)
+	WatchdogDisabled           bool               `json:"watchdog_disabled,omitempty"`      // OBS 자동 종료 비활성화 여부
+	HttpPort                   int                `json:"http_port"`                        // 기본 HTTP 서버 포트 (기본값: 8081)
+	PopupOnStart               *bool              `json:"popup_on_start,omitempty"`         // 프로그램 시작 시 웹뷰 팝업창 자동 열기 (새 설정 기본값: true)
+	NotifyOnStartup            *bool              `json:"notify_on_startup,omitempty"`      // 정상 시작 시 Windows 알림 (기본값: true)
+	NotifyOnShutdown           *bool              `json:"notify_on_shutdown,omitempty"`     // OBS 종료/미감지로 자동 종료 시 Windows 알림 표시 (기본값: true)
+	EnableGPU                  *bool              `json:"enable_gpu,omitempty"`             // 웹뷰 창 GPU 하드웨어 가속 여부 (기본값: true)
+	ExternalBrowserGuard       *bool              `json:"external_browser_guard,omitempty"` // 네이버 외 외부 링크 클릭 시 기본 브라우저로 열기 (기본값: true)
+	UpdateChannel              UpdateChannel      `json:"update_channel,omitempty"`
+	EnableBetaUpdates          *bool              `json:"enable_beta_updates,omitempty"`           // 테스트(Beta) 버전 업데이트 수신 여부 (기본값: false)
+	AutoCheckUpdate            *bool              `json:"auto_check_update,omitempty"`             // 앱 시작 시 업데이트 자동 확인 여부 (기본값: true)
+	FontScale                  float64            `json:"font_scale"`                              // 독 화면/폰트 배율 (기본값: 1.2)
+	ThemeMode                  string             `json:"theme_mode,omitempty"`                    // 화면 테마 ("dark" 기본 / "light")
 	RemoteFilterColors         map[string]string  `json:"remote_filter_colors,omitempty"`          // 리모컨 필터 칩 커스텀 포인트 색상 (키: FOLLOW/SUB/DONATION/AD/SHOP)
 	RemoteFilterEnabled        map[string]bool    `json:"remote_filter_enabled,omitempty"`         // 리모컨 필터 칩 표시 On/Off 상태 (기본값: 모두 true)
 	DismissedWatchPartyNotices map[string]bool    `json:"dismissed_watch_party_notices,omitempty"` // 다시 보지 않음 선택한 같이보기 안내 인덱스 ("0", "1", ...)
 	OBSConnectIntroHidden      bool               `json:"obs_connect_intro_hidden,omitempty"`
-	DismissedBetaNotices       map[string]bool    `json:"dismissed_beta_notices,omitempty"`        // 다시 보지 않음 선택한 베타 기능 안내 키 ("revenue", "remote", ...)
-	CollapsedCategorySections  map[string]bool    `json:"collapsed_category_sections,omitempty"`   // 카테고리 드롭다운 접힘 상태 ("favorites", "recommended", "drops")
-	OverlaySourceColumns       int                `json:"overlay_source_columns,omitempty"`        // 오버레이 소스 목록 열 배치 (1 또는 2)
-	DonationBanner       *bool              `json:"donation_banner,omitempty"`
-	RemoteCardPulse      *bool              `json:"remote_card_pulse,omitempty"`
-	ShowCategoryStats    bool               `json:"show_category_stats,omitempty"`
-	SplitStreamOptions   bool               `json:"split_stream_options,omitempty"`
-	ShowViewerCount      *bool              `json:"show_viewer_count,omitempty"`      // 상단 실시간 시청자 수 표시 여부 (기본값: false)
-	SkipUpdateVersion    string             `json:"skip_update_version,omitempty"`    // 건너뛴 업데이트 버전 태그
-	ObsScriptsDir        string             `json:"obs_scripts_dir,omitempty"`        // 사용자가 지정하거나 마지막으로 설치한 OBS scripts 폴더 경로
-	LastCleanedVersion   string             `json:"last_cleaned_version,omitempty"`   // 마지막으로 레거시 잔재 청소를 완료한 앱 버전
-	BroadcastPresets        []BroadcastPreset       `json:"broadcast_presets,omitempty"`          // 방송 정보 프리셋 목록 (최대 10개)
-	CategoryFavorites       []CategoryFavorite      `json:"category_favorites,omitempty"`        // 카테고리 즐겨찾기 목록 (최대 8개)
+	DismissedBetaNotices       map[string]bool    `json:"dismissed_beta_notices,omitempty"`      // 다시 보지 않음 선택한 베타 기능 안내 키 ("revenue", "remote", ...)
+	CollapsedCategorySections  map[string]bool    `json:"collapsed_category_sections,omitempty"` // 카테고리 드롭다운 접힘 상태 ("favorites", "recommended", "drops")
+	OverlaySourceColumns       int                `json:"overlay_source_columns,omitempty"`      // 오버레이 소스 목록 열 배치 (1 또는 2)
+	DonationBanner             *bool              `json:"donation_banner,omitempty"`
+	RemoteCardPulse            *bool              `json:"remote_card_pulse,omitempty"`
+	ShowCategoryStats          bool               `json:"show_category_stats,omitempty"`
+	SplitStreamOptions         bool               `json:"split_stream_options,omitempty"`
+	ShowViewerCount            *bool              `json:"show_viewer_count,omitempty"`    // 상단 실시간 시청자 수 표시 여부 (기본값: false)
+	SkipUpdateVersion          string             `json:"skip_update_version,omitempty"`  // 건너뛴 업데이트 버전 태그
+	ObsScriptsDir              string             `json:"obs_scripts_dir,omitempty"`      // 사용자가 지정하거나 마지막으로 설치한 OBS scripts 폴더 경로
+	LastCleanedVersion         string             `json:"last_cleaned_version,omitempty"` // 마지막으로 레거시 잔재 청소를 완료한 앱 버전
+	BroadcastPresets           []BroadcastPreset  `json:"broadcast_presets,omitempty"`    // 방송 정보 프리셋 목록 (최대 10개)
+	CategoryFavorites          []CategoryFavorite `json:"category_favorites,omitempty"`   // 카테고리 즐겨찾기 목록 (최대 8개)
 }
 
 // CategoryFavorite: 카테고리 즐겨찾기 데이터 모델
@@ -76,15 +77,26 @@ type BroadcastPreset struct {
 	Tags         []string `json:"tags"`
 }
 
-func (s AppSettings) IsEnableBetaUpdates() bool {
-	if s.EnableBetaUpdates == nil {
-		return false
+func (s AppSettings) GetUpdateChannel() UpdateChannel {
+	if s.UpdateChannel.Valid() {
+		return s.UpdateChannel
 	}
-	return *s.EnableBetaUpdates
+	if s.UpdateChannel == "" && s.EnableBetaUpdates != nil && *s.EnableBetaUpdates {
+		return UpdateChannelPreview
+	}
+	return UpdateChannelStable
 }
-
+func (s *AppSettings) SetUpdateChannel(channel UpdateChannel) {
+	s.UpdateChannel = channel
+	legacyPreview := channel == UpdateChannelPreview
+	s.EnableBetaUpdates = &legacyPreview
+}
 func (s *AppSettings) SetEnableBetaUpdates(val bool) {
-	s.EnableBetaUpdates = &val
+	if val {
+		s.SetUpdateChannel(UpdateChannelPreview)
+	} else {
+		s.SetUpdateChannel(UpdateChannelStable)
+	}
 }
 
 func (s AppSettings) IsAutoCheckUpdate() bool {
@@ -339,8 +351,8 @@ func normalizeAppSettings(s *AppSettings) {
 }
 
 func defaultAppSettings() AppSettings {
-	popup := false
-	return AppSettings{WatchdogTimeoutSec: 60, HttpPort: 8081, PopupOnStart: &popup}
+	popup := true
+	return AppSettings{WatchdogTimeoutSec: 0, HttpPort: 8081, PopupOnStart: &popup}
 }
 
 func readAppSettings(path string) (AppSettings, error) {
@@ -386,6 +398,28 @@ func LoadSettings() AppSettings {
 // UpdateSettings serializes load/patch/replace, including other Dock processes.
 // A failed read, edit or write leaves the published file and cache untouched.
 func UpdateSettings(edit func(*AppSettings) error) (AppSettings, error) {
+	return withLockedSettings(func(path string, s AppSettings) (AppSettings, error) {
+		if err := edit(&s); err != nil {
+			return AppSettings{}, err
+		}
+		if s.SchemaVersion == 0 {
+			s.SchemaVersion = 1
+		}
+		normalizeAppSettings(&s)
+		data, err := json.MarshalIndent(s, "", "  ")
+		if err != nil {
+			return AppSettings{}, err
+		}
+		if err = writeFileAtomic(path, data, ".settings-*.tmp"); err != nil {
+			return AppSettings{}, err
+		}
+		cachedSettings, cachedSettingsPath, settingsLoaded = s, path, true
+		return s, nil
+	})
+}
+
+// Serialize the final installer decision with settings writes from all Dock processes.
+func withLockedSettings(use func(string, AppSettings) (AppSettings, error)) (AppSettings, error) {
 	settingsMu.Lock()
 	defer settingsMu.Unlock()
 	path := getSettingsFilePath()
@@ -410,22 +444,7 @@ func UpdateSettings(edit func(*AppSettings) error) (AppSettings, error) {
 	if err != nil {
 		return AppSettings{}, err
 	}
-	if err := edit(&s); err != nil {
-		return AppSettings{}, err
-	}
-	if s.SchemaVersion == 0 {
-		s.SchemaVersion = 1
-	}
-	normalizeAppSettings(&s)
-	data, err := json.MarshalIndent(s, "", "  ")
-	if err != nil {
-		return AppSettings{}, err
-	}
-	if err = writeFileAtomic(path, data, ".settings-*.tmp"); err != nil {
-		return AppSettings{}, err
-	}
-	cachedSettings, cachedSettingsPath, settingsLoaded = s, path, true
-	return s, nil
+	return use(path, s)
 }
 
 func writeFileAtomic(path string, data []byte, pattern string) error {
@@ -466,7 +485,7 @@ func SaveConfiguredPort(port int) error {
 	return err
 }
 
-// GetPopupOnStart: 시작 시 팝업 열기 설정 조회 (기본값 false)
+// GetPopupOnStart: 시작 시 팝업 열기 설정 조회
 func GetPopupOnStart() bool {
 	return LoadSettings().IsPopupOnStart()
 }
@@ -474,22 +493,6 @@ func GetPopupOnStart() bool {
 // GetNotifyOnShutdown: 자동 종료 시 Windows 알림 표시 여부 조회 (기본값 true)
 func GetNotifyOnShutdown() bool {
 	return LoadSettings().IsNotifyOnShutdown()
-}
-
-// IsPreRelease: 태그/버전 문자열에 접미사(-Beta, -RC 등) 또는 알파벳/기호가 붙어있는지 검사 (화이트리스트: 순수 vX.Y.Z만 정식 버전)
-func IsPreRelease(v string) bool {
-	v = strings.TrimSpace(v)
-	v = strings.TrimPrefix(v, "v")
-	v = strings.TrimPrefix(v, "V")
-	if v == "" {
-		return true
-	}
-	for _, r := range v {
-		if (r < '0' || r > '9') && r != '.' {
-			return true
-		}
-	}
-	return false
 }
 
 func GetBroadcastPresets() []BroadcastPreset {
@@ -527,17 +530,21 @@ var (
 
 // UpdateInfo: 최신 릴리즈 정보 DTO
 type UpdateInfo struct {
-	HasUpdate         bool   `json:"has_update"`
-	ShouldPrompt      bool   `json:"should_prompt"`
-	CurrentVersion    string `json:"current_version"`
-	LatestVersion     string `json:"latest_version"`
-	ReleaseTitle      string `json:"release_title"`
-	ReleaseNotes      string `json:"release_notes"`
-	ReleaseURL        string `json:"release_url"`
-	DownloadURL       string `json:"download_url"`
-	AssetSize         int64  `json:"asset_size"`
-	AssetDigest       string `json:"asset_digest,omitempty"`
-	AlreadyDownloaded bool   `json:"already_downloaded"`
+	Channel           UpdateChannel `json:"update_channel,omitempty"`
+	ManualOnly        bool          `json:"manual_only,omitempty"`
+	UnavailableReason string        `json:"unavailable_reason,omitempty"`
+	replaceCapable    bool          // Derived solely from the release asset; never supplied by the UI.
+	HasUpdate         bool          `json:"has_update"`
+	ShouldPrompt      bool          `json:"should_prompt"`
+	CurrentVersion    string        `json:"current_version"`
+	LatestVersion     string        `json:"latest_version"`
+	ReleaseTitle      string        `json:"release_title"`
+	ReleaseNotes      string        `json:"release_notes"`
+	ReleaseURL        string        `json:"release_url"`
+	DownloadURL       string        `json:"download_url"`
+	AssetSize         int64         `json:"asset_size"`
+	AssetDigest       string        `json:"asset_digest,omitempty"`
+	AlreadyDownloaded bool          `json:"already_downloaded"`
 }
 
 // UpdateProgress: 다운로드 및 실행 진행 상황
@@ -552,9 +559,9 @@ type UpdateProgress struct {
 }
 
 var (
-	updateCacheMu   sync.RWMutex
+	updateCacheMu   sync.Mutex
 	cachedUpdate    *UpdateInfo
-	cachedAllowBeta bool
+	cachedChannel   UpdateChannel
 	lastCheckTime   time.Time
 	progressMu      sync.RWMutex
 	currentProgress UpdateProgress
@@ -688,12 +695,10 @@ func CleanOldInstallers(currentVersion string) {
 
 // CleanupLegacyArtifactsIfNeeded: 버전 변경 후 최초 1회 실행 시 구버전 임시 파일 및 레거시 잔재 일괄 청소
 func CleanupLegacyArtifactsIfNeeded(currentVersion string) {
-	exePath, _ := os.Executable()
-	var exeDir string
-	if exePath != "" {
-		exeDir = filepath.Dir(exePath)
+	route, err := currentUpdateRoute(false)
+	if err == nil && !route.replace {
+		cleanupLegacyArtifactsInDir(currentVersion, filepath.Dir(route.target))
 	}
-	cleanupLegacyArtifactsInDir(currentVersion, exeDir)
 }
 
 func removeRequiredPath(path string) bool {
@@ -772,7 +777,13 @@ func cleanupLegacyArtifactsInDir(currentVersion string, exeDir string) {
 func normalizeSHA256Hex(digest string) string {
 	d := strings.ToLower(strings.TrimSpace(digest))
 	d = strings.TrimPrefix(d, "sha256:")
-	return strings.TrimSpace(d)
+	if len(d) != 64 {
+		return ""
+	}
+	if _, err := hex.DecodeString(d); err != nil {
+		return ""
+	}
+	return d
 }
 
 func verifyFileSHA256(filePath, expectedDigest string) bool {
@@ -786,135 +797,87 @@ func verifyFileSHA256(filePath, expectedDigest string) bool {
 	}
 	defer f.Close()
 
+	actualHex, err := fileSHA256(f)
+	return err == nil && actualHex == expectedHex
+}
+
+func fileSHA256(f *os.File) (string, error) {
 	h := sha256.New()
 	if _, err := io.Copy(h, f); err != nil {
-		return false
+		return "", err
 	}
-	actualHex := hex.EncodeToString(h.Sum(nil))
-	return strings.EqualFold(actualHex, expectedHex)
+	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
 // CheckForUpdate: GitHub Releases API 비동기 조회 (10분 캐시)
 func CheckForUpdate(currentVersion string, force bool) (*UpdateInfo, error) {
+	if IsPortable() {
+		return &UpdateInfo{CurrentVersion: currentVersion, ManualOnly: true}, nil
+	}
+	settings := LoadSettings()
+	if !force && !settings.IsAutoCheckUpdate() {
+		return &UpdateInfo{CurrentVersion: currentVersion, LatestVersion: currentVersion}, nil
+	}
+	info, err := lookupUpdate(currentVersion, settings.GetUpdateChannel(), force)
+	if err != nil {
+		return nil, err
+	}
+	if !info.HasUpdate {
+		return &info, nil
+	}
+	info.ShouldPrompt = settings.GetSkipUpdateVersion() != info.LatestVersion
+	info.AlreadyDownloaded = isInstallerRecorded(info.LatestVersion, info.AssetDigest)
+	return availableUpdate(info, currentUpdateRoute), nil
+}
+
+// Recheck local eligibility even for cached releases. Never mutate the shared cache.
+func availableUpdate(info UpdateInfo, route func(bool) (updateRoute, error)) *UpdateInfo {
+	if info.DownloadURL == "" || normalizeSHA256Hex(info.AssetDigest) == "" {
+		info.UnavailableReason = "설치 파일이나 검증 정보를 확인할 수 없습니다. 나중에 다시 확인해 주세요."
+	} else if _, err := route(info.replaceCapable); err != nil {
+		info.UnavailableReason = err.Error()
+	}
+	if info.UnavailableReason != "" {
+		info.HasUpdate, info.ShouldPrompt = false, false
+	}
+	return &info
+}
+
+func lookupUpdate(currentVersion string, channel UpdateChannel, force bool) (UpdateInfo, error) {
 	updateCacheMu.Lock()
 	defer updateCacheMu.Unlock()
 
-	allowBeta := LoadSettings().IsEnableBetaUpdates()
-
-	if !force && cachedUpdate != nil && cachedAllowBeta == allowBeta && time.Since(lastCheckTime) < 10*time.Minute {
-		cachedCopy := *cachedUpdate
-		// 🛡️ 캐시 유효성 재검증: 베타 옵션이 꺼져있는데 캐시된 대상이 테스트 버전이면 강제 차단
-		if !allowBeta && IsPreRelease(cachedCopy.LatestVersion) {
-			cachedCopy.HasUpdate = false
-		}
-		cachedCopy.AlreadyDownloaded = isInstallerRecorded(cachedCopy.LatestVersion, cachedCopy.AssetDigest)
-		return &cachedCopy, nil
+	if !force && cachedUpdate != nil && cachedChannel == channel && cachedUpdate.CurrentVersion == currentVersion && time.Since(lastCheckTime) < 10*time.Minute {
+		return *cachedUpdate, nil
 	}
-
-	client := &http.Client{Timeout: 8 * time.Second}
-
-	type ghReleaseDTO struct {
-		TagName    string `json:"tag_name"`
-		Name       string `json:"name"`
-		Body       string `json:"body"`
-		HTMLURL    string `json:"html_url"`
-		Prerelease bool   `json:"prerelease"`
-		Assets     []struct {
-			Name               string `json:"name"`
-			Size               int64  `json:"size"`
-			Digest             string `json:"digest"`
-			BrowserDownloadURL string `json:"browser_download_url"`
-		} `json:"assets"`
-	}
-
-	var targetRelease ghReleaseDTO
-	apiURL := GithubReleasesAPI
-	if allowBeta {
-		apiURL = "https://api.github.com/repos/MK0522/chzzk-dock/releases?per_page=5"
-	}
-
-	req, err := http.NewRequest("GET", apiURL, nil)
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	targetRelease, err := fetchUpdateRelease(ctx, http.DefaultClient, GithubReleasesAPI, channel)
 	if err != nil {
-		return nil, fmt.Errorf("GitHub API 요청 생성 실패: %w", err)
+		return UpdateInfo{}, err
 	}
-	req.Header.Set("User-Agent", "CHZZK-OBS-Dock-Updater")
-	req.Header.Set("Accept", "application/vnd.github.v3+json")
-
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("GitHub API 요청 실패: %w", err)
+	if targetRelease.TagName == "" {
+		cachedUpdate = nil
+		return UpdateInfo{CurrentVersion: currentVersion, LatestVersion: currentVersion}, nil
 	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("GitHub API 응답 오류 (HTTP %d)", resp.StatusCode)
-	}
-
-	if allowBeta {
-		var releases []ghReleaseDTO
-		if err := json.NewDecoder(resp.Body).Decode(&releases); err != nil {
-			return nil, fmt.Errorf("릴리즈 응답 파싱 실패: %w", err)
-		}
-		if len(releases) == 0 {
-			return &UpdateInfo{HasUpdate: false, CurrentVersion: currentVersion}, nil
-		}
-		targetRelease = releases[0]
-		for _, release := range releases[1:] {
-			if CompareSemVer(release.TagName, targetRelease.TagName) > 0 {
-				targetRelease = release
-			}
-		}
-	} else {
-		if err := json.NewDecoder(resp.Body).Decode(&targetRelease); err != nil {
-			return nil, fmt.Errorf("릴리즈 응답 파싱 실패: %w", err)
-		}
-	}
-
 	latestVer := targetRelease.TagName
-	if !filepath.IsLocal(latestVer) || filepath.Base(latestVer) != latestVer || strings.ContainsAny(latestVer, `<>:"/\|?*`) {
-		return nil, fmt.Errorf("릴리즈 버전 이름이 올바르지 않습니다")
-	}
-	hasUpdate := CompareSemVer(currentVersion, latestVer) < 0
-
-	// 🛡️ 절대 보안 원칙: 베타 업데이트 옵션이 꺼져있는 경우, 대상 버전이 Pre-release이거나
-	// 버전명에 beta/alpha/rc/test 등이 포함되어 있으면 절대 업데이트로 인정하지 않음!
-	if !allowBeta && (targetRelease.Prerelease || IsPreRelease(latestVer)) {
-		hasUpdate = false
-	}
-
-	var downloadURL string
-	var assetSize int64
-	var assetDigest string
-	for _, asset := range targetRelease.Assets {
-		name := strings.ToLower(asset.Name)
-		if strings.HasSuffix(name, ".exe") && (strings.Contains(name, "setup") || strings.Contains(name, "installer")) {
-			downloadURL = asset.BrowserDownloadURL
-			assetSize = asset.Size
-			assetDigest = strings.TrimSpace(asset.Digest)
-			break
-		}
-	}
-
+	asset, _ := selectSetupAsset(targetRelease.Assets)
 	CleanOldInstallers(latestVer)
-
-	shouldPrompt := hasUpdate && (LoadSettings().GetSkipUpdateVersion() != latestVer)
-
-	info := &UpdateInfo{
-		HasUpdate:         hasUpdate,
-		ShouldPrompt:      shouldPrompt,
-		CurrentVersion:    currentVersion,
-		LatestVersion:     latestVer,
-		ReleaseTitle:      targetRelease.Name,
-		ReleaseNotes:      targetRelease.Body,
-		ReleaseURL:        targetRelease.HTMLURL,
-		DownloadURL:       downloadURL,
-		AssetSize:         assetSize,
-		AssetDigest:       assetDigest,
-		AlreadyDownloaded: isInstallerRecorded(latestVer, assetDigest),
+	info := UpdateInfo{
+		Channel:        channel,
+		replaceCapable: asset.supportsReplacement(latestVer),
+		HasUpdate:      CompareSemVer(currentVersion, latestVer) < 0,
+		CurrentVersion: currentVersion,
+		LatestVersion:  latestVer,
+		ReleaseTitle:   targetRelease.Name,
+		ReleaseNotes:   targetRelease.Body,
+		ReleaseURL:     targetRelease.HTMLURL,
+		DownloadURL:    asset.URL,
+		AssetSize:      asset.Size,
+		AssetDigest:    asset.Digest,
 	}
-
-	cachedUpdate = info
-	cachedAllowBeta = allowBeta
+	cachedUpdate = &info
+	cachedChannel = channel
 	lastCheckTime = time.Now()
 
 	return info, nil
@@ -937,7 +900,8 @@ func isInstallerRecorded(version, expectedDigest string) bool {
 }
 
 func isInstallerReady(version string, expectedDigest string) bool {
-	if version == "" || normalizeSHA256Hex(expectedDigest) == "" {
+	digest := normalizeSHA256Hex(expectedDigest)
+	if version == "" || digest == "" {
 		return false
 	}
 	path := getInstallerTempPath(version)
@@ -949,7 +913,7 @@ func isInstallerReady(version string, expectedDigest string) bool {
 		_ = os.Remove(path)
 		return false
 	}
-	verifiedInstallers.Store(path, normalizeSHA256Hex(expectedDigest))
+	verifiedInstallers.Store(path, digest)
 	return true
 }
 
@@ -960,11 +924,30 @@ func GetUpdateProgress() UpdateProgress {
 }
 
 // ExecuteUpdate: 인스톨러 다운로드 및 백그라운드 설치 실행
-func ExecuteUpdate(version, downloadURL string, expectedSize int64, expectedDigest string, onShutdown func()) error {
-	if !LoadSettings().IsEnableBetaUpdates() && IsPreRelease(version) {
-		return fmt.Errorf("테스트 버전(Beta) 업데이트 옵션이 꺼져 있어 설치할 수 없습니다")
+func ExecuteUpdate(info UpdateInfo, onShutdown func()) error {
+	if IsPortable() {
+		return fmt.Errorf("이 버전은 수동 업데이트만 지원합니다.")
 	}
-	if normalizeSHA256Hex(expectedDigest) == "" {
+	return executeUpdate(info, onShutdown, currentUpdateRoute)
+}
+
+func executeUpdate(info UpdateInfo, onShutdown func(), route func(bool) (updateRoute, error)) error {
+	version := info.LatestVersion
+	if !info.Channel.Valid() || info.Channel != LoadSettings().GetUpdateChannel() || !info.Channel.Allows(version, strings.Contains(version, "-")) {
+		return fmt.Errorf("선택한 채널의 업데이트가 아닙니다")
+	}
+	chosen, err := route(info.replaceCapable)
+	if err != nil {
+		return err
+	}
+	if chosen.replace && onShutdown == nil {
+		return errReplaceNoShutdown
+	}
+	if info.CurrentVersion != "" && CompareSemVer(info.CurrentVersion, version) >= 0 {
+		return fmt.Errorf("현재보다 새 버전만 설치할 수 있습니다")
+	}
+	info.AssetDigest = normalizeSHA256Hex(info.AssetDigest)
+	if info.AssetDigest == "" {
 		return fmt.Errorf("릴리즈 해시(SHA-256) 검증 정보가 없어 업데이트를 진행할 수 없습니다")
 	}
 	progressMu.Lock()
@@ -972,230 +955,152 @@ func ExecuteUpdate(version, downloadURL string, expectedSize int64, expectedDige
 		progressMu.Unlock()
 		return fmt.Errorf("이미 업데이트 다운로드가 진행 중입니다")
 	}
-	currentProgress = UpdateProgress{
-		Active:   true,
-		Percent:  0,
-		Received: 0,
-		Total:    expectedSize,
-		Done:     false,
-		Error:    "",
-	}
+	currentProgress = UpdateProgress{Active: true, Total: info.AssetSize}
 	progressMu.Unlock()
 
-	installerPath := getInstallerTempPath(version)
-	ready := isInstallerReady(version, expectedDigest)
-
-	if !ready && downloadURL == "" {
-		progressMu.Lock()
-		currentProgress.Active = false
-		currentProgress.Error = "다운로드 URL이 비어 있습니다"
-		progressMu.Unlock()
-		return fmt.Errorf("다운로드 URL이 비어 있습니다")
+	path := getInstallerTempPath(version)
+	ready := isInstallerReady(version, info.AssetDigest)
+	if !ready && info.DownloadURL == "" {
+		return failUpdate(fmt.Errorf("다운로드 URL이 비어 있습니다"))
 	}
 
 	go func() {
 		defer func() {
 			if r := recover(); r != nil {
-				progressMu.Lock()
-				currentProgress.Active = false
-				currentProgress.Error = fmt.Sprintf("패닉 발생: %v", r)
-				progressMu.Unlock()
+				failUpdate(fmt.Errorf("패닉 발생: %v", r))
 			}
 		}()
 
 		if ready {
-			LogInfo("[Updater] 기존에 다운로드 완료된 인스톨러 사용: %s", installerPath)
+			LogInfo("[Updater] 기존에 다운로드 완료된 인스톨러 사용: %s", path)
 			progressMu.Lock()
+			currentProgress.Received = info.AssetSize
 			currentProgress.Percent = 100
-			currentProgress.Received = expectedSize
-			currentProgress.Total = expectedSize
-			currentProgress.Active = true
-			currentProgress.Done = false
 			progressMu.Unlock()
-		} else {
-			client := &http.Client{Timeout: 10 * time.Minute}
-			tmpPath := installerPath + ".tmp"
-			expectedHex := normalizeSHA256Hex(expectedDigest)
-			const maxAttempts = 3 // 최초 1회 + 최대 2회 재다운로드 시도
-			var lastErrMsg string
-
-			for attempt := 1; attempt <= maxAttempts; attempt++ {
-				if attempt > 1 {
-					LogWarn("[Updater] 다운로드 재시도 중 (%d/%d)...", attempt-1, maxAttempts-1)
-					progressMu.Lock()
-					currentProgress.Received = 0
-					currentProgress.Percent = 0
-					currentProgress.SpeedBps = 0
-					progressMu.Unlock()
-					time.Sleep(1 * time.Second)
-				}
-
-				resp, err := client.Get(downloadURL)
-				if err != nil {
-					lastErrMsg = fmt.Sprintf("다운로드 실패: %v", err)
-					LogWarn("[Updater] 시도 %d/%d 오류: %s", attempt, maxAttempts, lastErrMsg)
-					continue
-				}
-
-				if resp.StatusCode != http.StatusOK {
-					_ = resp.Body.Close()
-					lastErrMsg = fmt.Sprintf("다운로드 서버 응답 오류 (HTTP %d)", resp.StatusCode)
-					LogWarn("[Updater] 시도 %d/%d 오류: %s", attempt, maxAttempts, lastErrMsg)
-					continue
-				}
-
-				totalSize := resp.ContentLength
-				if totalSize <= 0 {
-					totalSize = expectedSize
-				}
-
-				outFile, err := os.Create(tmpPath)
-				if err != nil {
-					_ = resp.Body.Close()
-					lastErrMsg = fmt.Sprintf("임시 파일 생성 실패: %v", err)
-					LogWarn("[Updater] 시도 %d/%d 오류: %s", attempt, maxAttempts, lastErrMsg)
-					continue
-				}
-
-				buf := make([]byte, 32*1024)
-				hasher := sha256.New()
-				var received int64
-				startTime := time.Now()
-				lastTick := time.Now()
-				lastReceived := int64(0)
-				var streamErr error
-
-				for {
-					n, rErr := resp.Body.Read(buf)
-					if n > 0 {
-						_, wErr := outFile.Write(buf[:n])
-						if wErr != nil {
-							streamErr = fmt.Errorf("파일 쓰기 실패: %v", wErr)
-							break
-						}
-						_, _ = hasher.Write(buf[:n])
-						received += int64(n)
-
-						now := time.Now()
-						if now.Sub(lastTick) >= 150*time.Millisecond || rErr == io.EOF {
-							elapsedTick := now.Sub(lastTick).Seconds()
-							var speed int64
-							if elapsedTick > 0 {
-								speed = int64(float64(received-lastReceived) / elapsedTick)
-							}
-							lastTick = now
-							lastReceived = received
-
-							percent := 0
-							if totalSize > 0 {
-								percent = int((float64(received) / float64(totalSize)) * 100)
-								if percent > 99 && rErr != io.EOF {
-									percent = 99
-								}
-							}
-
-							progressMu.Lock()
-							currentProgress.Received = received
-							currentProgress.Total = totalSize
-							currentProgress.Percent = percent
-							currentProgress.SpeedBps = speed
-							progressMu.Unlock()
-						}
-					}
-
-					if rErr != nil {
-						if rErr == io.EOF {
-							break
-						}
-						streamErr = fmt.Errorf("데이터 수신 오류: %v", rErr)
-						break
-					}
-				}
-				_ = outFile.Close()
-				_ = resp.Body.Close()
-
-				if streamErr != nil {
-					_ = os.Remove(tmpPath)
-					lastErrMsg = streamErr.Error()
-					LogWarn("[Updater] 시도 %d/%d 오류: %s", attempt, maxAttempts, lastErrMsg)
-					continue
-				}
-
-				actualHex := hex.EncodeToString(hasher.Sum(nil))
-				if expectedHex == "" || !strings.EqualFold(actualHex, expectedHex) {
-					_ = os.Remove(tmpPath)
-					LogError("[Updater] 다운로드 파일 해시(SHA-256) 불일치 (시도 %d/%d, 기대: %s, 실제: %s)", attempt, maxAttempts, expectedHex, actualHex)
-					lastErrMsg = "다운로드된 설치 파일의 무결성(SHA-256 해시) 검증에 실패했습니다."
-					continue
-				}
-
-				verifiedInstallers.Delete(installerPath)
-				// 해시 검증이 완료된 임시 파일을 정식 인스톨러 이름으로 확정
-				_ = os.Remove(installerPath)
-				if err := os.Rename(tmpPath, installerPath); err != nil {
-					_ = os.Remove(tmpPath)
-					lastErrMsg = fmt.Sprintf("인스톨러 확정 실패: %v", err)
-					LogWarn("[Updater] 시도 %d/%d 오류: %s", attempt, maxAttempts, lastErrMsg)
-					continue
-				}
-
-				progressMu.Lock()
-				currentProgress.Percent = 100
-				currentProgress.Active = true
-				currentProgress.Done = false
-				progressMu.Unlock()
-
-				verifiedInstallers.Store(installerPath, expectedHex)
-				LogInfo("[Updater] 인스톨러 다운로드 및 해시 검증 완료 (%d bytes, 시도 %d/%d) -> %s (경과: %v)", received, attempt, maxAttempts, installerPath, time.Since(startTime).Round(time.Millisecond))
-				lastErrMsg = ""
-				break
-			}
-
-			if lastErrMsg != "" {
-				_ = os.Remove(tmpPath)
-				progressMu.Lock()
-				currentProgress.Active = false
-				currentProgress.Done = false
-				currentProgress.Error = fmt.Sprintf("%s (재다운로드 2회 시도 후 실패)", lastErrMsg)
-				progressMu.Unlock()
-				return
-			}
-
-			time.Sleep(1 * time.Second)
-			if !isInstallerReady(version, expectedDigest) {
-				LogError("[Updater] 설치 직전 파일 무결성 확인 실패: %s", installerPath)
-				progressMu.Lock()
-				currentProgress.Active = false
-				currentProgress.Error = "설치 직전 파일의 무결성 확인에 실패했습니다."
-				progressMu.Unlock()
-				return
-			}
+		} else if err := downloadInstaller(info, path); err != nil {
+			failUpdate(err)
+			return
 		}
 
-		cmd := exec.Command(installerPath, "/SILENT", "/SP-")
-		DetachFromJob(cmd)
-		if err := cmd.Start(); err != nil {
-			LogError("[Updater] 인스톨러 실행 실패: %v", err)
-			progressMu.Lock()
-			currentProgress.Active = false
-			currentProgress.Done = false
-			currentProgress.Error = fmt.Sprintf("설치기 실행 실패: %v", err)
-			progressMu.Unlock()
+		if err := launchUpdateSetup(path, info, chosen, route); err != nil {
+			failUpdate(fmt.Errorf("설치기 실행 실패: %w", err))
 			return
 		}
 
 		progressMu.Lock()
-		currentProgress.Percent = 100
 		currentProgress.Done = true
 		currentProgress.Active = false
 		progressMu.Unlock()
 
-		LogInfo("[Updater] 새 버전 인스톨러 실행됨 (PID %d). 현재 프로세스 종료 준비...", cmd.Process.Pid)
+		LogInfo("[Updater] 새 버전 설치기가 준비됐습니다. 현재 프로세스 종료 준비...")
 		if onShutdown != nil {
 			onShutdown()
 		}
 		os.Exit(0)
 	}()
-
 	return nil
+}
+
+func failUpdate(err error) error {
+	progressMu.Lock()
+	currentProgress.Active = false
+	currentProgress.Done = false
+	currentProgress.Error = err.Error()
+	progressMu.Unlock()
+	LogError("[Updater] %v", err)
+	return err
+}
+
+func downloadInstaller(info UpdateInfo, path string) error {
+	client := &http.Client{Timeout: 10 * time.Minute}
+	const maxAttempts = 3 // 최초 1회 + 최대 2회 재다운로드 시도
+	var err error
+	for attempt := range maxAttempts {
+		if attempt > 0 {
+			progressMu.Lock()
+			currentProgress = UpdateProgress{Active: true, Total: info.AssetSize}
+			progressMu.Unlock()
+			time.Sleep(time.Second)
+		}
+		if err = downloadInstallerOnce(client, info, path); err == nil {
+			verifiedInstallers.Store(path, info.AssetDigest)
+			return nil
+		}
+		LogWarn("[Updater] 시도 %d/%d 오류: %v", attempt+1, maxAttempts, err)
+	}
+	return fmt.Errorf("%w (재다운로드 %d회 시도 후 실패)", err, maxAttempts-1)
+}
+
+func downloadInstallerOnce(client *http.Client, info UpdateInfo, path string) error {
+	resp, err := client.Get(info.DownloadURL)
+	if err != nil {
+		return fmt.Errorf("다운로드 실패: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("다운로드 서버 응답 오류 (HTTP %d)", resp.StatusCode)
+	}
+
+	tmp := path + ".tmp"
+	out, err := os.Create(tmp)
+	if err != nil {
+		return fmt.Errorf("임시 파일 생성 실패: %w", err)
+	}
+	defer func() {
+		if tmp != "" {
+			_ = os.Remove(tmp)
+		}
+	}()
+	total := resp.ContentLength
+	if total <= 0 {
+		total = info.AssetSize
+	}
+	start := time.Now()
+	meter := downloadMeter{total: total, lastTick: start}
+	hash := sha256.New()
+	received, copyErr := io.Copy(io.MultiWriter(out, hash, &meter), resp.Body)
+	closeErr := out.Close()
+	if copyErr != nil {
+		return fmt.Errorf("데이터 수신 또는 쓰기 실패: %w", copyErr)
+	}
+	if closeErr != nil {
+		return fmt.Errorf("파일 저장 실패: %w", closeErr)
+	}
+	if hex.EncodeToString(hash.Sum(nil)) != info.AssetDigest {
+		return fmt.Errorf("다운로드된 설치 파일의 무결성(SHA-256 해시) 검증에 실패했습니다.")
+	}
+
+	// 해시 검증이 완료된 임시 파일을 정식 인스톨러 이름으로 확정
+	if err := os.Rename(tmp, path); err != nil {
+		return fmt.Errorf("인스톨러 확정 실패: %w", err)
+	}
+	tmp = ""
+	progressMu.Lock()
+	currentProgress = UpdateProgress{Active: true, Percent: 100, Received: received, Total: received}
+	progressMu.Unlock()
+	LogInfo("[Updater] 인스톨러 다운로드 및 해시 검증 완료 (%d bytes) -> %s (경과: %v)", received, path, time.Since(start).Round(time.Millisecond))
+	return nil
+}
+
+type downloadMeter struct {
+	total, received, lastReceived int64
+	lastTick                      time.Time
+}
+
+func (m *downloadMeter) Write(p []byte) (int, error) {
+	m.received += int64(len(p))
+	now := time.Now()
+	elapsed := now.Sub(m.lastTick)
+	if elapsed >= 150*time.Millisecond {
+		percent := 0
+		if m.total > 0 {
+			percent = min(99, int(100*float64(m.received)/float64(m.total)))
+		}
+		speed := int64(float64(m.received-m.lastReceived) / elapsed.Seconds())
+		progressMu.Lock()
+		currentProgress = UpdateProgress{Active: true, Received: m.received, Total: m.total, Percent: percent, SpeedBps: speed}
+		progressMu.Unlock()
+		m.lastTick, m.lastReceived = now, m.received
+	}
+	return len(p), nil
 }

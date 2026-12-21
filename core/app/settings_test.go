@@ -16,6 +16,13 @@ import (
 	"time"
 )
 
+func TestRestartDropsUpdateSession(t *testing.T) {
+	args := []string{"--chzzk-update-confirm=once", "--chzzk-update-version=1.2.3", "--port", "8081", "--silent", "-p", "8082", "--keep"}
+	if got := strings.Join(restartArgs(args), " "); got != "--silent --keep" {
+		t.Fatalf("restart args: %q", got)
+	}
+}
+
 func putTestSettings(body string) int {
 	w := httptest.NewRecorder()
 	handleAppSettingsPut(w, httptest.NewRequest("POST", "/app-settings", strings.NewReader(body)))
@@ -164,7 +171,8 @@ func TestStartupNotificationSetting(t *testing.T) {
 		}
 		return data
 	}
-	if get()["notify_on_startup"] != true {
+	initial := get()
+	if initial["notify_on_startup"] != true {
 		t.Fatal("older settings must keep the startup notification on")
 	}
 	for _, enabled := range []bool{false, true, false} {
@@ -175,7 +183,7 @@ func TestStartupNotificationSetting(t *testing.T) {
 			t.Fatalf("save failed: %s", w.Body.String())
 		}
 		got := get()
-		if got["notify_on_startup"] != enabled || got["notify_on_shutdown"] != true || got["popup_on_start"] != false {
+		if got["notify_on_startup"] != enabled || got["notify_on_shutdown"] != true || got["popup_on_start"] != initial["popup_on_start"] {
 			t.Fatalf("controls not independent: %+v", got)
 		}
 		raw, err := os.ReadFile(filepath.Join(dir, "ChzzkObsDock", "settings.json"))
@@ -188,6 +196,43 @@ func TestStartupNotificationSetting(t *testing.T) {
 		}
 		if !strings.Contains(startupNotificationMessage(8082, true, enabled), "http://localhost:8082") {
 			t.Fatal("fallback warning with actual port must remain visible")
+		}
+	}
+}
+
+func TestUpdateChannelSettingsAPI(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	get := func() string {
+		t.Helper()
+		w := httptest.NewRecorder()
+		handleAppSettingsGet(w, httptest.NewRequest(http.MethodGet, "/app-settings", nil))
+		var value struct {
+			Channel string `json:"update_channel"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &value); w.Code != http.StatusOK || err != nil {
+			t.Fatalf("GET %d: %s (%v)", w.Code, w.Body.String(), err)
+		}
+		return value.Channel
+	}
+	if got := get(); got != "stable" {
+		t.Fatalf("default = %q", got)
+	}
+	for _, tc := range []struct {
+		body string
+		code int
+		want string
+	}{
+		{`{"enable_beta_updates":true}`, 200, "preview"},
+		{`{"update_channel":"rc","enable_beta_updates":true}`, 200, "rc"},
+		{`{"update_channel":"alpha"}`, 400, "rc"},
+		{`{"update_channel":true}`, 400, "rc"},
+		{`{"update_channel":"stable"}`, 200, "stable"},
+	} {
+		if got := putTestSettings(tc.body); got != tc.code {
+			t.Fatalf("PUT %s: %d", tc.body, got)
+		}
+		if got := get(); got != tc.want {
+			t.Fatalf("after %s, channel=%q, want %q", tc.body, got, tc.want)
 		}
 	}
 }

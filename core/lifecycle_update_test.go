@@ -66,7 +66,7 @@ func TestExecuteUpdateRetryFailureAfterTwoRetries(t *testing.T) {
 		HttpPort:          8081,
 	})
 
-	version := "v9.9.8-retrytest"
+	version := "v9.9.8-beta77"
 	installerPath := getInstallerTempPath(version)
 	tmpInstallerPath := installerPath + ".tmp"
 	defer os.Remove(installerPath)
@@ -76,18 +76,18 @@ func TestExecuteUpdateRetryFailureAfterTwoRetries(t *testing.T) {
 	sum := sha256.Sum256(expectedPayload)
 	expectedDigest := "sha256:" + hex.EncodeToString(sum[:])
 
-	var requestCount int32
+	var requestCount atomic.Int32
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		atomic.AddInt32(&requestCount, 1)
+		requestCount.Add(1)
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("corrupted-payload-from-server"))
 	}))
 	defer ts.Close()
 
-	var shutdownCalled int32
-	err := ExecuteUpdate(version, ts.URL, int64(len(expectedPayload)), expectedDigest, func() {
-		atomic.AddInt32(&shutdownCalled, 1)
-	})
+	var shutdownCalled atomic.Bool
+	err := executeUpdate(UpdateInfo{Channel: UpdateChannelPreview, LatestVersion: version, DownloadURL: ts.URL, AssetSize: int64(len(expectedPayload)), AssetDigest: expectedDigest}, func() {
+		shutdownCalled.Store(true)
+	}, mockRegisteredRoute)
 	if err != nil {
 		t.Fatalf("ExecuteUpdate initial call returned unexpected error: %v", err)
 	}
@@ -105,13 +105,13 @@ func TestExecuteUpdateRetryFailureAfterTwoRetries(t *testing.T) {
 	if finalProgress.Active {
 		t.Fatalf("expected update progress to become inactive after retries exhausted")
 	}
-	if got := atomic.LoadInt32(&requestCount); got != 3 {
+	if got := requestCount.Load(); got != 3 {
 		t.Fatalf("expected exactly 3 download attempts (1 initial + 2 retries), got %d", got)
 	}
 	if !strings.Contains(finalProgress.Error, "재다운로드 2회 시도 후 실패") {
 		t.Fatalf("expected error message to mention 2 retries failure, got: %q", finalProgress.Error)
 	}
-	if atomic.LoadInt32(&shutdownCalled) != 0 {
+	if shutdownCalled.Load() {
 		t.Fatalf("expected onShutdown NOT to be called when verification fails")
 	}
 	if _, err := os.Stat(installerPath); !os.IsNotExist(err) {
@@ -253,3 +253,22 @@ func TestLegacyCleanupRetryOnFailureAndCacheExclusion(t *testing.T) {
 }
 
 // isPidAlive: 특정 PID 프로세스가 아직 살아있는지(종료 코드 STILL_ACTIVE = 259) 확인
+
+func TestSwitchingUpdateChannelDoesNotDowngrade(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	if _, err := UpdateSettings(func(s *AppSettings) error {
+		s.SetUpdateChannel(UpdateChannelRC)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ wanted, errorText string }{
+		{"v2.0.0-beta1", "선택한 채널"},
+		{"v0.8.3-rc1", "현재보다 새 버전"},
+	} {
+		info := UpdateInfo{Channel: UpdateChannelRC, CurrentVersion: "v0.8.4-beta1", LatestVersion: tc.wanted}
+		if err := executeUpdate(info, nil, mockRegisteredRoute); err == nil || !strings.Contains(err.Error(), tc.errorText) {
+			t.Fatalf("executeUpdate(%q) = %v, want %q", tc.wanted, err, tc.errorText)
+		}
+	}
+}

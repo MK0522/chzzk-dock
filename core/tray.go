@@ -139,6 +139,7 @@ type PureWinTrayIcon struct {
 	HeaderTitle            string
 	HeaderVersion          string
 	ThemeProvider          func() string
+	OnReady                func()
 	Hwnd                   syscall.Handle
 	Hicon                  syscall.Handle
 	Nid                    *NOTIFYICONDATAW
@@ -478,8 +479,11 @@ func (t *PureWinTrayIcon) Run() {
 	copy(nid.SzTip[:], tipUTF16)
 
 	t.Nid = &nid
-	procShell_NotifyIconW.Call(uintptr(NIM_ADD), uintptr(unsafe.Pointer(t.Nid)))
+	added, _, _ := procShell_NotifyIconW.Call(uintptr(NIM_ADD), uintptr(unsafe.Pointer(t.Nid)))
 	t.mu.Unlock()
+	if hwnd != 0 && added != 0 && t.OnReady != nil {
+		go t.OnReady()
+	}
 
 	// 서버 실행 알림 (Windows 알림 토스트/풍선)
 	if t.StartNotificationTitle != "" && t.StartNotificationMsg != "" {

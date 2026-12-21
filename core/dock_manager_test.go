@@ -1,6 +1,7 @@
 package core
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -100,5 +101,53 @@ func TestAppDataDirAndWindowStateRoundtrip(t *testing.T) {
 	fallback := loadDockWindowState()
 	if fallback.Width != 480 || fallback.Height != 850 {
 		t.Fatalf("expected small dock dimensions to fall back to 480x850, got %+v", fallback)
+	}
+}
+
+func TestDockStartupAndShutdownDefaultsOnlyForNewSettings(t *testing.T) {
+	for _, tc := range []struct {
+		name, data string
+		want       bool
+	}{
+		{name: "new settings", want: true},
+		{name: "explicitly disabled", data: `{"popup_on_start":false}`, want: false},
+		{name: "explicitly enabled", data: `{"popup_on_start":true}`, want: true},
+		{name: "legacy file", data: `{}`, want: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "settings.json")
+			if tc.data != "" {
+				if err := os.WriteFile(path, []byte(tc.data), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			got, err := readAppSettings(path)
+			if err != nil || got.IsPopupOnStart() != tc.want {
+				t.Fatalf("IsPopupOnStart() = %v, want %v; err=%v", got.IsPopupOnStart(), tc.want, err)
+			}
+		})
+	}
+}
+
+func TestOBSShutdownImmediateDefaultKeepsExistingChoice(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	got, err := readAppSettings(path)
+	if err != nil || got.WatchdogTimeoutSec != 0 || got.WatchdogDisabled {
+		t.Fatalf("new settings did not choose immediate shutdown: %+v, %v", got, err)
+	}
+	for _, tc := range []struct {
+		data    string
+		seconds int
+	}{
+		{data: `{"watchdog_timeout_sec":60}`, seconds: 60},
+		{data: `{"watchdog_disabled":true,"watchdog_timeout_sec":-1}`, seconds: -1},
+	} {
+		if err := os.WriteFile(path, []byte(tc.data), 0600); err != nil {
+			t.Fatal(err)
+		}
+		got, err := readAppSettings(path)
+		if err != nil || got.WatchdogTimeoutSec != tc.seconds {
+			t.Fatalf("saved shutdown delay was not preserved: got %d, want %d, err=%v", got.WatchdogTimeoutSec, tc.seconds, err)
+		}
 	}
 }
