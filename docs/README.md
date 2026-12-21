@@ -1,56 +1,42 @@
 # <img src="icon.png" width="40" alt=""> CHZZK OBS Dock
 
+[![설치기 다운로드 (Windows 64비트)](https://img.shields.io/badge/Windows%2064bit-설치기%20다운로드-006B47?style=for-the-badge&labelColor=20242B)](https://github.com/MK0522/chzzk-dock/releases/latest/download/chzzk-dock-setup.exe)
+
+[안정화 버전 변경 사항](https://github.com/MK0522/chzzk-dock/releases/latest) · [미리보기 포함 전체 릴리스](https://github.com/MK0522/chzzk-dock/releases)
+
 OBS에서 치지직 방송 정보를 바꾸고 채팅과 후원을 관리하세요.
 
 | CHZZK OBS Dock | Twitch Info Dock (비교용) |
 | :---: | :---: |
 | <img src="images/preview.png" width="380" alt="CHZZK OBS Dock 메인 화면의 방송 제목, 카테고리, 같이보기와 태그 설정"> | <img src="images/twitch.png" width="380" alt="Twitch Info Dock의 방송 제목, 생방송 알림, 카테고리와 태그 설정"> |
 
-`v0.8.3-beta2` 기준
+화면과 기능 설명은 미리보기 버전 `v0.8.3-beta2` 기준이며, 최신 안정화 버전과 일부 다를 수 있습니다.
 
 ---
 
-## ✨ 주요 기능
+## 주요 기능
 
-- **방송 설정** — 제목, 카테고리, 태그, 썸네일 변경
-- **채팅과 후원** — 채팅 모드와 후원 종류별 알림 설정
-- **합방 채팅** — 여러 채널의 채팅을 한 창에서 보기
-- **오버레이** — 채팅 위치 조절, OBS 캡처에서 숨기기
-- **중간 광고** — 시작 전 알림과 10분 미루기
-- **계정 전환** — 여러 치지직 계정을 등록하고 전환
+| 기능 | 할 수 있는 일 |
+| :--- | :--- |
+| 방송 | 제목, 카테고리, 태그, 썸네일 바꾸기 |
+| 채팅 | 채팅 모드를 바꾸고 여러 채널의 채팅을 한 창에 모아 보기 |
+| 후원 | 후원 종류별로 알림 설정하기 |
+| 오버레이 | 채팅창 위치를 옮기고 OBS 캡처에서 숨기기 |
+| 중간 광고 | 시작 전에 알림 받고 10분 미루기 |
+| 계정 | 치지직 계정을 여러 개 등록하고 전환하기 |
 
-## 🚀 빠른 시작
+## 빠른 시작
 
-Windows 10·11(64비트)과 Microsoft Edge WebView2 런타임을 준비하세요. 자동 연결은 공식 OBS Studio 33(64비트)에서 지원합니다.
-
-1. OBS를 닫고 [릴리스 페이지](https://github.com/MK0522/chzzk-dock/releases)에서 `chzzk-dock-setup.exe`를 받아 설치한 뒤 앱을 실행하세요.
-2. 첫 화면에서 **연결 설정 → OBS 플러그인 설치**를 누르세요.
-3. OBS를 다시 열고 독 상단의 **로그인 필요**를 눌러 네이버로 로그인하세요.
-
-<details>
-<summary>연결 안내가 없거나 다른 버튼이 보이나요?</summary>
-
-**설정 → 일반 → OBS 연결**에서 확인하세요.
-
-- **폴더 선택**이 보이면 OBS를 설치한 `obs-studio` 폴더를 지정하세요.
-- 플러그인이 이미 있으면 **연결**, 다른 앱에 연결돼 있으면 **연결 변경**을 누르세요.
-- **OBS 플러그인 업데이트**가 보이면 OBS를 닫고 업데이트한 뒤 다시 여세요.
-- 자동 실행은 **OBS와 함께 독 시작**에서 켜거나 끌 수 있습니다.
-- 계정을 추가하려면 상단의 **채널 이름 → 새 계정 연동**을 누르세요.
-
-</details>
+1. OBS를 닫고 [설치기](https://github.com/MK0522/chzzk-dock/releases/latest/download/chzzk-dock-setup.exe)를 받아 설치하세요.
+2. 치지직 독에서 **연결 설정 → OBS 플러그인 설치**를 누르세요.
+3. OBS를 다시 열고 독의 **로그인 필요**를 눌러 네이버로 로그인하세요.
 
 <details>
-<summary>이전 버전의 OBS에서 직접 연결하기</summary>
+<summary>필요 환경과 이전 OBS 연결</summary>
 
-앱의 **메뉴 → 소스 URL**에서 메인 독 주소를 복사해 OBS의 **독 → 사용자 지정 브라우저 독**에 추가하세요. 방송할 때마다 앱을 직접 실행하세요.
-
-</details>
-
-<details>
-<summary>기존 Lua 자동 시작을 사용했다면 연결 전에 확인하세요</summary>
-
-OBS의 **도구 → 스크립트**에서 `chzzk_dock_launcher.lua`만 제거하세요. 여러 장면 모음에 등록했다면 각 모음에서 제거하고 다른 스크립트는 그대로 두세요.
+- Windows 10·11(64비트), WebView2 필요. 자동 연결은 OBS Studio 33(64비트)에서 지원합니다.
+- 이전 OBS는 **소스 URL → OBS 독 → 사용자 지정 브라우저 독**으로 연결하세요.
+- Lua 자동 시작을 쓰던 경우, 플러그인 연결 전 OBS **도구 → 스크립트**에서 기존 치지직 독 Lua만 제거하세요.
 
 </details>
 
