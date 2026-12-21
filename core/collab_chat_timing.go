@@ -49,12 +49,22 @@ func LogCollabTiming(scope string, id uint64, stage, phase, result string, elaps
 	}
 }
 
+func CollabDataDir() (string, error) {
+	if IsPortable() {
+		return appDataDir(), nil
+	}
+	root, err := os.UserCacheDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(root, "ChzzkObsDock"), nil
+}
+
 func writeCollabTiming(lines <-chan string) {
-	dir, err := os.UserCacheDir()
+	dir, err := CollabDataDir()
 	if err != nil {
 		return
 	}
-	dir = filepath.Join(dir, "ChzzkObsDock")
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return
 	}

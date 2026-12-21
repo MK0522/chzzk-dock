@@ -298,13 +298,16 @@ func OpenBrowser(targetURL string) {
 }
 
 var (
-	settingsMu     sync.Mutex
-	cachedSettings AppSettings
+	settingsMu         sync.Mutex
+	cachedSettings     AppSettings
 	cachedSettingsPath string
-	settingsLoaded = false
+	settingsLoaded     = false
 )
 
 func appDataDir() string {
+	if IsPortable() {
+		return portableDataDir
+	}
 	base := os.Getenv("LOCALAPPDATA")
 	if base == "" {
 		if configDir, err := os.UserConfigDir(); err == nil && configDir != "" {

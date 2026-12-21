@@ -6,7 +6,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -69,11 +68,11 @@ func cachedCollabView(s *core.CollabSettings, roster core.CollabRoster) core.Pub
 }
 
 func collabSettingsPath() (string, error) {
-	root, err := os.UserCacheDir()
+	dir, err := core.CollabDataDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(root, "ChzzkObsDock", "collab-chat-settings.json"), nil
+	return filepath.Join(dir, "collab-chat-settings.json"), nil
 }
 
 func collabChatLocal(next http.HandlerFunc) http.HandlerFunc {

@@ -190,6 +190,12 @@ func loadIconFromFile(filePath string) syscall.Handle {
 
 // LoadAppIcon: 실행 파일 디렉토리, 로컬 캐시, 임베디드 리소스에서 HICON을 안전하게 로드
 func LoadAppIcon() syscall.Handle {
+	if IsPortable() {
+		hInst, _, _ := procGetModuleHandleW.Call(0)
+		if h, _, _ := procLoadIconW.Call(hInst, uintptr(1)); h != 0 {
+			return syscall.Handle(h)
+		}
+	}
 	// 1. 실행 파일과 동일한 디렉토리에 있는 icon.ico 확인
 	if exePath, err := os.Executable(); err == nil {
 		exeIcon := filepath.Join(filepath.Dir(exePath), "icon.ico")

@@ -631,6 +631,10 @@ func startHttpServer(listener net.Listener) {
 
 // Run starts the Windows dock with the resources embedded by the executable.
 func Run(resources fs.FS) {
+	if err := core.InitPortableData(); err != nil {
+		showMessageBox("CHZZK OBS Dock (포터블)", "실행 파일 옆 Data 폴더에 쓸 수 없습니다. 압축을 쓰기 가능한 위치에 풀고 다시 실행해 주세요.")
+		os.Exit(1)
+	}
 	if len(os.Args) > 1 && (os.Args[1] == core.OBSPluginInstallFlag || os.Args[1] == core.OBSPluginUpgradeFlag) {
 		if len(os.Args) != 2 {
 			os.Exit(11)
@@ -663,13 +667,17 @@ func Run(resources fs.FS) {
 	}
 
 	initWatchdog(silentMode)
-	go core.CleanupLegacyArtifactsIfNeeded(APP_VERSION)
+	if !core.IsPortable() {
+		go core.CleanupLegacyArtifactsIfNeeded(APP_VERSION)
+	}
 	triggerStartupSessionCheck()
 
 	cliPort := parseCliPort()
 	listener := bindServerListener(cliPort, silentMode, user32)
 
-	enableDeckBridge()
+	if !core.IsPortable() {
+		enableDeckBridge()
+	}
 	defer deckBridge.Close()
 	startHttpServer(listener)
 	globalAdMonitor.Start()

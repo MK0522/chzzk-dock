@@ -239,6 +239,9 @@ func GetTargetName() string {
 	if val := os.Getenv("CHZZK_CRED_TARGET"); val != "" {
 		return val
 	}
+	if IsPortable() {
+		return CRED_TARGET_NAME + "/Portable"
+	}
 	return CRED_TARGET_NAME
 }
 
