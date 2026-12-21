@@ -1,12 +1,19 @@
-# Local portable ZIP. Keep the only local runnable build at the repository root.
+param([switch]$ForRelease)
+
+# Build and package the portable edition. Keep the runnable build at the repository root.
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $root = Split-Path -Parent $PSScriptRoot
 $exe = Join-Path $root 'chzzk-dock.exe'
 $resource = Join-Path $root 'resource_windows_amd64.syso'
-$desktop = [Environment]::GetFolderPath([Environment+SpecialFolder]::DesktopDirectory)
-if (!$desktop -or !(Test-Path -LiteralPath $desktop -PathType Container)) {
-    throw 'Windows Desktop directory is unavailable.'
+$outputDir = $root
+if ($ForRelease) {
+    if ($env:GITHUB_ACTIONS -cne 'true') { throw '-ForRelease is only for GitHub Actions.' }
+} else {
+    $outputDir = [Environment]::GetFolderPath([Environment+SpecialFolder]::DesktopDirectory)
+    if (!$outputDir -or !(Test-Path -LiteralPath $outputDir -PathType Container)) {
+        throw 'Windows Desktop directory is unavailable.'
+    }
 }
 Push-Location -LiteralPath $root
 try {
@@ -15,7 +22,8 @@ try {
         !(Select-String -LiteralPath installer.iss -SimpleMatch -Quiet ('#define MyAppVersion "' + $version + '"'))) {
         throw 'The installer and app versions must match.'
     }
-    $zip = Join-Path $desktop "chzzk-dock-v$version-portable-win-x64.zip"
+    $zipName = if ($ForRelease) { 'chzzk-dock-portable-win-x64.zip' } else { "chzzk-dock-v$version-portable-win-x64.zip" }
+    $zip = Join-Path $outputDir $zipName
     if (Test-Path -LiteralPath $zip) { throw "ZIP already exists: $zip" }
     if (!(Test-Path -LiteralPath icon-portable.ico -PathType Leaf)) { throw 'Portable icon is missing.' }
     if (Test-Path -LiteralPath $exe) {

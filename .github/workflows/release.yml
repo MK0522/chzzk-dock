@@ -118,6 +118,14 @@ jobs:
             .\scripts\check-release-versions.ps1
           }
 
+      - name: Build Portable ZIP
+        shell: pwsh
+        env:
+          GOARCH: amd64
+          CGO_ENABLED: '0'
+        # The installer has already embedded the installed EXE.
+        run: .\scripts\build-portable.ps1 -ForRelease
+
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v7
         with:
@@ -125,6 +133,7 @@ jobs:
           if-no-files-found: error
           path: |
             chzzk-dock-setup.exe
+            chzzk-dock-portable-win-x64.zip
             obs-plugin/build/plugin/Release/chzzk-dock.dll
 
       - name: Prepare Release Notes
@@ -141,13 +150,14 @@ jobs:
           tag_name: ${{ github.ref_name }}
           name: ${{ steps.release_notes.outputs.release_title }}
           body_path: ${{ steps.release_notes.outputs.has_custom_notes == 'true' && 'release_body.md' || '' }}
-          # 릴리즈 에셋은 인스톨러 단일 배포 유지 (설치 혼동 및 자동 업데이트 오다운로드 방지)
-          # 단일 실행 바이너리(chzzk-dock.exe)가 필요한 사용자는 직접 소스 빌드하여 사용
-          files: chzzk-dock-setup.exe
+          fail_on_unmatched_files: true
+          files: |
+            chzzk-dock-setup.exe
+            chzzk-dock-portable-win-x64.zip
           prerelease: ${{ contains(github.ref_name, 'alpha') || contains(github.ref_name, 'beta') || contains(github.ref_name, 'rc') || contains(github.ref_name, '-') }}
           generate_release_notes: ${{ steps.release_notes.outputs.has_custom_notes != 'true' }}
 
-      - name: Mark installer as supporting EXE-only replacement
+      - name: Verify release assets and mark installer capability
         if: github.ref_type == 'tag' && (github.event_name == 'push' || inputs.publish_release == true)
         shell: pwsh
         env:
@@ -158,12 +168,16 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           $tag = [Uri]::EscapeDataString($env:RELEASE_TAG)
           $release = gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/$tag" | ConvertFrom-Json
-          $assets = @($release.assets | Where-Object { $_.name -ceq 'chzzk-dock-setup.exe' -and $_.state -ceq 'uploaded' })
-          if ($assets.Count -ne 1) { throw 'Expected exactly one uploaded installer.' }
-          $asset = $assets[0]
-          $digest = 'sha256:' + (Get-FileHash -LiteralPath 'chzzk-dock-setup.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ($asset.digest -cne $digest -or !$asset.id) { throw 'Uploaded installer digest or ID did not match.' }
-          $updated = gh api --method PATCH "repos/$env:GITHUB_REPOSITORY/releases/assets/$($asset.id)" -f 'label=chzzk-dock-setup.exe (Windows Installer; EXE update v2)' | ConvertFrom-Json
-          if ($updated.label -cne 'chzzk-dock-setup.exe (Windows Installer; EXE update v2)' -or $updated.digest -cne $digest) {
+          $verified = @{}
+          foreach ($name in @('chzzk-dock-setup.exe', 'chzzk-dock-portable-win-x64.zip')) {
+            $assets = @($release.assets | Where-Object { $_.name -ceq $name -and $_.state -ceq 'uploaded' })
+            if ($assets.Count -ne 1 -or !$assets[0].id) { throw "Expected exactly one uploaded asset: $name" }
+            $digest = 'sha256:' + (Get-FileHash -LiteralPath $name -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($assets[0].digest -cne $digest) { throw "Uploaded asset digest did not match: $name" }
+            $verified[$name] = $assets[0]
+          }
+          $installer = $verified['chzzk-dock-setup.exe']
+          $updated = gh api --method PATCH "repos/$env:GITHUB_REPOSITORY/releases/assets/$($installer.id)" -f 'label=chzzk-dock-setup.exe (Windows Installer; EXE update v2)' | ConvertFrom-Json
+          if ($updated.label -cne 'chzzk-dock-setup.exe (Windows Installer; EXE update v2)' -or $updated.digest -cne $installer.digest) {
             throw 'Installer capability label could not be verified.'
           }
