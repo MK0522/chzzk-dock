@@ -1826,14 +1826,12 @@
     function renderUpdateActions(info) {
       cachedUpdateInfo = info;
       renderUpdateVersion(info.current_version);
-      const manualOnly = !!info.manual_only;
-      document.querySelectorAll('[data-auto-update]').forEach(el => el.classList.toggle('hidden', manualOnly));
       const notice = document.getElementById('update-availability');
       if (notice) {
-        notice.textContent = manualOnly ? '이 버전은 수동 업데이트만 지원합니다.' : info.unavailable_reason || '';
+        notice.textContent = info.unavailable_reason || '';
         notice.classList.toggle('hidden', !notice.textContent);
       }
-      document.getElementById('btn-check-update')?.classList.toggle('hidden', manualOnly || info.has_update);
+      document.getElementById('btn-check-update')?.classList.toggle('hidden', info.has_update);
       document.getElementById('btn-run-update')?.classList.toggle('hidden', !info.has_update);
       const label = document.getElementById('label-run-update');
       if (label && info.has_update) label.textContent = info.latest_version + ' 업데이트';
@@ -1874,7 +1872,7 @@
         if (data.code === 200 && data.info) {
           if (isUpdateInProgress) return;
           renderUpdateActions(data.info);
-          if (data.info.manual_only || data.info.unavailable_reason) return;
+          if (data.info.unavailable_reason) return;
           if (data.info.should_prompt) openUpdateModal();
           if (manual && !data.info.has_update) {
             showToast('✅ 최신 버전 사용 중', 'info', `현재 최신 버전(${data.info.current_version})을 사용하고 있습니다.`);
@@ -1967,7 +1965,7 @@
     function resetUpdateProgressUI() {
       setUpdateProgressUI({
         percent: 0,
-        status: '인스톨러 파일 수신 중...',
+        status: '업데이트 파일 수신 중…',
         pulse: true,
         size: '0.0 MB / 0.0 MB',
         speed: '대기 중...',
@@ -2031,18 +2029,18 @@
           speed: '확인 시간 초과',
           cancelText: '닫기',
           noticeTone: 'amber',
-          noticeHtml: '⚠️ <b>새 버전 재시작 자동 확인 시간이 초과되었습니다.</b><br>설치가 완료되었다면 페이지를 수동으로 새로고침해 주세요.'
+          noticeHtml: '⚠️ <b>새 버전 재시작 자동 확인 시간이 초과되었습니다.</b><br>새 버전이 시작되었다면 페이지를 수동으로 새로고침해 주세요.'
         });
-        showToast('새로고침 대기 시간 초과', 'warn', '설치가 완료된 후 페이지를 수동으로 새로고침해 주세요.');
+        showToast('새로고침 대기 시간 초과', 'warn', '새 버전이 시작된 후 페이지를 수동으로 새로고침해 주세요.');
         return;
       }
 
       setUpdateProgressUI({
         percent: 100,
-        status: '새 버전 설치 및 재시작 대기 중...',
+        status: '새 버전 적용 및 재시작 대기 중…',
         pulse: true,
-        speed: '설치 진행 중',
-        noticeHtml: '✨ <b>다운로드가 완료되었습니다.</b><br>설치가 끝나고 새 버전이 시작되면 화면이 자동으로 새로고침됩니다.'
+        speed: '업데이트 진행 중',
+        noticeHtml: '✨ <b>다운로드가 완료되었습니다.</b><br>새 버전이 시작되면 화면이 자동으로 새로고침됩니다.'
       });
     }
 
@@ -2055,7 +2053,7 @@
         : '대기 중...';
       setUpdateProgressUI({
         percent: p.percent,
-        status: p.percent >= 100 ? '무결성 검증 및 설치 준비 중...' : cachedUpdateInfo.latest_version + ' 다운로드 중…',
+        status: p.percent >= 100 ? '무결성 검증 및 업데이트 준비 중…' : cachedUpdateInfo.latest_version + ' 다운로드 중…',
         pulse: true,
         size,
         speed,
@@ -2154,8 +2152,8 @@
         if (!execData.info.has_update) {
           resetUpdaterState();
           closeUpdateModal();
-          if (execData.info.manual_only || execData.info.unavailable_reason) {
-            showToast('업데이트 안내', 'warn', execData.info.unavailable_reason || '수동 업데이트만 지원합니다.');
+          if (execData.info.unavailable_reason) {
+            showToast('업데이트 안내', 'warn', execData.info.unavailable_reason);
             return;
           }
           showToast('최신 버전을 사용 중입니다.', 'info');

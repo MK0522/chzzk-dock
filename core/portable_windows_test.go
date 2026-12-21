@@ -30,11 +30,8 @@ func TestPortableDataRootAndSettings(t *testing.T) {
 	if settings, err := readAppSettings(filepath.Join(dir, "settings.json")); err != nil || settings.HttpPort != 8123 {
 		t.Fatalf("portable settings did not round-trip: port=%d err=%v", settings.HttpPort, err)
 	}
-	if info, err := CheckForUpdate("1.0.0", true); err != nil || !info.ManualOnly || info.HasUpdate || info.LatestVersion != "" {
-		t.Fatalf("manual check reported release information: %+v, %v", info, err)
-	}
-	if err := ExecuteUpdate(UpdateInfo{}, nil); err == nil {
-		t.Fatal("portable launched the installed-edition updater")
+	if err := ExecuteUpdate(UpdateInfo{Channel: UpdateChannelStable, LatestVersion: "v1.0.1"}, nil); err == nil {
+		t.Fatal("portable accepted an installed-edition offer")
 	}
 	t.Setenv("CHZZK_CRED_TARGET", "")
 	if GetTargetName() == CRED_TARGET_NAME {

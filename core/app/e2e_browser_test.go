@@ -372,9 +372,11 @@ async function connectPage(cdpPort, targetId) {
       await cdp.waitFor("document.getElementById('toast-container').textContent.includes('업데이트 완료')");
       assert.equal(await cdp.evalJS("document.getElementById('modal-updater').classList.contains('hidden')"), true);
       if (mode === 'update-foreground') {
-        await cdp.evalJS("renderUpdateActions({current_version:'v1.0.0-alpha1', manual_only:true, has_update:false})");
+        await cdp.evalJS("renderUpdateActions({current_version:'v1.0.0-alpha1', portable:true, has_update:false, unavailable_reason:'이 릴리스에서 Windows 포터블 ZIP 하나를 확인할 수 없습니다.'})");
         assert.equal(await cdp.evalJS("document.getElementById('update-channel').textContent"), '알파');
-        assert.equal(await cdp.evalJS("document.getElementById('update-availability').textContent.includes('수동') && document.querySelectorAll('[data-auto-update].hidden').length === 2 && document.getElementById('btn-check-update').classList.contains('hidden')"), true);
+        assert.equal(await cdp.evalJS("document.getElementById('update-availability').textContent.includes('포터블 ZIP') && document.getElementById('btn-run-update').classList.contains('hidden') && !document.getElementById('btn-check-update').classList.contains('hidden')"), true);
+        await cdp.evalJS("renderUpdateActions({current_version:'v1.0.0-alpha1', latest_version:'v1.0.1', portable:true, has_update:true}); openUpdateModal()");
+        assert.equal(await cdp.evalJS("document.getElementById('btn-start-update-label').textContent"), '업데이트 후 다시 시작');
       }
     } else if (mode === 'update-corrupt-error') {
       await cdp.waitFor("!document.getElementById('modal-updater').classList.contains('hidden')");

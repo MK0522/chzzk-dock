@@ -31,8 +31,8 @@ func TestVerifyFileSHA256AndReady(t *testing.T) {
 	if !verifyFileSHA256(installerPath, validDigest) {
 		t.Fatalf("expected verifyFileSHA256 to succeed with valid digest")
 	}
-	if !isInstallerReady(version, validDigest) {
-		t.Fatalf("expected isInstallerReady to return true for valid file")
+	if !isUpdatePackageReady(UpdateInfo{LatestVersion: version, AssetDigest: validDigest}) {
+		t.Fatalf("expected isUpdatePackageReady to return true for valid file")
 	}
 	if _, err := os.Stat(installerPath); err != nil {
 		t.Fatalf("expected valid installer file to remain on disk: %v", err)
@@ -45,8 +45,8 @@ func TestVerifyFileSHA256AndReady(t *testing.T) {
 		t.Fatalf("failed to write corrupted installer: %v", err)
 	}
 
-	if isInstallerReady(version, validDigest) {
-		t.Fatalf("expected isInstallerReady to return false for corrupted file")
+	if isUpdatePackageReady(UpdateInfo{LatestVersion: version, AssetDigest: validDigest}) {
+		t.Fatalf("expected isUpdatePackageReady to return false for corrupted file")
 	}
 	if _, err := os.Stat(installerPath); !os.IsNotExist(err) {
 		t.Fatalf("expected corrupted installer file to be automatically removed, got err: %v", err)

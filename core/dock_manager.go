@@ -531,7 +531,7 @@ var (
 // UpdateInfo: 최신 릴리즈 정보 DTO
 type UpdateInfo struct {
 	Channel           UpdateChannel `json:"update_channel,omitempty"`
-	ManualOnly        bool          `json:"manual_only,omitempty"`
+	Portable          bool          `json:"portable,omitempty"`
 	UnavailableReason string        `json:"unavailable_reason,omitempty"`
 	replaceCapable    bool          // Derived solely from the release asset; never supplied by the UI.
 	HasUpdate         bool          `json:"has_update"`
@@ -675,18 +675,31 @@ func getInstallerTempPath(version string) string {
 	return filepath.Join(os.TempDir(), fmt.Sprintf("chzzk-dock-setup-%s.exe", cleanVer))
 }
 
-// CleanOldInstallers: 현재 버전과 다른 이전 임시 인스톨러 및 중단된 임시 파일(.tmp) 정리
-func CleanOldInstallers(currentVersion string) {
+func (info UpdateInfo) packagePath() string {
+	if !info.Portable {
+		return getInstallerTempPath(info.LatestVersion)
+	}
+	version := normalizeReplaceTag(info.LatestVersion)
+	return filepath.Join(os.TempDir(), "chzzk-dock-portable-update-"+version+".zip")
+}
+
+// Remove old downloads of the current edition only, never files in an installation or Data folder.
+func cleanOldUpdatePackages(info UpdateInfo) {
 	progressMu.Lock()
 	defer progressMu.Unlock()
 	if currentProgress.Active {
 		return
 	}
 	tempDir := os.TempDir()
-	keepName := filepath.Base(getInstallerTempPath(currentVersion))
-	if matches, err := filepath.Glob(filepath.Join(tempDir, "chzzk-dock-setup-*.exe*")); err == nil {
+	pattern := "chzzk-dock-setup-*.exe*"
+	if info.Portable {
+		pattern = "chzzk-dock-portable-update-*.zip*"
+	}
+	keepName := filepath.Base(info.packagePath())
+	if matches, err := filepath.Glob(filepath.Join(tempDir, pattern)); err == nil {
 		for _, m := range matches {
 			if filepath.Base(m) != keepName {
+				verifiedUpdatePackages.Delete(m)
 				_ = os.Remove(m)
 			}
 		}
@@ -695,6 +708,9 @@ func CleanOldInstallers(currentVersion string) {
 
 // CleanupLegacyArtifactsIfNeeded: 버전 변경 후 최초 1회 실행 시 구버전 임시 파일 및 레거시 잔재 일괄 청소
 func CleanupLegacyArtifactsIfNeeded(currentVersion string) {
+	if IsPortable() {
+		return
+	}
 	route, err := currentUpdateRoute(false)
 	if err == nil && !route.replace {
 		cleanupLegacyArtifactsInDir(currentVersion, filepath.Dir(route.target))
@@ -811,12 +827,9 @@ func fileSHA256(f *os.File) (string, error) {
 
 // CheckForUpdate: GitHub Releases API 비동기 조회 (10분 캐시)
 func CheckForUpdate(currentVersion string, force bool) (*UpdateInfo, error) {
-	if IsPortable() {
-		return &UpdateInfo{CurrentVersion: currentVersion, ManualOnly: true}, nil
-	}
 	settings := LoadSettings()
 	if !force && !settings.IsAutoCheckUpdate() {
-		return &UpdateInfo{CurrentVersion: currentVersion, LatestVersion: currentVersion}, nil
+		return &UpdateInfo{CurrentVersion: currentVersion, LatestVersion: currentVersion, Portable: IsPortable()}, nil
 	}
 	info, err := lookupUpdate(currentVersion, settings.GetUpdateChannel(), force)
 	if err != nil {
@@ -826,12 +839,17 @@ func CheckForUpdate(currentVersion string, force bool) (*UpdateInfo, error) {
 		return &info, nil
 	}
 	info.ShouldPrompt = settings.GetSkipUpdateVersion() != info.LatestVersion
-	info.AlreadyDownloaded = isInstallerRecorded(info.LatestVersion, info.AssetDigest)
+	info.AlreadyDownloaded = isUpdatePackageRecorded(info)
 	return availableUpdate(info, currentUpdateRoute), nil
 }
 
 // Recheck local eligibility even for cached releases. Never mutate the shared cache.
 func availableUpdate(info UpdateInfo, route func(bool) (updateRoute, error)) *UpdateInfo {
+	if info.UnavailableReason != "" {
+		// A release without the correct edition simply has no installable update.
+		info.HasUpdate, info.ShouldPrompt = false, false
+		return &info
+	}
 	if info.DownloadURL == "" || normalizeSHA256Hex(info.AssetDigest) == "" {
 		info.UnavailableReason = "설치 파일이나 검증 정보를 확인할 수 없습니다. 나중에 다시 확인해 주세요."
 	} else if _, err := route(info.replaceCapable); err != nil {
@@ -847,7 +865,8 @@ func lookupUpdate(currentVersion string, channel UpdateChannel, force bool) (Upd
 	updateCacheMu.Lock()
 	defer updateCacheMu.Unlock()
 
-	if !force && cachedUpdate != nil && cachedChannel == channel && cachedUpdate.CurrentVersion == currentVersion && time.Since(lastCheckTime) < 10*time.Minute {
+	portable := IsPortable()
+	if !force && cachedUpdate != nil && cachedUpdate.Portable == portable && cachedChannel == channel && cachedUpdate.CurrentVersion == currentVersion && time.Since(lastCheckTime) < 10*time.Minute {
 		return *cachedUpdate, nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
@@ -858,14 +877,20 @@ func lookupUpdate(currentVersion string, channel UpdateChannel, force bool) (Upd
 	}
 	if targetRelease.TagName == "" {
 		cachedUpdate = nil
-		return UpdateInfo{CurrentVersion: currentVersion, LatestVersion: currentVersion}, nil
+		return UpdateInfo{CurrentVersion: currentVersion, LatestVersion: currentVersion, Portable: IsPortable()}, nil
 	}
 	latestVer := targetRelease.TagName
-	asset, _ := selectSetupAsset(targetRelease.Assets)
-	CleanOldInstallers(latestVer)
+	var asset setupAsset
+	var assetErr error
+	if portable {
+		asset, assetErr = selectPortableUpdateAsset(targetRelease.Assets, latestVer)
+	} else {
+		asset, _ = selectSetupAsset(targetRelease.Assets)
+	}
 	info := UpdateInfo{
+		Portable:       portable,
 		Channel:        channel,
-		replaceCapable: asset.supportsReplacement(latestVer),
+		replaceCapable: !portable && asset.supportsReplacement(latestVer),
 		HasUpdate:      CompareSemVer(currentVersion, latestVer) < 0,
 		CurrentVersion: currentVersion,
 		LatestVersion:  latestVer,
@@ -876,6 +901,10 @@ func lookupUpdate(currentVersion string, channel UpdateChannel, force bool) (Upd
 		AssetSize:      asset.Size,
 		AssetDigest:    asset.Digest,
 	}
+	if info.HasUpdate && assetErr != nil {
+		info.UnavailableReason = assetErr.Error()
+	}
+	cleanOldUpdatePackages(info)
 	cachedUpdate = &info
 	cachedChannel = channel
 	lastCheckTime = time.Now()
@@ -883,37 +912,38 @@ func lookupUpdate(currentVersion string, channel UpdateChannel, force bool) (Upd
 	return info, nil
 }
 
-// Stores verified installer digests by path for the lifetime of the app.
-var verifiedInstallers sync.Map
+// Stores verified downloads by path for the lifetime of the app.
+var verifiedUpdatePackages sync.Map
 
-func isInstallerRecorded(version, expectedDigest string) bool {
-	digest := normalizeSHA256Hex(expectedDigest)
-	if version == "" || digest == "" {
+func isUpdatePackageRecorded(update UpdateInfo) bool {
+	digest := normalizeSHA256Hex(update.AssetDigest)
+	if update.LatestVersion == "" || digest == "" {
 		return false
 	}
-	path := getInstallerTempPath(version)
-	if recorded, ok := verifiedInstallers.Load(path); !ok || recorded != digest {
+	path := update.packagePath()
+	if recorded, ok := verifiedUpdatePackages.Load(path); !ok || recorded != digest {
 		return false
 	}
 	info, err := os.Stat(path)
-	return err == nil && info.Mode().IsRegular()
+	return err == nil && info.Mode().IsRegular() && (!update.Portable || info.Size() == update.AssetSize)
 }
 
-func isInstallerReady(version string, expectedDigest string) bool {
-	digest := normalizeSHA256Hex(expectedDigest)
-	if version == "" || digest == "" {
+func isUpdatePackageReady(update UpdateInfo) bool {
+	digest := normalizeSHA256Hex(update.AssetDigest)
+	if update.LatestVersion == "" || digest == "" {
 		return false
 	}
-	path := getInstallerTempPath(version)
-	if _, err := os.Stat(path); err != nil {
+	path := update.packagePath()
+	stat, err := os.Stat(path)
+	if err != nil || !stat.Mode().IsRegular() {
 		return false
 	}
-	if !verifyFileSHA256(path, expectedDigest) {
-		verifiedInstallers.Delete(path)
+	if (update.Portable && stat.Size() != update.AssetSize) || !verifyFileSHA256(path, digest) {
+		verifiedUpdatePackages.Delete(path)
 		_ = os.Remove(path)
 		return false
 	}
-	verifiedInstallers.Store(path, digest)
+	verifiedUpdatePackages.Store(path, digest)
 	return true
 }
 
@@ -923,10 +953,10 @@ func GetUpdateProgress() UpdateProgress {
 	return currentProgress
 }
 
-// ExecuteUpdate: 인스톨러 다운로드 및 백그라운드 설치 실행
+// ExecuteUpdate downloads the approved update and applies it for the running edition.
 func ExecuteUpdate(info UpdateInfo, onShutdown func()) error {
-	if IsPortable() {
-		return fmt.Errorf("이 버전은 수동 업데이트만 지원합니다.")
+	if info.Portable != IsPortable() {
+		return fmt.Errorf("현재 앱 유형의 업데이트가 아닙니다")
 	}
 	return executeUpdate(info, onShutdown, currentUpdateRoute)
 }
@@ -940,7 +970,15 @@ func executeUpdate(info UpdateInfo, onShutdown func(), route func(bool) (updateR
 	if err != nil {
 		return err
 	}
-	if chosen.replace && onShutdown == nil {
+	if chosen.portable != info.Portable {
+		return errUpdateLocation
+	}
+	if info.Portable && !portableAssetMatchesTag(setupAsset{
+		Name: portableUpdateAssetName, URL: info.DownloadURL, Size: info.AssetSize, Digest: info.AssetDigest,
+	}, version) {
+		return fmt.Errorf("릴리스의 포터블 ZIP 정보가 올바르지 않습니다.")
+	}
+	if (chosen.replace || chosen.portable) && onShutdown == nil {
 		return errReplaceNoShutdown
 	}
 	if info.CurrentVersion != "" && CompareSemVer(info.CurrentVersion, version) >= 0 {
@@ -958,8 +996,8 @@ func executeUpdate(info UpdateInfo, onShutdown func(), route func(bool) (updateR
 	currentProgress = UpdateProgress{Active: true, Total: info.AssetSize}
 	progressMu.Unlock()
 
-	path := getInstallerTempPath(version)
-	ready := isInstallerReady(version, info.AssetDigest)
+	path := info.packagePath()
+	ready := isUpdatePackageReady(info)
 	if !ready && info.DownloadURL == "" {
 		return failUpdate(fmt.Errorf("다운로드 URL이 비어 있습니다"))
 	}
@@ -972,18 +1010,23 @@ func executeUpdate(info UpdateInfo, onShutdown func(), route func(bool) (updateR
 		}()
 
 		if ready {
-			LogInfo("[Updater] 기존에 다운로드 완료된 인스톨러 사용: %s", path)
+			LogInfo("[Updater] 기존에 다운로드 완료된 업데이트 파일 사용: %s", path)
 			progressMu.Lock()
 			currentProgress.Received = info.AssetSize
 			currentProgress.Percent = 100
 			progressMu.Unlock()
-		} else if err := downloadInstaller(info, path); err != nil {
+		} else if err := downloadUpdatePackage(info, path); err != nil {
 			failUpdate(err)
 			return
 		}
 
-		if err := launchUpdateSetup(path, info, chosen, route); err != nil {
-			failUpdate(fmt.Errorf("설치기 실행 실패: %w", err))
+		apply := launchUpdateSetup
+		if chosen.portable {
+			apply = launchPortableUpdate
+		}
+		if err := apply(path, info, chosen, route); err != nil {
+			verifiedUpdatePackages.Delete(path)
+			failUpdate(fmt.Errorf("업데이트 적용 실패: %w", err))
 			return
 		}
 
@@ -992,7 +1035,7 @@ func executeUpdate(info UpdateInfo, onShutdown func(), route func(bool) (updateR
 		currentProgress.Active = false
 		progressMu.Unlock()
 
-		LogInfo("[Updater] 새 버전 설치기가 준비됐습니다. 현재 프로세스 종료 준비...")
+		LogInfo("[Updater] 업데이트가 준비됐습니다. 현재 프로세스 종료 준비...")
 		if onShutdown != nil {
 			onShutdown()
 		}
@@ -1011,7 +1054,7 @@ func failUpdate(err error) error {
 	return err
 }
 
-func downloadInstaller(info UpdateInfo, path string) error {
+func downloadUpdatePackage(info UpdateInfo, path string) error {
 	client := &http.Client{Timeout: 10 * time.Minute}
 	const maxAttempts = 3 // 최초 1회 + 최대 2회 재다운로드 시도
 	var err error
@@ -1022,8 +1065,8 @@ func downloadInstaller(info UpdateInfo, path string) error {
 			progressMu.Unlock()
 			time.Sleep(time.Second)
 		}
-		if err = downloadInstallerOnce(client, info, path); err == nil {
-			verifiedInstallers.Store(path, info.AssetDigest)
+		if err = downloadUpdatePackageOnce(client, info, path); err == nil {
+			verifiedUpdatePackages.Store(path, info.AssetDigest)
 			return nil
 		}
 		LogWarn("[Updater] 시도 %d/%d 오류: %v", attempt+1, maxAttempts, err)
@@ -1031,7 +1074,7 @@ func downloadInstaller(info UpdateInfo, path string) error {
 	return fmt.Errorf("%w (재다운로드 %d회 시도 후 실패)", err, maxAttempts-1)
 }
 
-func downloadInstallerOnce(client *http.Client, info UpdateInfo, path string) error {
+func downloadUpdatePackageOnce(client *http.Client, info UpdateInfo, path string) error {
 	resp, err := client.Get(info.DownloadURL)
 	if err != nil {
 		return fmt.Errorf("다운로드 실패: %w", err)
@@ -1041,6 +1084,14 @@ func downloadInstallerOnce(client *http.Client, info UpdateInfo, path string) er
 		return fmt.Errorf("다운로드 서버 응답 오류 (HTTP %d)", resp.StatusCode)
 	}
 
+	var body io.Reader = resp.Body
+	if info.Portable {
+		if !validPortablePackageSize(info.AssetSize) || (resp.ContentLength >= 0 && resp.ContentLength != info.AssetSize) {
+			return fmt.Errorf("포터블 ZIP 크기가 릴리스 정보와 일치하지 않습니다.")
+		}
+		// Count at most one extra byte even if the server streams without a length.
+		body = io.LimitReader(body, info.AssetSize+1)
+	}
 	tmp := path + ".tmp"
 	out, err := os.Create(tmp)
 	if err != nil {
@@ -1058,7 +1109,7 @@ func downloadInstallerOnce(client *http.Client, info UpdateInfo, path string) er
 	start := time.Now()
 	meter := downloadMeter{total: total, lastTick: start}
 	hash := sha256.New()
-	received, copyErr := io.Copy(io.MultiWriter(out, hash, &meter), resp.Body)
+	received, copyErr := io.Copy(io.MultiWriter(out, hash, &meter), body)
 	closeErr := out.Close()
 	if copyErr != nil {
 		return fmt.Errorf("데이터 수신 또는 쓰기 실패: %w", copyErr)
@@ -1066,19 +1117,22 @@ func downloadInstallerOnce(client *http.Client, info UpdateInfo, path string) er
 	if closeErr != nil {
 		return fmt.Errorf("파일 저장 실패: %w", closeErr)
 	}
+	if info.Portable && received != info.AssetSize {
+		return fmt.Errorf("포터블 ZIP 크기가 릴리스 정보와 일치하지 않습니다.")
+	}
 	if hex.EncodeToString(hash.Sum(nil)) != info.AssetDigest {
-		return fmt.Errorf("다운로드된 설치 파일의 무결성(SHA-256 해시) 검증에 실패했습니다.")
+		return fmt.Errorf("다운로드된 업데이트 파일의 무결성(SHA-256 해시) 검증에 실패했습니다.")
 	}
 
-	// 해시 검증이 완료된 임시 파일을 정식 인스톨러 이름으로 확정
+	// 해시 검증이 완료된 업데이트 파일을 확정
 	if err := os.Rename(tmp, path); err != nil {
-		return fmt.Errorf("인스톨러 확정 실패: %w", err)
+		return fmt.Errorf("업데이트 파일 확정 실패: %w", err)
 	}
 	tmp = ""
 	progressMu.Lock()
 	currentProgress = UpdateProgress{Active: true, Percent: 100, Received: received, Total: received}
 	progressMu.Unlock()
-	LogInfo("[Updater] 인스톨러 다운로드 및 해시 검증 완료 (%d bytes) -> %s (경과: %v)", received, path, time.Since(start).Round(time.Millisecond))
+	LogInfo("[Updater] 업데이트 다운로드 및 해시 검증 완료 (%d bytes) -> %s (경과: %v)", received, path, time.Since(start).Round(time.Millisecond))
 	return nil
 }
 

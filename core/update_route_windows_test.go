@@ -1,16 +1,28 @@
 package core
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"debug/pe"
+	"encoding/binary"
+	"encoding/hex"
 	"errors"
-	"golang.org/x/sys/windows"
-	"golang.org/x/sys/windows/registry"
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
 )
 
 func mockRegisteredRoute(bool) (updateRoute, error) {
@@ -268,5 +280,433 @@ func TestUpdaterRefusesUncertainBeforeShutdown(t *testing.T) {
 	e := executeUpdate(UpdateInfo{Channel: UpdateChannelStable, LatestVersion: "v1.2.3"}, func() { stopped = true }, func(bool) (updateRoute, error) { return updateRoute{}, errUpdateLocation })
 	if !errors.Is(e, errUpdateLocation) || stopped {
 		t.Fatal(e, stopped)
+	}
+}
+
+func stagePortableFixture(path, stage, version string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	return stagePortableUpdateEXE(f, stage, version)
+}
+
+func TestSelectPortableUpdateAsset(t *testing.T) {
+	const tag = "v1.2.3-rc2"
+	good := setupAsset{Name: portableUpdateAssetName, Size: 12345, Digest: "sha256:" + strings.Repeat("a", 64), URL: updateDownloadPrefix + tag + "/" + portableUpdateAssetName}
+	if got, err := selectPortableUpdateAsset([]setupAsset{{Name: setupAssetName}, good}, tag); err != nil || got != good {
+		t.Fatalf("selection=%+v, %v", got, err)
+	}
+	if portableAssetMatchesTag(good, "v1.2.4-rc2") {
+		t.Fatal("asset for another release accepted")
+	}
+	bad := map[string]func(*setupAsset){
+		"case mismatch":         func(a *setupAsset) { a.Name = strings.ToUpper(a.Name) },
+		"versioned name":        func(a *setupAsset) { a.Name = "chzzk-dock-v1.2.3-portable-win-x64.zip" },
+		"empty size":            func(a *setupAsset) { a.Size = 0 },
+		"oversize":              func(a *setupAsset) { a.Size = portableUpdateMaxArchiveBytes + 1 },
+		"invalid digest":        func(a *setupAsset) { a.Digest = "sha256:" + strings.Repeat("g", 64) },
+		"missing digest scheme": func(a *setupAsset) { a.Digest = strings.Repeat("a", 64) },
+		"http":                  func(a *setupAsset) { a.URL = strings.Replace(a.URL, "https", "http", 1) },
+		"alternate host":        func(a *setupAsset) { a.URL = strings.Replace(a.URL, "github.com", "example.com", 1) },
+		"alternate repo":        func(a *setupAsset) { a.URL = strings.Replace(a.URL, "MK0522", "other", 1) },
+		"invalid tag":           func(a *setupAsset) { a.URL = strings.Replace(a.URL, tag, "vtest", 1) },
+		"query":                 func(a *setupAsset) { a.URL += "?file=bad.zip" },
+		"fragment":              func(a *setupAsset) { a.URL += "#foo" },
+		"nested asset path":     func(a *setupAsset) { a.URL = strings.Replace(a.URL, tag, tag+"/extra", 1) },
+	}
+	for name, change := range bad {
+		t.Run(name, func(t *testing.T) {
+			a := good
+			change(&a)
+			if _, err := selectPortableUpdateAsset([]setupAsset{a}, tag); err == nil {
+				t.Fatalf("unexpectedly accepted %+v", a)
+			}
+		})
+	}
+	upper := good
+	upper.Name = strings.ToUpper(upper.Name)
+	for _, assets := range [][]setupAsset{{good, good}, {good, upper}, {upper, good}} {
+		if _, err := selectPortableUpdateAsset(assets, tag); err == nil {
+			t.Fatalf("ambiguous assets accepted: %+v", assets)
+		}
+	}
+}
+
+type portableFixtureEntry struct {
+	name string
+	data []byte
+	mode os.FileMode
+}
+
+func makePortableUpdateZIP(t *testing.T, dir string, entries []portableFixtureEntry) string {
+	t.Helper()
+	path := filepath.Join(dir, "fixture.zip")
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	z := zip.NewWriter(f)
+	for _, e := range entries {
+		header := &zip.FileHeader{Name: e.name, Method: zip.Deflate}
+		header.SetMode(e.mode)
+		w, e2 := z.CreateHeader(header)
+		if e2 != nil {
+			t.Fatal(e2)
+		}
+		if _, e2 = w.Write(e.data); e2 != nil {
+			t.Fatal(e2)
+		}
+	}
+	if err = z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func fixturePortablePE(t *testing.T, machine, characteristics uint16, version, description string) []byte {
+	t.Helper()
+	product := buildVersionBlock("ProductVersion", utf16ZBytes(version), 1)
+	desc := buildVersionBlock("FileDescription", utf16ZBytes(description), 1)
+	res := buildVersionBlock("VS_VERSION_INFO", make([]byte, 52), 0, buildVersionBlock("StringFileInfo", nil, 1, buildVersionBlock("041204B0", nil, 1, product, desc)))
+	// Minimal synthetic metadata fixture, not a runnable application.
+	const rsrcVA = 0x2000
+	section := make([]byte, 88)
+	for i := 0; i < 3; i++ {
+		binary.LittleEndian.PutUint16(section[i*24+14:], 1)
+	}
+	binary.LittleEndian.PutUint32(section[16:], 16)
+	binary.LittleEndian.PutUint32(section[20:], 0x80000018)
+	binary.LittleEndian.PutUint32(section[40:], 1)
+	binary.LittleEndian.PutUint32(section[44:], 0x80000030)
+	binary.LittleEndian.PutUint32(section[64:], 0x0412)
+	binary.LittleEndian.PutUint32(section[68:], 72)
+	binary.LittleEndian.PutUint32(section[72:], rsrcVA+88)
+	binary.LittleEndian.PutUint32(section[76:], uint32(len(res)))
+	section = append(section, res...)
+	const dataOffset = 512
+	var out bytes.Buffer
+	dos := make([]byte, 64)
+	copy(dos, "MZ")
+	binary.LittleEndian.PutUint32(dos[0x3c:], 64)
+	out.Write(dos)
+	out.WriteString("PE\x00\x00")
+	opt := pe.OptionalHeader64{Magic: 0x20b, AddressOfEntryPoint: 0x1000, NumberOfRvaAndSizes: 16}
+	var sec pe.SectionHeader32
+	copy(sec.Name[:], ".rsrc")
+	sec.VirtualAddress = rsrcVA
+	sec.VirtualSize = uint32(len(section))
+	sec.SizeOfRawData = uint32(len(section))
+	sec.PointerToRawData = dataOffset
+	for _, h := range []any{pe.FileHeader{Machine: machine, Characteristics: characteristics, NumberOfSections: 1, SizeOfOptionalHeader: uint16(binary.Size(opt))}, opt, sec} {
+		if err := binary.Write(&out, binary.LittleEndian, h); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out.Write(make([]byte, dataOffset-out.Len()))
+	out.Write(section)
+	return out.Bytes()
+}
+
+func TestStagePortableUpdateEXE(t *testing.T) {
+	const version = "1.2.3-rc2"
+	good := fixturePortablePE(t, pe.IMAGE_FILE_MACHINE_AMD64, pe.IMAGE_FILE_EXECUTABLE_IMAGE, version, portableUpdateFileDescription)
+	base := func() []portableFixtureEntry {
+		return []portableFixtureEntry{
+			{portableUpdateEXEName, good, 0600},
+			{"LICENSE", []byte("license"), 0600},
+			{"README.txt", []byte("readme"), 0600},
+		}
+	}
+	t.Run("only writes staging path", func(t *testing.T) {
+		dir := t.TempDir()
+		zipPath := makePortableUpdateZIP(t, dir, base())
+		stage := filepath.Join(dir, "new.bin")
+		hash, err := stagePortableFixture(zipPath, stage, "v"+version)
+		want := sha256.Sum256(good)
+		if err != nil || hash != hex.EncodeToString(want[:]) {
+			t.Fatalf("unexpected staged digest %q: %v", hash, err)
+		}
+		b, err := os.ReadFile(stage)
+		if err != nil || !bytes.Equal(b, good) {
+			t.Fatal("staged file did not match EXE entry", err)
+		}
+		items, err := os.ReadDir(dir)
+		if err != nil || len(items) != 2 {
+			t.Fatal("other entries were extracted", err)
+		}
+		if _, err = stagePortableFixture(zipPath, stage, version); err == nil {
+			t.Fatal("replaced existing stage")
+		}
+		if b2, err := os.ReadFile(stage); err != nil || !bytes.Equal(b2, good) {
+			t.Fatal("pre-existing stage was changed", err)
+		}
+	})
+	for name, edit := range map[string]func([]portableFixtureEntry) []portableFixtureEntry{
+		"unexpected extra": func(e []portableFixtureEntry) []portableFixtureEntry {
+			return append(e, portableFixtureEntry{"extra.txt", []byte("extra"), 0600})
+		},
+		"missing":       func(e []portableFixtureEntry) []portableFixtureEntry { return e[:2] },
+		"duplicate":     func(e []portableFixtureEntry) []portableFixtureEntry { e[2].name = e[0].name; return e },
+		"case mismatch": func(e []portableFixtureEntry) []portableFixtureEntry { e[2].name = "readme.txt"; return e },
+		"parent traversal": func(e []portableFixtureEntry) []portableFixtureEntry {
+			e[0].name = "../" + portableUpdateEXEName
+			return e
+		},
+		"nested layout": func(e []portableFixtureEntry) []portableFixtureEntry {
+			e[0].name = "portable/" + portableUpdateEXEName
+			return e
+		},
+		"symlink": func(e []portableFixtureEntry) []portableFixtureEntry { e[0].mode = os.ModeSymlink | 0600; return e },
+		"oversized README": func(e []portableFixtureEntry) []portableFixtureEntry {
+			e[2].data = make([]byte, portableUpdateMaxDocBytes+1)
+			return e
+		},
+		"invalid PE": func(e []portableFixtureEntry) []portableFixtureEntry { e[0].data = []byte("not executable"); return e },
+		"wrong version": func(e []portableFixtureEntry) []portableFixtureEntry {
+			e[0].data = fixturePortablePE(t, pe.IMAGE_FILE_MACHINE_AMD64, pe.IMAGE_FILE_EXECUTABLE_IMAGE, "1.2.2", portableUpdateFileDescription)
+			return e
+		},
+		"installed build": func(e []portableFixtureEntry) []portableFixtureEntry {
+			e[0].data = fixturePortablePE(t, pe.IMAGE_FILE_MACHINE_AMD64, pe.IMAGE_FILE_EXECUTABLE_IMAGE, version, "CHZZK OBS Dock Server")
+			return e
+		},
+		"wrong machine": func(e []portableFixtureEntry) []portableFixtureEntry {
+			e[0].data = fixturePortablePE(t, pe.IMAGE_FILE_MACHINE_ARM64, pe.IMAGE_FILE_EXECUTABLE_IMAGE, version, portableUpdateFileDescription)
+			return e
+		},
+		"DLL": func(e []portableFixtureEntry) []portableFixtureEntry {
+			e[0].data = fixturePortablePE(t, pe.IMAGE_FILE_MACHINE_AMD64, pe.IMAGE_FILE_EXECUTABLE_IMAGE|pe.IMAGE_FILE_DLL, version, portableUpdateFileDescription)
+			return e
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			zipPath := makePortableUpdateZIP(t, dir, edit(base()))
+			stage := filepath.Join(dir, "new.bin")
+			if _, err := stagePortableFixture(zipPath, stage, version); err == nil {
+				t.Fatal("invalid archive staged")
+			}
+			if _, err := os.Lstat(stage); !os.IsNotExist(err) {
+				t.Fatalf("stage not cleaned up: %v", err)
+			}
+		})
+	}
+}
+
+func TestStagePortableUpdateChecksCRC(t *testing.T) {
+	dir := t.TempDir()
+	zipPath := makePortableUpdateZIP(t, dir, []portableFixtureEntry{
+		{portableUpdateEXEName, fixturePortablePE(t, pe.IMAGE_FILE_MACHINE_AMD64, pe.IMAGE_FILE_EXECUTABLE_IMAGE, "1.2.3", portableUpdateFileDescription), 0600},
+		{"LICENSE", []byte("license"), 0600}, {"README.txt", []byte("readme"), 0600},
+	})
+	// Corrupt just the executable's central-directory CRC, not its PE data.
+	data, err := os.ReadFile(zipPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	index := bytes.LastIndex(data, []byte("PK\x05\x06"))
+	if index < 0 {
+		t.Fatal("ZIP fixture end record missing")
+	}
+	cent := int(binary.LittleEndian.Uint32(data[index+16:]))
+	if string(data[cent:cent+4]) != "PK\x01\x02" {
+		t.Fatal("ZIP fixture entry missing")
+	}
+	data[cent+16] ^= 1
+	if err = os.WriteFile(zipPath, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	stage := filepath.Join(dir, "new.bin")
+	if _, err = stagePortableFixture(zipPath, stage, "1.2.3"); err == nil {
+		t.Fatal("bad checksum accepted")
+	}
+	if _, err = os.Lstat(stage); !os.IsNotExist(err) {
+		t.Fatalf("stage not cleaned up: %v", err)
+	}
+}
+
+func TestPortableApplyOnlySelectedFileChanges(t *testing.T) {
+	root := t.TempDir()
+	target := filepath.Join(root, "RENAMED.exe")
+	dir := filepath.Join(root, portableUpdatePrefix+"0123456789abcdef0123456789abcdef")
+	stage := filepath.Join(dir, portableStageName)
+	backup := filepath.Join(dir, portableBackupName)
+	other := filepath.Join(root, "unrelated.exe")
+	data := filepath.Join(root, "Data", "settings.json")
+	for _, dir := range []string{dir, filepath.Dir(data)} {
+		if err := os.Mkdir(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for path, contents := range map[string]string{target: "current", stage: "new", other: "other", data: "settings"} {
+		if err := os.WriteFile(path, []byte(contents), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fingerprint := func(path string) (string, portableFileID) {
+		t.Helper()
+		f, id, err := openPortableUpdateFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		hash, err := fileSHA256(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return hash, id
+	}
+	oldHash, oldID := fingerprint(target)
+	newHash, newID := fingerprint(stage)
+	if portableStageSession(target, stage) == "" || portableStageSession(target, other) != "" {
+		t.Fatal("only the agreed private directory and exact stage basename may be used")
+	}
+	if err := portableReplaceFile(target, stage, backup); err != nil {
+		t.Fatal(err)
+	}
+	if !portableFileMatches(backup, oldHash, oldID) || !portableFileMatches(target, newHash, newID) {
+		t.Fatal("replacement did not preserve old/new identities")
+	}
+	if err := portableReplaceFile(target, backup, ""); err != nil || !portableFileMatches(target, oldHash, oldID) {
+		t.Fatalf("rollback did not restore original: %v", err)
+	}
+	for path, want := range map[string]string{other: "other", data: "settings"} {
+		if got, err := os.ReadFile(path); err != nil || string(got) != want {
+			t.Fatalf("update touched %s: %q (%v)", path, got, err)
+		}
+	}
+	link := filepath.Join(root, "hardlink.exe")
+	if err := os.Link(target, link); err != nil {
+		t.Logf("volume lacks hardlinks: %v", err)
+	} else if f, _, err := openPortableUpdateFile(target); err == nil {
+		f.Close()
+		t.Fatal("multi-link update target was accepted")
+	}
+}
+
+func TestPortableApplyConsentGate(t *testing.T) {
+	const probe = "CHZZK_PORTABLE_CONSENT_TEST"
+	if os.Getenv(probe) == "child" {
+		handles := os.Args[len(os.Args)-3:]
+		parent, e1 := portableHandleArg(handles[0])
+		ready, e2 := portableHandleArg(handles[1])
+		proceed, e3 := portableHandleArg(handles[2])
+		if e1 != nil || e2 != nil || e3 != nil {
+			t.Fatal("invalid inherited handles")
+		}
+		pid, err := windows.GetProcessId(parent)
+		if err != nil || int(pid) != os.Getppid() || !portableProcessRunning(parent) {
+			t.Fatal("inherited parent is not the actual living parent")
+		}
+		if portableHasConsent(proceed, parent, 100) || windows.SetEvent(ready) != nil ||
+			!portableHasConsent(proceed, parent, 3000) {
+			t.Fatal("delayed explicit consent not observed")
+		}
+		return
+	}
+	ready, err := windows.CreateEvent(nil, 1, 0, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer windows.CloseHandle(ready)
+	proceed, err := windows.CreateEvent(nil, 1, 0, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer windows.CloseHandle(proceed)
+	exit, err := windows.CreateEvent(nil, 1, 1, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer windows.CloseHandle(exit)
+	if portableHasConsent(proceed, exit, 0) {
+		t.Fatal("parent exit alone authorized replacement")
+	}
+	var inherited []syscall.Handle
+	for i, h := range []windows.Handle{windows.CurrentProcess(), ready, proceed} {
+		var out windows.Handle
+		access := []uint32{windows.PROCESS_QUERY_LIMITED_INFORMATION | windows.SYNCHRONIZE, windows.EVENT_MODIFY_STATE, windows.SYNCHRONIZE}[i]
+		if err := windows.DuplicateHandle(windows.CurrentProcess(), h, windows.CurrentProcess(), &out, access, true, 0); err != nil {
+			t.Fatal(err)
+		}
+		defer windows.CloseHandle(out)
+		inherited = append(inherited, syscall.Handle(out))
+	}
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(self, "-test.run=^TestPortableApplyConsentGate$", "--",
+		strconv.FormatUint(uint64(inherited[0]), 10), strconv.FormatUint(uint64(inherited[1]), 10),
+		strconv.FormatUint(uint64(inherited[2]), 10))
+	cmd.Env = append(os.Environ(), probe+"=child")
+	cmd.SysProcAttr = &syscall.SysProcAttr{AdditionalInheritedHandles: inherited}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Run() }()
+	if !portableIsSignaled(ready, 5000) {
+		t.Fatal("child did not receive inherited handles")
+	}
+	if err := windows.SetEvent(proceed); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(7 * time.Second):
+		t.Fatal("consent child did not exit")
+	}
+}
+
+func TestDownloadPortableUpdatePackageExactSize(t *testing.T) {
+	payload := []byte("portable fixture payload")
+	hash := sha256.Sum256(payload)
+	for _, tc := range []struct {
+		name    string
+		size    int64
+		chunked bool
+		want    bool
+	}{
+		{"equal", int64(len(payload)), false, true},
+		{"above", int64(len(payload)) - 1, false, false},
+		{"below", int64(len(payload)) + 1, false, false},
+		{"above_chunked", int64(len(payload)) - 1, true, false},
+		{"below_chunked", int64(len(payload)) + 1, true, false},
+		{"equal_chunked", int64(len(payload)), true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if tc.chunked {
+					w.(http.Flusher).Flush()
+				}
+				w.Write(payload)
+			}))
+			defer server.Close()
+			path := filepath.Join(t.TempDir(), "fixture.zip")
+			progressMu.Lock()
+			prior := currentProgress
+			progressMu.Unlock()
+			t.Cleanup(func() {
+				progressMu.Lock()
+				currentProgress = prior
+				progressMu.Unlock()
+			})
+			err := downloadUpdatePackageOnce(server.Client(), UpdateInfo{
+				Portable: true, DownloadURL: server.URL, AssetSize: tc.size, AssetDigest: hex.EncodeToString(hash[:]),
+			}, path)
+			if (err == nil) != tc.want {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if _, err := os.Stat(path); (err == nil) != tc.want {
+				t.Fatalf("unexpected stored file state: %v", err)
+			}
+			if _, err := os.Stat(path + ".tmp"); !os.IsNotExist(err) {
+				t.Fatalf("transient download not cleaned: %v", err)
+			}
+		})
 	}
 }

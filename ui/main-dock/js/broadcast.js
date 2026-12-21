@@ -1945,12 +1945,12 @@ async function initConnection() {
 
       const installBtnLabel = document.getElementById('btn-start-update-label');
       if (installBtnLabel) {
-        if (cachedUpdateInfo.already_downloaded) {
+        if (cachedUpdateInfo.portable) {
+          installBtnLabel.textContent = hasFailedError ? '다시 시도' : '업데이트 후 다시 시작';
+        } else if (cachedUpdateInfo.already_downloaded) {
           installBtnLabel.textContent = '지금 설치';
-        } else if (hasFailedError) {
-          installBtnLabel.textContent = '다시 시도';
         } else {
-          installBtnLabel.textContent = '업데이트 설치';
+          installBtnLabel.textContent = hasFailedError ? '다시 시도' : '업데이트 설치';
         }
       }
 
