@@ -13,7 +13,13 @@ on:
         default: false
 
 jobs:
+  test:
+    uses: ./.github/workflows/go-tests.yml
+    permissions:
+      contents: read
+
   build-and-release:
+    needs: test
     # Note: actions/runner-images announced deprecation of windows-2025-vs2026 starting Dec 1, 2026.
     # Test Visual Studio 2026/2027 compatibility on a dry-run workflow_dispatch before switching labels.
     runs-on: windows-2025-vs2026
