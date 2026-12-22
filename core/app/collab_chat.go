@@ -378,14 +378,21 @@ func handlePublicCollabView(w http.ResponseWriter, r *http.Request) {
 	}
 	settings := *snapshot // scalars may change below; cached maps and slices stay immutable
 	if r.Method == http.MethodPut {
-		layout := r.URL.Query().Get("layout")
-		if !core.ValidCollabLayout(layout) {
+		query := r.URL.Query()
+		layout, badges := query.Get("layout"), query.Get("showBadges")
+		changed := false
+		switch {
+		case len(query) == 1 && core.ValidCollabLayout(layout):
+			changed, settings.Layout = settings.Layout != layout, layout
+		case len(query) == 1 && (badges == "true" || badges == "false"):
+			show := badges == "true"
+			changed, settings.ShowBadges = settings.ShowBadges != show, show
+		default:
 			collabSettingsMu.Unlock()
 			respondErr(w, 400, "표시 모드를 확인해 주세요.")
 			return
 		}
-		if settings.Layout != layout {
-			settings.Layout = layout
+		if changed {
 			err = core.SaveCollabSettings(path, settings)
 			collabSettingsCache = core.CollabSettingsSnapshotCache{}
 			snapshot = &settings

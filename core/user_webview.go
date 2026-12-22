@@ -27,11 +27,11 @@ type publicCollabWebViewSync struct {
 	config []byte
 }
 
-func (s *publicCollabWebViewSync) update(payload []byte, delta publicCollabDelta, ackLayout bool) string {
+func (s *publicCollabWebViewSync) update(payload []byte, delta publicCollabDelta, ackSetting bool) string {
 	var script strings.Builder
-	// An explicit layout save confirms the UI's pending selection even when
+	// An explicit settings save confirms the UI's pending selection even when
 	// the resulting settings match the last poll (e.g. a quick A -> B -> A).
-	if len(payload) != 0 && (ackLayout || !bytes.Equal(payload, s.config)) {
+	if len(payload) != 0 && (ackSetting || !bytes.Equal(payload, s.config)) {
 		fmt.Fprintf(&script, "window.__dockPublicCollab?.(%s);", payload)
 		// configure returns a new buffer on every response.
 		s.config = payload
@@ -1222,7 +1222,7 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 		generation                      uint64
 		requestedNotice, receivedNotice uint64
 		payload                         []byte
-		ackLayout                       bool
+		ackSetting                      bool
 	}
 	var publicCollabPayload atomic.Pointer[collabReply]
 	var publicCollabRequest, publicCollabWatch context.CancelFunc
@@ -1265,7 +1265,7 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 	trustedCollabSource := func(source string) bool {
 		return cfg.PublicCollab && source == cfg.TargetURL
 	}
-	collabPresentation := func(payload []byte, delta publicCollabDelta, ackLayout bool) string {
+	collabPresentation := func(payload []byte, delta publicCollabDelta, ackSetting bool) string {
 		if collabPage == "" || activeChromium == nil || atomic.LoadInt32(&closing) != 0 {
 			return ""
 		}
@@ -1275,23 +1275,23 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 			projected := collabFeed.view.update(&collabFeed, delta)
 			delta = publicCollabDelta{Page: collabFeed.pageToken, View: projected}
 		}
-		return collabSync.update(payload, delta, ackLayout)
+		return collabSync.update(payload, delta, ackSetting)
 	}
 	evalCollab := func(script string) {
 		if script != "" {
 			activeChromium.Eval(collabEvalGuard + script + "}})();")
 		}
 	}
-	pushCollab := func(payload []byte, delta publicCollabDelta, ackLayout bool) {
-		evalCollab(collabPresentation(payload, delta, ackLayout))
+	pushCollab := func(payload []byte, delta publicCollabDelta, ackSetting bool) {
+		evalCollab(collabPresentation(payload, delta, ackSetting))
 	}
-	requestCollab := func(hwnd uintptr, layout string) {
+	requestCollab := func(hwnd uintptr, setting string) {
 		ctx, cancel := context.WithCancel(context.Background())
 		publicCollabRequest = cancel
 		generation, requested := collabGeneration, latestRosterNotice
 		go func() {
-			payload, notice := fetchPublicCollabView(ctx, layout)
-			reply := &collabReply{generation: generation, payload: payload, requestedNotice: requested, receivedNotice: notice, ackLayout: layout != ""}
+			payload, notice := fetchPublicCollabView(ctx, setting)
+			reply := &collabReply{generation: generation, payload: payload, requestedNotice: requested, receivedNotice: notice, ackSetting: setting != ""}
 			for ctx.Err() == nil {
 				prior := publicCollabPayload.Load()
 				if prior != nil && prior.generation > generation {
@@ -1368,7 +1368,7 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 							}
 							viewerSources.reconcile(&collabFeed, notifyViewer)
 						}
-						pushCollab(payload, delta, reply.ackLayout)
+						pushCollab(payload, delta, reply.ackSetting)
 					}
 					if latestRosterNotice > requestedRosterNotice {
 						requestCollab(uintptr(hwnd), "")
@@ -1659,15 +1659,20 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 					pushCollab(nil, publicCollabDelta{Page: collabFeed.pageToken, View: projected}, false)
 				}
 			} else if publicCollabRequest == nil {
-				layout := ""
+				setting := ""
 				switch message {
 				case "collab-public:sync":
+				case "collab-public:badges:on", "collab-public:badges:off":
+					setting = strings.TrimPrefix(message, "collab-public:")
 				case "collab-public:layout:A", "collab-public:layout:B", "collab-public:layout:C":
-					layout = message[len(message)-1:]
+					setting = message[len(message)-1:]
 				default:
 					return
 				}
-				requestCollab(hwnd, layout)
+				requestCollab(hwnd, setting)
+				if setting != "" {
+					evalCollab(fmt.Sprintf("window.__dockCollabSaving?.(%q);", message))
+				}
 			}
 			return
 		}

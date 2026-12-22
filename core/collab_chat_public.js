@@ -24,7 +24,7 @@
       '.panel{background:rgba(13,16,19,var(--whole,0))}',
       '.feed{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;align-items:stretch;gap:4px;padding:4px;pointer-events:auto;scrollbar-width:thin;overflow-anchor:auto;font-size:calc(14px * var(--scale,1))}.feed::before{content:"";flex:none;margin-top:auto}',
       '.row{flex:none;border-radius:7px;border-inline-start:3px solid color-mix(in srgb,var(--tint) calc(var(--outline-alpha,1) * 100%),transparent);padding:4px 7px;background:color-mix(in srgb,var(--box-color) calc(var(--box,.82) * 100%),transparent);overflow-wrap:anywhere;text-shadow:0 1px 2px rgba(17,17,17,calc(var(--text-shadow-alpha,1) * var(--text-alpha,1)))}',
-      '.badge{font-size:.82em;color:color-mix(in srgb,var(--tint) calc(var(--text-alpha,1) * 100%),transparent);margin-inline-end:6px}.panel[data-label=above] .badge{display:block;margin-inline-end:0}.panel[data-label=hidden] .badge{display:none}.who{font-weight:750;margin-inline-end:5px;padding-inline:.18em;border-radius:3px;-webkit-box-decoration-break:clone;box-decoration-break:clone;background-color:color-mix(in srgb,var(--nickname-background,#000) calc(var(--box,.82) * 100%),transparent);-webkit-text-stroke:0 transparent;text-shadow:none;filter:none}.message{white-space:pre-wrap}',
+      '.badge{font-size:.82em;color:color-mix(in srgb,var(--tint) calc(var(--text-alpha,1) * 100%),transparent);margin-inline-end:6px}.panel[data-label=above] .badge{display:block;margin-inline-end:0}.panel[data-label=hidden] .badge{display:none}.who{font-weight:750;margin-inline-end:5px;border-radius:3px;-webkit-box-decoration-break:clone;box-decoration-break:clone;-webkit-text-stroke:0 transparent;text-shadow:none;filter:none}.message{white-space:pre-wrap}',
       '.message{color:var(--msg-color,#edf2f4);-webkit-text-stroke:var(--ink-stroke,2px) var(--ink-outline,#05080a);paint-order:stroke fill;text-shadow:0 0 2px var(--ink-shadow,#000c)}.badge,.name{-webkit-text-stroke:0 transparent;text-shadow:none}',
       '.emote{height:1.45em;width:auto;vertical-align:-0.32em;margin:0 1px;object-fit:contain;-webkit-text-stroke:0;filter:drop-shadow(0 1px 1px rgba(0,0,0,.6));opacity:var(--text-alpha,1)}',
       '.panel.glow .row.recent{position:relative}.panel.glow .row.recent::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;border:2px solid color-mix(in srgb,var(--tint) calc(var(--glow-alpha,1) * 100%),transparent);box-shadow:inset 0 0 5px color-mix(in srgb,var(--tint) calc(var(--glow-alpha,1) * 78%),transparent),0 0 5px color-mix(in srgb,var(--tint) calc(var(--glow-alpha,1) * 70%),transparent);opacity:0;animation:dock-chat-arrival 2s ease-out both}@keyframes dock-chat-arrival{0%{opacity:.18}12%,36%{opacity:.95}100%{opacity:0}}@media(prefers-reduced-motion:reduce){.panel.glow .row.recent::after{display:none;animation:none}}',
@@ -56,7 +56,12 @@ button.offline .name{color:#a8adb5}button.offline .dot{background:transparent;bo
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:2px}.grid .pane:only-child,.grid .pane:nth-child(3):last-child{grid-column:1/-1}
 @media(max-width:335px){.grid{grid-template-columns:1fr}.bar{gap:3px;padding:0 4px}.bar>button{padding:4px 6px}.bar small{font-size:10px}.filters button{font-size:11px}}
 .feed{scrollbar-color:#45484e transparent}
-.panel:not(.readonly) .row:not(.custom) .who.plain{background:none;color:var(--tint)!important;padding:0}
+.panel .who{padding:0;background:none;opacity:var(--text-alpha,1)}
+.panel .who.chip{padding:0 .22em;background-color:var(--nickname-background,#000)}
+.panel .who.gradient{background-clip:text;-webkit-background-clip:text}
+.profile-badges:empty,.panel[data-show-badges=false] .profile-badges{display:none}
+.profile-badges img{width:1.28em;height:1.28em;object-fit:contain;vertical-align:-.26em;margin-inline-end:2px;opacity:var(--text-alpha,1)}
+.profile-badges img:last-child{margin-inline-end:4px}
 .panel:not(.readonly) .row:not(.custom) .message{-webkit-text-stroke:0;text-shadow:none}
 .single .badge{display:none}.panel:not(.readonly) .badge{display:inline-block;border-radius:5px;padding:1px 5px;background:color-mix(in srgb,var(--tint) 13%,#15181b);font-weight:700}
 .panel:not(.readonly)[data-label=above] .badge{display:block;width:fit-content}.panel:not(.readonly)[data-label=hidden] .badge,.panel:not(.readonly) .single .badge{display:none}
@@ -99,9 +104,36 @@ button.offline .name{color:#a8adb5}button.offline .dot{background:transparent;bo
     new MutationObserver(applyPanelBackground).observe(document.documentElement,{attributes:true,attributeFilter:['data-overlay-mode']});
     const mode = () => document.documentElement.dataset.overlayMode || '2';
     const readOnly = () => mode() !== '2';
-    let layout='A', pendingLayout='', filter='', paused=false, structure='', paneMode='', appearance='', panes=[], channelPage=0;
+    let layout='A', filter='', paused=false, structure='', paneMode='', appearance='', panes=[], channelPage=0;
     const channelPageSize=5, channelButtons=new Map();
-    let saveTimer;
+    const pending=new Map(), saved={layout:'A',badges:'on'};
+    let saveTimer,showBadges=true;
+    const activeKey=()=>pending.keys().next().value;
+    const saveMessage=key=>'collab-public:'+key+':'+pending.get(key);
+    function saveSetting(key,value){
+      if(pending.get(key)===value)return;
+      if(key===activeKey())stopSaveTimer();
+      pending.set(key,value);
+      note.textContent='저장 중…';
+      if(key===activeKey())tick();
+    }
+    function stopSaveTimer(){
+      clearTimeout(saveTimer);saveTimer=null;
+    }
+    function applySavedSettings(){
+      if(!pending.has('badges'))applyBadges(saved.badges==='on');
+      if(!pending.has('layout')&&layout!==saved.layout){layout=saved.layout;filter='';channelPage=0}
+    }
+    // Go ignores requests while another fetch is running. Time only accepted saves.
+    window.__dockCollabSaving=message=>{
+      const key=activeKey();
+      if(!key||saveTimer||message!==saveMessage(key))return;
+      saveTimer=setTimeout(()=>{
+        stopSaveTimer();pending.delete(key);
+        applySavedSettings();render(true);
+        note.textContent='저장 실패 · 다시 선택해 주세요.';menu(options);tick();
+      },9000);
+    };
     options.append(make('strong','','표시 설정'));
     const note=make('small');
     function menu(open){
@@ -124,18 +156,21 @@ button.offline .name{color:#a8adb5}button.offline .dot{background:transparent;bo
       button.onclick=()=>{
         menu(null);settings.focus();filter='';channelPage=0;
         if(layout!==key||note.textContent){
-          layout=pendingLayout=key;note.textContent='저장 중…';
-          clearTimeout(saveTimer);
-          saveTimer=setTimeout(()=>{
-            pendingLayout='';note.textContent='저장 실패 · 다시 선택해 주세요.';menu(options);tick();
-          },9000);
-          tick();
+          layout=key;saveSetting('layout',key);
         }
         render(true);
       };
       options.append(button);return button;
     });
-    options.append(note);
+    const badgeToggle=make('button','','시청자 배지 표시');
+    function applyBadges(on){
+      showBadges=on;panel.dataset.showBadges=String(on);badgeToggle.setAttribute('aria-pressed',String(on));
+    }
+    badgeToggle.onclick=()=>{
+      applyBadges(!showBadges);
+      saveSetting('badges',showBadges?'on':'off');
+    };
+    options.append(badgeToggle,note);
     function selectChannel(id){
       filter=id;
       // Clearing the view does not cancel previously clicked channels.
@@ -438,11 +473,20 @@ button.offline .name{color:#a8adb5}button.offline .dot{background:transparent;bo
     }
     function setNickname(m,color){
       const ink=opaqueInk(color)||defaultNicknameInk;
-      if(m.ink!==ink){
-        m.ink=ink;m.who.style.color=`color-mix(in srgb,${ink} calc(var(--text-alpha,1) * 100%),transparent)`;
-        m.who.classList.toggle('plain',ink===defaultNicknameInk);
-        m.who.style.setProperty('--nickname-background',m.background);
+      const gradient=/^#[a-f0-9]{6}$/i.test(m.end||'');
+      m.who.classList.toggle('gradient',gradient);
+      m.who.classList.toggle('chip',m.background!=='transparent'&&!gradient);
+      m.who.style.backgroundImage=gradient?`linear-gradient(to right,${ink},${m.end})`:'';
+      m.who.style.color=gradient?'transparent':ink;
+    }
+    function renderBadges(el,badges){
+      const icons=[];
+      for(const b of badges||[]){
+        if(typeof b?.url!=='string'||!b.url.startsWith('https://'))continue;
+        const img=make('img');img.alt=b.label||'';img.title=img.alt;img.decoding='async';img.referrerPolicy='no-referrer';
+        img.addEventListener('error',()=>img.remove(),{once:true});img.src=b.url;icons.push(img);
       }
+      el.replaceChildren(...icons);
     }
     // Capture arrivals when first presented; never restart an old row's animation.
     // A/B/C share one budget. A burst advances the bottom four instead of keeping the first four.
@@ -484,7 +528,7 @@ button.offline .name{color:#a8adb5}button.offline .dot{background:transparent;bo
       if(!m?.out)return;
       if(activeGlow.has(m)||pendingGlow.has(m))stopGlow(m);rowOwner.delete(m.out);
       if(board.hidden||document.hidden)retiredRows.add(m.out);else m.out.remove();
-      m.out=m.badge=m.who=m.msg=null;m.ink=undefined;
+      m.out=m.badge=m.icons=m.who=m.msg=null;
     }
     const emoteToken=/\{:([A-Za-z0-9_-]{1,64}):\}/g;
     function sameEmojis(a,b){
@@ -519,10 +563,10 @@ button.offline .name{color:#a8adb5}button.offline .dot{background:transparent;bo
     function materialize(m){
       if(!m.out){
         m.out=make('div','row');m.badge=make('span','badge');m.who=make('span','who');m.msg=make('span','message');
-        m.out.append(m.badge,m.who,m.msg);rowOwner.set(m.out,m);m.restyle=true;m.dirty=true;
+        m.icons=make('span','profile-badges');m.out.append(m.badge,m.icons,m.who,m.msg);rowOwner.set(m.out,m);m.restyle=true;m.dirty=true;
       }
       if(m.restyle){styleRow(m);m.restyle=false;}
-      if(m.dirty){m.who.textContent=m.nick;renderMessage(m.msg,m.text,m.emojis);setNickname(m,m.color);m.dirty=false}
+      if(m.dirty){renderBadges(m.icons,m.badges);m.who.textContent=m.nick;renderMessage(m.msg,m.text,m.emojis);setNickname(m,m.color);m.dirty=false}
     }
     function drawPane(p,atBottom=!p.endId&&(readOnly()||atLatest(p.feed))){
       if(document.hidden||board.hidden){dirtyPanes.add(p);return}
@@ -593,10 +637,12 @@ button.offline .name{color:#a8adb5}button.offline .dot{background:transparent;bo
         if(!m){m={id:row.id,room,shown:false};messages.set(row.id,m);}
         if(row.shown)m.shown=true;
         m.orderAt=Number(row.orderAt)||0;m.fresh=!m.shown&&row.fresh===true;
-        if(m.background!==row.bg){m.background=row.bg;m.restyle=true;}
+        if(m.background!==row.bg){m.background=row.bg;m.restyle=true;m.dirty=true;}
         const nextEmojis=row.emojis&&typeof row.emojis==='object'?row.emojis:null;
-        if(m.nick!==row.nick||m.text!==row.text||m.color!==row.color||!sameEmojis(m.emojis,nextEmojis)){
-          m.nick=row.nick;m.text=row.text;m.color=row.color;m.emojis=nextEmojis;m.dirty=true;
+        const badges=Array.isArray(row.badges)?row.badges:null;
+        const sameBadges=m.badges===badges||(m.badges&&badges&&m.badges.length===badges.length&&badges.every((b,i)=>b.url===m.badges[i].url&&b.label===m.badges[i].label));
+        if(m.nick!==row.nick||m.text!==row.text||m.color!==row.color||m.end!==row.gradientEnd||!sameBadges||!sameEmojis(m.emojis,nextEmojis)){
+          m.nick=row.nick;m.text=row.text;m.color=row.color;m.end=row.gradientEnd;m.badges=badges;m.emojis=nextEmojis;m.dirty=true;
         }
         if(room.pane&&(m.restyle||m.dirty))repaint.add(room.pane);
       }
@@ -651,9 +697,15 @@ button.offline .name{color:#a8adb5}button.offline .dot{background:transparent;bo
       if(typeof data.page!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(data.page))return;
       const newPage=page!==data.page;
       page=data.page;configured=true;
-      const saved=['A','B','C'].includes(data.layout)?data.layout:'A';
-      if(saved===pendingLayout){pendingLayout='';clearTimeout(saveTimer);note.textContent=''}
-      if(!pendingLayout&&layout!==saved){layout=saved;filter='';channelPage=0}
+      saved.layout=['A','B','C'].includes(data.layout)?data.layout:'A';
+      saved.badges=data.showBadges===false?'off':'on';
+      const key=activeKey();
+      if(saveTimer&&pending.get(key)===saved[key]){
+        stopSaveTimer();pending.delete(key);
+        if(pending.size)tick();
+        else if(note.textContent==='저장 중…')note.textContent='';
+      }
+      applySavedSettings();
       if(newPage){newestRendered=0;viewKey='';viewRev=viewSeq=0;}
       const wanted=new Set(), next=(data.enabled && Array.isArray(data.channels)?data.channels:[]).slice(0,maxRooms);
       const nextOwn=next.find(c=>c?.mine && /^[a-f0-9]{32}$/.test(c.id))?.id||'';
@@ -715,7 +767,11 @@ button.offline .name{color:#a8adb5}button.offline .dot{background:transparent;bo
     };
     window.__dockPublicCollab=sync;
     // A missing reply is not a verified settings/account change.
-    const tick=()=>{if(!document.hidden)bridge.postMessage(pendingLayout?'collab-public:layout:'+pendingLayout:'collab-public:sync');};
+    function tick(){
+      if(document.hidden)return;
+      const key=activeKey();
+      bridge.postMessage(key?saveMessage(key):'collab-public:sync');
+    }
     setInterval(tick,2600);document.addEventListener('visibilitychange',()=>{
       if(document.hidden){requestView();stopDisplay();return;}
       tick();render(true);

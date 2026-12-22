@@ -20,7 +20,6 @@ type collabView struct {
 	panes                     []collabViewPane
 	nodes                     map[uint64]*collabRank
 	limit                     int
-	palette                   collabChatPalette
 }
 
 type collabViewRequest struct {
@@ -60,16 +59,18 @@ type collabViewPanePacket struct {
 // to the current document/view revision; no redundant 32-character channel ID,
 // source clock or history flag crosses the bridge on each painted row.
 type collabViewRow struct {
-	ID         uint64 `json:"id"`
-	Room       int    `json:"room"`
-	Nick       string            `json:"nick"`
-	Text       string            `json:"text"`
-	Color      string            `json:"color,omitempty"`
-	Emojis     map[string]string `json:"emojis,omitempty"`
-	OrderAt    int64             `json:"orderAt"`
-	Background string `json:"bg"`
-	Shown      bool   `json:"shown,omitempty"`
-	Fresh      bool   `json:"fresh,omitempty"`
+	ID          uint64               `json:"id"`
+	Room        int                  `json:"room"`
+	Nick        string               `json:"nick"`
+	Text        string               `json:"text"`
+	Color       string               `json:"color,omitempty"`
+	GradientEnd string               `json:"gradientEnd,omitempty"`
+	Badges      []collabProfileBadge `json:"badges,omitempty"`
+	Emojis      map[string]string    `json:"emojis,omitempty"`
+	OrderAt     int64                `json:"orderAt"`
+	Background  string               `json:"bg"`
+	Shown       bool                 `json:"shown,omitempty"`
+	Fresh       bool                 `json:"fresh,omitempty"`
 }
 type collabViewPane struct {
 	retiredEnd             collabViewKey // covers a last-row removal racing a user scroll request
@@ -628,8 +629,9 @@ func (v *collabView) paint(b *publicCollabBuffer, i int, reset bool, changed map
 			continue
 		}
 		shown := !e.shownAt.IsZero()
-		pkt.Rows = append(pkt.Rows, collabViewRow{ID: e.ID, Room: room.rank, Nick: e.Nick, Text: e.Text, Color: e.Color, Emojis: e.Emojis, OrderAt: e.OrderAt,
-			Background: v.palette.background(e.Color, room.tint), Shown: shown, Fresh: !shown && !e.History})
+		ink, end, bg := collabNicknamePaint(e.Color, e.GradientEnd, e.Highlight)
+		pkt.Rows = append(pkt.Rows, collabViewRow{ID: e.ID, Room: room.rank, Nick: e.Nick, Text: e.Text, Color: ink, GradientEnd: end, Badges: e.Badges, Emojis: e.Emojis, OrderAt: e.OrderAt,
+			Background: bg, Shown: shown, Fresh: !shown && !e.History})
 	}
 	p.ids, p.older, p.newer, p.anchored, p.firstUnread = ids, older, newer, anchored, 0
 }

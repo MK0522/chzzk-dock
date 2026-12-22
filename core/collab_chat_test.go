@@ -255,6 +255,126 @@ func TestCollabViewerNotifyEvalBoundNeverDropsLargeUpdate(t *testing.T) {
 	}
 }
 
+func TestCollabBadgeLimits(t *testing.T) {
+	const addr = "https://ssl.pstatic.net/role.png"
+	input := []collabProfileBadge{{URL: "https://example.org/bad.png"}, {URL: addr, Label: strings.Repeat("a", 241)}}
+	for i := 0; i < 8; i++ {
+		input = append(input, collabProfileBadge{URL: addr, Label: fmt.Sprint(i)})
+	}
+	got := cleanCollabBadges(input)
+	if len(got) != 7 || got[0].URL != addr || got[0].Label != "" || got[6].Label != "5" {
+		t.Fatalf("unexpected sanitized badges: %+v", got)
+	}
+	if !slices.Equal(cleanCollabBadges(got), got) {
+		t.Fatal("revalidating admitted badges changed them")
+	}
+}
+
+func TestCollabViewerIdentityPresentation(t *testing.T) {
+	const root = "https://ssl.pstatic.net/static/nng/glive/icon/"
+	const profile = `{"nickname":"tester","badge":{"imageUrl":"ROOTrole.png"},"streamingProperty":{"nicknameColor":{"colorCode":"SG001"},"realTimeDonationRanking":{"badge":{"imageUrl":"ROOTgold.png"}},"subscription":{"badge":{"imageUrl":"ROOTsub.png"}}},"viewerBadges":[{"activatedV2":true,"order":1,"badge":{"scope":"GLOBAL","imageUrl":"ROOTglobal.png"}},{"activatedV2":true,"order":2,"badge":{"scope":"CHANNEL","imageUrl":"ROOTchannel2.png"}},{"activatedV2":false,"order":0,"badge":{"scope":"CHANNEL","imageUrl":"ROOThidden.png"}},{"activatedV2":true,"order":1,"badge":{"scope":"CHANNEL","imageUrl":"ROOTchannel1.png"}},{"activatedV2":true,"order":0,"badge":{"scope":"CHANNEL","imageUrl":"https://example.org/no.png"}}]}`
+	ch := strings.Repeat("a", 32)
+	for _, history := range []bool{false, true} {
+		msg := map[string]any{"msg": "hello", "msgTypeCode": 1, "msgStatusType": "NORMAL", "profile": json.RawMessage(strings.ReplaceAll(profile, "ROOT", root))}
+		var body any = []any{msg}
+		if history {
+			msg = map[string]any{"content": "hello", "messageTypeCode": 1, "messageStatusType": "NORMAL", "profile": strings.ReplaceAll(profile, "ROOT", root)}
+			body = map[string]any{"messageList": []any{msg}}
+		}
+		raw, _ := json.Marshal(body)
+		rows, err := decodePublicViewerRows(ch, "room_1", raw, history)
+		if err != nil || len(rows) != 1 {
+			t.Fatalf("history=%v rows=%+v err=%v", history, rows, err)
+		}
+		var b publicCollabBuffer
+		cfg, _ := json.Marshal(map[string]any{"enabled": true, "channels": []map[string]any{{"id": ch, "mine": true}}})
+		now := time.Now()
+		b.configure(now, "qa", cfg)
+		b.acceptViewer(now, rows)
+		req, _ := json.Marshal(collabViewRequest{Page: b.pageToken, Rev: 1, Layout: "A"})
+		pkt := b.view.request(&b, string(req))
+		if pkt == nil || len(pkt.Rows) != 1 {
+			t.Fatal("row disappeared")
+		}
+		r := pkt.Rows[0]
+		var got []string
+		for _, badge := range r.Badges {
+			got = append(got, strings.TrimPrefix(badge.URL, root))
+		}
+		if !slices.Equal(got, []string{"role.png", "gold.png", "sub.png", "channel1.png", "channel2.png", "global.png"}) || r.Color != "rgb(243,230,89)" || r.GradientEnd != "#FE7A86" {
+			t.Fatalf("wrong badges/paint %+v", r)
+		}
+	}
+	for _, code := range []string{"000000", "SS001", "101020"} {
+		var p viewerDisplayProfile
+		p.StreamingProperty.NicknameColor.ColorCode = code
+		start, end, bg := collabNicknamePaint(p.nicknamePaint("room_1"))
+		if start != "rgb(255,255,255)" || end != "" || bg != "#000000" {
+			t.Fatal(code, start, end, bg)
+		}
+	}
+	var p viewerDisplayProfile
+	p.StreamingProperty.NicknameColor.ColorCode = "CD001"
+	if a, b, c := collabNicknamePaint(p.nicknamePaint("room_1")); a != "rgb(238,160,93)" || b != "" || c != "transparent" {
+		t.Fatal(a, b, c)
+	}
+	var old viewerDisplayProfile
+	if err := json.Unmarshal([]byte(`{"activityBadges":[{"activated":false,"imageUrl":"https://ssl.pstatic.net/off.png"},{"activated":true,"imageUrl":"https://ssl.pstatic.net/on.png"}]}`), &old); err != nil {
+		t.Fatal(err)
+	}
+	if b := old.displayBadges(); len(b) != 1 || !strings.HasSuffix(b[0].URL, "/on.png") {
+		t.Fatal(b)
+	}
+	for _, tc := range []struct {
+		raw string
+		on  bool
+	}{{"{}", true}, {`{"showBadges":false}`, false}, {`{"showBadges":true}`, true}} {
+		s, ok := DecodeCollabSettings(strings.NewReader(tc.raw))
+		if !ok || s.ShowBadges != tc.on {
+			t.Fatal(tc)
+		}
+		if MakePublicCollabView(s, CollabRoster{}).ShowBadges != tc.on {
+			t.Fatal("view lost setting")
+		}
+		path := t.TempDir() + "/settings.json"
+		if err := SaveCollabSettings(path, s); err != nil {
+			t.Fatal(err)
+		}
+		if LoadCollabSettings(path).ShowBadges != tc.on {
+			t.Fatal("badge setting lost after reload")
+		}
+	}
+}
+
+// The live service sends CC000, not an RGB color, for a default pick.
+// Use anonymized profile IDs; the outputs below are from the original dark renderer.
+func TestPublicViewerDefaultNicknameByChatRoom(t *testing.T) {
+	const room = "N2wTlQ"
+	const prefix = "aaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	profile := func(suffix, code string) string {
+		return fmt.Sprintf(`{"nickname":"fixture","userIdHash":%q,"userRoleCode":"common_user","streamingProperty":{"nicknameColor":{"colorCode":%q}}}`, prefix+suffix, code)
+	}
+	for _, tc := range []struct{ room, suffix, code, want string }{
+		{room, "000b", "CC000", "rgb(171,211,115)"}, {room, "003f", "CC000", "rgb(230,109,95)"},
+		{room, "000d", "CC000", "rgb(238,160,93)"}, {room, "009f", "CC000", "rgb(214,108,180)"},
+		{room, "000d", "", "rgb(238,160,93)"}, {room, "000d", "unknown", "rgb(238,160,93)"},
+		{"N2wTlR", "000d", "CC000", "rgb(234,163,95)"}, {room, "000d", "CC009", "rgb(169,131,231)"},
+	} {
+		for _, history := range []bool{false, true} {
+			msg := map[string]any{"msg": "fixture", "msgTypeCode": 1, "msgStatusType": "NORMAL", "profile": profile(tc.suffix, tc.code)}
+			var payload any = []any{msg}
+			if history {
+				payload = map[string]any{"messageList": []any{map[string]any{"content": "fixture", "messageTypeCode": 1, "messageStatusType": "NORMAL", "profile": profile(tc.suffix, tc.code)}}}
+			}
+			raw, _ := json.Marshal(payload)
+			rows, err := decodePublicViewerRows(strings.Repeat("f", 32), tc.room, raw, history)
+			if err != nil || len(rows) != 1 || rows[0].Color != tc.want {
+				t.Fatalf("history=%t room=%s code=%s got=%+v err=%v", history, tc.room, tc.code, rows, err)
+			}
+		}
+	}
+}
+
 func TestCollabEmojisPropagateToView(t *testing.T) {
 	var b publicCollabBuffer
 	ch := strings.Repeat("a", 32)

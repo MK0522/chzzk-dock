@@ -13,10 +13,12 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf16"
 
 	"github.com/gorilla/websocket"
 )
@@ -453,7 +455,7 @@ func (v publicViewerChat) streamWithUpdates(ctx context.Context, channel string,
 					timing.begin("history_decode")
 				}
 			}
-			rows, err := decodePublicViewerRows(channel, frame.Body, old)
+			rows, err := decodePublicViewerRows(channel, room, frame.Body, old)
 			if err != nil {
 				return errViewerChatUnavailable
 			}
@@ -569,7 +571,139 @@ func readViewerAuthor(uid, profileHash json.RawMessage, sentAt int64) string {
 	return b
 }
 
-func decodePublicViewerRows(channel string, raw json.RawMessage, history bool) ([]publicCollabRow, error) {
+// The public chat shows role, donation ranking, subscription, then selected
+// activities (channel before global, in the viewer's selected order).
+type collabProfileBadge struct {
+	URL   string `json:"url"`
+	Label string `json:"label,omitempty"`
+}
+type viewerBadgeImage struct {
+	ImageURL, Title, Scope string
+	Activated              bool
+}
+type viewerDisplayProfile struct {
+	Nickname          string
+	UserIDHash        json.RawMessage
+	UserRoleCode      string
+	Title             struct{ Name, Color string }
+	Badge             *viewerBadgeImage
+	StreamingProperty struct {
+		NicknameColor           struct{ ColorCode string }
+		RealTimeDonationRanking struct{ Badge *viewerBadgeImage }
+		Subscription            struct {
+			Badge    *viewerBadgeImage
+			TierName string
+		}
+	}
+	ViewerBadges []struct {
+		Badge       viewerBadgeImage
+		ActivatedV2 *bool
+		Order       int
+	}
+	ActivityBadges []viewerBadgeImage
+}
+
+const maxCollabBadges = 7
+
+func appendCollabBadge(out []collabProfileBadge, addr, label string) []collabProfileBadge {
+	if len(out) >= maxCollabBadges {
+		return out
+	}
+	addr = safeCollabEmojiURL(addr)
+	if addr == "" {
+		return out
+	}
+	if len(label) > 240 {
+		label = ""
+	}
+	return append(out, collabProfileBadge{URL: addr, Label: label})
+}
+
+func cleanCollabBadges(input []collabProfileBadge) []collabProfileBadge {
+	var out []collabProfileBadge
+	for _, b := range input {
+		out = appendCollabBadge(out, b.URL, b.Label)
+		if len(out) == maxCollabBadges {
+			break
+		}
+	}
+	return out
+}
+
+func (p *viewerDisplayProfile) displayBadges() []collabProfileBadge {
+	var out []collabProfileBadge
+	add := func(b *viewerBadgeImage, fallback string) {
+		if b == nil {
+			return
+		}
+		label := b.Title
+		if label == "" {
+			label = fallback
+		}
+		out = appendCollabBadge(out, b.ImageURL, label)
+	}
+	add(p.Badge, p.Title.Name)
+	add(p.StreamingProperty.RealTimeDonationRanking.Badge, "후원 순위")
+	add(p.StreamingProperty.Subscription.Badge, p.StreamingProperty.Subscription.TierName)
+	if entries := p.ViewerBadges; entries != nil {
+		filter := len(entries) > 0 && entries[0].ActivatedV2 != nil
+		sort.SliceStable(entries, func(i, j int) bool {
+			a, b := entries[i], entries[j]
+			if (a.Badge.Scope == "CHANNEL") != (b.Badge.Scope == "CHANNEL") {
+				return a.Badge.Scope == "CHANNEL"
+			}
+			return a.Order < b.Order
+		})
+		for _, e := range entries {
+			if !filter || (e.ActivatedV2 != nil && *e.ActivatedV2) {
+				add(&e.Badge, "활동 배지")
+			}
+		}
+	} else {
+		for _, b := range p.ActivityBadges {
+			if b.Activated {
+				add(&b, "활동 배지")
+			}
+		}
+	}
+	return out
+}
+
+func (p *viewerDisplayProfile) nicknamePaint(room string) (string, string, string) {
+	code := p.StreamingProperty.NicknameColor.ColorCode
+	spec := collabViewerColors[code]
+	// The native site ignores base CD picks for staff roles in its cached
+	// chat color; effect/premium picks still have their own presentation.
+	if strings.HasPrefix(code, "CD") {
+		switch strings.ToUpper(p.UserRoleCode) {
+		case "STREAMER", "MANAGER", "STREAMING_CHANNEL_MANAGER", "STREAMING_CHAT_MANAGER":
+			spec = collabViewerPaint{}
+		}
+	}
+	if collabChatColor.MatchString(p.Title.Color) {
+		spec = collabViewerPaint{start: p.Title.Color}
+	}
+	if spec.start == "" {
+		spec.start = code
+	} // Older/direct 6-digit RGB profiles.
+	hex := strings.TrimPrefix(spec.start, "#")
+	c, err := strconv.ParseUint(hex, 16, 24)
+	if len(hex) != 6 || err != nil {
+		// CC000, an unset color and an unrecognized code all use the
+		// public chat's 40-color palette, keyed by profile and CHAT room ID.
+		var author string
+		_ = json.Unmarshal(p.UserIDHash, &author)
+		sum := 0
+		for _, unit := range utf16.Encode([]rune(author + room)) {
+			sum += int(unit)
+		}
+		spec = collabViewerColors[fmt.Sprintf("CD%03d", sum%40+1)]
+		c, _ = strconv.ParseUint(spec.start[1:], 16, 24)
+	}
+	return fmt.Sprintf("rgb(%d,%d,%d)", c>>16, (c>>8)&255, c&255), spec.end, spec.highlight
+}
+
+func decodePublicViewerRows(channel, room string, raw json.RawMessage, history bool) ([]publicCollabRow, error) {
 	var messages []struct {
 		Msg               string
 		Content           string
@@ -624,11 +758,7 @@ func decodePublicViewerRows(channel string, raw json.RawMessage, history bool) (
 		if msgTypeCode != 1 || msgStatusType != "NORMAL" || strings.TrimSpace(msg) == "" {
 			continue
 		}
-		var profile struct {
-			Nickname          string
-			UserIDHash        json.RawMessage
-			StreamingProperty struct{ NicknameColor struct{ ColorCode string } }
-		}
+		var profile viewerDisplayProfile
 		p := bytes.TrimSpace(m.Profile)
 		if len(p) > 0 && p[0] == '"' {
 			var embedded string
@@ -662,12 +792,8 @@ func decodePublicViewerRows(channel string, raw json.RawMessage, history bool) (
 		row := publicCollabRow{Channel: channel, Nick: profile.Nickname, Text: msg, SentAt: msgTime, History: history,
 			Emojis:       sanitizeCollabEmojis(msg, rawEmojis),
 			viewerAuthor: readViewerAuthor(uid, profile.UserIDHash, msgTime)}
-		hex := strings.TrimPrefix(profile.StreamingProperty.NicknameColor.ColorCode, "#")
-		if len(hex) == 6 {
-			if c, err := strconv.ParseUint(hex, 16, 24); err == nil {
-				row.Color = fmt.Sprintf("rgb(%d,%d,%d)", c>>16, (c>>8)&255, c&255)
-			}
-		}
+		row.Badges = profile.displayBadges()
+		row.Color, row.GradientEnd, row.Highlight = profile.nicknamePaint(room)
 		out = append(out, row)
 	}
 	return out, nil

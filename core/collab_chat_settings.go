@@ -34,6 +34,7 @@ type CollabSettings struct {
 	Layout             string            `json:"layout"`
 	LabelPlacement     string            `json:"labelPlacement"`
 	Lifetime           int               `json:"lifetime"`
+	ShowBadges         bool              `json:"showBadges"`
 	Glow               bool              `json:"glow"`
 }
 
@@ -44,7 +45,7 @@ var collabChatColor = regexp.MustCompile(`^#[a-fA-F0-9]{6}$`)
 
 func DefaultCollabSettings() CollabSettings {
 	w := 2.0
-	return CollabSettings{Layout: "A", Auto: true, Manual: []CollabChannel{}, Box: 18, Whole: 100, Scale: 100, TextColor: "#edf2f4", TextOutlineColor: "#05080a", TextOutlineWidth: &w, Colors: map[string]string{}, LabelPlacement: "inline", Lifetime: 0}
+	return CollabSettings{ShowBadges: true, Layout: "A", Auto: true, Manual: []CollabChannel{}, Box: 18, Whole: 100, Scale: 100, TextColor: "#edf2f4", TextOutlineColor: "#05080a", TextOutlineWidth: &w, Colors: map[string]string{}, LabelPlacement: "inline", Lifetime: 0}
 }
 
 func LoadCollabSettings(path string) CollabSettings {

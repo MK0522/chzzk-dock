@@ -42,6 +42,7 @@
   const collabLayouts = manager.querySelectorAll('#collab-display [data-layout]');
   const collabPlacement = manager.querySelector('#collab-label-placement');
   const collabLifetime = manager.querySelector('#collab-lifetime');
+  const collabBadges = manager.querySelector('#collab-show-badges');
   const collabGlow = manager.querySelector('#collab-glow');
   let collabRoster = null;
 
@@ -319,8 +320,8 @@
   editor.elements.excludeFromCapture.addEventListener('change', updateCollabDirty);
 
   const collabSamples = [
-    { nick:'하늘', color:'#ffcb80', bg:'#0b3d83', message:'준비 완료!' },
-    { nick:'달빛', color:'#9de4ff', bg:'#832c0b', message:'같이 가요!' },
+    { nick:'하늘', color:'#ffcb80', bg:'transparent', message:'준비 완료!' },
+    { nick:'달빛', color:'#ffffff', bg:'#000000', message:'같이 가요!' },
   ];
 
   function renderCollabSample(next) {
@@ -364,6 +365,11 @@
         if (next.labelPlacement === 'above') name.style.display = 'block';
         line.append(name);
       }
+      if(next.showBadges!==false && !index){
+        const icon=document.createElement('img');icon.src='https://ssl.pstatic.net/static/nng/glive/icon/streamer.png';
+        icon.alt='스트리머';icon.referrerPolicy='no-referrer';icon.className='sample-badge';
+        line.append(icon);
+      }
       const who = document.createElement('span');
       who.className = 'sample-who';
       who.textContent = nick;
@@ -404,7 +410,7 @@
     }[layout];
     collabAuto.checked = !!collabSettings?.auto;
     collabAuto.disabled = !collabSettings || busy;
-    for (const input of [collabPlacement, collabLifetime, collabGlow, collabTextColor, collabTextOutlineColor]) {
+    for (const input of [collabPlacement, collabLifetime, collabBadges, collabGlow, collabTextColor, collabTextOutlineColor]) {
       if (input) input.disabled = !collabSettings || busy;
     }
     if (collabTextColor && collabSettings && document.activeElement !== collabTextColor) {
@@ -423,6 +429,7 @@
       collabLifetime.add(option);
     }
     collabLifetime.value = lifetime;
+    collabBadges.checked = collabSettings?.showBadges !== false;
     collabGlow.checked = collabSettings?.glow === true;
     for (const key of ['scale', 'textOutlineWidth', 'box', 'whole', 'textOpacity', 'textOutlineOpacity', 'textShadowOpacity', 'outlineOpacity', 'glowOpacity']) {
       const input = collabRange(key);
@@ -540,6 +547,7 @@
   for (const [input, field, read] of [
     [collabPlacement, 'labelPlacement', input => input.value],
     [collabLifetime, 'lifetime', input => Number(input.value)],
+    [collabBadges, 'showBadges', input => input.checked],
     [collabGlow, 'glow', input => input.checked],
     [collabTextColor, 'textColor', input => input.value.toLowerCase()],
     [collabTextOutlineColor, 'textOutlineColor', input => input.value.toLowerCase()],

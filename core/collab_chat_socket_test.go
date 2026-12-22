@@ -575,7 +575,7 @@ func TestViewerChatAuthorEvidenceStaysPrivate(t *testing.T) {
 		row(quoted(opaque), profile(quoted(opaque)), "0"),
 		row("[]", profile("[]"), "123"),
 	}, ",") + `]`
-	rows, err := decodePublicViewerRows("channel", json.RawMessage(arr), false)
+	rows, err := decodePublicViewerRows("channel", "room_1", json.RawMessage(arr), false)
 	if err != nil || len(rows) != 5 {
 		t.Fatalf("rows=%d err=%v", len(rows), err)
 	}
@@ -702,7 +702,7 @@ func TestDecodePublicViewerRowsEmojis(t *testing.T) {
 			"extras": "{\"emojis\":\"\"}"
 		}
 	]`)
-	liveRows, err := decodePublicViewerRows(viewerTestChannel, liveRaw, false)
+	liveRows, err := decodePublicViewerRows(viewerTestChannel, "room_1", liveRaw, false)
 	if err != nil || len(liveRows) != 2 {
 		t.Fatalf("live decode failed: len=%d err=%v", len(liveRows), err)
 	}
@@ -723,7 +723,7 @@ func TestDecodePublicViewerRowsEmojis(t *testing.T) {
 			"extras": {"emojis": {"hist_ok": "https://nng-phinf.pstatic.net/emoji/hist_ok.gif"}}
 		}
 	]}`)
-	histRows, err := decodePublicViewerRows(viewerTestChannel, histRaw, true)
+	histRows, err := decodePublicViewerRows(viewerTestChannel, "room_1", histRaw, true)
 	if err != nil || len(histRows) != 1 {
 		t.Fatalf("history decode failed: len=%d err=%v", len(histRows), err)
 	}

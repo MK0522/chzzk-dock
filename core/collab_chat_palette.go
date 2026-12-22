@@ -7,233 +7,115 @@ import (
 	"strings"
 )
 
-// A palette belongs to one view, under its view lock. Empty views allocate no cache.
-type collabChatPalette struct {
-	values map[collabPaletteKey]string
-	keys   []collabPaletteKey
-	next   int
+// Dark-theme values from the public CHZZK chat's CD palette and its
+// /service/v2/nickname/color/codes catalogue. No network hop per message.
+type collabViewerPaint struct{ start, end, highlight string }
+
+var collabViewerColors = map[string]collabViewerPaint{
+	"CD001": {"#EEA05D", "", ""},
+	"CD002": {"#EAA35F", "", ""},
+	"CD003": {"#E98158", "", ""},
+	"CD004": {"#E97F58", "", ""},
+	"CD005": {"#E76D53", "", ""},
+	"CD006": {"#E66D5F", "", ""},
+	"CD007": {"#E16490", "", ""},
+	"CD008": {"#E481AE", "", ""},
+	"CD009": {"#E481AE", "", ""},
+	"CD010": {"#D25FAC", "", ""},
+	"CD011": {"#D263AE", "", ""},
+	"CD012": {"#D66CB4", "", ""},
+	"CD013": {"#D071B6", "", ""},
+	"CD014": {"#AF71B5", "", ""},
+	"CD015": {"#A96BB2", "", ""},
+	"CD016": {"#905FAA", "", ""},
+	"CD017": {"#B38BC2", "", ""},
+	"CD018": {"#9D78B8", "", ""},
+	"CD019": {"#8D7AB8", "", ""},
+	"CD020": {"#7F68AE", "", ""},
+	"CD021": {"#9F99C8", "", ""},
+	"CD022": {"#717DC6", "", ""},
+	"CD023": {"#7E8BC2", "", ""},
+	"CD024": {"#5A90C0", "", ""},
+	"CD025": {"#628DCC", "", ""},
+	"CD026": {"#81A1CA", "", ""},
+	"CD027": {"#ADD2DE", "", ""},
+	"CD028": {"#83C5D6", "", ""},
+	"CD029": {"#8BC8CB", "", ""},
+	"CD030": {"#91CBC6", "", ""},
+	"CD031": {"#83C3BB", "", ""},
+	"CD032": {"#7DBFB2", "", ""},
+	"CD033": {"#AAD6C2", "", ""},
+	"CD034": {"#84C194", "", ""},
+	"CD035": {"#92C896", "", ""},
+	"CD036": {"#94C994", "", ""},
+	"CD037": {"#9FCE8E", "", ""},
+	"CD038": {"#A6D293", "", ""},
+	"CD039": {"#ABD373", "", ""},
+	"CD040": {"#BFDE73", "", ""},
+	"CC001": {"#E2BE61", "", ""},
+	"CC002": {"#ECA843", "", ""},
+	"CC003": {"#EC8A43", "", ""},
+	"CC004": {"#EA723D", "", ""},
+	"CC005": {"#E56B79", "", ""},
+	"CC006": {"#E68199", "", ""},
+	"CC007": {"#E16CB5", "", ""},
+	"CC008": {"#BC7ACC", "", ""},
+	"CC009": {"#A983E7", "", ""},
+	"CC010": {"#8B89E1", "", ""},
+	"CC011": {"#7194EE", "", ""},
+	"CC012": {"#7994D0", "", ""},
+	"CC013": {"#71AAED", "", ""},
+	"CC014": {"#5FB7E8", "", ""},
+	"CC015": {"#80BDD3", "", ""},
+	"CC016": {"#80D3CE", "", ""},
+	"CC017": {"#99D3BA", "", ""},
+	"CC018": {"#94D59A", "", ""},
+	"CC019": {"#BBE69A", "", ""},
+	"CC020": {"#CCE57D", "", ""},
+	"SG001": {"#F3E659", "#FE7A86", ""},
+	"SG002": {"#EEEC69", "#24D881", ""},
+	"SG003": {"#6BE5AA", "#5DA8EC", ""},
+	"SG004": {"#5DA8EC", "#D581FF", ""},
+	"SG005": {"#D581FF", "#FF8183", ""},
+	"SH001": {"#C9CEDC", "", "#501916"},
+	"SH002": {"#C9CEDC", "", "#473508"},
+	"SH003": {"#C9CEDC", "", "#11411B"},
+	"SH004": {"#C9CEDC", "", "#0A305D"},
+	"SH005": {"#C9CEDC", "", "#3E1252"},
+	"SS001": {"#000000", "", ""},
 }
 
-type collabPaletteKey struct{ ink, tint string }
+var collabInkValues = regexp.MustCompile(`^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})(?:\s*,\s*[\d.]+)?\s*\)$`)
 
-const collabPaletteLimit = 512
-
-func (p *collabChatPalette) reset() { *p = collabChatPalette{} }
-
-func (p *collabChatPalette) background(ink, tint string) string {
-	key := collabPaletteKey{ink, tint}
-	if css, ok := p.values[key]; ok {
-		return css
-	}
-	fill, ok := collabPaletteRGB(ink)
-	if !ok || !collabPaletteVisible(ink) {
-		fill = collabRGB{237, 242, 244}
-	}
-	// setNickname paints every visible source color as an opaque RGB; fully
-	// transparent or unsupported paint falls back to the standard ink above.
-	css := collabPaletteChip(fill, tint)
-	if p.values == nil {
-		p.values = make(map[collabPaletteKey]string)
-	}
-	if len(p.keys) == collabPaletteLimit {
-		delete(p.values, p.keys[p.next])
-		p.keys[p.next] = key
-		p.next = (p.next + 1) % collabPaletteLimit
-	} else {
-		p.keys = append(p.keys, key)
-	}
-	p.values[key] = css
-	return css
-}
-
-type collabRGB [3]float64
-
-var (
-	collabPaletteRGBPattern   = regexp.MustCompile(`(?i)^rgba?\(\s*(\d+(?:\.\d+)?)\s*(?:,\s*|\s+)(\d+(?:\.\d+)?)\s*(?:,\s*|\s+)(\d+(?:\.\d+)?)(?:\s*[,/]\s*[\d.%]+)?\s*\)$`)
-	collabPaletteAlphaPattern = regexp.MustCompile(`[,/]\s*(\d*\.?\d+)(%?)\s*\)$`)
-)
-
-func collabPaletteRGB(s string) (collabRGB, bool) {
-	if len(s) == 7 && s[0] == '#' {
-		n, err := strconv.ParseUint(s[1:], 16, 24)
-		if err == nil {
-			return collabRGB{float64(n >> 16), float64(n >> 8 & 255), float64(n & 255)}, true
+// Use a black chip with white ink only for unreadably dark source colors;
+// ordinary nicknames must not inherit the channel's tint.
+func collabNicknamePaint(start, end, highlight string) (string, string, string) {
+	dark := func(color string) bool {
+		var r, g, b int
+		if collabChatColor.MatchString(color) {
+			n, _ := strconv.ParseUint(color[1:], 16, 24)
+			r, g, b = int(n>>16), int(n>>8&255), int(n&255)
+		} else if m := collabInkValues.FindStringSubmatch(color); m != nil {
+			r, _ = strconv.Atoi(m[1])
+			g, _ = strconv.Atoi(m[2])
+			b, _ = strconv.Atoi(m[3])
+		} else {
+			return false
 		}
-	}
-	m := collabPaletteRGBPattern.FindStringSubmatch(s)
-	if m == nil {
-		return collabRGB{}, false
-	}
-	var c collabRGB
-	for i := range c {
-		c[i], _ = strconv.ParseFloat(m[i+1], 64)
-	}
-	return c, true
-}
-
-func collabPaletteVisible(s string) bool {
-	if !strings.Contains(s, "/") && !strings.HasPrefix(s, "rgba(") {
-		return true
-	}
-	m := collabPaletteAlphaPattern.FindStringSubmatch(s)
-	if m == nil {
-		return true
-	}
-	a, _ := strconv.ParseFloat(m[1], 64)
-	return a > 0
-}
-
-func (c collabRGB) hue() (float64, bool) {
-	r, g, b := c[0], c[1], c[2]
-	high, low := math.Max(r, math.Max(g, b)), math.Min(r, math.Min(g, b))
-	delta := high - low
-	if delta < 12 {
-		return 0, false
-	}
-	var sector float64
-	switch high {
-	case r:
-		sector = (g - b) / delta
-	case g:
-		sector = (b-r)/delta + 2
-	default:
-		sector = (r-g)/delta + 4
-	}
-	return math.Mod(sector*60+360, 360), true
-}
-
-func collabPaletteHSL(h, s, l float64) collabRGB {
-	k := h / 60
-	c := (1 - math.Abs(2*l-1)) * s
-	x := c * (1 - math.Abs(math.Mod(k, 2)-1))
-	m := l - c/2
-	var p collabRGB
-	switch {
-	case k < 1:
-		p = collabRGB{c, x, 0}
-	case k < 2:
-		p = collabRGB{x, c, 0}
-	case k < 3:
-		p = collabRGB{0, c, x}
-	case k < 4:
-		p = collabRGB{0, x, c}
-	case k < 5:
-		p = collabRGB{x, 0, c}
-	default:
-		p = collabRGB{c, 0, x}
-	}
-	for i := range p {
-		p[i] = math.Round((p[i] + m) * 255)
-	}
-	return p
-}
-
-func collabPaletteLinear(x float64) float64 {
-	f := math.Min(255, x) / 255
-	if f <= .04045 {
-		return f / 12.92
-	}
-	return math.Pow((f+.055)/1.055, 2.4)
-}
-
-var collabPaletteLuma = func() [256]float64 {
-	var lut [256]float64
-	for i := range lut {
-		lut[i] = collabPaletteLinear(float64(i))
-	}
-	return lut
-}()
-
-func collabPaletteLinearCached(x float64) float64 {
-	if x >= 0 && x <= 255 && x == math.Trunc(x) {
-		return collabPaletteLuma[int(x)]
-	}
-	return collabPaletteLinear(x)
-}
-
-func (c collabRGB) luma() float64 {
-	return .2126*collabPaletteLinearCached(c[0]) + .7152*collabPaletteLinearCached(c[1]) + .0722*collabPaletteLinearCached(c[2])
-}
-
-func (c collabRGB) css() string {
-	return "rgb(" + strconv.Itoa(int(c[0])) + ", " + strconv.Itoa(int(c[1])) + ", " + strconv.Itoa(int(c[2])) + ")"
-}
-
-func collabPaletteRatio(a, b float64) float64 {
-	if a > b {
-		return (a + .05) / (b + .05)
-	}
-	return (b + .05) / (a + .05)
-}
-
-func collabPaletteChip(fill collabRGB, tint string) string {
-	hue, colored := fill.hue()
-	if colored {
-		hue = math.Mod(hue+180, 360)
-	} else {
-		hue = 225
-		if t, ok := collabPaletteRGB(tint); ok {
-			if h, ok := t.hue(); ok {
-				hue = h
+		linear := func(x int) float64 {
+			v := math.Min(255, float64(x)) / 255
+			if v <= .04045 {
+				return v / 12.92
 			}
+			return math.Pow((v+.055)/1.055, 2.4)
 		}
+		return .2126*linear(r)+.7152*linear(g)+.0722*linear(b) < .075
 	}
-	fore := fill.luma()
-	against := func(bg collabRGB) float64 { return collabPaletteRatio(fore, bg.luma()) }
-	black, white := collabRGB{}, collabRGB{255, 255, 255}
-	darkWins := against(black) >= against(white)
-	bestCost := math.Inf(1)
-	var best collabRGB
-	scan := func(offsets []float64, minChroma float64) bool {
-		for _, off := range offsets {
-			h := math.Mod(hue+off+360, 360)
-			for _, s := range [...]float64{.84, 1, .68} {
-				for step := 2; step < 100; step += 2 {
-					l := float64(step) / 100
-					bg := collabPaletteHSL(h, s, l)
-					max, min := math.Max(bg[0], math.Max(bg[1], bg[2])), math.Min(bg[0], math.Min(bg[1], bg[2]))
-					if max-min < minChroma {
-						continue
-					}
-					ratio := against(bg)
-					if ratio < 4.5 {
-						continue
-					}
-					cost := math.Min(math.Abs(l-.28), math.Abs(l-.72))
-					if ratio < 4.7 {
-						cost += .04
-					}
-					if darkWins != (l < .5) {
-						cost += .05
-					}
-					cost += math.Abs(off) / 220
-					cost += math.Abs(.84-s) * .16
-					if cost < bestCost {
-						best, bestCost = bg, cost
-					}
-				}
-			}
-		}
-		return !math.IsInf(bestCost, 1)
+	if dark(start) && (end == "" || dark(end)) {
+		return "rgb(255,255,255)", "", "#000000"
 	}
-	offsets := [...]float64{0, 18, -18, 40, -40, 65, -65, 90, -90, 120, -120, 150, -150, 180}
-	if scan(offsets[:1], 80) || scan(offsets[:], 80) || scan(offsets[:], 6) {
-		return best.css()
+	if strings.HasPrefix(highlight, "#") {
+		return start, end, highlight
 	}
-	// Under opaque ink, the RGB-cube search's two maximum contrasts are
-	// at the darkest/lightest chromatic chip. Moving blue by 6 incurs the
-	// smallest luminance change (its weight is lowest). Check dark first
-	// to preserve the original tie break.
-	low, high := collabRGB{0, 0, 6}, collabRGB{255, 255, 249}
-	rl, rh := against(low), against(high)
-	if rl >= 4.5 && rl >= rh {
-		return low.css()
-	}
-	if rh >= 4.5 {
-		return high.css()
-	}
-	if darkWins {
-		return "#000"
-	}
-	return "#fff"
+	return start, end, "transparent"
 }

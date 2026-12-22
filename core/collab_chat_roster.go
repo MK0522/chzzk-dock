@@ -98,6 +98,7 @@ type PublicCollabView struct {
 	Layout             string             `json:"layout"`
 	LabelPlacement     string             `json:"labelPlacement"`
 	Lifetime           int                `json:"lifetime"`
+	ShowBadges         bool               `json:"showBadges"`
 	Glow               bool               `json:"glow"`
 }
 
@@ -106,7 +107,7 @@ func MakePublicCollabView(settings CollabSettings, roster CollabRoster) PublicCo
 	if settings.TextOutlineWidth != nil {
 		outlineWidth = *settings.TextOutlineWidth
 	}
-	view := PublicCollabView{Layout: settings.Layout, Enabled: true, Box: settings.Box, Whole: settings.Whole, Scale: settings.Scale, TextColor: settings.TextColor, TextOutlineColor: settings.TextOutlineColor, TextOutlineWidth: outlineWidth, TextOpacity: settings.TextOpacity, TextOutlineOpacity: settings.TextOutlineOpacity, TextShadowOpacity: settings.TextShadowOpacity, OutlineOpacity: settings.OutlineOpacity, GlowOpacity: settings.GlowOpacity, Channels: []publicCollabPane{}, LabelPlacement: settings.LabelPlacement, Lifetime: settings.Lifetime, Glow: settings.Glow}
+	view := PublicCollabView{ShowBadges: settings.ShowBadges, Layout: settings.Layout, Enabled: true, Box: settings.Box, Whole: settings.Whole, Scale: settings.Scale, TextColor: settings.TextColor, TextOutlineColor: settings.TextOutlineColor, TextOutlineWidth: outlineWidth, TextOpacity: settings.TextOpacity, TextOutlineOpacity: settings.TextOutlineOpacity, TextShadowOpacity: settings.TextShadowOpacity, OutlineOpacity: settings.OutlineOpacity, GlowOpacity: settings.GlowOpacity, Channels: []publicCollabPane{}, LabelPlacement: settings.LabelPlacement, Lifetime: settings.Lifetime, Glow: settings.Glow}
 	if roster.Own == nil {
 		return view
 	}

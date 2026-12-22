@@ -668,14 +668,24 @@ html[data-theme="light"] .overlay-manager .css-mode-tabs button[aria-selected="t
   padding: 1px 5px;
   background: color-mix(in srgb, var(--sample-tint) 13%, #15181b);
 }
+.overlay-manager #collab-sample .sample-badge,
+.overlay-manager #collab-sample .sample-who {
+  opacity: var(--sample-ink, 100%);
+}
+.overlay-manager #collab-sample .sample-badge {
+  height: 1.28em;
+  width: 1.28em;
+  vertical-align: -.26em;
+  margin-right: 4px;
+}
 .overlay-manager #collab-sample .sample-who {
   margin-right: 5px;
   padding-inline: .18em;
   border-radius: 3px;
   font-weight: 750;
   box-decoration-break: clone;
-  background: color-mix(in srgb, var(--sample-chip, #000) var(--sample-box), transparent);
-  color: color-mix(in srgb, var(--sample-nick, #edf2f4) var(--sample-ink), transparent);
+  background: var(--sample-chip, transparent);
+  color: var(--sample-nick, #edf2f4);
 }
 .overlay-manager #collab-sample span { paint-order: stroke fill; }
 @media (max-height: 480px) {

@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -39,14 +40,22 @@ var publicCollabClient = &http.Client{
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
 
-func fetchPublicCollabView(ctx context.Context, layout string) ([]byte, uint64) {
+func fetchPublicCollabView(ctx context.Context, setting string) ([]byte, uint64) {
 	port, err := strconv.Atoi(os.Getenv("CHZZK_DOCK_PORT"))
 	if err != nil || !ValidDockPort(port) {
 		return nil, 0
 	}
 	method, path := http.MethodGet, "/collab-chat/public-view"
-	if layout != "" {
-		method, path = http.MethodPut, path+"?layout="+url.QueryEscape(layout)
+	if setting != "" {
+		method = http.MethodPut
+		switch setting {
+		case "badges:on":
+			path += "?showBadges=true"
+		case "badges:off":
+			path += "?showBadges=false"
+		default:
+			path += "?layout=" + url.QueryEscape(setting)
+		}
 	}
 	req, err := http.NewRequestWithContext(ctx, method, "http://127.0.0.1:"+strconv.Itoa(port)+path, nil)
 	if err != nil {
@@ -130,7 +139,7 @@ func collabRowEqual(a, b publicCollabRow) bool {
 		a.Channel == b.Channel &&
 		a.Nick == b.Nick &&
 		a.Text == b.Text &&
-		a.Color == b.Color &&
+		a.Color == b.Color && a.GradientEnd == b.GradientEnd && a.Highlight == b.Highlight && slices.Equal(a.Badges, b.Badges) &&
 		a.History == b.History &&
 		a.SentAt == b.SentAt &&
 		a.OrderAt == b.OrderAt &&
@@ -166,16 +175,19 @@ type collabRoom struct {
 }
 
 type publicCollabRow struct {
-	viewerAuthor string // optional observed source identity; never rendered or persisted
-	ID           uint64 `json:"id"`
-	Channel      string `json:"channel"`
-	Nick         string            `json:"nick"`
-	Text         string            `json:"text"`
-	Color        string            `json:"color,omitempty"`
-	Emojis       map[string]string `json:"emojis,omitempty"`
-	History      bool              `json:"history,omitempty"`
-	SentAt       int64  `json:"sentAt,omitempty"` // observed source time; absent if unavailable
-	OrderAt      int64  `json:"orderAt"`          // assigned by this buffer, not the bridge
+	viewerAuthor string               // optional observed source identity; never rendered or persisted
+	ID           uint64               `json:"id"`
+	Channel      string               `json:"channel"`
+	Nick         string               `json:"nick"`
+	Text         string               `json:"text"`
+	Color        string               `json:"color,omitempty"`
+	GradientEnd  string               `json:"gradientEnd,omitempty"`
+	Highlight    string               `json:"highlight,omitempty"`
+	Badges       []collabProfileBadge `json:"badges,omitempty"`
+	Emojis       map[string]string    `json:"emojis,omitempty"`
+	History      bool                 `json:"history,omitempty"`
+	SentAt       int64                `json:"sentAt,omitempty"` // observed source time; absent if unavailable
+	OrderAt      int64                `json:"orderAt"`          // assigned by this buffer, not the bridge
 }
 
 type publicCollabEntry struct {
@@ -394,6 +406,14 @@ func (b *publicCollabBuffer) acceptEvents(now time.Time, events []publicCollabEv
 		if len(row.Color) > 70 || !collabNicknameColor.MatchString(row.Color) {
 			row.Color = ""
 		}
+		if !collabChatColor.MatchString(row.GradientEnd) {
+			row.GradientEnd = ""
+		}
+		if !collabChatColor.MatchString(row.Highlight) {
+			row.Highlight = ""
+		}
+		// The per-window input may cross an IPC boundary: admit only bounded public CDN images here too.
+		row.Badges = cleanCollabBadges(row.Badges)
 		row.Emojis = sanitizeCollabEmojis(row.Text, row.Emojis)
 		if entry != nil {
 			b.track(row.ID)
