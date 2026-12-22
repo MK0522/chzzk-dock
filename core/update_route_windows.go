@@ -336,6 +336,10 @@ func IsUpdateStartupArg(arg string) bool {
 	return strings.HasPrefix(arg, replaceConfirmFlag) || strings.HasPrefix(arg, replaceVersionFlag)
 }
 
+// UpdateStartupHealthTimeout bounds new-app confirmation in both EXE replacement modes.
+// The Inno replacement path mirrors this duration as RxStartupHealthMillis.
+const UpdateStartupHealthTimeout = 30 * time.Second
+
 // Only the restarted main process calls this, after acquiring its mutex,
 // initializing UI resources and binding the HTTP listener.
 func ConfirmUpdateStartup(ctx context.Context, args []string, appVersion string, check func(context.Context) bool) error {
@@ -357,8 +361,11 @@ func ConfirmUpdateStartup(ctx context.Context, args []string, appVersion string,
 	defer windows.CloseHandle(h)
 	ticker := time.NewTicker(150 * time.Millisecond)
 	defer ticker.Stop()
+	ctx, cancel := context.WithTimeout(ctx, UpdateStartupHealthTimeout)
+	defer cancel()
+	deadline, _ := ctx.Deadline()
 	for ctx.Err() == nil {
-		if check(ctx) && ctx.Err() == nil {
+		if check(ctx) && ctx.Err() == nil && time.Now().Before(deadline) {
 			return windows.SetEvent(h)
 		}
 		select {
@@ -652,21 +659,32 @@ func createPortableUpdateDir(target string) (string, error) {
 type portableFileID struct{ volume, hi, lo uint32 }
 
 func openPortableUpdateFile(path string) (*os.File, portableFileID, error) {
+	return openPortableUpdateFileWithAccess(path, windows.GENERIC_READ)
+}
+
+func openPortableUpdateFileWithAccess(path string, access uint32) (*os.File, portableFileID, error) {
 	var id portableFileID
-	h, err := windows.CreateFile(windowsPath(path), windows.GENERIC_READ, windows.FILE_SHARE_READ, nil,
+	h, err := windows.CreateFile(windowsPath(path), access, windows.FILE_SHARE_READ, nil,
 		windows.OPEN_EXISTING, windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
 	if err != nil {
 		return nil, id, err
 	}
+	id, err = portableFileIdentity(h)
+	if err != nil {
+		windows.CloseHandle(h)
+		return nil, id, err
+	}
+	return os.NewFile(uintptr(h), path), id, nil
+}
+
+func portableFileIdentity(h windows.Handle) (portableFileID, error) {
 	var b windows.ByHandleFileInformation
-	err = windows.GetFileInformationByHandle(h, &b)
-	if err != nil || b.NumberOfLinks != 1 ||
+	if windows.GetFileInformationByHandle(h, &b) != nil || b.NumberOfLinks != 1 ||
 		b.FileAttributes&(windows.FILE_ATTRIBUTE_DIRECTORY|windows.FILE_ATTRIBUTE_REPARSE_POINT) != 0 ||
 		(b.FileIndexHigh == 0 && b.FileIndexLow == 0) {
-		windows.CloseHandle(h)
-		return nil, id, errPortableApply
+		return portableFileID{}, errPortableApply
 	}
-	return os.NewFile(uintptr(h), path), portableFileID{b.VolumeSerialNumber, b.FileIndexHigh, b.FileIndexLow}, nil
+	return portableFileID{b.VolumeSerialNumber, b.FileIndexHigh, b.FileIndexLow}, nil
 }
 
 func portableFileMatches(path, digest string, id portableFileID) bool {
@@ -943,7 +961,7 @@ func RunPortableUpdateHelper(args []string) int {
 		return 1
 	}
 	defer windows.CloseHandle(h)
-	status, err := windows.WaitForMultipleObjects([]windows.Handle{h, healthy}, false, 30000)
+	status, err := windows.WaitForMultipleObjects([]windows.Handle{h, healthy}, false, uint32(UpdateStartupHealthTimeout.Milliseconds()))
 	if err == nil && status == windows.WAIT_OBJECT_0+1 && portableProcessRunning(h) {
 		if portableFileMatches(backup, old, oldID) {
 			_ = os.Remove(backup)
@@ -986,6 +1004,10 @@ func recoverPortableTarget(target, backup, old, new string, oldID, newID portabl
 		}
 	}
 	if !childPossiblyRunning && portableFileMatches(target, old, oldID) {
+		if startRestoredPortable(target) {
+			return // The restored process reports the rollback and cleans up after we exit.
+		}
+		// A failed cleanup handoff must not prevent starting the restored app.
 		if startPortableNormal(target) == nil {
 			portableUpdateWarning("새 버전이 시작하지 못해 이전 버전으로 돌아왔어요.")
 			return
@@ -998,6 +1020,170 @@ func recoverPortableTarget(target, backup, old, new string, oldID, newID portabl
 		return
 	}
 	portableUpdateWarning("포터블 업데이트를 끝내지 못했어요. 현재 경로의 파일을 확인해 주세요.")
+}
+
+const portableRollbackParentEnv = "CHZZK_DOCK_PORTABLE_ROLLBACK_PARENT"
+
+// Pass a real parent-process handle, not a caller-selected cleanup path. Keeping
+// it inherited also works if the helper exits before the restored app initializes.
+func startRestoredPortable(target string) bool {
+	var parent windows.Handle
+	self := windows.CurrentProcess()
+	if windows.DuplicateHandle(self, self, self, &parent,
+		windows.PROCESS_QUERY_LIMITED_INFORMATION|windows.SYNCHRONIZE, true, 0) != nil {
+		return false
+	}
+	defer windows.CloseHandle(parent)
+	selfPath, err := os.Executable()
+	if err != nil {
+		return false
+	}
+	image, _, err := openPortableUpdateFile(selfPath)
+	if err != nil {
+		return false
+	}
+	defer image.Close()
+	fh := windows.Handle(image.Fd())
+	if windows.SetHandleInformation(fh, windows.HANDLE_FLAG_INHERIT, windows.HANDLE_FLAG_INHERIT) != nil {
+		return false
+	}
+	cmd := exec.Command(target)
+	cmd.Dir = filepath.Dir(target)
+	cmd.Env = append(os.Environ(), fmt.Sprintf("%s=%d,%d", portableRollbackParentEnv, parent, fh))
+	cmd.SysProcAttr = &syscall.SysProcAttr{AdditionalInheritedHandles: []syscall.Handle{syscall.Handle(parent), syscall.Handle(fh)}}
+	DetachFromJob(cmd)
+	if cmd.Start() != nil {
+		return false
+	}
+	_ = cmd.Process.Release()
+	return true
+}
+
+// Called before normal startup spawns any children. Never allow an environment
+// value to name a file to delete: derive the helper path from the actual parent.
+func FinishPortableRollback() {
+	arg, ok := os.LookupEnv(portableRollbackParentEnv)
+	if !ok {
+		return
+	}
+	_ = os.Unsetenv(portableRollbackParentEnv)
+	procArg, fileArg, split := strings.Cut(arg, ",")
+	parent, err := portableHandleArg(procArg)
+	fh, fileErr := portableHandleArg(fileArg)
+	if !split || err != nil || fileErr != nil || parent == fh || !IsPortable() || windows.GetCurrentProcessToken().IsElevated() {
+		return
+	}
+	pid, err := windows.GetProcessId(parent)
+	if err != nil || pid == 0 || int(pid) != os.Getppid() {
+		return
+	}
+	defer windows.CloseHandle(parent)
+	if windows.SetHandleInformation(parent, windows.HANDLE_FLAG_INHERIT, 0) != nil {
+		return
+	}
+	// QueryFullProcessImageName cannot identify a process that already exited;
+	// the inherited open image file still identifies and pins its original name.
+	helper, e1 := rollbackHelperImage(parent, fh)
+	if e1 != nil {
+		return
+	}
+	target, err := os.Executable()
+	if err != nil || windows.SetHandleInformation(fh, windows.HANDLE_FLAG_INHERIT, 0) != nil {
+		windows.CloseHandle(fh)
+		return
+	}
+	switch cleanupRestoredPortableHelper(target, os.NewFile(uintptr(fh), helper), parent) {
+	case os.ErrInvalid:
+		return
+	case nil:
+		go portableUpdateWarning("새 버전이 시작하지 못해 이전 버전으로 돌아왔어요.")
+	default:
+		go portableUpdateWarning("이전 버전으로 돌아왔어요. 임시 업데이트 폴더는 정리하지 못했어요.")
+	}
+}
+
+func rollbackHelperImage(parent, fh windows.Handle) (string, error) {
+	var path [32768]uint16
+	n, err := windows.GetFinalPathNameByHandle(fh, &path[0], uint32(len(path)), 0)
+	if err != nil || n == 0 || n >= uint32(len(path)) {
+		return "", errPortableApply
+	}
+	helper := strings.TrimPrefix(windows.UTF16ToString(path[:n]), `\\?\`)
+	// The process can exit between querying its image and checking its state.
+	if actual, err := windowsImageOf(parent); err == nil {
+		if !strings.EqualFold(actual, helper) {
+			return "", errPortableApply
+		}
+	} else if !portableIsSignaled(parent, 0) {
+		return "", errPortableApply
+	}
+	return helper, nil
+}
+
+// Only remove the verified copy of the restored EXE after the real helper exits.
+// File identity and contents are rechecked on the same handle used for deletion.
+func cleanupRestoredPortableHelper(target string, before *os.File, parent windows.Handle) error {
+	defer func() {
+		if before != nil {
+			before.Close()
+		}
+	}()
+	helper := before.Name()
+	dir := filepath.Dir(helper)
+	if filepath.Base(helper) != portableHelperName ||
+		portableStageSession(target, filepath.Join(dir, portableStageName)) == "" {
+		return os.ErrInvalid
+	}
+	_, unlock, err := lockOBSPath(filepath.Dir(dir), true)
+	if err != nil {
+		return errPortableApply
+	}
+	defer unlock()
+	original, _, err := openPortableUpdateFile(target)
+	if err != nil {
+		return errPortableApply
+	}
+	defer original.Close()
+	old, err := fileSHA256(original)
+	if err != nil {
+		return errPortableApply
+	}
+	id, err := portableFileIdentity(windows.Handle(before.Fd()))
+	if err != nil {
+		return err
+	}
+	digest, err := fileSHA256(before)
+	if err != nil || old != digest || !portableIsSignaled(parent, 5000) {
+		return errPortableApply
+	}
+	// The original helper has exited and released its stage-directory pin. Pin
+	// this exact directory now; its delete disposition only succeeds when empty.
+	dh, err := windows.CreateFile(windowsPath(dir), windows.FILE_READ_ATTRIBUTES|windows.DELETE,
+		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, nil, windows.OPEN_EXISTING,
+		windows.FILE_FLAG_BACKUP_SEMANTICS|windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
+	if err != nil {
+		return errPortableApply
+	}
+	defer windows.CloseHandle(dh)
+	var inf windows.ByHandleFileInformation
+	if windows.GetFileInformationByHandle(dh, &inf) != nil ||
+		inf.FileAttributes&(windows.FILE_ATTRIBUTE_REPARSE_POINT|windows.FILE_ATTRIBUTE_DIRECTORY) != windows.FILE_ATTRIBUTE_DIRECTORY {
+		return errPortableApply
+	}
+	before.Close()
+	before = nil
+	f, currentID, err := openPortableUpdateFileWithAccess(helper, windows.GENERIC_READ|windows.DELETE)
+	if err != nil {
+		return errPortableApply
+	}
+	digest, err = fileSHA256(f)
+	deleted := err == nil && currentID == id && digest == old && discardOBSFile(windows.Handle(f.Fd())) == nil
+	f.Close()
+	if !deleted {
+		return errPortableApply
+	}
+	_ = discardOBSFile(dh) // Never removes a retained backup or unrelated file.
+	return nil
 }
 
 func portableUpdateWarning(text string) {

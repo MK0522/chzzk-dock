@@ -9,6 +9,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -245,7 +246,7 @@ func TestReplacementProceedGate(t *testing.T) {
 }
 
 func TestUpdateHealthyHandshake(t *testing.T) {
-	const n = "f0de485fd0824dceab387af65cbbcc02"
+	n := fmt.Sprintf("01%030x", os.Getpid())
 	h := setupEvent(t, windowsPath(`Local\ChzzkReplaceHealthy-`+n))
 	args := []string{replaceConfirmFlag + n, replaceVersionFlag + "1.2.3-rc1"}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
@@ -268,6 +269,35 @@ func TestUpdateHealthyHandshake(t *testing.T) {
 	calls := 0
 	if err := ConfirmUpdateStartup(ctx, args, "v1.2.3-rc1", func(context.Context) bool { calls++; return calls == 2 }); err != nil || calls != 2 || !eventIsSet(t, h) {
 		t.Fatal("did not recover temporary failure", err, calls)
+	}
+}
+
+func TestUpdateHealthPastFormer15SecondCutoff(t *testing.T) {
+	if UpdateStartupHealthTimeout != 30*time.Second {
+		t.Fatalf("new-app confirmation timeout = %v", UpdateStartupHealthTimeout)
+	}
+	n := fmt.Sprintf("02%030x", os.Getpid())
+	h := setupEvent(t, windowsPath(`Local\ChzzkReplaceHealthy-`+n))
+	args := []string{replaceConfirmFlag + n, replaceVersionFlag + "1.2.3"}
+	started := time.Now()
+	// In short tests put the tray callback 20s into startup without sleeping.
+	if testing.Short() {
+		started = started.Add(-20 * time.Second)
+	}
+	ctx, cancel := context.WithDeadline(context.Background(), started.Add(UpdateStartupHealthTimeout))
+	defer cancel()
+	if !testing.Short() {
+		// Exercise the event handshake after the old 15s cutoff in real time.
+		timer := time.NewTimer(16 * time.Second)
+		defer timer.Stop()
+		select {
+		case <-timer.C:
+		case <-ctx.Done():
+			t.Fatal("startup budget expired before tray became ready")
+		}
+	}
+	if err := ConfirmUpdateStartup(ctx, args, "v1.2.3", func(context.Context) bool { return true }); err != nil || !eventIsSet(t, h) {
+		t.Fatal("healthy delayed startup was not signaled", err)
 	}
 }
 
@@ -747,5 +777,130 @@ func TestDownloadPortableUpdatePackageExactSize(t *testing.T) {
 				t.Fatalf("transient download not cleaned: %v", err)
 			}
 		})
+	}
+}
+
+func TestPortableRollbackCleanupPreservesOtherFiles(t *testing.T) {
+	for _, kind := range []string{"empty-after-cleanup", "backup-and-other-file", "wrong-helper", "wrong-directory", "hardlink"} {
+		t.Run(kind, func(t *testing.T) {
+			root := t.TempDir()
+			target := filepath.Join(root, "MyPortable.exe")
+			dir := filepath.Join(root, portableUpdatePrefix+"0123456789abcdef0123456789abcdef")
+			if kind == "wrong-directory" {
+				dir = filepath.Join(root, "other-update")
+			}
+			data := filepath.Join(root, "Data", "settings.json")
+			if err := os.Mkdir(dir, 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Mkdir(filepath.Dir(data), 0700); err != nil {
+				t.Fatal(err)
+			}
+			put := func(path, contents string) {
+				t.Helper()
+				if err := os.WriteFile(path, []byte(contents), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			want := func(path, contents string) {
+				t.Helper()
+				b, err := os.ReadFile(path)
+				if err != nil || string(b) != contents {
+					t.Fatalf("%s: got %q, %v", path, b, err)
+				}
+			}
+			put(target, "old-app")
+			put(data, "user-data")
+			helper := filepath.Join(dir, portableHelperName)
+			put(helper, "old-app")
+			switch kind {
+			case "backup-and-other-file":
+				put(filepath.Join(dir, portableBackupName), "old-backup")
+				put(filepath.Join(dir, "notes.txt"), "user-note")
+			case "wrong-helper":
+				put(helper, "other-file")
+			case "hardlink":
+				if err := os.Link(helper, filepath.Join(root, "kept.exe")); err != nil {
+					if errors.Is(err, os.ErrPermission) {
+						t.Skipf("hardlink creation unavailable here: %v", err)
+					}
+					t.Fatal(err)
+				}
+			}
+			done, err := windows.CreateEvent(nil, 1, 1, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer windows.CloseHandle(done)
+			image, err := os.Open(helper)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := cleanupRestoredPortableHelper(target, image, done) == nil
+			if got != (kind == "empty-after-cleanup" || kind == "backup-and-other-file") {
+				t.Fatalf("cleanup = %v", got)
+			}
+			want(target, "old-app")
+			want(data, "user-data")
+			if !got {
+				if kind == "wrong-helper" {
+					want(helper, "other-file")
+				} else {
+					want(helper, "old-app")
+				}
+				return
+			}
+			if _, err := os.Stat(helper); !os.IsNotExist(err) {
+				t.Fatalf("temporary helper still present: %v", err)
+			}
+			if kind == "empty-after-cleanup" {
+				if _, err := os.Stat(dir); !os.IsNotExist(err) {
+					t.Fatalf("empty stage directory still present: %v", err)
+				}
+			} else {
+				want(filepath.Join(dir, portableBackupName), "old-backup")
+				want(filepath.Join(dir, "notes.txt"), "user-note")
+			}
+		})
+	}
+}
+
+// The rollback helper can exit before the restored application reaches startup.
+func TestPortableRollbackCanIdentifyExitedProcessHandle(t *testing.T) {
+	const probe = "CHZZK_ROLLBACK_HANDLE_TEST"
+	if os.Getenv(probe) == "1" {
+		var b [1]byte
+		_, _ = os.Stdin.Read(b[:])
+		return
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestPortableRollbackCanIdentifyExitedProcessHandle$")
+	cmd.Env = append(os.Environ(), probe+"=1")
+	input, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer input.Close()
+	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION|windows.SYNCHRONIZE, false, uint32(cmd.Process.Pid))
+	if err != nil {
+		input.Close()
+		_ = cmd.Wait()
+		t.Fatal(err)
+	}
+	defer windows.CloseHandle(h)
+	input.Close()
+	if err := cmd.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	image, err := os.Open(os.Args[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer image.Close()
+	got, err := rollbackHelperImage(h, windows.Handle(image.Fd()))
+	if err != nil || !strings.EqualFold(got, os.Args[0]) {
+		t.Fatalf("exited parent image=%q, err=%v; want %q", got, err, os.Args[0])
 	}
 }

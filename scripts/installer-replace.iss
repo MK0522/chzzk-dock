@@ -1,6 +1,9 @@
 // Installer-owned update of an EXE launched outside its installation folder.
 // This include runs before normal Setup; every special-mode exit skips Setup.
 [Code]
+const
+  // Keep in step with core.UpdateStartupHealthTimeout.
+  RxStartupHealthMillis = 30000;
 type
   // Setup is the 32-bit Inno 6 host, including on 64-bit Windows.
   TUpdateStartup = record
@@ -15,7 +18,7 @@ type
     Volume, SizeHi, SizeLo, Links, IndexHi, IndexLo: LongWord;
   end;
   TUpdateHandles = array of LongWord;
-  TProceedHandles = record Proceed, Parent: LongWord; end;
+  TWaitPair = record First, Second: LongWord; end;
 
 function RxOpenProcess(Access: LongWord; Inherit: Boolean; Pid: LongWord): LongWord;
 external 'OpenProcess@kernel32.dll stdcall';
@@ -23,7 +26,7 @@ function RxImage(P: LongWord; Flags: LongWord; Buffer: String; var N: LongWord):
 external 'QueryFullProcessImageNameW@kernel32.dll stdcall';
 function RxWait(H, Millis: LongWord): LongWord;
 external 'WaitForSingleObject@kernel32.dll stdcall';
-function RxWaitForEither(Count: LongWord; var Handles: TProceedHandles; WaitAll: Boolean;
+function RxWaitForEither(Count: LongWord; var Handles: TWaitPair; WaitAll: Boolean;
   Millis: LongWord): LongWord;
 external 'WaitForMultipleObjects@kernel32.dll stdcall';
 function RxClose(H: LongWord): Boolean;
@@ -112,13 +115,22 @@ begin
 end;
 
 function RxAwaitProceed(Proceed, Parent, Millis: LongWord): Boolean;
-var Handles: TProceedHandles;
+var Handles: TWaitPair;
 begin
   // Go authorizes first and exits second. If both are ready when polled,
   // WaitForMultipleObjects returns the index of Proceed (the first object).
-  Handles.Proceed := Proceed;
-  Handles.Parent := Parent;
+  Handles.First := Proceed;
+  Handles.Second := Parent;
   Result := RxWaitForEither(2, Handles, False, Millis) = 0;
+end;
+
+function RxAwaitHealthy(Child, Healthy, Millis: LongWord): Boolean;
+var Handles: TWaitPair;
+begin
+  // Child exit takes precedence if both are signaled. Never restart the wait.
+  Handles.First := Child;
+  Handles.Second := Healthy;
+  Result := (RxWaitForEither(2, Handles, False, Millis) = 1) and (RxWait(Child, 0) = $102);
 end;
 
 function RxParam(const Key: String): String;
@@ -333,11 +345,7 @@ begin
     RxRequire(RxStart(Target, '--chzzk-update-confirm=' + Session + ' --chzzk-update-version=' + SelectedVersion,
       Child), 'New Dock could not start.');
     // A new process is not a health signal: only a usable Dock confirms startup.
-    for I := 1 to 120 do begin
-      if RxWait(Healthy, 250) = 0 then Break;
-      if RxWait(Child.ProcessHandle, 0) <> $102 then Break;
-    end;
-    RxRequire((RxWait(Healthy, 0) = 0) and (RxWait(Child.ProcessHandle, 0) = $102),
+    RxRequire(RxAwaitHealthy(Child.ProcessHandle, Healthy, RxStartupHealthMillis),
       'New Dock did not confirm startup.');
     Restarted := True;
     RxRequire(DeleteFile(Backup), 'Update succeeded; could not remove the old backup in ' + Dir);

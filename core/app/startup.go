@@ -668,7 +668,8 @@ func Run(resources fs.FS) {
 	if len(os.Args) > 1 && os.Args[1] == core.PortableUpdateHelperFlag {
 		os.Exit(core.RunPortableUpdateHelper(os.Args[2:]))
 	}
-	updateReadyBy := time.Now().Add(15 * time.Second)
+	core.FinishPortableRollback()
+	updateReadyBy := time.Now().Add(core.UpdateStartupHealthTimeout)
 	if err := core.InitPortableData(); err != nil {
 		showMessageBox("CHZZK OBS Dock (포터블)", "실행 파일 옆 Data 폴더에 쓸 수 없습니다. 압축을 쓰기 가능한 위치에 풀고 다시 실행해 주세요.")
 		os.Exit(1)

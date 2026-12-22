@@ -75,7 +75,9 @@ begin
       RxRequire(not RxAwaitProceed(E, P.ProcessHandle, 2500), 'exiting did not authorize');
       RxRequire(RxWait(P.ProcessHandle, 2000) = 0, 'fixture parent actually exited');
       RxRequire(not RxAwaitProceed(E, P.ProcessHandle, 0), 'exited parent still cannot authorize');
+    RxRequire(not RxAwaitHealthy(P.ProcessHandle, E, 0), 'exited child is not healthy');
       RxRequire(RxSetEvent(E) and RxAwaitProceed(E, P.ProcessHandle, 0), 'explicit consent wins if both signaled');
+    RxRequire(not RxAwaitHealthy(P.ProcessHandle, E, 0), 'simultaneous exit takes precedence over health');
     finally
       RxClose(P.ProcessHandle);
     end;
@@ -99,6 +101,8 @@ begin
     RxRequire(RxSetEvent(Ready), 'fixture ready signal');
     RxRequire(RxAwaitProceed(Proceed, Parent, 8000), 'delayed explicit consent must succeed');
     Log('FIXTURE: DELAYED PROCEED RECEIVED');
+    RxRequire(RxStartupHealthMillis = 30000, 'expected 30-second replacement startup budget');
+    RxRequire(RxAwaitHealthy(Parent, Proceed, 0), 'healthy live child accepted immediately');
   finally
     RxClose(Proceed); RxClose(Ready); RxClose(Parent);
   end;
