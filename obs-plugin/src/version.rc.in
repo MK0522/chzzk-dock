@@ -1,8 +1,8 @@
 #include <winver.h>
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION @CHZZK_DOCK_VER_MAJOR@,@CHZZK_DOCK_VER_MINOR@,@CHZZK_DOCK_VER_PATCH@,@CHZZK_DOCK_VER_BUILD@
- PRODUCTVERSION @CHZZK_DOCK_VER_MAJOR@,@CHZZK_DOCK_VER_MINOR@,@CHZZK_DOCK_VER_PATCH@,@CHZZK_DOCK_VER_BUILD@
+ FILEVERSION @OBS_PLUGIN_VERSION@,0,0,0
+ PRODUCTVERSION @OBS_PLUGIN_VERSION@,0,0,0
  FILEFLAGSMASK 0x3fL
 #ifdef _DEBUG
  FILEFLAGS 0x1L
@@ -19,11 +19,11 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "Dingteus"
             VALUE "FileDescription", "CHZZK OBS Dock Native Plugin"
-            VALUE "FileVersion", "@CHZZK_DOCK_FILE_VERSION@"
+            VALUE "FileVersion", "@OBS_PLUGIN_VERSION@.0.0.0"
             VALUE "InternalName", "chzzk-dock.dll"
             VALUE "OriginalFilename", "chzzk-dock.dll"
             VALUE "ProductName", "CHZZK OBS Dock"
-            VALUE "ProductVersion", "@CHZZK_DOCK_PRODUCT_VERSION@"
+            VALUE "ProductVersion", "@OBS_PLUGIN_VERSION@"
         END
     END
     BLOCK "VarFileInfo"

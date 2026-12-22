@@ -16,13 +16,11 @@ if(NOT panel_digest STREQUAL "519895569d7567b8677804f4031d96ff99fee5d1164600c48d
   message(FATAL_ERROR "Expected obs-browser panel header at 08a0ada1d77b7003735823ff07cf1be1fb427ac1")
 endif()
 
-file(READ "${CMAKE_CURRENT_SOURCE_DIR}/../versioninfo.json" CHZZK_VERSION_JSON)
-string(JSON CHZZK_DOCK_VER_MAJOR GET "${CHZZK_VERSION_JSON}" FixedFileInfo FileVersion Major)
-string(JSON CHZZK_DOCK_VER_MINOR GET "${CHZZK_VERSION_JSON}" FixedFileInfo FileVersion Minor)
-string(JSON CHZZK_DOCK_VER_PATCH GET "${CHZZK_VERSION_JSON}" FixedFileInfo FileVersion Patch)
-string(JSON CHZZK_DOCK_VER_BUILD GET "${CHZZK_VERSION_JSON}" FixedFileInfo FileVersion Build)
-string(JSON CHZZK_DOCK_FILE_VERSION GET "${CHZZK_VERSION_JSON}" StringFileInfo FileVersion)
-string(JSON CHZZK_DOCK_PRODUCT_VERSION GET "${CHZZK_VERSION_JSON}" StringFileInfo ProductVersion)
+# Bump only for a changed native OBS plugin; app-only releases keep this version.
+set(OBS_PLUGIN_VERSION "1")
+if(NOT OBS_PLUGIN_VERSION MATCHES "^[1-9][0-9]*$" OR OBS_PLUGIN_VERSION GREATER 65535)
+  message(FATAL_ERROR "OBS_PLUGIN_VERSION must be an integer from 1 to 65535.")
+endif()
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/src/version.rc.in" "${CMAKE_CURRENT_BINARY_DIR}/version.rc" @ONLY)
 
 add_library(chzzk-dock MODULE src/plugin.cpp src/launcher.cpp src/browser.cpp src/thumbnail.cpp "${CMAKE_CURRENT_BINARY_DIR}/version.rc")

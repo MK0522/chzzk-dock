@@ -218,16 +218,21 @@ func OBSPluginFor(root string) *OBSPluginStatus {
 	}
 	p.UpgradeRequired = len(obsplugin.DLL) != 0 && module.canUpgrade()
 	p.Installed = module == obsModuleCurrent || module == obsModuleCompatible
-	if p.Installed {
-		if launcher := readOBSLauncher(p.launcher); launcher != "" {
-			p.Linked = strings.EqualFold(launcher, app)
-			p.AutoStart = p.Linked && obsAutoStart(p.launcher)
-			if !p.Linked && validOBSLauncherDisplay(launcher) {
-				p.LinkedExecutable = launcher
-			}
+	p.readLauncherState()
+	return p
+}
+
+func (p *OBSPluginStatus) readLauncherState() {
+	if !p.Installed && !p.UpgradeRequired {
+		return
+	}
+	if launcher := readOBSLauncher(p.launcher); launcher != "" {
+		p.Linked = strings.EqualFold(launcher, p.Executable)
+		p.AutoStart = p.Linked && obsAutoStart(p.launcher)
+		if !p.Linked && validOBSLauncherDisplay(launcher) {
+			p.LinkedExecutable = launcher
 		}
 	}
-	return p
 }
 
 func readOBSLauncher(path string) string {
@@ -306,7 +311,12 @@ func LinkOBSPlugin(req OBSPluginRequest) error {
 		}
 		p = installed
 	}
-	if !p.Linked && replaceOBSFile(p.launcher, []byte(p.Executable)) != nil {
+	return p.applyLauncher(req)
+}
+
+func (p *OBSPluginStatus) applyLauncher(req OBSPluginRequest) error {
+	// A DLL-only update must neither replace an existing link nor create a missing one.
+	if !req.Upgrade && !p.Linked && replaceOBSFile(p.launcher, []byte(p.Executable)) != nil {
 		return errors.New("앱 경로를 저장하지 못했어요. 폴더 쓰기 권한을 확인해 주세요.")
 	}
 	return nil

@@ -21,7 +21,22 @@ foreach ($name in @('chzzk-dock.exe', 'chzzk-dock-setup.exe')) {
     $actual = [string]$pe.ProductVersion
     if ($actual.TrimEnd() -cne $version) { throw "$name ProductVersion '$actual' does not match '$version'." }
 }
+# The native DLL has its own release cadence; never compare it with the app tag.
+$pluginSource = Get-Content -LiteralPath (Join-Path $root 'obs-plugin/CMakeLists.txt') -Raw
+$pluginVersion = [regex]::Matches($pluginSource, '(?m)^set\(OBS_PLUGIN_VERSION "([1-9][0-9]{0,4})"\)[ \t]*\r?$')
+if ($pluginVersion.Count -ne 1) { throw 'Expected one OBS_PLUGIN_VERSION in obs-plugin/CMakeLists.txt.' }
+$expectedPluginVersion = $pluginVersion[0].Groups[1].Value
+if ([int]$expectedPluginVersion -gt [uint16]::MaxValue) { throw 'OBS_PLUGIN_VERSION exceeds 65535.' }
+$dll = Join-Path $root 'obs-plugin/build/plugin/Release/chzzk-dock.dll'
+$pluginPE = [Diagnostics.FileVersionInfo]::GetVersionInfo($dll)
+$expectedFileVersion = "$expectedPluginVersion.0.0.0"
+$fixedFileVersion = $pluginPE.FileMajorPart, $pluginPE.FileMinorPart, $pluginPE.FileBuildPart, $pluginPE.FilePrivatePart -join '.'
+$fixedProductVersion = $pluginPE.ProductMajorPart, $pluginPE.ProductMinorPart, $pluginPE.ProductBuildPart, $pluginPE.ProductPrivatePart -join '.'
+if ($pluginPE.ProductVersion -cne $expectedPluginVersion -or $pluginPE.FileVersion -cne $expectedFileVersion -or
+    $fixedFileVersion -cne $expectedFileVersion -or $fixedProductVersion -cne $expectedFileVersion) {
+    throw "Expected OBS plugin ProductVersion '$expectedPluginVersion' and fixed file/product version '$expectedFileVersion'."
+}
 if ($ReleaseTag -and $ReleaseTag -cne "v$version") {
     throw "Release tag '$ReleaseTag' does not match artifact version 'v$version'."
 }
-Write-Output "Version verified: $version (app, installer and release tag when supplied)."
+Write-Output "Version verified: app/installer $version, OBS plugin $expectedPluginVersion (release tag checked when supplied)."

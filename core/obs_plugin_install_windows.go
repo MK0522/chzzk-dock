@@ -3,7 +3,6 @@ package core
 import (
 	"bytes"
 	"crypto/rand"
-	"crypto/sha256"
 	"debug/pe"
 	"encoding/binary"
 	"errors"
@@ -121,10 +120,6 @@ const (
 	obsModuleCompatible
 )
 
-// This verified earlier build uses the same launcher file and readiness protocol.
-const compatibleOBSModuleSize = 256000
-const compatibleOBSModuleSHA = "25627f65c281beea4e908f95579f422e89a8199e9334f5917bbc57fe6bb24c01"
-
 const (
 	maxOBSModuleSize    = 4 << 20
 	obsProductName      = "CHZZK OBS Dock"
@@ -163,55 +158,158 @@ func identifyOBSModule(f *os.File) obsModuleState {
 	if _, err := io.ReadFull(f, b); err != nil {
 		return obsModuleConflict
 	}
-	if len(obsplugin.DLL) != 0 && bytes.Equal(b, obsplugin.DLL) {
-		return obsModuleCurrent
+	installed, ok := obsModuleProductVersion(b)
+	if !ok {
+		return obsModuleConflict
 	}
-	digest := fmt.Sprintf("%x", sha256.Sum256(b))
-	if info.FileSizeLow == compatibleOBSModuleSize && digest == compatibleOBSModuleSHA {
-		return obsModuleCompatible
+	if len(obsplugin.DLL) == 0 {
+		if installed.legacy {
+			return obsModuleCompatible // Can relink this verified protocol without a payload.
+		}
+		return obsModuleConflict
 	}
-	if len(obsplugin.DLL) != 0 && info.FileAttributes&windows.FILE_ATTRIBUTE_READONLY == 0 && isUpgradableOBSModuleBytes(b) {
-		return obsModulePrevious
+	embedded, ok := obsModuleProductVersion(obsplugin.DLL)
+	if !ok {
+		return obsModuleConflict
 	}
-	return obsModuleConflict
+	state := obsModuleStateForVersions(installed.version, embedded.version)
+	if state == obsModulePrevious && installed.legacy {
+		state = obsModuleCompatible
+	}
+	if state.canUpgrade() && info.FileAttributes&windows.FILE_ATTRIBUTE_READONLY != 0 {
+		return obsModuleConflict
+	}
+	return state
 }
 
-// isUpgradableOBSModuleBytes accepts a PE DLL that either belongs to this plugin
-// (matching ProductName and InternalName) or has no version resource (legacy build).
-func isUpgradableOBSModuleBytes(data []byte) bool {
+const firstVersionedOBSModule = "0.8.3-beta2" // Released before the plugin adopted integer versions.
+
+func obsModuleRevision(version string) (uint16, bool) {
+	switch version {
+	case "":
+		return 0, true // Unversioned legacy installation.
+	case firstVersionedOBSModule:
+		return 1, true // Same native plugin as revision 1.
+	}
+	// Windows stores the revision in a 16-bit fixed file-version field.
+	n, err := strconv.ParseUint(version, 10, 16)
+	if err != nil || n == 0 || strconv.FormatUint(n, 10) != version {
+		return 0, false
+	}
+	return uint16(n), true
+}
+
+func obsModuleStateForVersions(installed, embedded string) obsModuleState {
+	have, recognized := obsModuleRevision(installed)
+	want, valid := obsModuleRevision(embedded)
+	if !recognized || !valid || want == 0 {
+		return obsModuleConflict
+	}
+	if have < want {
+		return obsModulePrevious
+	}
+	return obsModuleCurrent // Same revision or newer: never replace it.
+}
+
+type obsModuleIdentity struct {
+	version string
+	legacy  bool // Verified identity and readiness protocol from before version resources.
+}
+
+func obsModuleProductVersion(data []byte) (obsModuleIdentity, bool) {
 	f, err := pe.NewFile(bytes.NewReader(data))
 	if err != nil {
-		return false
+		return obsModuleIdentity{}, false
 	}
 	defer f.Close()
-	if f.FileHeader.Characteristics&pe.IMAGE_FILE_DLL == 0 {
-		return false
+	if f.FileHeader.Characteristics&pe.IMAGE_FILE_DLL == 0 || f.Machine != pe.IMAGE_FILE_MACHINE_AMD64 {
+		return obsModuleIdentity{}, false
 	}
 	verData, ok := readPEVersionResource(f, data)
 	if !ok {
-		return true
+		return obsModuleIdentity{}, false
+	}
+	if verData == nil {
+		legacy := recognizedLegacyOBSModule(f, data)
+		return obsModuleIdentity{legacy: legacy}, legacy
 	}
 	stringsMap := parsePEVersionStrings(verData)
-	if len(stringsMap) == 0 {
-		return true
+	if !strings.EqualFold(strings.TrimSpace(stringsMap["ProductName"]), obsProductName) ||
+		!strings.EqualFold(strings.TrimSpace(stringsMap["InternalName"]), obsInternalFileName) {
+		return obsModuleIdentity{}, false
 	}
-	return strings.EqualFold(strings.TrimSpace(stringsMap["ProductName"]), obsProductName) &&
-		strings.EqualFold(strings.TrimSpace(stringsMap["InternalName"]), obsInternalFileName)
+	return obsModuleIdentity{version: strings.TrimSpace(stringsMap["ProductVersion"])}, true
+}
+
+// recognizedLegacyOBSModule checks names emitted by the pre-version-resource
+// MSVC builds, without loading the DLL. These identify the product, not its publisher.
+func recognizedLegacyOBSModule(f *pe.File, data []byte) bool {
+	opt, ok := f.OptionalHeader.(*pe.OptionalHeader64)
+	if !ok || f.Machine != pe.IMAGE_FILE_MACHINE_AMD64 || opt.NumberOfRvaAndSizes == 0 {
+		return false
+	}
+	// The official builds put immutable strings and their export directory in .rdata.
+	sec := f.Section(".rdata")
+	if sec == nil || sec.Characteristics&pe.IMAGE_SCN_MEM_READ == 0 ||
+		sec.Characteristics&(pe.IMAGE_SCN_MEM_WRITE|pe.IMAGE_SCN_MEM_EXECUTE) != 0 ||
+		uint64(sec.Offset)+uint64(sec.Size) > uint64(len(data)) {
+		return false
+	}
+	ro := data[sec.Offset : uint64(sec.Offset)+uint64(sec.Size)]
+	at := func(rva uint32) []byte {
+		if rva < sec.VirtualAddress || uint64(rva-sec.VirtualAddress) >= uint64(len(ro)) {
+			return nil
+		}
+		return ro[rva-sec.VirtualAddress:]
+	}
+	export := opt.DataDirectory[pe.IMAGE_DIRECTORY_ENTRY_EXPORT]
+	dir := at(export.VirtualAddress)
+	if export.Size < 40 || len(dir) < 40 ||
+		!bytes.HasPrefix(at(binary.LittleEndian.Uint32(dir[12:])), []byte(obsInternalFileName+"\x00")) {
+		return false
+	}
+	// Require the named OBS export and the product description/dock IDs used in all four legacy tags.
+	names := at(binary.LittleEndian.Uint32(dir[32:]))
+	count := binary.LittleEndian.Uint32(dir[24:])
+	if uint64(count)*4 > uint64(len(names)) {
+		return false
+	}
+	descriptionExport := false
+	for i := uint32(0); i < count; i++ {
+		if bytes.HasPrefix(at(binary.LittleEndian.Uint32(names[i*4:])), []byte("obs_module_description\x00")) {
+			descriptionExport = true
+			break
+		}
+	}
+	if !descriptionExport {
+		return false
+	}
+	for _, marker := range []string{"CHZZK Dock for OBS Studio\x00", "chzzk-dock.main\x00", "chzzk-dock.mini\x00", "chzzk-dock.stats\x00", "GET /obs-plugin/ready HTTP/1.1\r\n"} {
+		if !bytes.Contains(ro, []byte(marker)) {
+			return false
+		}
+	}
+	return true
 }
 
 func readPEVersionResource(f *pe.File, data []byte) ([]byte, bool) {
 	sec := f.Section(".rsrc")
 	if sec == nil {
-		return nil, false
+		return nil, true // No version resource; a malformed resource is an error.
 	}
 	rsrc, err := sec.Data()
 	if err != nil || len(rsrc) < 16 {
 		return nil, false
 	}
 	// Walk 3-level Windows resource directory: type(16=RT_VERSION) -> name -> lang.
+	count := int(binary.LittleEndian.Uint16(rsrc[12:14])) + int(binary.LittleEndian.Uint16(rsrc[14:16]))
+	if count > (len(rsrc)-16)/8 {
+		return nil, false
+	}
 	typeOff, ok := walkPEResourceDir(rsrc, 0, 16, true)
 	if !ok {
-		return nil, false
+		_, malformed := walkPEResourceDir(rsrc, 0, 16, false)
+		return nil, !malformed // No RT_VERSION is allowed; a broken RT_VERSION is not.
 	}
 	nameOff, ok := walkPEResourceDir(rsrc, typeOff, 0, true)
 	if !ok {

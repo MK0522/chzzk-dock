@@ -2251,8 +2251,8 @@
       const heading = document.getElementById('obs-script-heading');
       const supported = !!path && canLinkObsPlugin(plugin);
       const linked = supported && plugin.linked === true;
-      const changing = supported && !linked && plugin.installed && !!plugin.linked_executable;
-      const upgrading = supported && plugin.upgrade_required === true && !changing;
+      const upgrading = supported && plugin.upgrade_required === true;
+      const changing = supported && !upgrading && !linked && plugin.installed && !!plugin.linked_executable;
       const intro = document.getElementById('obs-connect-intro');
       if (!intro.hidden && intro.dataset.action !== obsConnectIntroMode(currentObsStatus)) intro.hidden = true;
       if (obsLegacyWarningPath && obsLegacyWarningPath !== path) obsLegacyWarningPath = '';
@@ -2378,8 +2378,7 @@
         const { path, plugin } = currentObsStatus;
         if (!path || !canLinkObsPlugin(plugin)) return;
 
-        const changing = !plugin.linked && plugin.installed && !!plugin.linked_executable;
-        const upgrade = plugin.upgrade_required === true && !changing;
+        const upgrade = plugin.upgrade_required === true;
         if (plugin.linked && !upgrade) return;
         const install = !plugin.installed && !upgrade;
         const request = { custom_dir: path, install, upgrade, portable: plugin.portable };
@@ -2399,7 +2398,7 @@
             title: upgrade ? 'OBS 플러그인을 업데이트할까요?' : 'OBS 플러그인을 설치할까요?',
             icon: '',
             message: upgrade
-              ? '먼저 OBS를 닫아 주세요. 업데이트 후에도 기존 자동 시작 설정은 유지돼요.'
+              ? '먼저 OBS를 닫아 주세요. 플러그인만 업데이트하며 연결된 앱과 자동 시작 설정은 그대로예요.'
               : '먼저 OBS를 닫아 주세요. 다음부터 OBS를 켜면 치지직 독이 함께 열려요.',
             submessage: needsApproval ? 'Windows 관리자 승인 전 앱 경로를 확인하세요. 다르거나 확실하지 않으면 취소하세요.' : '',
             html: `
@@ -2435,8 +2434,9 @@
           showToast('OBS 종료 필요', 'error', data.message || 'OBS를 닫고 다시 연결해 주세요.');
           return;
         }
-        if (!res.ok || data.code !== 200 || !data.plugin?.linked) throw new Error(data.message || 'OBS 연결 상태를 다시 확인해 주세요.');
-        currentObsStatus = { ...data, justLinked: true };
+        const applied = upgrade ? data.plugin?.installed && data.plugin.upgrade_required === false : data.plugin?.linked;
+        if (!res.ok || data.code !== 200 || !applied) throw new Error(data.message || 'OBS 연결 상태를 다시 확인해 주세요.');
+        currentObsStatus = { ...data, justLinked: !upgrade };
         showToast(upgrade ? 'OBS 플러그인 업데이트 완료' : install ? 'OBS 플러그인 설치 완료' : '연결 설정 완료', 'success', 'OBS를 다시 시작해 주세요.');
       } catch (err) {
         currentObsStatus.error = err.message;
