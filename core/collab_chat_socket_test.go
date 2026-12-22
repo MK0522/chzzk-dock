@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -17,6 +18,12 @@ import (
 const viewerTestChannel = "0123456789abcdef0123456789abcdef"
 
 func TestViewerChatGuestSocket(t *testing.T) {
+	for _, status := range []string{"OPEN", "CLOSE"} {
+		t.Run(status, func(t *testing.T) { testViewerChatGuestSocket(t, status) })
+	}
+}
+
+func testViewerChatGuestSocket(t *testing.T, status string) {
 	ready := make(chan struct{}, 1)
 	up := websocket.Upgrader{}
 	mux := http.NewServeMux()
@@ -24,7 +31,7 @@ func TestViewerChatGuestSocket(t *testing.T) {
 		if r.Method != "GET" || r.Header.Get("Cookie") != "" || r.Header.Get("Authorization") != "" {
 			t.Error("unexpected credentials")
 		}
-		w.Write([]byte(`{"code":200,"content":{"status":"OPEN","chatChannelId":"room_1","adult":false}}`))
+		w.Write([]byte(`{"code":200,"content":{"status":"` + status + `","chatActive":true,"chatChannelId":"room_1","adult":false}}`))
 	})
 	mux.HandleFunc("/access-token", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("channelId") != "room_1" || r.URL.Query().Get("chatType") != "STREAMING" || r.Header.Get("Cookie") != "" {
@@ -476,12 +483,59 @@ func TestViewerChatFailureClassification(t *testing.T) {
 	}
 }
 
+func TestViewerChatNormalCloseThenOfflinePreservesRows(t *testing.T) {
+	var ended atomic.Bool
+	v := newViewerDeadlineFixture(t, func(ws *websocket.Conn) {
+		if !viewerDeadlineACK(t, ws) {
+			return
+		}
+		row := json.RawMessage(`{"cmd":93101,"bdy":[{"msg":"last","msgTypeCode":1,"msgStatusType":"NORMAL","profile":{"nickname":"viewer"}}]}`)
+		if err := ws.WriteJSON(row); err != nil {
+			t.Error(err)
+			return
+		}
+		ended.Store(true)
+		if err := ws.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseNormalClosure, ""), time.Now().Add(time.Second)); err != nil {
+			t.Error(err)
+		}
+	})
+	v.roomLookup = func(context.Context, string, bool) (int, []byte, error) {
+		if ended.Load() {
+			return 200, []byte(`{"code":200,"content":{"status":"CLOSED","adult":false}}`), nil
+		}
+		return 200, []byte(`{"code":200,"content":{"status":"OPEN","chatChannelId":"room_1","adult":false}}`), nil
+	}
+	f := newHubFixture(t)
+	f.h.stream = v.stream
+	f.h.backoff = []time.Duration{0}
+	f.h.offlineDelay = func(string, bool) time.Duration { return time.Hour }
+	tap, _ := f.sub(t, f.scope.Owner)
+	var received []publicCollabRow
+	for {
+		p := f.read(t, tap)
+		if p.Terminal != "" {
+			t.Fatalf("normal close terminated chat: %s", p.Terminal)
+		}
+		received = append(received, p.Rows...)
+		if p.Offline {
+			break
+		}
+	}
+	if len(received) != 1 || received[0].Text != "last" {
+		t.Fatalf("original subscriber lost chat: %+v", received)
+	}
+	second, _ := f.sub(t, f.scope.Owner)
+	if p := f.read(t, second); !p.Offline || len(p.Rows) != 1 || !p.Rows[0].History || p.Rows[0].Text != "last" {
+		t.Fatalf("offline subscriber lost chat: %+v", p)
+	}
+}
+
 func TestViewerChatCloseAndContextClassification(t *testing.T) {
 	for _, tc := range []struct {
 		code int
 		want error
 	}{
-		{websocket.CloseNormalClosure, errViewerChatUnavailable},
+		{websocket.CloseNormalClosure, errViewerChatTransient},
 		{websocket.ClosePolicyViolation, errViewerChatUnavailable},
 		{websocket.CloseProtocolError, errViewerChatUnavailable},
 		{websocket.CloseAbnormalClosure, errViewerChatTransient},
@@ -559,6 +613,12 @@ func TestViewerChatRoomResolution(t *testing.T) {
 		{"close", `{"code":200,"content":{"status":"CLOSE"}}`, "", "", errViewerChatOffline},
 		{"closed", `{"code":200,"content":{"status":"CLOSED","adult":false}}`, "", "", errViewerChatOffline},
 		{"unknown", `{"code":200,"content":{"status":"SUSPENDED"}}`, "", "", errViewerChatUnavailable},
+		{"closed active public", `{"code":200,"content":{"status":"CLOSED","adult":false,"chatActive":true,"chatChannelId":"current-room"}}`, "", "current-room", nil},
+		{"closed inactive", `{"code":200,"content":{"status":"CLOSE","adult":false,"chatActive":false,"chatChannelId":"current-room"}}`, "", "", errViewerChatOffline},
+		{"closed missing active", `{"code":200,"content":{"status":"CLOSED","adult":false,"chatChannelId":"old"}}`, "", "", errViewerChatOffline},
+		{"closed missing adult", `{"code":200,"content":{"status":"CLOSE","chatActive":true,"chatChannelId":"old"}}`, "", "", errViewerChatOffline},
+		{"closed invalid room", `{"code":200,"content":{"status":"CLOSE","adult":false,"chatActive":true,"chatChannelId":"bad room"}}`, "", "", errViewerChatOffline},
+		{"closed active adult", `{"code":200,"content":{"status":"CLOSE","adult":true,"chatActive":true,"chatChannelId":"room"}}`, "", "", errViewerChatUnavailable},
 		{"closed and adult", `{"code":200,"content":{"status":"CLOSED","adult":true}}`, "", "", errViewerChatUnavailable},
 		{"adult", `{"code":200,"content":{"adult":true}}`, "", "", errViewerChatUnavailable},
 		{"denied", `{"code":403}`, "", "", errViewerChatUnavailable},

@@ -121,11 +121,13 @@ func viewerTransportError(ctx context.Context, err error) error {
 	var closeErr *websocket.CloseError
 	if errors.As(err, &closeErr) {
 		switch closeErr.Code {
-		case websocket.CloseGoingAway, websocket.CloseAbnormalClosure, websocket.CloseInternalServerErr,
+		// A normal transport close is not a moderation decision. Recheck room
+		// status through the existing retry path without clearing prior rows.
+		case websocket.CloseNormalClosure, websocket.CloseGoingAway, websocket.CloseAbnormalClosure, websocket.CloseInternalServerErr,
 			websocket.CloseServiceRestart, websocket.CloseTryAgainLater:
 			return errViewerChatTransient
 		default:
-			// Normal end, policy violation, and protocol rejection are final.
+			// Policy violations and protocol rejections remain final.
 			return errViewerChatUnavailable
 		}
 	}
@@ -184,6 +186,7 @@ type viewerLiveMetadata struct {
 	Content struct {
 		Status        string
 		ChatChannelID string
+		ChatActive    bool
 		Adult         *bool
 	}
 }
@@ -240,6 +243,12 @@ func (v publicViewerChat) resolveRoomWithTiming(parent context.Context, channel 
 			return "", errViewerChatUnavailable
 		}
 		if c.Status == "CLOSE" || c.Status == "CLOSED" {
+			// Broadcast end does not close an active public chat. Use only the
+			// room returned for this session; the guest READ grant is still required.
+			if c.ChatActive && c.Adult != nil && viewerRoomID.MatchString(c.ChatChannelID) {
+				timing.end("ok")
+				return c.ChatChannelID, nil
+			}
 			return "", errViewerChatOffline
 		}
 		if c.Status != "" && c.Status != "OPEN" {
