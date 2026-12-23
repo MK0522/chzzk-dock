@@ -890,17 +890,73 @@ func TestPortableRollbackCanIdentifyExitedProcessHandle(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer windows.CloseHandle(h)
-	input.Close()
-	if err := cmd.Wait(); err != nil {
-		t.Fatal(err)
-	}
+	defer func() {
+		input.Close()
+		if cmd.ProcessState == nil {
+			_ = cmd.Wait()
+		}
+	}()
 	image, err := os.Open(os.Args[0])
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer image.Close()
-	got, err := rollbackHelperImage(h, windows.Handle(image.Fd()))
-	if err != nil || !strings.EqualFold(got, os.Args[0]) {
-		t.Fatalf("exited parent image=%q, err=%v; want %q", got, err, os.Args[0])
+	fh := windows.Handle(image.Fd())
+	want, err := image.Stat()
+	if err != nil {
+		t.Fatal(err)
 	}
+	checkImage := func(state string) {
+		t.Helper()
+		path, err := rollbackHelperImage(h, fh)
+		if err != nil {
+			t.Fatalf("%s parent image: %v", state, err)
+		}
+		got, err := os.Stat(path)
+		if err != nil || !os.SameFile(want, got) {
+			t.Fatalf("%s parent image %q is not the running test binary: %v", state, path, err)
+		}
+	}
+	checkImage("live")
+	t.Run("short-path-alias", func(t *testing.T) {
+		var buf [32768]uint16
+		n, err := windows.GetShortPathName(windowsPath(os.Args[0]), &buf[0], uint32(len(buf)))
+		if err != nil || n == 0 || n >= uint32(len(buf)) {
+			t.Fatalf("GetShortPathName: %d, %v", n, err)
+		}
+		short := windows.UTF16ToString(buf[:n])
+		long, err := rollbackHelperImage(h, fh)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.EqualFold(short, long) {
+			t.Skip("no distinct 8.3 alias on this volume")
+		}
+		if !portableImageMatchesHandle(short, fh) {
+			t.Fatalf("8.3 alias %q rejected for %q", short, long)
+		}
+	})
+	t.Run("different-file-same-contents", func(t *testing.T) {
+		clone := filepath.Join(t.TempDir(), "copy.exe")
+		data, err := os.ReadFile(os.Args[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(clone, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		other, err := os.Open(clone)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer other.Close()
+		if _, err := rollbackHelperImage(h, windows.Handle(other.Fd())); err == nil {
+			t.Fatal("live parent matched a separate copy of its image")
+		}
+	})
+	input.Close()
+	if err := cmd.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	checkImage("exited")
 }

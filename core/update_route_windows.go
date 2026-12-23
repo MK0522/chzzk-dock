@@ -1111,13 +1111,24 @@ func rollbackHelperImage(parent, fh windows.Handle) (string, error) {
 	helper := strings.TrimPrefix(windows.UTF16ToString(path[:n]), `\\?\`)
 	// The process can exit between querying its image and checking its state.
 	if actual, err := windowsImageOf(parent); err == nil {
-		if !strings.EqualFold(actual, helper) {
+		if !portableImageMatchesHandle(actual, fh) {
 			return "", errPortableApply
 		}
 	} else if !portableIsSignaled(parent, 0) {
 		return "", errPortableApply
 	}
 	return helper, nil
+}
+
+// Windows may report a long or an 8.3 path for the same executable.
+func portableImageMatchesHandle(path string, fh windows.Handle) bool {
+	image, actualID, err := openPortableUpdateFile(path)
+	if err != nil {
+		return false
+	}
+	defer image.Close()
+	expectedID, err := portableFileIdentity(fh)
+	return err == nil && actualID == expectedID
 }
 
 // Only remove the verified copy of the restored EXE after the real helper exits.
