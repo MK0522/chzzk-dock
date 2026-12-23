@@ -50,6 +50,7 @@ type AppSettings struct {
 	RemoteCardPulse            *bool              `json:"remote_card_pulse,omitempty"`
 	ShowCategoryStats          bool               `json:"show_category_stats,omitempty"`
 	SplitStreamOptions         bool               `json:"split_stream_options,omitempty"`
+	DismissedChatHints         map[string]bool    `json:"dismissed_chat_hints,omitempty"`
 	ShowViewerCount            *bool              `json:"show_viewer_count,omitempty"`    // 상단 실시간 시청자 수 표시 여부 (기본값: false)
 	SkipUpdateVersion          string             `json:"skip_update_version,omitempty"`  // 건너뛴 업데이트 버전 태그
 	ObsScriptsDir              string             `json:"obs_scripts_dir,omitempty"`      // 사용자가 지정하거나 마지막으로 설치한 OBS scripts 폴더 경로

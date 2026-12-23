@@ -549,9 +549,9 @@ button.offline .name{color:#a8adb5}button.offline .dot{background:transparent;bo
         if(typeof url!=='string'||!url.startsWith('https://'))continue;
         found=true;
         if(match.index>last)frag.append(document.createTextNode(text.slice(last,match.index)));
-        const img=make('img','emote');
-        img.alt=match[0];img.title=match[1];img.referrerPolicy='no-referrer';img.decoding='async';
-        img.addEventListener('error',()=>img.replaceWith(document.createTextNode(match[0])),{once:true});
+        const token=match[0],img=make('img','emote');
+        img.alt=token;img.title=match[1];img.referrerPolicy='no-referrer';img.decoding='async';
+        img.addEventListener('error',()=>img.replaceWith(document.createTextNode(token)),{once:true});
         img.src=url;
         frag.append(img);
         last=match.index+match[0].length;

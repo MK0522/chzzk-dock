@@ -695,7 +695,8 @@
       const row = document.createElement('div');
       row.className = 'source-row';
       row.dataset.selected = String(layer.id === selected);
-      row.dataset.visible = String(Boolean(running[layer.id]));
+      const isVisible = Boolean(running[layer.id]);
+      row.dataset.visible = String(isVisible);
       row.draggable = true;
       row.addEventListener('dragstart', event => {
         if (busy || event.target.closest('.row-meta button')) { event.preventDefault(); return; }
@@ -730,7 +731,6 @@
         });
       });
       row.addEventListener('dragend', clearDrag);
-      const isVisible = Boolean(running[layer.id]);
       const typeKey = layer.id === collabID ? 'collab-chat' : layer.id === 'chzzk' ? 'chzzk' : (layer.id === 'ad-hud' ? 'ad-hud' : 'browser');
       const typeBadge = document.createElement('span');
       typeBadge.className = 'source-type-badge';
@@ -779,13 +779,12 @@
         event.preventDefault();
         openSourceModeMenu(modeButton, event.key === 'ArrowUp');
       });
-      updateSourceModeButton(modeButton, layer);
       meta.append(modeButton);
       const preset = layer.id === 'chzzk' ? '내 채널' : layer.id === 'ad-hud' ? '광고 HUD' : '';
       if (preset) typeBadge.title = preset;
+      const isLayerExcluded = layer.excludeFromCapture ?? true;
+      const effectiveExcluded = globalCaptureExclude || isLayerExcluded;
       if (captureExcludeSupported) {
-        const isLayerExcluded = layer.excludeFromCapture ?? true;
-        const effectiveExcluded = globalCaptureExclude || isLayerExcluded;
         const capBtn = button('', () => {
           if (globalCaptureExclude) return;
           perform(async () => {
@@ -798,7 +797,7 @@
         capBtn.disabled = globalCaptureExclude;
         capBtn.title = globalCaptureExclude
           ? '캡처에서 전체 숨김 중 · 상단에서 개별 설정으로 전환하세요.'
-          : (effectiveExcluded ? '화면 캡처에서 숨김 (클릭해 해제)' : '화면 캡처에 표시됨 (클릭해 숨기기)');
+          : (effectiveExcluded ? '캡처 제외 설정 (클릭해 해제)' : '캡처 제외 해제 (클릭해 설정)');
         capBtn.setAttribute('aria-label', layer.name + ' ' + capBtn.title);
         capBtn.innerHTML = effectiveExcluded
           ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.66 6H14a2 2 0 0 1 2 2v2.5l5.248-3.062A.5.5 0 0 1 22 7.87v8.196"/><path d="M16 16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2"/><line x1="2" y1="2" x2="22" y2="22"/></svg>'
@@ -817,7 +816,19 @@
       edit.setAttribute('aria-controls', 'overlay-editor');
       edit.innerHTML = '<svg aria-hidden="true" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 20l4-1L20 7l-3-3L5 16z M14 7l3 3"/></svg>';
       meta.append(toggle, edit);
-      row.append(meta);
+
+      const state = document.createElement('div');
+      state.className = 'source-state';
+      const screenState = document.createElement('span');
+      screenState.textContent = isVisible ? '화면 표시' : '창 숨김';
+      const captureState = document.createElement('span');
+      captureState.textContent = !captureExcludeSupported ? '캡처 제외 미지원'
+        : (effectiveExcluded ? '캡처 제외' : '캡처 제외 해제');
+      const modeScope = document.createElement('span');
+      modeScope.className = 'source-mode-scope';
+      state.append(screenState, captureState, modeScope);
+      row.append(meta, state);
+      updateSourceModeButton(modeButton, layer);
       return row;
     }));
     syncSelection();
@@ -1014,6 +1025,7 @@
     trigger.dataset.inherited = String(inherited);
     trigger.title = label + ' · ' + scope;
     trigger.setAttribute('aria-label', layer.name + ': ' + trigger.title + ' · 모드 선택');
+    trigger.closest('.source-row').querySelector('.source-mode-scope').textContent = inherited ? '전체 모드 따름' : '개별 모드';
   }
 
   function closeSourceModeMenu(restoreFocus = false) {
@@ -1118,13 +1130,14 @@
 
   function syncGlobalCaptureUI() {
     if (!globalCaptureToggle) return;
-    globalCaptureToggle.setAttribute('aria-pressed', String(globalCaptureExclude));
+    const hideAll = captureExcludeSupported && globalCaptureExclude;
+    globalCaptureToggle.setAttribute('aria-pressed', String(hideAll));
     globalCaptureToggle.disabled = !captureExcludeSupported;
     if (globalCaptureLabel) {
-      globalCaptureLabel.textContent = globalCaptureExclude ? '전체 숨김' : '개별 설정';
+      globalCaptureLabel.textContent = !captureExcludeSupported ? '캡처 제외 미지원' : (hideAll ? '전체 숨김' : '개별 설정');
     }
     if (globalCaptureIcon) {
-      globalCaptureIcon.innerHTML = globalCaptureExclude
+      globalCaptureIcon.innerHTML = hideAll
         ? '<path d="M10.66 6H14a2 2 0 0 1 2 2v2.5l5.248-3.062A.5.5 0 0 1 22 7.87v8.196"/><path d="M16 16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2"/><line x1="2" y1="2" x2="22" y2="22"/>'
         : '<path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/>';
     }

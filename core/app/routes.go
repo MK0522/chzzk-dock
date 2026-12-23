@@ -1243,6 +1243,7 @@ func appSettingsControls(st core.AppSettings) map[string]any {
 		"donation_banner":        st.DonationBanner == nil || *st.DonationBanner,
 		"remote_card_pulse":      st.RemoteCardPulse == nil || *st.RemoteCardPulse,
 		"split_stream_options":   st.SplitStreamOptions,
+		"dismissed_chat_hints":   st.DismissedChatHints,
 		"show_category_stats":    st.ShowCategoryStats,
 		"show_viewer_count":      st.IsShowViewerCount(),
 		"popup_on_start":         st.IsPopupOnStart(),
@@ -1431,6 +1432,15 @@ func handleAppSettingsPut(w http.ResponseWriter, r *http.Request) {
 		}
 		if v, ok := patch["split_stream_options"].(bool); ok {
 			st.SplitStreamOptions = v
+		}
+		if hints, ok := patch["dismissed_chat_hints"].(map[string]any); ok {
+			seen := make(map[string]bool, 3)
+			for _, key := range []string{"mode", "rules", "words"} {
+				if st.DismissedChatHints[key] || hints[key] == true {
+					seen[key] = true
+				}
+			}
+			st.DismissedChatHints = seen
 		}
 		if v, ok := patch["show_viewer_count"].(bool); ok {
 			st.SetShowViewerCount(v)

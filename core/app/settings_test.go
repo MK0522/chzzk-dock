@@ -29,6 +29,22 @@ func putTestSettings(body string) int {
 	return w.Code
 }
 
+func TestChatHintsMergeAcrossDocks(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	for _, body := range []string{
+		`{"dismissed_chat_hints":{"mode":true}}`,
+		`{"dismissed_chat_hints":{"rules":true,"mode":false,"other":true,"words":"true"}}`,
+	} {
+		if got := putTestSettings(body); got != http.StatusOK {
+			t.Fatalf("save hints: %d", got)
+		}
+	}
+	seen := core.LoadSettings().DismissedChatHints
+	if len(seen) != 2 || !seen["mode"] || !seen["rules"] {
+		t.Fatalf("unexpected hints: %v", seen)
+	}
+}
+
 func TestSettingsWatchdogValidationAndCommitOrder(t *testing.T) {
 	t.Setenv("LOCALAPPDATA", t.TempDir())
 	original := core.GetWatchdogTimeoutSec()

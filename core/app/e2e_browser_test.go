@@ -551,7 +551,7 @@ async function connectPage(cdpPort, targetId) {
 
       await cdp.send('Emulation.setDeviceMetricsOverride', { width: 426, height: 420, deviceScaleFactor: 1, mobile: false });
       await cdp.evalJS("(() => {const p=document.getElementById('category-dropdown'); p.innerHTML=Array.from({length:20},(_,i)=>'<div class=category-item>카테고리 '+i+'</div>').join(''); p.style.display='block';})()");
-      await cdp.waitFor("document.getElementById('category-dropdown').style.maxHeight !== ''");
+      await cdp.waitFor("document.getElementById('category-dropdown').style.getPropertyValue('--dock-popover-height') !== ''");
       const popoverBounds = await cdp.evalJS("(() => {const r=document.getElementById('category-dropdown').getBoundingClientRect();return {top:r.top,bottom:r.bottom,height:innerHeight};})()");
       assert(popoverBounds.top >= 0 && popoverBounds.bottom <= popoverBounds.height, 'category dropdown must fit a short dock: '+JSON.stringify(popoverBounds));
       await cdp.evalJS("document.getElementById('category-dropdown').style.display='none'");
@@ -567,11 +567,11 @@ async function connectPage(cdpPort, targetId) {
       const boardPosition = await cdp.evalJS("(() => {const b=document.getElementById('btn-open-donation-board'),t=document.getElementById('thumbnail-toolbar-wrap'),r=b.getBoundingClientRect();return {sameGroup:b.parentElement===t.parentElement,underSelect:r.top>=document.getElementById('select-watch-party').getBoundingClientRect().bottom,left:r.left,right:r.right,width:innerWidth};})()");
       assert(boardPosition.sameGroup && boardPosition.underSelect && boardPosition.left >= 0 && boardPosition.right <= boardPosition.width, 'board action must share the thumbnail group and fit below the selector: '+JSON.stringify(boardPosition));
       await cdp.evalJS("document.getElementById('btn-open-donation-board').style.display='none'");
-      await cdp.evalJS("closePresetLoadModal(); const tip=document.getElementById('drops-reward-tooltip'); tip.classList.remove('!hidden'); tip.style.display='flex'; document.getElementById('drops-tooltip-rewards').textContent='드롭스 보상 정보 '.repeat(100); tip.dispatchEvent(new PointerEvent('pointerover',{bubbles:true}))");
-      await cdp.waitFor("(() => {const tip=document.getElementById('drops-reward-tooltip'),r=tip.getBoundingClientRect();return tip.style.maxWidth && r.width>0 && r.top>=0 && r.left>=0 && r.right<=innerWidth && r.bottom<=innerHeight;})()");
+      await cdp.evalJS("closePresetLoadModal(); const badge=document.getElementById('badge-drops-toggle'); badge.classList.remove('hidden'); badge.scrollIntoView({block:'center'}); const tip=document.getElementById('drops-reward-tooltip'); tip.classList.remove('!hidden'); tip.style.display='flex'; document.getElementById('drops-tooltip-rewards').textContent='드롭스 보상 정보 '.repeat(100); tip.dispatchEvent(new PointerEvent('pointerover',{bubbles:true}))");
+      await cdp.waitFor("(() => {const tip=document.getElementById('drops-reward-tooltip'),r=tip.getBoundingClientRect();return tip.style.getPropertyValue('--dock-popover-width') && r.width>0 && r.top>=0 && r.left>=0 && r.right<=innerWidth && r.bottom<=innerHeight;})()");
       const dropsBounds = await cdp.evalJS("(() => {const r=document.getElementById('drops-reward-tooltip').getBoundingClientRect();return {top:r.top,left:r.left,right:r.right,bottom:r.bottom,w:innerWidth,h:innerHeight};})()");
       assert(dropsBounds.top >= 0 && dropsBounds.left >= 0 && dropsBounds.right <= dropsBounds.w && dropsBounds.bottom <= dropsBounds.h, 'drops popover must fit a small dock: '+JSON.stringify(dropsBounds));
-      await cdp.evalJS("document.getElementById('drops-reward-tooltip').style.display=''");
+      await cdp.evalJS("document.getElementById('drops-reward-tooltip').style.display=''; document.getElementById('badge-drops-toggle').classList.add('hidden')");
       await cdp.evalJS("closePresetLoadModal(); setFontScale(1.2,false)");
       await cdp.send('Emulation.setDeviceMetricsOverride', {width:426,height:700,deviceScaleFactor:1,mobile:false});
 

@@ -169,6 +169,7 @@ async function initConnection() {
     var broadcastLoadSequence = 0;
     var broadcastAccountGeneration = 0;
     var broadcastSettingsLoaded = false;
+    var broadcastReloading = false;
 
     function captureCurrentBroadcastState() {
       const elTitle = document.getElementById('live-title');
@@ -1717,6 +1718,11 @@ async function initConnection() {
     }
 
     function startApp() {
+      document.getElementById('btn-load-settings')?.addEventListener('mousedown', event => {
+        const focused = document.activeElement;
+        if (event.button === 0 && focused?.matches?.('#broadcast-body input')) event.preventDefault();
+      });
+
       // 계정 확인 전에는 방송 폼을 잠근다.
       setBroadcastFormLocked(true);
 
@@ -1826,7 +1832,7 @@ async function initConnection() {
       }
 
       document.addEventListener('click', (e) => {
-        if (e.target?.closest?.('#modal-custom-confirm')) return;
+        if (e.target?.closest?.('#modal-custom-confirm') || e.target?.closest?.('#btn-load-settings')) return;
         const catWrapper = document.getElementById('category-wrapper');
         if (catWrapper && !catWrapper.contains(e.target)) {
           const drop = document.getElementById('category-dropdown');
@@ -1890,7 +1896,7 @@ async function initConnection() {
           }
         });
         document.addEventListener('mousedown', (e) => {
-          if (!isTagInputOpen) return;
+          if (!isTagInputOpen || e.target?.closest?.('#modal-custom-confirm') || e.target?.closest?.('#btn-load-settings')) return;
           const inlineBox = document.getElementById('tag-inline-box');
           const btnOpen = document.getElementById('btn-open-tag');
           if (inlineBox && inlineBox.contains(e.target)) return;
@@ -2110,6 +2116,38 @@ async function initConnection() {
       }
     }
 
+    async function reloadBroadcastSettings(button) {
+      if (broadcastReloading || !checkLoginGuard('방송 설정 불러오기')) return;
+      broadcastReloading = true;
+      try {
+        const tagInput = document.getElementById('tag-inline-input');
+        if (checkBroadcastStateDirty() || (isTagInputOpen && tagInput?.value.trim())) {
+          const focusBefore = document.activeElement;
+          const accountAtConfirm = broadcastAccountGeneration;
+          const confirmed = await showConfirmModal({
+            title: '편집한 방송 설정을 버릴까요?',
+            message: '불러오면 아직 적용하지 않은 방송 설정이 사라집니다.',
+            confirmText: '버리고 불러오기',
+            cancelText: '계속 편집',
+            danger: true
+          });
+          if (accountAtConfirm !== broadcastAccountGeneration) return;
+          if (!confirmed) {
+            if (document.getElementById('modal-custom-confirm')?.classList.contains('hidden')) {
+              (focusBefore?.isConnected && focusBefore !== document.body ? focusBefore : button).focus({preventScroll: true});
+            }
+            return;
+          }
+          button.focus({preventScroll: true});
+        }
+        const dropdown = document.getElementById('category-dropdown');
+        if (dropdown) dropdown.style.display = 'none';
+        await loadCurrentSettings();
+      } finally {
+        broadcastReloading = false;
+      }
+    }
+
     async function loadCurrentSettings(silent = false) {
       const loadSpinner = document.getElementById('load-spinner');
       if (loadSpinner) loadSpinner.classList.add('animate-spin');
@@ -2128,6 +2166,8 @@ async function initConnection() {
         const accountGenerationAtLoad = broadcastAccountGeneration;
         const initial = !broadcastSettingsLoaded;
         const before = captureCurrentBroadcastState();
+        const tagInput = document.getElementById('tag-inline-input');
+        const tagBefore = !silent && isTagInputOpen ? tagInput?.value : undefined;
         const currentLoad = () => channelAtLoad === userChannelId && loadSequence === broadcastLoadSequence && accountGenerationAtLoad === broadcastAccountGeneration;
 
         const revisionBeforeLoad = broadcastRevision;
@@ -2150,6 +2190,7 @@ async function initConnection() {
         const watchPartiesFetchOk = !!wpSettled?.ok;
         const reference = !initial && (silent || !chatOK) ? savedBroadcastBaseline : before;
         const edited = broadcastChangesSince(reference);
+        if (chatOK && tagBefore !== undefined && isTagInputOpen && tagInput.value === tagBefore) closeTagInput();
         broadcastRevision = broadcastSettled.revision || broadcastRevision;
         if (edited) {
           // 요청을 보낸 뒤 편집한 항목은 다른 독에서 저장한 값과 같은 규칙으로 병합한다.
@@ -3392,32 +3433,4 @@ function emphasizeCategoryError() {
   if (message && typeof message.animate === 'function' && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
     message.animate([{transform:'translateX(0)'},{transform:'translateX(-5px)'},{transform:'translateX(5px)'},{transform:'translateX(-3px)'},{transform:'translateX(0)'}], {duration:320});
   }
-}
-
-function fitCategoryPopover(panel, anchor) {
-  const zoom = parseFloat(getComputedStyle(document.body).zoom) || 1;
-  const rect = anchor.getBoundingClientRect();
-  const below = window.innerHeight - rect.bottom - 12;
-  const above = rect.top - 12;
-  const upward = below < 160 && above > below;
-  panel.style.top = upward ? 'auto' : '100%';
-  panel.style.bottom = upward ? '100%' : 'auto';
-  panel.style.maxHeight = Math.max(48, Math.min(280, (upward ? above : below) / zoom)) + 'px';
-  panel.style.overflowY = 'auto';
-  panel.style.minWidth = '0';
-  panel.style.maxWidth = Math.max(80, (window.innerWidth - rect.left - 12) / zoom) + 'px';
-  const bounds = panel.getBoundingClientRect();
-  const overflow = Math.max(0, 8 - bounds.top) + Math.max(0, bounds.bottom - window.innerHeight + 8);
-  if (overflow > 0) panel.style.maxHeight = Math.max(24, (bounds.height - overflow - 2) / zoom) + 'px';
-}
-const categoryPopover = document.getElementById('category-dropdown');
-const categoryAnchor = document.getElementById('category-search');
-if (categoryPopover && categoryAnchor && typeof MutationObserver !== 'undefined') {
-  let previousDisplay = categoryPopover.style.display;
-  const update = () => fitCategoryPopover(categoryPopover, categoryAnchor);
-  new MutationObserver(() => {
-    const display = categoryPopover.style.display;
-    if (display !== previousDisplay) { previousDisplay = display; if (display === 'block') update(); }
-  }).observe(categoryPopover, {attributes:true, attributeFilter:['style']});
-  window.addEventListener('resize', update);
 }

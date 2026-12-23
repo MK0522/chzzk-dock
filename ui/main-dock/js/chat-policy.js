@@ -5,6 +5,25 @@ window.chatPolicy = (() => {
   const panel = byId('popover-chatmode');
   const tabs = [...panel.querySelectorAll('[role=tab]')];
   const kinds = ['mode', 'rules', 'words'];
+  const hint = byId('chat-action-hint');
+  const hints = {
+    mode: '선택하면 바로 반영됩니다.',
+    rules: '규칙 저장을 눌러야 반영됩니다.',
+    words: '금칙어는 추가·수정·삭제할 때 반영됩니다.'
+  };
+  const dismissed = new Set();
+  function applyHints(saved) {
+    for (const kind of kinds) if (saved?.[kind]) dismissed.add(kind);
+    hint.hidden = !active || dismissed.has(tab);
+    hint.textContent = hint.hidden ? '' : hints[tab];
+  }
+
+  function dismissHint(kind) {
+    if (dismissed.has(kind)) return;
+    const patch = { [kind]: true };
+    applyHints(patch);
+    void saveAppSettingField('dismissed_chat_hints', patch);
+  }
   const rule = el('rule'), term = el('word'), search = el('search');
   const message = el('message'), refresh = byId('chat-settings-refresh');
   const selected = new Set();
@@ -60,6 +79,7 @@ window.chatPolicy = (() => {
 
   function choose(kind) {
     tab = kind;
+    applyHints();
     tabs.forEach((button, i) => {
       const on = kinds[i] === kind;
       button.setAttribute('aria-selected', String(on));
@@ -136,7 +156,10 @@ window.chatPolicy = (() => {
     state.busy = true;
     const hadUnconfirmedWrite = !!state.check;
     state.error = '';
-    if (change) state.check = change;
+    if (change) {
+      dismissHint(kind);
+      state.check = change;
+    }
     render();
     try {
       if (pending.has(key)) await pending.get(key);
@@ -350,5 +373,5 @@ window.chatPolicy = (() => {
     load('words', {method:'DELETE', id: single?.prohibitWordNo, removed,
       body: single ? undefined : {prohibitWordNoList:ids}});
   }
-  return {open, close, reset, sync, dirty, confirmDiscard, reload: () => load(tab)};
+  return {open, close, reset, sync, dirty, confirmDiscard, applyHints, dismissHint, reload: () => load(tab)};
 })();

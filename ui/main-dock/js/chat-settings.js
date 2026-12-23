@@ -62,8 +62,8 @@ window.chatSettings = (() => {
       panel.scrollTop = 0;
       retry.focus({preventScroll: true});
     }
-    if (text === '반영됨' || text === '새로고침 완료') {
-      noticeTimer = setTimeout(() => { status.textContent = '즉시 반영'; }, 1600);
+    if (text === '새로고침 완료') {
+      noticeTimer = setTimeout(() => { status.textContent = ''; }, 1600);
     }
   }
 
@@ -104,7 +104,7 @@ window.chatSettings = (() => {
       if (session.mode === before.mode) session.mode = mode;
       session.ready = true;
       render(session);
-      feedback(initial ? '즉시 반영' : '새로고침 완료');
+      feedback(initial ? '' : '새로고침 완료');
     } catch {
       if (!current(session)) return;
       session.ready = false;
@@ -122,6 +122,7 @@ window.chatSettings = (() => {
     const before = session[kind];
     const matches = value => Object.keys(patch).every(key => value[key] === patch[key]);
     if (matches(before)) return render(session);
+    window.chatPolicy.dismissHint('mode');
     session.retry = null;
     render(session);
     lock(session, true);
@@ -155,7 +156,8 @@ window.chatSettings = (() => {
         if (!session.ready) {
           feedback('확인 필요', '반영 여부를 확인하지 못했어요.\n마지막으로 확인한 설정입니다.', refresh);
         } else if (matches(session[kind])) {
-          feedback('반영됨');
+          feedback('');
+          showToast('채팅 모드를 변경했습니다.', 'success');
         } else {
           const name = kind === 'rule' ? '권한' : 'emojiOnly' in patch ? '이모티콘 전용' : '저속 모드';
           session.retry = { kind, matches };
@@ -167,6 +169,10 @@ window.chatSettings = (() => {
       }
     }
   }
+
+  fields.addEventListener('click', ({target}) => {
+    if (target.type === 'radio' && !fields.disabled) window.chatPolicy.dismissHint('mode');
+  });
 
   fields.addEventListener('change', ({target}) => {
     if (target.name === 'chatAvailableGroup') {
@@ -189,7 +195,7 @@ window.chatSettings = (() => {
       render(active);
       if (active.retry && (active.retry.kind !== kind || !active.retry.matches(value))) return;
       active.retry = null;
-      feedback('즉시 반영');
+      feedback('');
     }
   }
 

@@ -167,13 +167,17 @@ html[data-theme="light"] .overlay-manager {
 .overlay-manager .capture-header-controls button[aria-pressed="true"] {
   color: var(--capture-active); border-color: var(--capture-active-edge); background: var(--capture-active-bg); font-weight: 700;
 }
+.overlay-manager .source-capture-note {
+  margin: 0; padding: 5px 8px; font-size: 11px; color: var(--muted);
+  word-break: keep-all; overflow-wrap: anywhere;
+}
 .overlay-manager #layers { min-height: 96px; max-height: clamp(160px, calc(100dvh / var(--chzzk-zoom) - 230px), 500px); overflow: auto; background: var(--input); display: flex; flex-direction: column; gap: 7px; padding: 7px; }
 .overlay-manager #layers[data-columns="2"] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; padding: 6px; align-content: start; }
 .overlay-manager .source-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
+  gap: 4px 6px;
   min-height: 46px;
   flex-shrink: 0;
   padding: 7px;
@@ -247,7 +251,19 @@ html[data-theme="light"] .overlay-manager .source-type-badge[data-type="browser"
   gap: 4px;
   flex-shrink: 0;
 }
-.overlay-manager #layers[data-columns="2"] .source-row { flex-direction: column; padding: 5px; }
+.overlay-manager .source-state {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 9px;
+  padding-block-start: 3px;
+  border-block-start: 1px solid var(--edge);
+  color: var(--muted);
+  font-size: 11px;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.overlay-manager #layers[data-columns="2"] .source-row { grid-template-columns: minmax(0, 1fr); align-content: start; padding: 5px; }
 .overlay-manager #layers[data-columns="2"] .source-main { flex-direction: column; gap: 2px; width: 100%; }
 .overlay-manager #layers[data-columns="2"] .source-name { text-align: center; width: 100%; font-size: 11px; }
 .overlay-manager #layers[data-columns="2"] .row-meta { width: 100%; justify-content: space-between; gap: 2px; }
@@ -553,10 +569,15 @@ html[data-theme="light"] .overlay-manager .css-mode-tabs button[aria-selected="t
   .overlay-manager .mode-tabs button { font-size: 11px; gap: 2px; }
   .overlay-manager .source-row, .overlay-manager #layers[data-columns="2"] .source-row { padding: 5px 3px; gap: 3px; }
   .overlay-manager .source-main { gap: 3px; }
-  .overlay-manager .source-row .row-meta button { width: 24px; height: 25px; }
+  .overlay-manager .source-row .row-meta button { height: 25px; }
+  .overlay-manager .source-row .row-meta button:not(.source-mode) { width: 24px; }
   .overlay-manager .source-header { gap: 3px; padding-inline: 5px; }
   .overlay-manager .capture-header-controls button { padding-inline: 5px; }
   .overlay-manager #layers[data-columns="2"] .source-name { font-size: 10px; }
+}
+@container (max-width: 230px) {
+  .overlay-manager .source-row { grid-template-columns: minmax(0, 1fr); }
+  .overlay-manager .row-meta { flex-wrap: wrap; }
 }
 
 /* Controls for the dedicated collaboration chat source. */

@@ -21,9 +21,9 @@
       <h2 id="sources-title">소스</h2>
       <div class="source-header-controls">
         <div class="capture-header-controls" role="group" aria-label="화면 캡처 숨김 제어">
-          <button type="button" id="global-capture-exclude" aria-pressed="true" title="화면 캡처 숨김: 전체 숨김 중 (클릭해 개별 설정으로 전환)" aria-label="화면 캡처 숨김 일괄/개별 전환">
+          <button type="button" id="global-capture-exclude" aria-pressed="false" title="화면 캡처 숨김 일괄/개별 전환" aria-label="화면 캡처 숨김 일괄/개별 전환" disabled>
             <svg id="global-capture-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.66 6H14a2 2 0 0 1 2 2v2.5l5.248-3.062A.5.5 0 0 1 22 7.87v8.196"/><path d="M16 16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2"/><line x1="2" y1="2" x2="22" y2="22"/></svg>
-            <span id="global-capture-label">전체 숨김</span>
+            <span id="global-capture-label">캡처 설정</span>
           </button>
         </div>
         <div class="layout-toggle" role="group" aria-label="소스 목록 배치">
@@ -36,6 +36,7 @@
         </div>
       </div>
     </div>
+    <p class="source-capture-note">실제 캡처 결과는 캡처 제외 설정과 다를 수 있어요.</p>
     <div id="layers" data-columns="1"></div>
     <div class="source-tools" role="group" aria-label="소스 작업">
       <button class="source-tool-icon" id="add" type="button" aria-label="추가" title="추가" aria-haspopup="menu" aria-expanded="false" aria-controls="overlay-add-menu"><span aria-hidden="true">＋</span> 추가</button>
