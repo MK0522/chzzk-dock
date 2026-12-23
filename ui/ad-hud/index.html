@@ -155,11 +155,28 @@
       50% { transform: translateX(120%); }
       100% { transform: translateX(260%); }
     }
+
+    @media (prefers-reduced-motion: reduce) {
+      .hud-pill {
+        transform: none;
+        transition: opacity 0.01ms linear;
+      }
+      .hud-pill.visible {
+        transform: none;
+      }
+      .hud-progress-bar.indeterminate {
+        width: 100%;
+        animation: none;
+        transform: none;
+      }
+      /* 미루기 불가 상황의 흔들림(.hud-pill.shake)은 사용자 요청으로 유지한다. */
+    }
   </style>
 </head>
 <body>
   <div class="hud-wrap">
-    <div id="hud-pill" class="hud-pill" role="status" aria-live="polite">
+    <div id="hud-announcement" role="status" aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);"></div>
+    <div id="hud-pill" class="hud-pill">
       <span id="hud-title" class="hud-title">중간광고</span>
       <span id="hud-timer" class="hud-timer">05:00</span>
       <span id="hud-count" class="hud-count">2/2</span>
@@ -173,6 +190,7 @@
     (() => {
       const root = document.documentElement;
       const pill = document.getElementById('hud-pill');
+      const announcement = document.getElementById('hud-announcement');
       const titleEl = document.getElementById('hud-title');
       const timerEl = document.getElementById('hud-timer');
       const countEl = document.getElementById('hud-count');
@@ -196,6 +214,7 @@
       let tickTimer = null;
       let fadeTimer = null;
       let hideTimer = null;
+      let announceTimer = null;
 
       function postWebMessage(msg) {
         window.chrome?.webview?.postMessage(msg);
@@ -233,7 +252,50 @@
         if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
         if (fadeTimer) { clearTimeout(fadeTimer); fadeTimer = null; }
         if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+        if (announceTimer) { clearTimeout(announceTimer); announceTimer = null; }
         progressEl.classList.remove('indeterminate');
+      }
+
+      function buildHudAnnouncement(ev, state, isPersistentPlaying, remaining) {
+        const title = (ev.title || '중간광고').trim();
+        const reasonText = {
+          EXHAUSTED: '연기 횟수 소진',
+          UNDER_1MIN: '1분 미만 연기 불가',
+          RECHARGING: '미루기 대기 중',
+          PLAYING: '광고 재생 중',
+          NOT_ALLOWED: '연기 불가 방송',
+          OFFLINE: '방송 오프라인',
+          API_ERROR: '광고 상태 확인 실패',
+          POSTPONE_FAILED: '미루기 요청 실패',
+        }[ev.reason] || '';
+        const parts = [];
+        if (ev.shake || state === 'BLOCKED') {
+          parts.push('미루기 불가');
+          parts.push(reasonText && !title.includes(reasonText) ? `${title}, ${reasonText}` : title);
+        } else if (state === 'WARN_10M') {
+          parts.push(`${title} 예고`);
+        } else if (state === 'URGENT_10S') {
+          parts.push(`${title} 임박`);
+        } else {
+          parts.push(title);
+        }
+        if (!isPersistentPlaying && remaining !== null && remaining >= 0) {
+          parts.push(`남은 시간 ${formatMMSS(remaining)}`);
+        }
+        if (typeof ev.postponeCount === 'number' && (ev.maxPostpone || 2) > 0) {
+          parts.push(`미루기 ${ev.postponeCount}/${ev.maxPostpone || 2}`);
+        }
+        return parts.join(', ');
+      }
+
+      function announceState(message, myGen) {
+        if (!announcement) return;
+        announcement.textContent = '';
+        if (!message) return;
+        announceTimer = setTimeout(() => {
+          announceTimer = null;
+          if (currentGen === myGen) announcement.textContent = message;
+        }, 20);
       }
 
       function triggerShake() {
@@ -297,6 +359,8 @@
           countEl.hidden = true;
         }
 
+        announceState(buildHudAnnouncement(ev, state, isPersistentPlaying, remaining), myGen);
+
         const durSec = isPersistentPlaying ? 120 : Math.min(10, Math.max(3, Number(ev.durationSec) || 7));
         const durMs = durSec * 1000;
         activeUntil = Date.now() + durMs;
@@ -349,6 +413,7 @@
           activeUntil = 0;
           delete root.dataset.hudPreview;
           pill.classList.remove('visible');
+          if (announcement) announcement.textContent = '';
           if (overlayMode !== 1 || forcePreviewPass) {
             postWebMessage('ad-hud:hide');
           } else {
@@ -362,6 +427,7 @@
         activeUntil = 0;
         clearTimers();
         delete root.dataset.hudPreview;
+        if (announcement) announcement.textContent = '';
         if (overlayMode === 1 && !forcePreviewPass) {
           renderSampleForArrange();
           return;

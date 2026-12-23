@@ -1,9 +1,22 @@
 
-    function setFontScale(scale, save = true) {
-      let num = Number(scale);
-      if (!isFinite(num) || num <= 0) num = 1.2;
-      num = Math.min(4.0, Math.max(0.5, Math.round(num * 100) / 100));
+    const defaultFontScalePct = 120;
+    let savedFontScalePct = defaultFontScalePct;
+    let fontScalePreview = null;
 
+    function setFontScale(scale) {
+      savedFontScalePct = normalizeFontScalePct(scale * 100, defaultFontScalePct);
+      if (!fontScalePreview) applyFontScalePct(savedFontScalePct);
+      else if (!fontScalePreview.saving) updateFontScaleCountdown();
+      else if (savedFontScalePct === fontScalePreview.pct) fontScalePreview.confirmedBySettings = true;
+    }
+
+    function normalizeFontScalePct(value, fallback) {
+      const pct = Number(value);
+      return Number.isFinite(pct) && pct > 0 ? Math.min(400, Math.max(50, Math.round(pct))) : fallback;
+    }
+
+    function applyFontScalePct(pct) {
+      const num = pct / 100;
       if (document.body) {
         document.body.style.zoom = String(num);
         if (typeof layoutQuickMenu === 'function') layoutQuickMenu();
@@ -17,39 +30,58 @@
         window.__updatePinScale(num);
       }
 
-      const pct = Math.round(num * 100);
       const inputEl = document.getElementById('input-font-scale-pct');
       const sliderEl = document.getElementById('slider-font-scale');
-      const label = document.getElementById('font-scale-current-label');
       if (inputEl) inputEl.value = String(pct);
-      if (sliderEl) sliderEl.value = String(Math.min(400, Math.max(50, Math.round(pct / 10) * 10)));
-      if (label) {
-        if (pct === 100) label.textContent = '100% (보통)';
-        else if (pct === 120) label.textContent = '120% (기본)';
-        else label.textContent = `${pct}%`;
-      }
-
-      if (save) {
-        saveAppSettingField('font_scale', num, `독 화면 크기 ${pct}% 적용 완료`);
-      }
+      if (sliderEl) sliderEl.value = String(pct);
     }
 
     function onFontScaleSliderInput(rawPct) {
-      const pct = Math.min(400, Math.max(50, Math.round(Number(rawPct) || 120)));
       const inputEl = document.getElementById('input-font-scale-pct');
-      const label = document.getElementById('font-scale-current-label');
-      if (inputEl) inputEl.value = String(pct);
-      if (label) label.textContent = `${pct}%`;
+      if (inputEl) inputEl.value = rawPct;
     }
 
-    function commitFontScalePct(rawPct) {
-      let pct = Number(rawPct);
-      if (!isFinite(pct) || pct <= 0) {
-        const curZoom = Number(document.body?.style?.zoom) || 1.2;
-        pct = Math.round(curZoom * 100);
+    function previewFontScalePct(rawPct, trigger) {
+      if (fontScalePreview) return;
+      const pct = normalizeFontScalePct(rawPct, savedFontScalePct);
+      applyFontScalePct(pct);
+      if (pct === savedFontScalePct) return;
+
+      const dialog = document.getElementById('font-scale-preview');
+      fontScalePreview = { pct, trigger, dialog, deadline: performance.now() + 10_000 };
+      document.getElementById('font-scale-preview-title').textContent = `화면 크기 ${pct}%를 유지할까요?`;
+      updateFontScaleCountdown();
+      dialog.showModal();
+      fontScalePreview.timer = setInterval(updateFontScaleCountdown, 1000);
+    }
+
+    function updateFontScaleCountdown() {
+      const seconds = Math.ceil((fontScalePreview.deadline - performance.now()) / 1000);
+      if (seconds <= 0) {
+        void finishFontScalePreview(false);
+        return;
       }
-      pct = Math.min(400, Math.max(50, Math.round(pct)));
-      setFontScale(pct / 100, true);
+      document.getElementById('font-scale-preview-status').textContent = `${seconds}초 뒤 ${savedFontScalePct}%로 돌아갑니다.`;
+    }
+
+    async function finishFontScalePreview(keep) {
+      const preview = fontScalePreview;
+      if (!preview || preview.saving) return;
+      clearInterval(preview.timer);
+      if (keep && performance.now() < preview.deadline && preview.pct !== savedFontScalePct) {
+        preview.saving = true;
+        const buttons = preview.dialog.querySelectorAll('button');
+        buttons.forEach(button => { button.disabled = true; });
+        document.getElementById('font-scale-preview-status').textContent = '저장 중…';
+        const saved = await saveAppSettingField('font_scale', preview.pct / 100, `독 화면 크기 ${preview.pct}% 적용 완료`);
+        // A settings event received after confirmation may already carry a newer value.
+        if (saved && !preview.confirmedBySettings) savedFontScalePct = preview.pct;
+        buttons.forEach(button => { button.disabled = false; });
+      }
+      fontScalePreview = null;
+      applyFontScalePct(savedFontScalePct);
+      preview.dialog.close();
+      preview.trigger?.focus({ preventScroll: true });
     }
 
     var currentThemeMode = 'dark';
@@ -502,9 +534,22 @@
     }
 
     function applySavedDockControls(data) {
+      if ('dismissed_chat_hints' in data) window.chatPolicy?.applyHints(data.dismissed_chat_hints);
+      if (Object.hasOwn(data, 'remote_filter_colors') && typeof applyRemoteFilterColors === 'function') {
+        applyRemoteFilterColors(data.remote_filter_colors || {});
+      }
+      if (Object.hasOwn(data, 'remote_filter_enabled') && typeof applyRemoteFilterChips === 'function') {
+        const prevFilters = JSON.stringify(remoteFilterChips);
+        applyRemoteFilterChips(data.remote_filter_enabled || {});
+        if (prevFilters !== JSON.stringify(remoteFilterChips) &&
+            document.getElementById('remote-panel')?.classList.contains('open') &&
+            typeof fetchNewsFeed === 'function') {
+          fetchNewsFeed();
+        }
+      }
       applySavedUpdateChannel(data.update_channel);
       const categoryStatsChanged = typeof data?.show_category_stats === 'boolean' && categoryStatsEnabled() !== data.show_category_stats;
-      if (typeof data.font_scale === 'number') setFontScale(data.font_scale, false);
+      if (typeof data.font_scale === 'number') setFontScale(data.font_scale);
       for (const [field, id] of Object.entries({
         ...savedToggleIds,
         donation_banner: 'toggle-donation-banner',
@@ -1691,6 +1736,20 @@
       activePresetId = id;
 
       const elTitle = document.getElementById('live-title');
+      const elCatSearch = document.getElementById('category-search');
+      const elCatId = document.getElementById('category-id');
+      const elCatType = document.getElementById('category-type');
+      const elCatClear = document.getElementById('category-clear');
+      const catEditable = !!(elCatSearch && !elCatSearch.disabled);
+      const snapshotPresetFields = () => ({
+        title: (elTitle ? elTitle.value : '').trim(),
+        categoryId: catEditable ? (elCatId ? elCatId.value : '').trim() : '',
+        categoryType: catEditable ? (elCatType ? elCatType.value : '').trim() : '',
+        categoryName: catEditable ? elCatSearch.value.trim() : '',
+        tags: (typeof currentTags !== 'undefined' && Array.isArray(currentTags) ? currentTags : []).slice().sort().join(',')
+      });
+      const beforePreset = snapshotPresetFields();
+
       if (elTitle) {
         elTitle.value = target.title || '';
         if (typeof syncLiveTitleUI === 'function') syncLiveTitleUI(elTitle.value.length);
@@ -1698,11 +1757,7 @@
       }
 
       // 같이보기가 고정한 카테고리와 태그는 프리셋으로 덮지 않는다.
-      const elCatSearch = document.getElementById('category-search');
-      const elCatId = document.getElementById('category-id');
-      const elCatType = document.getElementById('category-type');
-      const elCatClear = document.getElementById('category-clear');
-      if (elCatSearch && !elCatSearch.disabled) {
+      if (catEditable) {
         elCatSearch.value = target.category_name || '';
         elCatSearch.dataset.confirmedValue = target.category_name || '';
         elCatSearch.dataset.confirmedId = target.category_id || '';
@@ -1719,9 +1774,17 @@
       const tagContainer = document.getElementById('tag-container');
       if (tagContainer) flashElement(tagContainer);
 
-      checkBroadcastStateDirty();
+      const afterPreset = snapshotPresetFields();
+      const presetChanged = Object.keys(beforePreset).some(k => beforePreset[k] !== afterPreset[k]);
+      const formDirty = checkBroadcastStateDirty();
       updatePresetToolbarLabel();
-      showToast('프리셋 불러오기 완료', 'info', `'${target.name}' 설정을 불러왔습니다. 제목 수정 후 [방송 정보 적용]을 누르세요.`);
+      const applyBtnLabel = (document.getElementById('save-text')?.textContent || '').trim() || '변경사항 적용';
+      const detail = !presetChanged
+        ? `'${target.name}' 프리셋은 현재 설정과 같습니다.`
+        : formDirty
+          ? `'${target.name}' 설정을 불러왔습니다. 내용을 확인한 뒤 하단의 '${applyBtnLabel}'을 누르세요.`
+          : `'${target.name}' 설정을 불러왔습니다. 현재 저장된 방송 설정과 같습니다.`;
+      showToast('프리셋 불러오기 완료', 'info', detail);
     }
 
     function flashElement(el) {
