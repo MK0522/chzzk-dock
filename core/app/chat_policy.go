@@ -258,10 +258,7 @@ func serveChatPolicy(w http.ResponseWriter, r *http.Request, kind, cid string, i
 	if !requireCurrentChannelSession(w, current) {
 		return
 	}
-	var result struct {
-		Code int `json:"code"`
-	}
-	acknowledged := err == nil && status == http.StatusOK && json.Unmarshal(data, &result) == nil && result.Code == 200
+	acknowledged := err == nil && core.ManagementActionOK(status, data)
 
 	// Even when the write response is uncertain, perform a single read to show
 	// what the server currently has. Never repeat the mutation automatically.

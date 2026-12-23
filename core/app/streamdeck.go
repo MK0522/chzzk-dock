@@ -322,10 +322,7 @@ func (d *deckController) postponeAd(ctx context.Context, cid string, revision ui
 	if !current() {
 		return "channel_changed"
 	}
-	if err != nil || status != 200 {
-		return "unavailable"
-	}
-	if _, ok := core.ManagementContent(data); !ok {
+	if err != nil || !core.ManagementActionOK(status, data) {
 		return "unavailable"
 	}
 	after, _, err := fetchAdTimelineState(ctx, cid)

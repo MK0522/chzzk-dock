@@ -2207,8 +2207,29 @@ func remoteCall(w http.ResponseWriter, r *http.Request, request core.PartyReques
 			return content, true
 		}
 	}
+	core.LogWarn("[Remote] %s 응답 확인 실패 (status=%d err=%t bytes=%d)", fallback, status, err != nil, len(data))
 	respondErr(w, http.StatusBadGateway, fallback)
 	return nil, false
+}
+
+func remoteAction(w http.ResponseWriter, r *http.Request, request core.PartyRequest, current func() bool, method, path string, body []byte, fallback string) bool {
+	if !current() {
+		return false
+	}
+	status, data, err := core.RequestManagementJSON(r.Context(), request, method, path, body)
+	if !current() {
+		return false
+	}
+	if status >= 400 && err == nil {
+		respondErr(w, status, extractChzzkMessage(data, fallback))
+		return false
+	}
+	if err == nil && core.ManagementActionOK(status, data) {
+		return true
+	}
+	core.LogWarn("[Remote] %s 응답 확인 실패 (status=%d err=%t bytes=%d)", fallback, status, err != nil, len(data))
+	respondErr(w, http.StatusBadGateway, fallback)
+	return false
 }
 
 func handleChzzkRemoteFeedsGet(w http.ResponseWriter, r *http.Request) {
@@ -2264,7 +2285,7 @@ func handleChzzkRemotePausePut(w http.ResponseWriter, r *http.Request) {
 
 	body, _ := json.Marshal(core.DonationPauseFields{Active: &req.Active})
 	path := core.ManagementPath(cid, core.ManageDonationPause)
-	if _, ok := remoteCall(w, r, request, current, "PUT", path, body, "알림 정지/재개 변경 실패"); !ok {
+	if !remoteAction(w, r, request, current, "PUT", path, body, "알림 정지/재개 변경 실패") {
 		return
 	}
 	notifyRemoteChange(cid, "state")
@@ -2330,7 +2351,7 @@ func handleChzzkRemoteVolumePatch(w http.ResponseWriter, r *http.Request) {
 	}
 	// Studio patches just the selected slider; don't overwrite edits in another window.
 	patchBody, _ := json.Marshal(map[string]int{field: vol})
-	if _, ok := remoteCall(w, r, request, current, "PATCH", path, patchBody, "볼륨 설정 저장 실패"); !ok {
+	if !remoteAction(w, r, request, current, "PATCH", path, patchBody, "볼륨 설정 저장 실패") {
 		return
 	}
 	notifyRemoteChange(cid, "state")
@@ -2379,7 +2400,7 @@ func handleChzzkRemoteCommandPost(w http.ResponseWriter, r *http.Request) {
 	}
 	body, _ := json.Marshal(core.DonationCommandFields{Command: cmd, DonationID: strings.TrimSpace(req.DonationID), NewsFeedNo: req.NewsFeedNo})
 	path := core.ManagementPath(cid, subPath)
-	if _, ok := remoteCall(w, r, request, current, "POST", path, body, "리모컨 명령 전송 실패"); !ok {
+	if !remoteAction(w, r, request, current, "POST", path, body, "리모컨 명령 전송 실패") {
 		return
 	}
 	notifyRemoteChange(cid, "refresh")
@@ -2425,7 +2446,7 @@ func handleChzzkRemoteAdPostponePost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path := fmt.Sprintf("/manage/v2/channels/%s/live-ad-schedule/postpone", cid)
-	if _, ok := remoteCall(w, r, request, current, "POST", path, nil, "중간 광고 미루기 실패"); !ok {
+	if !remoteAction(w, r, request, current, "POST", path, nil, "중간 광고 미루기 실패") {
 		return
 	}
 	after, _, err := fetchAdTimelineState(r.Context(), cid)

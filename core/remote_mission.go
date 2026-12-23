@@ -154,12 +154,18 @@ func ActOnMission(ctx context.Context, channel, action string, rawID json.RawMes
 		Content json.RawMessage
 	}
 	const unknown = "처리 결과를 확인하지 못했습니다. 다시 누르기 전에 공식 리모컨에서 확인해 주세요."
-	if err != nil || !current() || status != http.StatusOK || json.Unmarshal(data, &after) != nil || after.Code != http.StatusOK {
+	if err != nil || !current() {
 		return empty, http.StatusBadGateway, unknown
 	}
 	if action == "reject" {
+		if !ManagementActionOK(status, data) {
+			return empty, http.StatusBadGateway, unknown
+		}
 		// Studio checks only the response code for rejection.
 		return RemoteMission{Status: "REJECTED"}, http.StatusOK, ""
+	}
+	if status != http.StatusOK || json.Unmarshal(data, &after) != nil || after.Code != http.StatusOK {
+		return empty, http.StatusBadGateway, unknown
 	}
 	var result RemoteMission
 	if json.Unmarshal(after.Content, &result) != nil {

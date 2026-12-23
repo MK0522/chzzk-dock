@@ -152,6 +152,62 @@ func TestRemoteParityHandlers(t *testing.T) {
 	do("fail", 502)
 }
 
+func TestRemoteActionEnvelopeTolerance(t *testing.T) {
+	const cid = "mock-channel"
+	setupIsolatedConfig(t, cid)
+	var replyStatus atomic.Int32
+	var replyBody atomic.Value
+	replyStatus.Store(http.StatusOK)
+	replyBody.Store(`{}`)
+
+	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch strings.TrimPrefix(r.URL.Path, "/manage/v1/channels/"+cid+"/") {
+		case "donations/pause-active":
+			w.WriteHeader(http.StatusOK)
+			_, _ = io.WriteString(w, `{"code":200,"content":{"active":false}}`)
+		case "tts/replay-command":
+			w.WriteHeader(int(replyStatus.Load()))
+			if b := replyBody.Load().(string); b != "" {
+				_, _ = io.WriteString(w, b)
+			}
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer mock.Close()
+	oldBase, oldClient := chzzkApiBaseURL, httpClient
+	t.Cleanup(func() { chzzkApiBaseURL = oldBase; httpClient = oldClient })
+	chzzkApiBaseURL, httpClient = mock.URL, mock.Client()
+
+	for _, tc := range []struct {
+		name   string
+		status int
+		body   string
+		want   int
+	}{
+		{"200 empty json", http.StatusOK, `{}`, http.StatusOK},
+		{"200 empty body", http.StatusOK, ``, http.StatusOK},
+		{"204 no content", http.StatusNoContent, ``, http.StatusOK},
+		{"200 explicit code 200", http.StatusOK, `{"code":200,"content":null}`, http.StatusOK},
+		{"200 explicit code 403", http.StatusOK, `{"code":403}`, http.StatusBadGateway},
+		{"200 malformed code", http.StatusOK, `{"code":"200"}`, http.StatusBadGateway},
+		{"200 non-json", http.StatusOK, `<html>login</html>`, http.StatusBadGateway},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			replyStatus.Store(int32(tc.status))
+			replyBody.Store(tc.body)
+			req := httptest.NewRequest("POST", "/chzzkdock/remote/command", strings.NewReader(`{"command":"DONATION_TTS_REPLAY","newsFeedNo":12}`))
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("X-ChzzkDock-Channel", cid)
+			w := httptest.NewRecorder()
+			handleChzzkRemoteCommandPost(w, req)
+			if w.Code != tc.want {
+				t.Fatalf("%s: got %d want %d body=%s", tc.name, w.Code, tc.want, w.Body.String())
+			}
+		})
+	}
+}
+
 func awaitRemoteHistory(t *testing.T, job *remoteHistoryJob) remoteHistoryResult {
 	t.Helper()
 	select {

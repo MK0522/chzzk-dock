@@ -65,3 +65,22 @@ func ManagementContent(data []byte) (json.RawMessage, bool) {
 	ok := json.Unmarshal(data, &envelope) == nil && envelope.Code == http.StatusOK
 	return envelope.Content, ok
 }
+
+// ManagementActionOK accepts 2xx write responses with an empty body or JSON
+// without an error code field; explicit non-200 envelope codes are rejected.
+func ManagementActionOK(status int, data []byte) bool {
+	if status < http.StatusOK || status >= http.StatusMultipleChoices {
+		return false
+	}
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) == 0 {
+		return true
+	}
+	var envelope struct {
+		Code *int `json:"code"`
+	}
+	if json.Unmarshal(trimmed, &envelope) != nil {
+		return false
+	}
+	return envelope.Code == nil || *envelope.Code == http.StatusOK
+}
