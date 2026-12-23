@@ -449,8 +449,9 @@ function closeTopmostOverlayOnEsc() {
     return true;
   }
 
-  if (isShown('filter-color-popover')) {
-    if (typeof closeFilterColorPopover === 'function') closeFilterColorPopover();
+  const filterEditor = document.getElementById('remote-filter-editor');
+  if (filterEditor?.open && typeof closeRemoteFilterEditor === 'function') {
+    closeRemoteFilterEditor(true);
     return true;
   }
 
@@ -584,12 +585,54 @@ if (typeof MutationObserver !== 'undefined' && typeof requestAnimationFrame === 
   const floatingOffsets = new WeakMap();
   const floatingWidths = new WeakMap();
   let floatingFrame = null;
+  function fitBroadcastSurface(surface, zoom) {
+    const anchor = document.getElementById(surface.dataset.dockAnchor);
+    const scroller = document.getElementById('broadcast-body');
+    if (!anchor || !scroller) return;
+    const rect = anchor.getBoundingClientRect();
+    const body = scroller.getBoundingClientRect();
+    const top = Math.max(8, body.top);
+    const bottom = Math.min(window.innerHeight - 8, body.bottom);
+    const visible = rect.height > 0 && rect.bottom > top && rect.top < bottom;
+    const visibility = visible ? '' : 'hidden';
+    if (surface.style.visibility !== visibility) surface.style.visibility = visibility;
+    if (!visible) return;
+
+    const gap = surface.id === 'drops-reward-tooltip' ? 0 : 4 * zoom;
+    const above = Math.max(0, rect.top - top - gap);
+    const below = Math.max(0, bottom - rect.bottom - gap);
+    const opensAbove = surface.dataset.dockPlacement === 'above'
+      ? above >= Math.min(54 * zoom, below)
+      : below < Math.min(160 * zoom, above);
+    const maxHeight = `${Math.min(280, (opensAbove ? above : below) / zoom)}px`;
+    const maxWidth = `${Math.max(0, window.innerWidth - 16) / zoom}px`;
+    if (surface.style.getPropertyValue('--dock-popover-height') !== maxHeight) surface.style.setProperty('--dock-popover-height', maxHeight);
+    if (surface.style.getPropertyValue('--dock-popover-width') !== maxWidth) surface.style.setProperty('--dock-popover-width', maxWidth);
+
+    const bounds = surface.getBoundingClientRect();
+    const previous = floatingOffsets.get(surface) || {x:0,y:0};
+    const left = surface.dataset.dockAlign === 'end' ? rect.right - bounds.width : rect.left;
+    const targetLeft = Math.max(8, Math.min(left, window.innerWidth - bounds.width - 8));
+    const preferredTop = opensAbove ? rect.top - bounds.height - gap : rect.bottom + gap;
+    const targetTop = Math.max(top, Math.min(preferredTop, bottom - bounds.height));
+    const x = previous.x + (targetLeft - bounds.left) / zoom;
+    const y = previous.y + (targetTop - bounds.top) / zoom;
+    if (Math.abs(x-previous.x) > 0.5 || Math.abs(y-previous.y) > 0.5) {
+      surface.style.translate = x + 'px ' + y + 'px';
+      floatingOffsets.set(surface, {x,y});
+    }
+  }
+
   function fitFloatingSurfaces() {
     floatingFrame = null;
     const zoom = parseFloat(getComputedStyle(document.body).zoom) || 1;
-    const selector = '#category-dropdown,#drops-reward-tooltip,#channel-popover-menu,#popover-replay-menu,#filter-color-popover,#watch-party-list';
+    const selector = '[data-dock-anchor],#channel-popover-menu';
     for (const surface of document.querySelectorAll(selector)) {
       if (!surface.getClientRects().length) continue;
+      if (surface.dataset.dockAnchor) {
+        fitBroadcastSurface(surface, zoom);
+        continue;
+      }
       const maxHeight = Math.max(24, window.innerHeight / zoom - 16) + 'px';
       if (!floatingWidths.has(surface)) floatingWidths.set(surface, parseFloat(getComputedStyle(surface).maxWidth) || Infinity);
       const maxWidth = Math.min(floatingWidths.get(surface), Math.max(24, window.innerWidth / zoom - 16)) + 'px';

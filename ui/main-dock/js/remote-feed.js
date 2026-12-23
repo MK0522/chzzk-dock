@@ -2,7 +2,13 @@
 window.remoteLive = (() => {
   const seen = new Set();
   const pending = new Map();
-  const pulses = new Map();
+  const PULSE_MS = 2220, MAX_PULSES = 4;
+  let pulses = []; // Oldest to newest, independent of the feed history.
+  function startPulse(id, now) {
+    pulses = pulses.filter(p => p.id !== id && now - p.start < PULSE_MS);
+    pulses.push({id, start: now});
+    if (pulses.length > MAX_PULSES) pulses.shift();
+  }
   const byId = id => document.getElementById(id);
   const isOpen = () => byId('remote-panel')?.classList.contains('open');
   const viewToken = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
@@ -59,7 +65,7 @@ window.remoteLive = (() => {
     resetRemoteControls();
     seen.clear();
     pending.clear();
-    pulses.clear();
+    pulses.length = 0;
     cachedNewsFeeds = [];
     newsFeedReqSeq++;
     isFetchingNewsFeed = false;
@@ -88,8 +94,12 @@ window.remoteLive = (() => {
       if (row && key(row) !== id) {
         const resolved = key(row);
         if (focusKey === id) focusKey = resolved;
-        if (pulses.has(id)) pulses.set(resolved, pulses.get(id));
-        pulses.delete(id);
+        const prev = pulses.findIndex(p => p.id === id);
+        if (prev >= 0) {
+          const other = pulses.findIndex(p => p.id === resolved);
+          pulses[prev].id = resolved;
+          if (other >= 0) pulses.splice(Math.min(prev, other), 1);
+        }
       }
     }
     return recent.concat(items).slice(0, 20);
@@ -97,18 +107,28 @@ window.remoteLive = (() => {
 
   function markCards() {
     const now = Date.now();
-    for (const [id, start] of pulses) if (now-start >= 2220) pulses.delete(id);
-    for (const card of document.querySelectorAll('#remote-panel [data-feed-key]')) {
-      const id = card.dataset.feedKey;
-      if (id === focusKey) {
+    pulses = pulses.filter(p => now - p.start < PULSE_MS);
+    const cards = document.querySelectorAll('#remote-panel [data-feed-key]');
+    if (focusKey) {
+      const focused = Array.from(cards).find(card => card.dataset.feedKey === focusKey);
+      if (focused) {
+        startPulse(focusKey, now);
         focusKey = null;
-        card.scrollIntoView({block:'nearest'});
-        pulses.set(id, now);
+        focused.scrollIntoView({block:'nearest'});
       }
-      const pulseEnabled = IS_STANDALONE_REMOTE_VIEW
-        ? document.documentElement.dataset.remoteCardPulse !== 'false' : byId('toggle-remote-card-pulse')?.checked;
-      if (!pulses.has(id) || !pulseEnabled) continue;
-      const start = String(pulses.get(id));
+    }
+    const pulseEnabled = IS_STANDALONE_REMOTE_VIEW
+      ? document.documentElement.dataset.remoteCardPulse !== 'false' : byId('toggle-remote-card-pulse')?.checked;
+    for (const card of cards) {
+      const pulse = pulses.find(p => p.id === card.dataset.feedKey);
+      if (!pulseEnabled || !pulse) {
+        if (card.dataset.pulseStart != null) {
+          card.classList.remove('remote-fresh');
+          delete card.dataset.pulseStart;
+        }
+        continue;
+      }
+      const start = String(pulse.start);
       if (card.dataset.pulseStart === start) continue;
       card.dataset.pulseStart = start;
       const elapsed = now - Number(start);
@@ -117,7 +137,7 @@ window.remoteLive = (() => {
       card.classList.add('remote-fresh');
       setTimeout(() => {
         if (card.dataset.pulseStart === start) card.classList.remove('remote-fresh');
-      }, 2220 - elapsed);
+      }, PULSE_MS - elapsed);
     }
   }
 
@@ -208,7 +228,7 @@ window.remoteLive = (() => {
         pending.set(id,{item,time:Date.now()});
         if (pending.size > 20) pending.delete(pending.keys().next().value);
       }
-      pulses.set(existing ? key(existing) : id, Date.now());
+      startPulse(existing ? key(existing) : id, Date.now());
       if (activeRemoteTab !== 'mission') {
         if (!existing) cachedNewsFeeds = [item,...cachedNewsFeeds].slice(0,20);
         if (!document.hidden) renderRemoteFeed(cachedNewsFeeds);

@@ -92,12 +92,13 @@
         <div class="pt-1 border-t">
           <button onclick="startWebviewLogin(); toggleChannelMenu();" class="channel-session-action w-full py-1.5 px-2 rounded-lg border text-[11px] font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-sm">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" class="flex-shrink-0" aria-hidden="true"><circle cx="9.5" cy="7.5" r="3.6" fill="currentColor"/><path d="M2.5 20a7 7 0 0 1 14 0" fill="currentColor" opacity=".7"/><circle cx="18.2" cy="15.2" r="4.2" fill="currentColor"/><path d="M18.2 13.2v4M16.2 15.2h4" stroke="var(--dock-canvas)" stroke-width="1.8" stroke-linecap="round"/></svg>
-            <span>새 계정 연동</span>
+            <span>새 계정 연결</span>
           </button>
         </div>
       </div>
     </div>
 
+    <div id="broadcast-body">
     <aside id="obs-connect-intro" aria-label="OBS 연결" hidden>
       <p>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7L12 5M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7L12 19"/></svg>
@@ -113,7 +114,7 @@
     </aside>
 
     <!-- 방송 정보 -->
-    <div id="card-broadcast" class="animate-slide-up">
+    <div id="card-broadcast">
       <div id="broadcast-card-main">
 
       <!-- 방송 제목 및 세부 옵션 -->
@@ -143,7 +144,7 @@
                 <svg class="opt-label replay-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
                 <svg class="opt-lock-svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
               </button>
-              <div id="popover-replay-menu" class="replay-menu hidden" role="menu" aria-label="다시보기 설정 선택">
+              <div id="popover-replay-menu" class="replay-menu hidden" role="menu" aria-label="다시보기 설정 선택" data-dock-anchor="btn-opt-replay" data-dock-align="end">
                 <button type="button" class="replay-menu-item" data-replay="MANUAL" onclick="selectReplayPublishType('MANUAL')" role="menuitem">
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" class="flex-shrink-0" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="#10B981"/><path d="M12 2.5a9.5 9.5 0 0 1 8.4 5.1L12 12V2.5Z" fill="#6EE7B7" fill-opacity="0.45"/><path d="m8 12.4 2.7 2.8 5.5-6" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
                   <span class="flex-1 text-left">
@@ -237,7 +238,7 @@
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" class="flex-shrink-0" aria-hidden="true"><path id="drops-gift-shape" d="M3 8h18v4H3zM5 12v9h14v-9M12 8v13M12 8C3 8 5 2 8 3c2 0 3 2 4 5Zm0 0c9 0 7-6 4-5-2 0-3 2-4 5Z"/></svg>
                   <span id="drops-toggle-text">드롭스 ON</span>
                 </button>
-                <div id="drops-reward-tooltip"
+                <div id="drops-reward-tooltip" data-dock-anchor="badge-drops-toggle"
                      class="absolute top-full left-0 mt-1 hidden group-hover:flex flex-col p-2 border rounded-xl z-[9999] min-w-[220px] max-w-[260px] pointer-events-auto transition-all before:absolute before:-top-2 before:left-0 before:w-full before:h-2 before:content-['']">
                   <div class="flex items-center justify-between gap-1.5 border-b pb-1 mb-1.5">
                     <div class="flex items-center gap-1.5 min-w-0">
@@ -268,7 +269,7 @@
             </button>
             <button id="category-clear" onclick="clearCategory()" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-chzzk-danger text-xs font-bold leading-none cursor-pointer" style="display:none;" title="카테고리 지우기">✕</button>
           </div>
-          <div id="category-dropdown" class="category-dropdown min-w-[260px]" style="display:none;" onmousedown="event.preventDefault()"></div>
+          <div id="category-dropdown" class="category-dropdown" style="display:none;" onmousedown="event.preventDefault()" data-dock-anchor="category-search"></div>
         </div>
 
         <div class="space-y-2 relative" id="watch-party-wrapper">
@@ -289,7 +290,7 @@
               <option value="">일반 방송</option>
             </select>
             <button type="button" id="watch-party-trigger" class="chzzk-select watch-party-trigger" aria-haspopup="listbox" aria-expanded="false" aria-controls="watch-party-list">일반 방송</button>
-            <div id="watch-party-list" class="watch-party-list hidden" role="listbox" aria-label="같이보기 목록"></div>
+            <div id="watch-party-list" class="watch-party-list hidden" role="listbox" aria-label="같이보기 목록" data-dock-anchor="watch-party-trigger" data-dock-align="end"></div>
           </div>
           <p id="watch-party-viewer-notice" class="watch-party-viewer-notice" hidden><strong>시청 안내</strong> 네이버플러스 멤버십 회원 또는 치지직 치트키 이용자는 영상 시청이 가능해요. 그 외 시청자는 라디오 모드로만 이용할 수 있어요.</p>
         </div>
@@ -334,7 +335,7 @@
               <b>썸네일 <span id="dot-dirty-thumbnail" class="dot-dirty" style="display:none;" title="썸네일 변경됨"></span></b>
               <small id="thumbnail-summary-state">미등록</small>
             </span>
-            <span id="thumbnail-tip" role="tooltip">우클릭 또는 Ctrl+V로 이미지 붙여넣기</span>
+            <span id="thumbnail-tip" role="tooltip" data-dock-anchor="btn-thumbnail" data-dock-placement="above">우클릭 또는 Ctrl+V로 이미지 붙여넣기</span>
           </button>
           <button type="button" id="btn-remove-thumb" onclick="deleteCurrentThumbnail()" aria-label="썸네일 삭제" hidden>삭제</button>
         </div>
@@ -365,10 +366,11 @@
       </div>
 
     </div>
+    </div>
 
     <!-- 방송 설정 불러오기 및 적용 -->
-    <div class="broadcast-submit animate-slide-up">
-      <button id="btn-load-settings" onclick="if (checkLoginGuard('방송 설정 불러오기')) loadCurrentSettings()" title="치지직 현재 방송 설정 다시 불러오기 (수정 취소/동기화)">
+    <div class="broadcast-submit">
+      <button type="button" id="btn-load-settings" onclick="reloadBroadcastSettings(this)" title="치지직 현재 방송 설정 다시 불러오기">
         <svg id="load-spinner" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
         <span>불러오기</span>
       </button>
@@ -455,6 +457,7 @@
       <button id="chat-rules-tab" role="tab" aria-controls="chat-rules-pane" aria-selected="false" tabindex="-1">규칙</button>
       <button id="chat-words-tab" role="tab" aria-controls="chat-words-pane" aria-selected="false" tabindex="-1">금칙어</button>
     </div>
+    <p id="chat-action-hint" hidden></p>
     <div class="chat-body" id="chat-mode-pane" role="tabpanel" aria-labelledby="chat-mode-tab">
       <div id="chat-settings-error" role="alert" hidden>
         <span></span><button type="button">다시 시도</button>
@@ -1078,35 +1081,9 @@
       <button type="button" id="remote-tab-btn-party" onclick="switchRemoteTab('party')" class="liquid-tab-btn" aria-pressed="false">파티</button>
     </div>
 
-    <div id="remote-filter-bar" class="grid grid-cols-5 gap-1 flex-shrink-0" role="group" aria-label="표시할 알림">
-      <button type="button" id="feed-filter-follow" onclick="toggleRemoteFilterChip('FOLLOW')" oncontextmenu="openFilterColorPopover(event, 'FOLLOW')" class="remote-filter-chip on" aria-pressed="true" title="좌클릭: 필터 On/Off · 우클릭: 색상 변경"><span aria-hidden="true"></span>팔로우</button>
-      <button type="button" id="feed-filter-sub" onclick="toggleRemoteFilterChip('SUB')" oncontextmenu="openFilterColorPopover(event, 'SUB')" class="remote-filter-chip on" aria-pressed="true" title="좌클릭: 필터 On/Off · 우클릭: 색상 변경"><span aria-hidden="true"></span>구독</button>
-      <button type="button" id="feed-filter-donation" onclick="toggleRemoteFilterChip('DONATION')" oncontextmenu="openFilterColorPopover(event, 'DONATION')" class="remote-filter-chip on" aria-pressed="true" title="좌클릭: 필터 On/Off · 우클릭: 색상 변경"><span aria-hidden="true"></span>후원</button>
-      <button type="button" id="feed-filter-ad" onclick="toggleRemoteFilterChip('AD')" oncontextmenu="openFilterColorPopover(event, 'AD')" class="remote-filter-chip on" aria-pressed="true" title="좌클릭: 필터 On/Off · 우클릭: 색상 변경"><span aria-hidden="true"></span>광고</button>
-      <button type="button" id="feed-filter-shop" onclick="toggleRemoteFilterChip('SHOP')" oncontextmenu="openFilterColorPopover(event, 'SHOP')" class="remote-filter-chip on" aria-pressed="true" title="좌클릭: 필터 On/Off · 우클릭: 색상 변경"><span aria-hidden="true"></span>상품 구매</button>
-    </div>
-
-    <!-- 필터 칩 우클릭 색상 커스텀 팝오버 -->
-    <div id="filter-color-popover" class="hidden flex-shrink-0 p-2 rounded-lg bg-[#0D131C] border border-[#243044] shadow-xl space-y-2">
-      <div class="flex items-center justify-between">
-        <span class="text-[11px] font-bold text-slate-200"><span id="filter-color-target-label" class="text-[#00FFA3]">팔로우</span> 포인트 색상</span>
-        <button type="button" onclick="closeFilterColorPopover()" class="text-slate-400 hover:text-white text-xs px-1 cursor-pointer" title="닫기">✕</button>
-      </div>
-      <div class="flex items-center justify-between gap-1.5">
-        <div class="flex items-center gap-1.5">
-          <button type="button" onclick="setFilterChipColor(null, '#00FFA3')" class="w-4 h-4 rounded-full bg-[#00FFA3] border border-white/25 cursor-pointer hover:scale-110 transition-transform" title="기본 그린 (#00FFA3)"></button>
-          <button type="button" onclick="setFilterChipColor(null, '#38BDF8')" class="w-4 h-4 rounded-full bg-[#38BDF8] border border-white/25 cursor-pointer hover:scale-110 transition-transform" title="스카이 (#38BDF8)"></button>
-          <button type="button" onclick="setFilterChipColor(null, '#A78BFA')" class="w-4 h-4 rounded-full bg-[#A78BFA] border border-white/25 cursor-pointer hover:scale-110 transition-transform" title="퍼플 (#A78BFA)"></button>
-          <button type="button" onclick="setFilterChipColor(null, '#F472B6')" class="w-4 h-4 rounded-full bg-[#F472B6] border border-white/25 cursor-pointer hover:scale-110 transition-transform" title="핑크 (#F472B6)"></button>
-          <button type="button" onclick="setFilterChipColor(null, '#FBBF24')" class="w-4 h-4 rounded-full bg-[#FBBF24] border border-white/25 cursor-pointer hover:scale-110 transition-transform" title="앰버 (#FBBF24)"></button>
-          <button type="button" onclick="setFilterChipColor(null, '#FB7185')" class="w-4 h-4 rounded-full bg-[#FB7185] border border-white/25 cursor-pointer hover:scale-110 transition-transform" title="코랄 (#FB7185)"></button>
-        </div>
-        <div class="flex items-center gap-1.5">
-          <input type="color" id="filter-color-picker" value="#00FFA3" oninput="previewFilterChipColor(this.value)" onchange="setFilterChipColor(null, this.value)" class="w-6 h-5 p-0 bg-transparent border border-[#243044] rounded cursor-pointer" title="직접 색상 선택" />
-          <button type="button" onclick="resetFilterChipColor(false)" class="px-1.5 py-0.5 rounded bg-[#161F2E] hover:bg-[#1E2A3D] border border-[#243044] text-[10px] font-bold text-slate-300 hover:text-white cursor-pointer">기본값</button>
-          <button type="button" onclick="resetFilterChipColor(true)" class="px-1.5 py-0.5 rounded bg-[#161F2E] hover:bg-rose-950/60 border border-[#243044] hover:border-rose-500/40 text-[10px] font-bold text-slate-400 hover:text-rose-300 cursor-pointer">전체 초기화</button>
-        </div>
-      </div>
+    <div id="remote-filter-bar" class="remote-filter-strip flex-shrink-0" role="group" aria-label="표시할 알림 요약">
+      <span id="remote-filter-summary" class="remote-filter-summary">표시 중 5 / 5</span>
+      <button type="button" id="btn-remote-filter-edit" class="remote-filter-edit-btn" aria-haspopup="dialog" aria-controls="remote-filter-editor" onclick="openRemoteFilterEditor(this)">필터 편집</button>
     </div>
 
     <div id="remote-scroll-body" class="flex-1 min-h-0 overflow-y-auto pr-1.5 space-y-2">
@@ -1494,22 +1471,22 @@
             </div>
 
             <div class="space-y-2">
-              <div class="flex items-center justify-between gap-2">
-                <div>
-                  <span class="text-xs font-bold text-slate-100">화면 크기</span>
-                  <span hidden id="font-scale-current-label" class="ml-1.5 text-[10px] text-chzzk-muted font-medium">120%</span>
-                </div>
+              <div class="font-scale-row">
+                <label for="input-font-scale-pct" class="text-xs font-bold text-slate-100">화면 크기</label>
                 <div class="flex items-center gap-1">
+                  <button type="button" id="font-scale-default" title="기본 화면 크기 120% 미리보기"
+                    onpointerdown="if(document.activeElement?.id==='input-font-scale-pct') event.preventDefault()"
+                    onclick="previewFontScalePct(defaultFontScalePct, this)">기본값</button>
                   <input id="input-font-scale-pct" type="number" min="50" max="400" step="1" value="120"
                     aria-label="독 화면 크기 백분율"
-                    class="chzzk-input w-16 py-0.5 px-1.5 text-[11px] font-bold text-center text-[#00FFA3] font-mono" onchange="commitFontScalePct(this.value)" onkeydown="if(event.key==='Enter'){this.blur();}" />
+                    class="chzzk-input w-16 py-0.5 px-1.5 text-[11px] font-bold text-center text-[#00FFA3] font-mono" onchange="previewFontScalePct(this.value, this)" onkeydown="if(event.key==='Enter' &amp;&amp; !event.isComposing){event.preventDefault();this.blur();}" />
                   <span class="text-[11px] text-slate-400 font-bold">%</span>
                 </div>
               </div>
               <div class="space-y-1">
                 <input id="slider-font-scale" type="range" min="50" max="400" step="10" value="120" list="font-scale-ticks"
                   aria-label="독 화면 크기 슬라이더"
-                  class="w-full h-1.5 bg-[#0B0F15] rounded-lg cursor-pointer accent-[#00FFA3]" oninput="onFontScaleSliderInput(this.value)" onchange="commitFontScalePct(this.value)" />
+                  class="w-full h-1.5 bg-[#0B0F15] rounded-lg cursor-pointer accent-[#00FFA3]" oninput="onFontScaleSliderInput(this.value)" onchange="previewFontScalePct(this.value, this)" />
                 <datalist id="font-scale-ticks">
                   <option value="50"></option>
                   <option value="100"></option>
@@ -2236,6 +2213,53 @@ SOFTWARE.</div>
       </footer>
     </div>
   </div>
+
+  <dialog id="font-scale-preview" aria-labelledby="font-scale-preview-title" aria-describedby="font-scale-preview-status"
+    onkeydown="if(event.key==='Escape' &amp;&amp; !event.isComposing) event.stopPropagation()"
+    oncancel="event.preventDefault(); finishFontScalePreview(false)">
+    <h2 id="font-scale-preview-title"></h2>
+    <p id="font-scale-preview-status"></p>
+    <div class="font-scale-actions">
+      <button type="button" autofocus onclick="finishFontScalePreview(false)">되돌리기</button>
+      <button type="button" onclick="finishFontScalePreview(true)">유지</button>
+    </div>
+  </dialog>
+
+  <dialog id="remote-filter-editor" class="remote-filter-editor" aria-labelledby="remote-filter-editor-title"
+    onkeydown="if(event.key==='Escape' &amp;&amp; !event.isComposing) event.stopPropagation()"
+    oncancel="event.preventDefault(); closeRemoteFilterEditor(true)"
+    onclick="if(event.target===this) closeRemoteFilterEditor(true)">
+    <div class="remote-filter-editor-head">
+      <h2 id="remote-filter-editor-title">필터 편집</h2>
+      <button type="button" id="btn-remote-filter-close" class="remote-filter-icon-btn" aria-label="닫기" onclick="closeRemoteFilterEditor(true)">×</button>
+    </div>
+    <div class="remote-filter-editor-steps">
+      <span id="remote-filter-draft-count" class="remote-filter-sub">표시할 알림 5 / 5</span>
+      <button type="button" id="btn-remote-filter-toggle-all" class="remote-filter-mini-btn" onclick="toggleAllRemoteFilterDraft()">전체 끄기</button>
+    </div>
+    <div id="remote-filter-editor-rows" class="remote-filter-editor-rows"></div>
+    <div class="remote-filter-color-box">
+      <div class="remote-filter-color-head">
+        <strong id="remote-filter-color-heading">후원 색상</strong>
+        <input type="text" id="remote-filter-hex-input" class="remote-filter-hex" maxlength="7" spellcheck="false" autocomplete="off" aria-label="HEX 색상" oninput="onRemoteFilterHexInput(this.value)" />
+      </div>
+      <div class="remote-filter-palette">
+        <div id="remote-filter-swatches" class="remote-filter-swatches" role="group" aria-label="추천 색상"></div>
+        <input type="color" id="remote-filter-color-picker" class="remote-filter-native-picker" value="#00D99A" aria-label="직접 색상 선택" title="직접 색상 선택" oninput="setRemoteFilterDraftColor(this.value)" />
+      </div>
+      <div id="remote-filter-hex-error" class="remote-filter-error" role="alert" hidden></div>
+      <div id="remote-filter-preview" class="remote-filter-preview" aria-label="선택한 필터 예시 미리보기"></div>
+      <div class="remote-filter-reset-row">
+        <button type="button" id="btn-remote-filter-reset-one" class="remote-filter-mini-btn" onclick="resetRemoteFilterDraftColor(false)">기본값</button>
+        <button type="button" id="btn-remote-filter-reset-all" class="remote-filter-mini-btn" onclick="resetRemoteFilterDraftColor(true)">색상 전체 초기화</button>
+      </div>
+    </div>
+    <div id="remote-filter-save-error" class="remote-filter-error" role="alert" hidden></div>
+    <div class="remote-filter-editor-actions">
+      <button type="button" id="btn-remote-filter-cancel" class="remote-filter-cancel-btn" onclick="closeRemoteFilterEditor(true)">취소</button>
+      <button type="button" id="btn-remote-filter-apply" class="remote-filter-apply-btn" onclick="applyRemoteFilterEditor()">적용</button>
+    </div>
+  </dialog>
 
   <div id="donation-banner" role="status" aria-live="polite"></div>
   <div id="toast-container" role="status" aria-live="polite"></div>

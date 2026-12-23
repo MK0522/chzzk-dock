@@ -48,7 +48,7 @@
   const viewIDs = new Set([
     ...Object.keys(panels), ...Object.keys(modals), 'menu-drawer', 'popover-chatmode',
     'popover-donations', 'popover-replay-menu', 'watch-party-list', 'channel-popover-menu',
-    'remote-vol-drawer', 'filter-color-popover', 'category-dropdown', 'category-error-msg',
+    'remote-vol-drawer', 'category-dropdown', 'category-error-msg',
     'overlay-editor', 'overlay-add-menu', 'tag-inline-box', 'btn-thumbnail', 'btn-remove-thumb',
     'thumbnail-summary-img', 'tag-chips-wrapper', 'thumbnail-summary-state',
     ...['choose','create','join','active'].map(step => 'party-step-' + step),
@@ -182,7 +182,7 @@
     state.remoteTab = activeRemoteTab;
     state.missionSort = activeMissionSort;
     state.volumeDrawer = el('remote-vol-drawer')?.classList.contains('open') || false;
-    state.filterColor = visible('filter-color-popover') ? activeFilterColorKey : null;
+    state.filterEditor = Boolean(el('remote-filter-editor')?.open);
     state.tagInput = isTagInputOpen;
     state.categoryOpen = el('category-dropdown')?.style.display === 'block';
     state.categoryError = visible('category-error-msg');
@@ -295,8 +295,11 @@
     if (state.volumeDrawer !== Boolean(el('remote-vol-drawer')?.classList.contains('open'))) {
       if (state.volumeDrawer) openRemoteVolumeDrawer(); else closeRemoteVolumeDrawer();
     }
-    if (state.filterColor) openFilterColorPopover(null, state.filterColor);
-    else closeFilterColorPopover();
+    if (state.filterEditor) {
+      if (!el('remote-filter-editor')?.open && typeof openRemoteFilterEditor === 'function') openRemoteFilterEditor();
+    } else if (typeof closeRemoteFilterEditor === 'function') {
+      closeRemoteFilterEditor(false);
+    }
     if (state.drawer) {
       if (!el('menu-drawer')?.classList.contains('open')) openMenuDrawer();
       if (state.menuPopover) {

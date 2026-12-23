@@ -775,12 +775,7 @@ html[data-theme="light"] .settings-nav-btn.active {
   color: #047857 !important;
 }
 
-/* 리모컨 필터 칩 & 볼륨 & 파티 버튼 */
-html[data-theme="light"] .remote-filter-chip:not(.on) {
-  background: #F1F5F9 !important;
-  border-color: #CBD5E1 !important;
-  color: #64748B !important;
-}
+/* 리모컨 볼륨 & 파티 버튼 */
 html[data-theme="light"] .vol-range {
   background: #CBD5E1 !important;
 }

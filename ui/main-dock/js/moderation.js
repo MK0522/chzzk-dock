@@ -36,13 +36,36 @@ var remoteFilterChips = {
 };
 
 var customFilterColors = {};
-var activeFilterColorKey = null;
+var remoteFilterDraft = null;
+const REMOTE_FILTER_KEYS = ['FOLLOW', 'SUB', 'DONATION', 'AD', 'SHOP'];
 const REMOTE_FILTER_LABELS = {
   FOLLOW: '팔로우',
   SUB: '구독',
   DONATION: '후원',
   AD: '광고',
   SHOP: '상품 구매'
+};
+const REMOTE_FILTER_DEFAULTS = {
+  FOLLOW: '#FB7185',
+  SUB: '#22D3EE',
+  DONATION: '#00D99A',
+  AD: '#FBBF24',
+  SHOP: '#A78BFA'
+};
+const REMOTE_FILTER_SWATCHES = [
+  ['그린', '#00FFA3'],
+  ['스카이', '#38BDF8'],
+  ['퍼플', '#A78BFA'],
+  ['핑크', '#F472B6'],
+  ['앰버', '#FBBF24'],
+  ['코랄', '#FB7185']
+];
+const REMOTE_FILTER_SAMPLES = {
+  FOLLOW: { title: '노을빛 · 팔로우', body: '채널을 팔로우했습니다.', time: '21:03' },
+  SUB: { title: '달콩 · 구독 6개월', body: '벌써 반년이네요. 응원합니다!', time: '21:01' },
+  DONATION: { title: '여름밤 · 2,000 치즈', body: '오늘 합방 너무 재밌어요!', time: '21:04' },
+  AD: { title: '중간 광고 · 5분 전', body: '5분 뒤 중간 광고가 시작됩니다.', time: '20:59' },
+  SHOP: { title: '바다별 · 상품 구매', body: '방송 기념 스티커를 구매했습니다.', time: '20:58' }
 };
 
 var remoteVolumeTimers = {};
@@ -768,38 +791,36 @@ async function sendFeedCommand(item, cmd) {
     if (channel !== userChannelId) return;
     if (replay) recentReplays.delete(key);
     window.reportRemoteIssue?.('ACTION_FAILED');
-    showToast('리모컨 명령 실패', 'error', '공식 리모컨에서 처리 상태를 확인해 주세요.');
+    showToast('리모컨 명령 실패', 'error', e.message || '공식 리모컨에서 처리 상태를 확인해 주세요.');
   }
   if (activeRemoteTab !== 'mission') renderRemoteFeed(cachedNewsFeeds);
 }
 
+function updateRemoteFilterSummary() {
+  const el = document.getElementById('remote-filter-summary');
+  if (!el) return;
+  const count = REMOTE_FILTER_KEYS.filter(key => Boolean(remoteFilterChips[key])).length;
+  el.textContent = `표시 중 ${count} / ${REMOTE_FILTER_KEYS.length}`;
+}
+
 function setRemoteFilterChip(key, enabled) {
-  remoteFilterChips[key] = enabled;
-  const btn = document.getElementById(`feed-filter-${key.toLowerCase()}`);
-  btn?.classList.toggle('on', enabled);
-  btn?.setAttribute('aria-pressed', String(enabled));
+  if (!(key in remoteFilterChips)) return;
+  remoteFilterChips[key] = Boolean(enabled);
+  updateRemoteFilterSummary();
 }
 
 function applyRemoteFilterChips(enabledMap) {
-  Object.keys(remoteFilterChips).forEach(key => {
+  REMOTE_FILTER_KEYS.forEach(key => {
     const enabled = (enabledMap && typeof enabledMap[key] === 'boolean') ? enabledMap[key] : true;
-    setRemoteFilterChip(key, enabled);
+    remoteFilterChips[key] = enabled;
   });
-}
-
-function toggleRemoteFilterChip(key) {
-  if (!(key in remoteFilterChips)) return;
-  setRemoteFilterChip(key, !remoteFilterChips[key]);
-  if (typeof saveAppSettingField === 'function') {
-    void saveAppSettingField('remote_filter_enabled', { ...remoteFilterChips });
-  }
-  fetchNewsFeed();
+  updateRemoteFilterSummary();
 }
 
 function applyRemoteFilterColors(colorsMap) {
   const next = {};
   if (colorsMap && typeof colorsMap === 'object') {
-    Object.keys(REMOTE_FILTER_LABELS).forEach(k => {
+    REMOTE_FILTER_KEYS.forEach(k => {
       const hex = colorsMap[k];
       if (typeof hex === 'string' && /^#[0-9a-fA-F]{6}$/.test(hex)) {
         next[k] = hex.toUpperCase();
@@ -819,81 +840,300 @@ function getFeedCategoryKey(fType) {
   return 'DONATION';
 }
 
-function applyRemoteFilterColorsToFeedCards(previewKey = null, previewHex = null) {
+function applyRemoteFilterColorsToFeedCards() {
   const cards = document.querySelectorAll('#remote-feed-list .remote-feed-card');
   cards.forEach(card => {
     const cat = card.dataset.feedCat;
-    const hex = (previewKey && cat === previewKey) ? previewHex : customFilterColors[cat];
+    const hex = customFilterColors[cat];
     if (hex) card.style.setProperty('--msg-edge', hex.toUpperCase());
     else card.style.removeProperty('--msg-edge');
   });
 }
 
-function openFilterColorPopover(ev, key) {
-  if (ev) {
-    ev.preventDefault();
-    ev.stopPropagation();
-  }
-  if (!REMOTE_FILTER_LABELS[key]) return;
-  activeFilterColorKey = key;
-  const pop = document.getElementById('filter-color-popover');
-  const label = document.getElementById('filter-color-target-label');
-  const picker = document.getElementById('filter-color-picker');
-  const curColor = customFilterColors[key] || '#00FFA3';
-  if (label) {
-    label.textContent = REMOTE_FILTER_LABELS[key];
-  }
-  if (picker) picker.value = curColor;
-  if (pop) pop.classList.remove('hidden');
+function draftFilterColor(key) {
+  return (remoteFilterDraft?.colors && remoteFilterDraft.colors[key]) || REMOTE_FILTER_DEFAULTS[key];
 }
 
-function closeFilterColorPopover() {
-  const pop = document.getElementById('filter-color-popover');
-  if (pop && !pop.classList.contains('hidden')) {
-    pop.classList.add('hidden');
+function buildRemoteFilterPreviewCard(key, colorHex) {
+  const sample = REMOTE_FILTER_SAMPLES[key];
+  const card = domEl('div', {
+    className: 'remote-feed-card remote-filter-preview-card',
+    dataset: { feedCat: key }
+  },
+    domEl('div', { className: 'remote-filter-preview-head' },
+      domEl('strong', { text: sample.title }),
+      domEl('time', { text: sample.time })
+    ),
+    domEl('p', { text: sample.body })
+  );
+  card.style.setProperty('--msg-edge', colorHex);
+  return card;
+}
+
+function renderRemoteFilterEditor() {
+  if (!remoteFilterDraft) return;
+  const { enabled, colors, selectedKey, saving, hasHexError } = remoteFilterDraft;
+  const activeCount = REMOTE_FILTER_KEYS.filter(key => Boolean(enabled[key])).length;
+
+  const countEl = document.getElementById('remote-filter-draft-count');
+  if (countEl) countEl.textContent = `표시할 알림 ${activeCount} / ${REMOTE_FILTER_KEYS.length}`;
+
+  const toggleAllBtn = document.getElementById('btn-remote-filter-toggle-all');
+  if (toggleAllBtn) {
+    toggleAllBtn.textContent = activeCount > 0 ? '전체 끄기' : '전체 켜기';
+    toggleAllBtn.disabled = saving;
   }
-  activeFilterColorKey = null;
-  applyRemoteFilterColorsToFeedCards();
+
+  const rowsEl = document.getElementById('remote-filter-editor-rows');
+  if (rowsEl) {
+    rowsEl.replaceChildren(...REMOTE_FILTER_KEYS.map(key => {
+      const label = REMOTE_FILTER_LABELS[key];
+      const isSelected = key === selectedKey;
+      const isOn = Boolean(enabled[key]);
+      const dot = domEl('i', { className: 'remote-filter-dot', attrs: { 'aria-hidden': 'true' } });
+      dot.style.setProperty('--c', draftFilterColor(key));
+      const pickBtn = domEl('button', {
+        type: 'button',
+        className: 'remote-filter-entry-pick',
+        attrs: { 'aria-pressed': String(isSelected), 'aria-label': `${label} 색상 편집` },
+        on: { click: () => selectRemoteFilterDraft(key) }
+      }, dot, domEl('span', { text: label }));
+      pickBtn.disabled = saving;
+      const switchBtn = domEl('button', {
+        type: 'button',
+        className: 'remote-filter-switch',
+        attrs: { role: 'switch', 'aria-checked': String(isOn), 'aria-label': `${label} 표시` },
+        on: { click: () => toggleRemoteFilterDraft(key) }
+      });
+      switchBtn.disabled = saving;
+      return domEl('div', { className: `remote-filter-entry${isSelected ? ' is-selected' : ''}` }, pickBtn, switchBtn);
+    }));
+  }
+
+  const currentHex = draftFilterColor(selectedKey);
+  const headingEl = document.getElementById('remote-filter-color-heading');
+  if (headingEl) headingEl.textContent = `${REMOTE_FILTER_LABELS[selectedKey]} 색상`;
+
+  const hexInput = document.getElementById('remote-filter-hex-input');
+  if (hexInput) {
+    if (!hasHexError) hexInput.value = currentHex;
+    hexInput.disabled = saving;
+  }
+
+  const picker = document.getElementById('remote-filter-color-picker');
+  if (picker) {
+    picker.value = currentHex;
+    picker.disabled = saving;
+  }
+
+  const swatchesEl = document.getElementById('remote-filter-swatches');
+  if (swatchesEl) {
+    swatchesEl.replaceChildren(...REMOTE_FILTER_SWATCHES.map(([name, hex]) => {
+      const btn = domEl('button', {
+        type: 'button',
+        className: 'remote-filter-swatch',
+        attrs: {
+          title: `${name} ${hex}`,
+          'aria-label': `${name} ${hex}`,
+          'aria-pressed': String(currentHex === hex)
+        },
+        on: { click: () => setRemoteFilterDraftColor(hex) }
+      });
+      btn.style.setProperty('--c', hex);
+      btn.disabled = saving;
+      return btn;
+    }));
+  }
+
+  const hexErrEl = document.getElementById('remote-filter-hex-error');
+  if (hexErrEl) {
+    hexErrEl.hidden = !hasHexError;
+    hexErrEl.textContent = hasHexError ? '6자리 색상 코드를 입력하세요.' : '';
+  }
+
+  const previewEl = document.getElementById('remote-filter-preview');
+  if (previewEl) {
+    previewEl.replaceChildren(buildRemoteFilterPreviewCard(selectedKey, currentHex));
+  }
+
+  const saveErrEl = document.getElementById('remote-filter-save-error');
+  if (saveErrEl) {
+    saveErrEl.hidden = !remoteFilterDraft.saveError;
+    saveErrEl.textContent = remoteFilterDraft.saveError || '';
+  }
+
+  for (const id of ['btn-remote-filter-reset-one', 'btn-remote-filter-reset-all', 'btn-remote-filter-cancel', 'btn-remote-filter-close']) {
+    const btn = document.getElementById(id);
+    if (btn) btn.disabled = saving;
+  }
+  const applyBtn = document.getElementById('btn-remote-filter-apply');
+  if (applyBtn) {
+    applyBtn.disabled = saving || hasHexError;
+    applyBtn.textContent = saving ? '저장 중…' : '적용';
+  }
 }
 
-function previewFilterChipColor(hex) {
-  if (!activeFilterColorKey || !/^#[0-9a-fA-F]{6}$/.test(hex || '')) return;
-  applyRemoteFilterColorsToFeedCards(activeFilterColorKey, hex);
+function openRemoteFilterEditor(triggerBtn = null, initialKey = 'DONATION') {
+  const dialog = document.getElementById('remote-filter-editor');
+  if (!dialog) return;
+  const key = REMOTE_FILTER_KEYS.includes(initialKey) ? initialKey : 'DONATION';
+  remoteFilterDraft = {
+    enabled: Object.fromEntries(REMOTE_FILTER_KEYS.map(k => [k, Boolean(remoteFilterChips[k])])),
+    colors: { ...customFilterColors },
+    selectedKey: key,
+    trigger: triggerBtn || document.getElementById('btn-remote-filter-edit'),
+    saving: false,
+    hasHexError: false,
+    saveError: ''
+  };
+  renderRemoteFilterEditor();
+  if (!dialog.open) {
+    if (typeof dialog.showModal === 'function') dialog.showModal();
+    else dialog.open = true;
+  }
 }
 
-function setFilterChipColor(key, hex) {
-  const targetKey = key || activeFilterColorKey;
-  if (!targetKey || !REMOTE_FILTER_LABELS[targetKey]) return;
+function closeRemoteFilterEditor(restoreFocus = true) {
+  const dialog = document.getElementById('remote-filter-editor');
+  const trigger = remoteFilterDraft?.trigger || document.getElementById('btn-remote-filter-edit');
+  if (remoteFilterDraft?.saving) return;
+  remoteFilterDraft = null;
+  if (dialog?.open) {
+    if (typeof dialog.close === 'function') dialog.close();
+    else dialog.open = false;
+  }
+  if (restoreFocus) {
+    trigger?.focus?.({ preventScroll: true });
+  }
+}
+
+function selectRemoteFilterDraft(key) {
+  if (!remoteFilterDraft || remoteFilterDraft.saving || !REMOTE_FILTER_KEYS.includes(key)) return;
+  remoteFilterDraft.selectedKey = key;
+  remoteFilterDraft.hasHexError = false;
+  remoteFilterDraft.saveError = '';
+  renderRemoteFilterEditor();
+}
+
+function toggleRemoteFilterDraft(key) {
+  if (!remoteFilterDraft || remoteFilterDraft.saving || !REMOTE_FILTER_KEYS.includes(key)) return;
+  remoteFilterDraft.enabled[key] = !remoteFilterDraft.enabled[key];
+  remoteFilterDraft.saveError = '';
+  renderRemoteFilterEditor();
+}
+
+function toggleAllRemoteFilterDraft() {
+  if (!remoteFilterDraft || remoteFilterDraft.saving) return;
+  const anyOn = REMOTE_FILTER_KEYS.some(k => Boolean(remoteFilterDraft.enabled[k]));
+  REMOTE_FILTER_KEYS.forEach(k => { remoteFilterDraft.enabled[k] = !anyOn; });
+  remoteFilterDraft.saveError = '';
+  renderRemoteFilterEditor();
+}
+
+function setRemoteFilterDraftColor(hex) {
+  if (!remoteFilterDraft || remoteFilterDraft.saving) return;
   if (typeof hex !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(hex)) return;
-  const upper = hex.toUpperCase();
-  customFilterColors[targetKey] = upper;
-  applyRemoteFilterColorsToFeedCards();
-  const picker = document.getElementById('filter-color-picker');
-  if (picker) picker.value = upper;
-  if (typeof saveAppSettingField === 'function') {
-    saveAppSettingField('remote_filter_colors', customFilterColors);
-  }
+  remoteFilterDraft.colors[remoteFilterDraft.selectedKey] = hex.toUpperCase();
+  remoteFilterDraft.hasHexError = false;
+  remoteFilterDraft.saveError = '';
+  renderRemoteFilterEditor();
 }
 
-function resetFilterChipColor(resetAll) {
+function onRemoteFilterHexInput(raw) {
+  if (!remoteFilterDraft || remoteFilterDraft.saving) return;
+  const val = String(raw || '').trim().replace(/^#/, '');
+  if (/^[0-9a-fA-F]{6}$/.test(val)) {
+    remoteFilterDraft.colors[remoteFilterDraft.selectedKey] = `#${val.toUpperCase()}`;
+    remoteFilterDraft.hasHexError = false;
+    remoteFilterDraft.saveError = '';
+    renderRemoteFilterEditor();
+    return;
+  }
+  remoteFilterDraft.hasHexError = true;
+  const hexErrEl = document.getElementById('remote-filter-hex-error');
+  if (hexErrEl) {
+    hexErrEl.hidden = false;
+    hexErrEl.textContent = '6자리 색상 코드를 입력하세요.';
+  }
+  const applyBtn = document.getElementById('btn-remote-filter-apply');
+  if (applyBtn) applyBtn.disabled = true;
+}
+
+function resetRemoteFilterDraftColor(resetAll) {
+  if (!remoteFilterDraft || remoteFilterDraft.saving) return;
   if (resetAll) {
-    customFilterColors = {};
-  } else if (activeFilterColorKey) {
-    delete customFilterColors[activeFilterColorKey];
+    remoteFilterDraft.colors = {};
+  } else {
+    delete remoteFilterDraft.colors[remoteFilterDraft.selectedKey];
   }
-  applyRemoteFilterColorsToFeedCards();
-  if (typeof saveAppSettingField === 'function') {
-    saveAppSettingField('remote_filter_colors', customFilterColors, resetAll ? '필터 색상이 기본값으로 초기화되었습니다.' : '선택한 필터 색상이 기본값으로 복원되었습니다.');
-  }
-  closeFilterColorPopover();
+  remoteFilterDraft.hasHexError = false;
+  remoteFilterDraft.saveError = '';
+  renderRemoteFilterEditor();
 }
 
-document.addEventListener('click', (e) => {
-  const pop = document.getElementById('filter-color-popover');
-  if (!pop || pop.classList.contains('hidden')) return;
-  if (pop.contains(e.target) || e.target.closest('.remote-filter-chip')) return;
-  closeFilterColorPopover();
-});
+async function saveRemoteFilterSettings(payload, successMessage = '') {
+  try {
+    if (typeof apiFetch !== 'function') throw new Error('설정을 저장할 수 없습니다.');
+    const res = await apiFetch('/app-settings', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      skipSessionCheck: IS_STANDALONE_REMOTE_VIEW
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || data?.code !== 200) {
+      const message = data?.message || '설정을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+      showToast('설정 저장 실패', 'error', message);
+      return { ok: false, message };
+    }
+    if (successMessage) showToast('설정 저장 완료', 'success', successMessage);
+    return { ok: true, message: '' };
+  } catch (_) {
+    const message = '설정을 저장하지 못했습니다. 연결 상태를 확인한 뒤 다시 시도해 주세요.';
+    showToast('설정 저장 실패', 'error', message);
+    return { ok: false, message };
+  }
+}
+
+async function applyRemoteFilterEditor() {
+  if (!remoteFilterDraft || remoteFilterDraft.saving || remoteFilterDraft.hasHexError) return;
+  const nextEnabled = Object.fromEntries(REMOTE_FILTER_KEYS.map(k => [k, Boolean(remoteFilterDraft.enabled[k])]));
+  const nextColors = {};
+  REMOTE_FILTER_KEYS.forEach(k => {
+    const hex = remoteFilterDraft.colors[k];
+    if (typeof hex === 'string' && /^#[0-9a-fA-F]{6}$/.test(hex)) {
+      nextColors[k] = hex.toUpperCase();
+    }
+  });
+  remoteFilterDraft.saving = true;
+  remoteFilterDraft.saveError = '';
+  renderRemoteFilterEditor();
+
+  const result = await saveRemoteFilterSettings({
+    remote_filter_enabled: nextEnabled,
+    remote_filter_colors: nextColors
+  });
+  if (!remoteFilterDraft) return;
+  remoteFilterDraft.saving = false;
+  if (!result.ok) {
+    remoteFilterDraft.saveError = result.message;
+    renderRemoteFilterEditor();
+    return;
+  }
+  const filtersChanged = REMOTE_FILTER_KEYS.some(k => Boolean(remoteFilterChips[k]) !== nextEnabled[k]);
+  applyRemoteFilterChips(nextEnabled);
+  applyRemoteFilterColors(nextColors);
+  closeRemoteFilterEditor(true);
+  if (filtersChanged) fetchNewsFeed();
+}
+
+async function restoreAllRemoteFilters() {
+  const allOn = Object.fromEntries(REMOTE_FILTER_KEYS.map(k => [k, true]));
+  const result = await saveRemoteFilterSettings({ remote_filter_enabled: allOn }, '모든 필터를 다시 켰습니다.');
+  if (!result.ok) return;
+  applyRemoteFilterChips(allOn);
+  fetchNewsFeed();
+}
 
 function switchRemoteTab(tab) {
   if (activeRemoteTab !== tab) {
@@ -904,7 +1144,7 @@ function switchRemoteTab(tab) {
     if (tab === 'mission') renderMissionList([]);
   }
   activeRemoteTab = tab;
-  if (tab !== 'all') closeFilterColorPopover();
+  if (tab !== 'all') closeRemoteFilterEditor(false);
   ['all', 'video', 'mission', 'party'].forEach(t => {
     const btn = document.getElementById(`remote-tab-btn-${t}`);
     btn?.classList.toggle('active', t === tab);
@@ -1014,8 +1254,7 @@ async function fetchNewsFeed(silent = false, fresh = false) {
     window.remoteLive?.resetHistory?.();
     isFetchingNewsFeed = false;
     remoteEmpty('모든 필터가 꺼져 있습니다.', '전체 켜기', () => {
-      for (const key of Object.keys(remoteFilterChips)) setRemoteFilterChip(key, true);
-      fetchNewsFeed();
+      void restoreAllRemoteFilters();
     });
     return;
   }
@@ -1269,7 +1508,16 @@ function renderRemoteFeed(items) {
           timeStr ? domEl('span', { className: 'text-[10px] text-slate-400 font-medium', text: timeStr }) : null
         )
       ),
-      bodyText ? domEl('div', { className: 'text-[11px] text-slate-300 break-words leading-snug bg-[#05080C]/70 p-1.5 rounded', text: bodyText }) : null,
+      isChatTTS ? domEl('div', { className: 'remote-feed-body-row' },
+        bodyText ? domEl('div', { className: 'remote-feed-body text-[11px] text-slate-300 break-words leading-snug bg-[#05080C]/70 p-1.5 rounded', text: bodyText }) : null,
+        domEl('button', {
+          type: 'button',
+          className: 'px-2 py-0.5 rounded bg-[#161F2E] hover:bg-[#5C3BFF]/25 text-slate-200 hover:text-white border border-[#243044] text-[10px] font-medium cursor-pointer transition-all flex-shrink-0',
+          text: '다시 듣기', disabled: blocked || replayBlocked,
+          title: replayBlocked ? '요청 후 60초 뒤에 다시 들을 수 있습니다.' : '',
+          on: { click: () => command(isSub ? 'SUBSCRIPTION_TTS_REPLAY' : 'DONATION_TTS_REPLAY') }
+        })
+      ) : (bodyText ? domEl('div', { className: 'text-[11px] text-slate-300 break-words leading-snug bg-[#05080C]/70 p-1.5 rounded', text: bodyText }) : null),
       isVideo ? domEl('div', { className: 'flex justify-end gap-1.5' },
         domEl('button', {
           type: 'button', disabled: blocked,
@@ -1283,15 +1531,6 @@ function renderRemoteFeed(items) {
           text: '노출 안 함',
           on: { click: () => command('IGNORE') }
         }) : null
-      ) : null,
-      isChatTTS ? domEl('div', { className: 'flex justify-end' },
-        domEl('button', {
-          type: 'button',
-          className: 'px-2 py-0.5 rounded bg-[#161F2E] hover:bg-[#5C3BFF]/25 text-slate-200 hover:text-white border border-[#243044] text-[10px] font-medium cursor-pointer transition-all',
-          text: '다시 듣기', disabled: blocked || replayBlocked,
-          title: replayBlocked ? '요청 후 60초 뒤에 다시 들을 수 있습니다.' : '',
-          on: { click: () => command(isSub ? 'SUBSCRIPTION_TTS_REPLAY' : 'DONATION_TTS_REPLAY') }
-        })
       ) : null
     );
   });

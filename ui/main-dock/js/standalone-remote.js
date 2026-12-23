@@ -58,7 +58,13 @@ async function saveAppSettingField(field, value, successMessage = '') {
     }
     if (typeof data.remote_card_pulse === 'boolean') root.dataset.remoteCardPulse = String(data.remote_card_pulse);
     if (Object.hasOwn(data, 'remote_filter_colors')) applyRemoteFilterColors(data.remote_filter_colors);
-    if (Object.hasOwn(data, 'remote_filter_enabled')) applyRemoteFilterChips(data.remote_filter_enabled);
+    if (Object.hasOwn(data, 'remote_filter_enabled')) {
+      const prevFilters = JSON.stringify(remoteFilterChips);
+      applyRemoteFilterChips(data.remote_filter_enabled);
+      if (prevFilters !== JSON.stringify(remoteFilterChips) && userChannelId && typeof fetchNewsFeed === 'function') {
+        fetchNewsFeed();
+      }
+    }
     if (data.dismissed_beta_notices && typeof data.dismissed_beta_notices === 'object') {
       dismissedBetaNotices = { ...data.dismissed_beta_notices };
     }
@@ -74,7 +80,7 @@ async function saveAppSettingField(field, value, successMessage = '') {
     userChannelId = '';
     window.remoteLive.reset();
     closeRemoteVolumeDrawer();
-    closeFilterColorPopover();
+    if (typeof closeRemoteFilterEditor === 'function') closeRemoteFilterEditor(false);
     const modal = document.getElementById('modal-custom-confirm');
     if (modal && !modal.classList.contains('hidden')) window.__resolveConfirmModal?.(false);
   }
