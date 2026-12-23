@@ -773,9 +773,7 @@ async function sendFeedCommand(item, cmd) {
     if (channel !== userChannelId) return;
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message || '명령을 처리할 수 없습니다.');
     if (replay) {
-      setTimeout(() => {
-        if (channel === userChannelId && recentReplays.delete(key) && activeRemoteTab !== 'mission') renderRemoteFeed(cachedNewsFeeds);
-      }, 60000);
+      recentReplays.delete(key);
     } else {
       if (cmd === 'IGNORE') {
         ignoredVideos.add(key);
@@ -1514,7 +1512,6 @@ function renderRemoteFeed(items) {
           type: 'button',
           className: 'px-2 py-0.5 rounded bg-[#161F2E] hover:bg-[#5C3BFF]/25 text-slate-200 hover:text-white border border-[#243044] text-[10px] font-medium cursor-pointer transition-all flex-shrink-0',
           text: '다시 듣기', disabled: blocked || replayBlocked,
-          title: replayBlocked ? '요청 후 60초 뒤에 다시 들을 수 있습니다.' : '',
           on: { click: () => command(isSub ? 'SUBSCRIPTION_TTS_REPLAY' : 'DONATION_TTS_REPLAY') }
         })
       ) : (bodyText ? domEl('div', { className: 'text-[11px] text-slate-300 break-words leading-snug bg-[#05080C]/70 p-1.5 rounded', text: bodyText }) : null),
