@@ -192,7 +192,28 @@
 .rn-summary-left {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+}
+.rn-cat-label {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.rn-cat-label--add {
+  background: rgba(0, 255, 163, 0.12);
+  color: #6ee7b7;
+}
+.rn-cat-label--fix {
+  background: rgba(96, 165, 250, 0.12);
+  color: #93c5fd;
+}
+.rn-cat-label--chg {
+  background: rgba(251, 191, 36, 0.12);
+  color: #fcd34d;
 }
 .rn-count {
   font-family: var(--x-mono);
