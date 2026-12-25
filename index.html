@@ -32,6 +32,11 @@
       <header class="x-bar">
         <a class="x-brand" href="#top"><img src="images/icon.png" alt="" width="26" height="26" />CHZZK OBS Dock</a>
         <nav class="x-bar__nav" aria-label="상단 메뉴">
+          <div class="x-bar__pages" role="group" aria-label="페이지 이동">
+            <a class="x-bar__link is-active" href="./" aria-current="page">홈</a>
+            <a class="x-bar__link" href="changelog/">릴리즈 노트</a>
+          </div>
+          <span class="x-bar__sep" aria-hidden="true"></span>
           <a class="x-bar__link" href="https://chzzk.naver.com/a6ff0349f33a34bcdc6ca082e2fae3a0" target="_blank" rel="noopener" aria-label="치지직 띵판 (새 탭)">치지직 띵판 ↗</a>
           <a class="x-bar__link" href="https://github.com/MK0522/chzzk-dock" target="_blank" rel="noopener">GitHub ↗</a>
           <a class="x-bar__cta x-desktop-only" href="https://github.com/MK0522/chzzk-dock/releases/latest/download/chzzk-dock-setup.exe">다운로드</a>
@@ -46,16 +51,20 @@
               치지직 스튜디오로 전환하지 않고도 <strong>방송 제목과 카테고리</strong>를 수정할 수 있습니다. <strong>채팅 모드와 후원 설정</strong>도 OBS에서 바꿉니다.
             </p>
             <div class="x-hero-download">
-                <div class="x-desktop-only">
-              <a class="x-cta x-cta--installer" href="https://github.com/MK0522/chzzk-dock/releases/latest/download/chzzk-dock-setup.exe">
-                  <span class="x-cta__label"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v11m-4-4 4 4 4-4M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>다운로드</span>
+              <div class="x-hero-actions x-desktop-only">
+                <a class="x-cta x-cta--installer" href="https://github.com/MK0522/chzzk-dock/releases/latest/download/chzzk-dock-setup.exe">
+                  <span class="x-cta__label"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v11m-4-4 4 4 4-4M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>설치형 다운로드</span>
                   <small class="x-release-version" data-release-version>최신 안정판</small>
                 </a>
-                </div>
-                <ul class="x-hero-requirements" aria-label="권장 설치 환경">
-                  <li>Windows 10/11 64비트</li>
-                  <li>OBS Studio 28 이상 권장</li>
-                </ul>
+                <a class="x-cta x-cta--portable" href="https://github.com/MK0522/chzzk-dock/releases/latest/download/chzzk-dock-portable-win-x64.zip">
+                  <span class="x-cta__label"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>포터블 (ZIP)</span>
+                  <small class="x-release-version">무설치 · Data 폴더 저장</small>
+                </a>
+              </div>
+              <ul class="x-hero-requirements" aria-label="권장 설치 환경">
+                <li>Windows 10/11 64비트</li>
+                <li>OBS Studio 33 자동 연결 (28+ 수동 지원)</li>
+              </ul>
             </div>
             <p class="x-note x-mobile-only">Windows PC에서 이 페이지를 열어 설치하세요.</p>
             <a class="link x-mobile-only" href="#docks">독 체험하기 ↓</a>
@@ -74,7 +83,7 @@
               </div>
             </div>
             <figcaption class="hero-stack__caption">
-              <span>메인 독 화면 · v0.7.14</span>
+              <span>메인 독 화면 · v0.8.5</span>
               <button class="x-demo-live__switch hero-stack__switch" type="button" role="switch" aria-label="미리보기 로그인" aria-checked="false" aria-controls="hero-dock-faces" hidden>
                 로그인 <span class="x-demo-live__track" aria-hidden="true"></span>
               </button>
@@ -115,11 +124,11 @@
                     <a class="x-shot-link" href="images/feature-account.webp" data-zoom aria-haspopup="dialog" title="크게 보기"><img class="x-feature-shot" src="images/feature-account.webp" alt="띵판A와 띵판B 채널 선택 메뉴" loading="lazy"></a>
                   </div>
                   <div class="x-tile" data-feature="party">
-                    <div><h4 class="x-a">합방 파티</h4><p class="x-q">파티를 만들거나 다른 스트리머의 파티에 참가합니다.</p></div>
+                    <div><h4 class="x-a">합방 파티</h4><p class="x-q">파티를 만들거나 참가하고, 여러 채널의 채팅을 합방 채팅 창에서 모아 봅니다.</p></div>
                     <a class="x-shot-link" href="images/feature-party-host.webp" data-zoom aria-haspopup="dialog" title="크게 보기"><img class="x-feature-shot" src="images/feature-party-host.webp" alt="파티를 만든 뒤 초대 링크와 참여자를 관리하는 화면" loading="lazy"></a>
                   </div>
                   <div class="x-tile" data-feature="remote">
-                    <div><h4 class="x-a">리모컨 알림</h4><p class="x-q">팔로우와 후원 알림을 확인합니다. TTS 넘기기, 알림 일시정지, 볼륨은 아래에서 바로 조절합니다.</p></div>
+                    <div><h4 class="x-a">리모컨 알림</h4><p class="x-q">필터 편집 창으로 알림과 색상을 고르고, 후원 다시 듣기·TTS 넘기기·일시정지·볼륨을 조절합니다.</p></div>
                     <a class="x-shot-link" href="images/feature-remote-ad.webp" data-zoom aria-haspopup="dialog" title="크게 보기"><img class="x-feature-shot" src="images/feature-remote-ad.webp" alt="리모컨의 중간 광고 알림과 10분 미루기 버튼" loading="lazy"></a>
                   </div>
                   <div class="x-tile" data-feature="hud">
@@ -147,7 +156,7 @@
                     </div>
                   </div>
                   <div class="x-tile" data-feature="chat">
-                    <div><h4 class="x-a">채팅 모드</h4><p class="x-q">이모티콘 전용과 저속 모드를 바꾸고 채팅 규칙과 금칙어를 관리합니다.</p></div>
+                    <div><h4 class="x-a">채팅 모드</h4><p class="x-q">이모티콘 전용과 저속 모드, 채팅 규칙·금칙어, 오버레이 개별 모드를 관리합니다.</p></div>
                     <a class="x-shot-link" href="images/feature-chat.webp" data-zoom aria-haspopup="dialog" title="크게 보기"><img class="x-feature-shot" src="images/feature-chat.webp" alt="채팅 참여 권한, 이모티콘 전용 모드와 저속 모드 설정" loading="lazy"></a>
                   </div>
                   <div class="x-tile" data-feature="support">
@@ -177,7 +186,7 @@
             <section class="x-sec" id="docks" aria-labelledby="docks-title" tabindex="-1">
               <div class="x-sec__head">
                 <h2 id="docks-title">OBS 독 체험</h2>
-                <p>v0.7.14 화면을 예시 데이터로 체험할 수 있습니다.</p>
+                <p>v0.8.5 화면을 예시 데이터로 체험할 수 있습니다.</p>
               </div>
               <div>
                <p class="x-demo-note">OBS에 등록할 기본 주소는 각 체험 화면 아래에 있습니다.</p>
@@ -217,7 +226,7 @@
                       <p class="x-dock__url"><code class="x-code">http://127.0.0.1:8081</code></p>
                     </div>
                     <div>
-                      <p>변경사항‘변경사항 적용’을 눌러 보세요.</p>
+                      <p>‘적용’을 눌러 보세요.</p>
                       <p>중간 광고 알림을 보려면 오른쪽 위 메뉴에서 <strong>오버레이</strong>를 열고, <strong>＋ → 중간 광고 알림 (HUD)</strong>을 선택하세요.</p>
                     </div>
                   </div>
@@ -265,14 +274,14 @@
                   <li>
                     <div>
                       <b>앱 설치</b>
-                      <p class="x-desktop-only"><a class="quick-start__download-link" href="https://github.com/MK0522/chzzk-dock/releases/latest/download/chzzk-dock-setup.exe">다운로드</a> 후 설치 파일을 실행하세요.</p>
+                      <p class="x-desktop-only"><a class="quick-start__download-link" href="https://github.com/MK0522/chzzk-dock/releases/latest/download/chzzk-dock-setup.exe">설치형 다운로드</a>를 실행하거나 <a class="quick-start__download-link" href="https://github.com/MK0522/chzzk-dock/releases/latest/download/chzzk-dock-portable-win-x64.zip">포터블 ZIP</a>을 쓰기 가능한 폴더에 푸세요.</p>
                       <p class="x-mobile-only">Windows PC에서 이 페이지를 열어 설치하세요.</p>
                     </div>
                   </li>
                   <li>
                     <div>
                       <b>OBS에 독 등록</b>
-                      <p>독 → 사용자 지정 브라우저 독에 아래 주소를 입력하세요.</p>
+                      <p>OBS 33은 <strong>연결 설정 → OBS 플러그인 설치</strong>로 자동 연결됩니다. 이전 OBS는 독 → 사용자 지정 브라우저 독에 아래 주소를 입력하세요.</p>
                       <p><code class="x-code">http://127.0.0.1:8081</code></p>
                     </div>
                   </li>
@@ -289,17 +298,17 @@
                 </details>
                 <details class="x-details quick-start__detail">
                   <summary>OBS와 함께 독 시작</summary>
-                  <p>설정 → 일반 → OBS 연동에서 스크립트를 설치한 뒤 OBS 등록 방법을 따라 등록하세요.</p>
+                  <p>OBS 33에서는 <strong>연결 설정 → OBS 플러그인 설치</strong>로 자동 연결·동반 시작을 사용할 수 있습니다. Lua 스크립트를 쓰던 경우 먼저 OBS 도구 → 스크립트에서 제거하세요.</p>
                 </details>
                 <details class="x-details quick-start__detail">
                   <summary>로그인 창이 열리지 않을 때</summary>
-                  <p>WebView2 런타임 설치 여부를 확인하세요. 처음 연결하는 경우 <strong class="quick-start__login-label">로그인 필요</strong>, 계정을 추가하는 경우 <strong>새 계정 연동</strong>을 다시 누르세요.</p>
+                  <p>WebView2 런타임 설치 여부를 확인하세요. 처음 연결하는 경우 <strong class="quick-start__login-label">로그인 필요</strong>, 계정을 추가하는 경우 <strong>새 계정 연결</strong>을 다시 누르세요.</p>
                 </details>
                 <details class="x-details quick-start__detail">
                   <summary>진단 로그와 시작 알림</summary>
                   <p>트레이의 <strong>진단 로그</strong>에서 로그를 복사·저장하거나 폴더를 열 수 있습니다. 정상 시작 알림은 앱의 설정 → 일반 → OBS 연동에서 끌 수 있습니다.</p>
                 </details>
-                <p class="quick-start__release"><a class="link" href="https://github.com/MK0522/chzzk-dock/releases">릴리즈 노트 보기 ↗</a></p>
+                <p class="quick-start__release"><a class="link" href="changelog/">릴리즈 노트 보기 →</a> · <a class="link" href="https://github.com/MK0522/chzzk-dock/releases">GitHub 전체 릴리즈 ↗</a></p>
               </div>
             </section>
             </div>

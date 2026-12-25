@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>릴리즈 노트 · CHZZK OBS Dock</title>
+    <meta name="description" content="CHZZK OBS Dock 안정화 버전의 주요 변경 사항." />
+    <link rel="icon" href="../images/icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css" />
+    <link rel="stylesheet" href="../styles/base.css" />
+    <link rel="stylesheet" href="../styles/landing.css" />
+    <link rel="stylesheet" href="../styles/changelog.css" />
+  </head>
+  <body>
+    <div class="page" id="top">
+      <header class="x-bar">
+        <a class="x-brand" href="../"><img src="../images/icon.png" alt="" width="26" height="26" />CHZZK OBS Dock</a>
+        <nav class="x-bar__nav" aria-label="상단 메뉴">
+          <div class="x-bar__pages" role="group" aria-label="페이지 이동">
+            <a class="x-bar__link" href="../">홈</a>
+            <a class="x-bar__link is-active" href="./" aria-current="page">릴리즈 노트</a>
+          </div>
+          <span class="x-bar__sep" aria-hidden="true"></span>
+          <a class="x-bar__link" href="https://chzzk.naver.com/a6ff0349f33a34bcdc6ca082e2fae3a0" target="_blank" rel="noopener" aria-label="치지직 띵판 (새 탭)">치지직 띵판 ↗</a>
+          <a class="x-bar__link" href="https://github.com/MK0522/chzzk-dock" target="_blank" rel="noopener">GitHub ↗</a>
+          <a class="x-bar__cta x-desktop-only" href="https://github.com/MK0522/chzzk-dock/releases/latest/download/chzzk-dock-setup.exe">다운로드</a>
+        </nav>
+      </header>
+
+      <main class="main rn-page">
+        <section aria-labelledby="rn-title">
+          <div class="rn-head">
+            <h1 id="rn-title">릴리즈 노트</h1>
+            <a class="rn-ext" href="https://github.com/MK0522/chzzk-dock/releases" target="_blank" rel="noopener">GitHub 전체 릴리즈 ↗</a>
+          </div>
+
+          <div class="rn-subbar">
+            <span class="rn-notice">안정화 버전 기준의 핵심 변경만 한 줄로 정리했습니다.</span>
+            <button class="rn-toggle-btn" id="toggle-all" type="button" aria-expanded="false">모두 펼치기</button>
+          </div>
+
+          <div class="rn-timeline">
+            <!-- v0.8.5 -->
+            <article class="rn-row" id="v0.8.5">
+              <div class="rn-version-col">
+                <div class="rn-version-row">
+                  <a class="rn-version-tag" href="https://github.com/MK0522/chzzk-dock/releases/tag/v0.8.5" target="_blank" rel="noopener">v0.8.5</a>
+                  <span class="rn-latest-tag">최신</span>
+                </div>
+                <time class="rn-date-text">2026년 12월 25일</time>
+              </div>
+              <div class="rn-card">
+                <div class="rn-chips" aria-label="핵심 키워드">
+                  <span class="rn-chip">합방 채팅</span>
+                  <span class="rn-chip">리모컨 필터 편집</span>
+                  <span class="rn-chip">포터블 ZIP</span>
+                  <span class="rn-chip">OBS 33 자동 연결</span>
+                </div>
+                <div class="rn-categories">
+                  <details class="rn-accordion" open>
+                    <summary class="rn-accordion-summary">
+                      <span class="rn-summary-left">개선/추가 <span class="rn-count">(4)</span></span>
+                      <svg class="rn-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                    </summary>
+                    <ul class="rn-list">
+                      <li>합방 채팅 창 신설 (파티원 자동 연동·분할 보기·이모티콘)</li>
+                      <li>리모컨 필터 편집 창 도입 및 후원 다시 듣기 개선</li>
+                      <li>설치 없이 쓰는 포터블(<code>ZIP</code>) 배포·자동 업데이트 지원</li>
+                      <li>오버레이 개별 모드·Stream Deck 제어 확장</li>
+                    </ul>
+                  </details>
+                  <details class="rn-accordion">
+                    <summary class="rn-accordion-summary">
+                      <span class="rn-summary-left">수정 <span class="rn-count">(3)</span></span>
+                      <svg class="rn-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                    </summary>
+                    <ul class="rn-list">
+                      <li>시작 시 세션 중복 누적 및 화면 대기 현상 완화</li>
+                      <li>리모컨 쓰기 응답 오판 및 목록 막힘 수정</li>
+                      <li>방송 종료 후 합방 채팅 유지 및 이모티콘 폴백</li>
+                    </ul>
+                  </details>
+                  <details class="rn-accordion">
+                    <summary class="rn-accordion-summary">
+                      <span class="rn-summary-left">변경 <span class="rn-count">(2)</span></span>
+                      <svg class="rn-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                    </summary>
+                    <ul class="rn-list">
+                      <li>OBS 33 플러그인 버전 분리 및 썸네일 직접 전달</li>
+                      <li>설치기 구버전 임시 정리 항목 제거</li>
+                    </ul>
+                  </details>
+                </div>
+              </div>
+            </article>
+
+            <!-- v0.7.15 -->
+            <article class="rn-row" id="v0.7.15">
+              <div class="rn-version-col">
+                <div class="rn-version-row">
+                  <a class="rn-version-tag" href="https://github.com/MK0522/chzzk-dock/releases/tag/v0.7.15" target="_blank" rel="noopener">v0.7.15</a>
+                </div>
+                <time class="rn-date-text">2026년 12월 15일</time>
+              </div>
+              <div class="rn-card">
+                <div class="rn-chips" aria-label="핵심 키워드">
+                  <span class="rn-chip">파티 종료 보호</span>
+                  <span class="rn-chip">진단 로그 창</span>
+                  <span class="rn-chip">UI 정렬</span>
+                </div>
+                <div class="rn-categories">
+                  <details class="rn-accordion">
+                    <summary class="rn-accordion-summary">
+                      <span class="rn-summary-left">수정 <span class="rn-count">(3)</span></span>
+                      <svg class="rn-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                    </summary>
+                    <ul class="rn-list">
+                      <li>후원 종료·분배 확정 전 파티 종료 차단</li>
+                      <li>진단 로그 창 테마 동기화 및 트레이 실행 안정화</li>
+                      <li>방송 옵션 한 줄 통일·소스 URL 프로필 표시·외곽선 정리</li>
+                    </ul>
+                  </details>
+                </div>
+              </div>
+            </article>
+
+            <!-- v0.7.14 -->
+            <article class="rn-row" id="v0.7.14">
+              <div class="rn-version-col">
+                <div class="rn-version-row">
+                  <a class="rn-version-tag" href="https://github.com/MK0522/chzzk-dock/releases/tag/v0.7.14" target="_blank" rel="noopener">v0.7.14</a>
+                </div>
+                <time class="rn-date-text">2026년 12월 15일</time>
+              </div>
+              <div class="rn-card">
+                <div class="rn-chips" aria-label="핵심 키워드">
+                  <span class="rn-chip">방송 준비</span>
+                  <span class="rn-chip">채팅 규칙·금칙어</span>
+                  <span class="rn-chip">진단 로그 창</span>
+                </div>
+                <div class="rn-categories">
+                  <details class="rn-accordion">
+                    <summary class="rn-accordion-summary">
+                      <span class="rn-summary-left">개선/추가 <span class="rn-count">(3)</span></span>
+                      <svg class="rn-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                    </summary>
+                    <ul class="rn-list">
+                      <li>방송 준비 화면·썸네일 자르기·카테고리 통계 추가</li>
+                      <li>채팅 모드·규칙·금칙어(최대 1,000개) 관리 지원</li>
+                      <li>트레이 진단 로그 전용 창 및 시작 알림 설정 추가</li>
+                    </ul>
+                  </details>
+                  <details class="rn-accordion">
+                    <summary class="rn-accordion-summary">
+                      <span class="rn-summary-left">수정 <span class="rn-count">(2)</span></span>
+                      <svg class="rn-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                    </summary>
+                    <ul class="rn-list">
+                      <li>계정 전환·후원 중복 표시 및 재실행 시 독 열기 수정</li>
+                      <li>포트 변경 후 재시작 순서 및 마이페이지 채널 분리 수정</li>
+                    </ul>
+                  </details>
+                </div>
+              </div>
+            </article>
+
+            <!-- v0.7.9 -->
+            <article class="rn-row" id="v0.7.9">
+              <div class="rn-version-col">
+                <div class="rn-version-row">
+                  <a class="rn-version-tag" href="https://github.com/MK0522/chzzk-dock/releases/tag/v0.7.9" target="_blank" rel="noopener">v0.7.9</a>
+                </div>
+                <time class="rn-date-text">2026년 12월 11일</time>
+              </div>
+              <div class="rn-card">
+                <div class="rn-chips" aria-label="핵심 키워드">
+                  <span class="rn-chip">시청자 수 기본 숨김</span>
+                  <span class="rn-chip">독 갱신 복구</span>
+                </div>
+                <div class="rn-categories">
+                  <details class="rn-accordion">
+                    <summary class="rn-accordion-summary">
+                      <span class="rn-summary-left">수정 <span class="rn-count">(2)</span></span>
+                      <svg class="rn-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                    </summary>
+                    <ul class="rn-list">
+                      <li>로그인 첫 화면과 앱 재시작 후 독 갱신 복구</li>
+                      <li>외부 링크 앱 내 열기 및 시청자 수 기본 표시 끄기</li>
+                    </ul>
+                  </details>
+                </div>
+              </div>
+            </article>
+          </div>
+
+          <!-- 이전 안정화 버전 생략 안내 -->
+          <div class="rn-more-row">
+            <div class="rn-ellipsis-col" aria-hidden="true">
+              <span class="rn-ellipsis-dot"></span>
+              <span class="rn-ellipsis-dot"></span>
+              <span class="rn-ellipsis-dot"></span>
+            </div>
+            <div class="rn-more-card">
+              <p class="rn-more-text">v0.7.9 이전의 안정화 버전과 세부 변경 기록은 GitHub에서 확인할 수 있습니다.</p>
+              <a class="rn-more-btn" href="https://github.com/MK0522/chzzk-dock/releases" target="_blank" rel="noopener">GitHub 전체 릴리즈 ↗</a>
+            </div>
+          </div>
+        </section>
+
+        <aside class="rn-toc" aria-label="버전 목록">
+          <div class="rn-toc__title">버전 바로가기</div>
+          <a class="is-current" href="#v0.8.5">v0.8.5</a>
+          <a href="#v0.7.15">v0.7.15</a>
+          <a href="#v0.7.14">v0.7.14</a>
+          <a href="#v0.7.9">v0.7.9</a>
+        </aside>
+      </main>
+
+      <footer class="x-foot">
+        <div class="x-foot__row">
+          <span class="x-foot__id"><img src="../images/icon.png" alt="" width="22" height="22" loading="lazy" />CHZZK OBS Dock</span>
+          <span>라이선스: <a class="link" href="https://github.com/MK0522/chzzk-dock" target="_blank" rel="noopener"><span class="x-mono">MPL-2.0</span></a></span>
+        </div>
+        <p>네이버·치지직의 공식 도구가 아닌 오픈소스 프로젝트입니다.</p>
+      </footer>
+    </div>
+
+    <script>
+      (function () {
+        const toggleAll = document.getElementById("toggle-all");
+        const items = Array.from(document.querySelectorAll(".rn-accordion"));
+        function sync() {
+          const allOpen = items.every((el) => el.open);
+          toggleAll.textContent = allOpen ? "모두 접기" : "모두 펼치기";
+          toggleAll.setAttribute("aria-expanded", String(allOpen));
+        }
+        toggleAll.addEventListener("click", () => {
+          const next = !items.every((el) => el.open);
+          items.forEach((el) => { el.open = next; });
+          sync();
+        });
+        items.forEach((el) => el.addEventListener("toggle", sync));
+        sync();
+      })();
+    </script>
+  </body>
+</html>
