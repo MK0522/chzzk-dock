@@ -370,19 +370,33 @@ func readDockSessionIndex(w http.ResponseWriter, r *http.Request) (int, bool) {
 
 func handleSwitchSession(w http.ResponseWriter, r *http.Request) {
 	dockAccountMu.Lock()
-	defer dockAccountMu.Unlock()
 	index, ok := readDockSessionIndex(w, r)
 	if !ok {
+		dockAccountMu.Unlock()
 		return
 	}
 	if !core.SwitchSession(index, nil) {
+		dockAccountMu.Unlock()
 		respondErr(w, http.StatusNotFound, "해당 세션을 찾을 수 없습니다.")
 		return
 	}
 	SetCachedActiveChannelId("")
 	cfg := core.LoadConfig()
+	_, startRev := dockAccountSnapshot()
+	dockAccountMu.Unlock()
+
 	cid, _, _, _, _, _ := verifySessionUserStatusCtx(r.Context(), cfg.NidAut, cfg.NidSes)
+
+	dockAccountMu.Lock()
+	curCfg := core.LoadConfig()
+	_, curRev := dockAccountSnapshot()
+	if curRev != startRev || curCfg.NidAut != cfg.NidAut || curCfg.NidSes != cfg.NidSes {
+		dockAccountMu.Unlock()
+		respondErr(w, http.StatusConflict, "계정 상태가 변경되었습니다. 다시 확인해 주세요.")
+		return
+	}
 	applyDockSessionChange(cid)
+	dockAccountMu.Unlock()
 	respondOK(w, map[string]any{"code": 200, "message": "계정 전환 완료"})
 }
 
@@ -589,7 +603,6 @@ func handleLoginWebview(w http.ResponseWriter, r *http.Request) {
 			core.LogError("[Auth] /login-webview: 로그인 서브프로세스 비정상 종료: %v", waitErr)
 		}
 		dockAccountMu.Lock()
-		defer dockAccountMu.Unlock()
 		webviewLock.Lock()
 		lastLoginCompleted = loginOutput.loginCompleted
 		lastLoginError = loginOutput.loginError
@@ -601,22 +614,34 @@ func handleLoginWebview(w http.ResponseWriter, r *http.Request) {
 		}
 		webviewLock.Unlock()
 		core.InvalidateConfigCache()
+		cfg := core.LoadConfig()
+		_, startRev := dockAccountSnapshot()
 		close(waitCh)
+		dockAccountMu.Unlock()
 		if loginOutput.loginError != "" {
 			core.LogError("[Auth] [%s] 로그인 정보 연동 실패", loginOutput.loginError)
 			return
 		}
 
-		cfg := core.LoadConfig()
-		if cfg.NidAut != "" && cfg.NidSes != "" {
-			if cid, _, _, ok := fetchSessionUserStatus(cfg.NidAut, cfg.NidSes); ok && cid != "" {
-				if loginOutput.loginCompleted {
-					applyDockSessionChange(cid)
-				} else {
-					SetCachedActiveChannelId(cid)
-				}
+		if cfg.NidAut == "" || cfg.NidSes == "" {
+			return
+		}
+		cid, _, _, ok := fetchSessionUserStatus(cfg.NidAut, cfg.NidSes)
+		if !ok || cid == "" {
+			return
+		}
+
+		dockAccountMu.Lock()
+		curCfg := core.LoadConfig()
+		_, curRev := dockAccountSnapshot()
+		if curRev == startRev && curCfg.NidAut == cfg.NidAut && curCfg.NidSes == cfg.NidSes {
+			if loginOutput.loginCompleted {
+				applyDockSessionChange(cid)
+			} else {
+				SetCachedActiveChannelId(cid)
 			}
 		}
+		dockAccountMu.Unlock()
 	}()
 	webviewLock.Unlock()
 	core.LogInfo("[Auth] /login-webview: 로그인 서브프로세스 시작 완료 (PID: %d)", cmd.Process.Pid)

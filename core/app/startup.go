@@ -539,21 +539,74 @@ func initWatchdog(silentMode bool) {
 
 func triggerStartupSessionCheck() {
 	go func() {
+		// 잠금 안에서는 현재 활성 세션과 계정 리비전만 읽고 즉시 해제해 외부 네트워크 지연이 로컬 API를 막지 않도록 한다.
+		dockAccountMu.RLock()
+		if dockLoginPending() {
+			dockAccountMu.RUnlock()
+			return
+		}
+		cfg := core.LoadConfig()
+		_, startRev := dockAccountSnapshot()
+		dockAccountMu.RUnlock()
+
+		if strings.TrimSpace(cfg.NidAut) == "" {
+			return
+		}
+
+		var cid, newAut, newSes string
+		needRefresh := strings.TrimSpace(cfg.NidSes) == ""
+		if needRefresh {
+			core.LogInfo("[Auth] NID_SES 미존재 감지 -> 시작 시 자동 세션 갱신 시도")
+		} else {
+			st, err := core.FetchNaverUserStatus(context.Background(), "", cfg.NidAut, cfg.NidSes)
+			if err != nil {
+				// 네트워크 일시 오류일 수 있으므로 무시
+				return
+			}
+			switch {
+			case st.StatusCode == http.StatusUnauthorized:
+				core.LogInfo("[Auth] 시작 시 세션 만료 감지 (HTTP 401) -> 자동 갱신 수행")
+				needRefresh = true
+			case st.StatusCode == http.StatusOK && st.LoggedIn:
+				cid = st.UserIdHash
+			case st.StatusCode == http.StatusOK && !st.LoggedIn:
+				core.LogInfo("[Auth] 시작 시 세션 미인증 상태 감지 (loggedIn=false) -> 자동 갱신 수행")
+				needRefresh = true
+			default:
+				return
+			}
+		}
+
+		if needRefresh {
+			var err error
+			newAut, newSes, err = core.RefreshNaverSessionTokens(cfg.NidAut)
+			if err != nil {
+				core.LogWarn("[Auth] 시작 시 세션 자동 갱신 실패: %v", err)
+				return
+			}
+			if fetched, _, _, ok := fetchSessionUserStatus(newAut, newSes); ok {
+				cid = fetched
+			}
+		}
+
+		// 결과 반영 시에만 짧게 다시 잠가 도중 로그인·로그아웃·계정 전환이 없었는지 확인한다.
 		dockAccountMu.Lock()
 		defer dockAccountMu.Unlock()
 		if dockLoginPending() {
 			return
 		}
-		cfg := core.LoadConfig()
-		if cfg.NidAut == "" {
+		curCfg := core.LoadConfig()
+		_, curRev := dockAccountSnapshot()
+		if curRev != startRev || curCfg.NidAut != cfg.NidAut || curCfg.NidSes != cfg.NidSes {
+			core.LogInfo("[Auth] 시작 시 세션 점검 중 계정 상태가 변경되어 결과를 반영하지 않습니다.")
 			return
 		}
-		cid, refreshed := core.CheckAndRefreshSessionOnStartup(cfg.NidAut, cfg.NidSes)
-		if cid == "" && refreshed {
-			cfg = core.LoadConfig()
-			if fetched, _, _, ok := fetchSessionUserStatus(cfg.NidAut, cfg.NidSes); ok {
-				cid = fetched
+		if needRefresh {
+			if !core.ReplaceSessionTokens(cfg.NidAut, cfg.NidSes, newAut, newSes, true) {
+				core.LogWarn("[Auth] 시작 시 갱신된 세션 제자리 저장 실패")
+				return
 			}
+			core.LogInfo("[Auth] 네이버 세션 쿠키 자동 갱신 완료 (NID_SES 발급 성공)")
 		}
 		if cid != "" {
 			SetCachedActiveChannelId(cid)

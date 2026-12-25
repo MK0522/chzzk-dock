@@ -863,13 +863,15 @@ func availableUpdate(info UpdateInfo, route func(bool) (updateRoute, error)) *Up
 }
 
 func lookupUpdate(currentVersion string, channel UpdateChannel, force bool) (UpdateInfo, error) {
-	updateCacheMu.Lock()
-	defer updateCacheMu.Unlock()
-
 	portable := IsPortable()
+	updateCacheMu.Lock()
 	if !force && cachedUpdate != nil && cachedUpdate.Portable == portable && cachedChannel == channel && cachedUpdate.CurrentVersion == currentVersion && time.Since(lastCheckTime) < 10*time.Minute {
-		return *cachedUpdate, nil
+		info := *cachedUpdate
+		updateCacheMu.Unlock()
+		return info, nil
 	}
+	updateCacheMu.Unlock()
+
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
 	targetRelease, err := fetchUpdateRelease(ctx, http.DefaultClient, GithubReleasesAPI, channel)
@@ -877,7 +879,9 @@ func lookupUpdate(currentVersion string, channel UpdateChannel, force bool) (Upd
 		return UpdateInfo{}, err
 	}
 	if targetRelease.TagName == "" {
+		updateCacheMu.Lock()
 		cachedUpdate = nil
+		updateCacheMu.Unlock()
 		return UpdateInfo{CurrentVersion: currentVersion, LatestVersion: currentVersion, Portable: IsPortable()}, nil
 	}
 	latestVer := targetRelease.TagName
@@ -905,10 +909,13 @@ func lookupUpdate(currentVersion string, channel UpdateChannel, force bool) (Upd
 	if info.HasUpdate && assetErr != nil {
 		info.UnavailableReason = assetErr.Error()
 	}
-	cleanOldUpdatePackages(info)
+
+	updateCacheMu.Lock()
 	cachedUpdate = &info
 	cachedChannel = channel
 	lastCheckTime = time.Now()
+	updateCacheMu.Unlock()
+	cleanOldUpdatePackages(info)
 
 	return info, nil
 }

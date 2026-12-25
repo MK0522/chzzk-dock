@@ -315,6 +315,38 @@ func SaveConfig(newData map[string]interface{}) (Config, bool) {
 	return LoadConfig(), true
 }
 
+// ReplaceSessionTokens: 기존 세션을 제자리에서 갱신된 토큰으로 교체합니다 (중복 누적 방지).
+// requireExactActive가 true이면 활성(0번) 세션의 NID_AUT·NID_SES가 모두 일치할 때만 교체합니다.
+func ReplaceSessionTokens(oldAut, oldSes, newAut, newSes string, requireExactActive bool) bool {
+	target := GetTargetName()
+	sessions := CredReadSessions(target)
+	if len(sessions) == 0 {
+		return false
+	}
+	idx := -1
+	if requireExactActive {
+		if sessions[0].NidAut == oldAut && sessions[0].NidSes == oldSes {
+			idx = 0
+		}
+	} else {
+		for i, s := range sessions {
+			if s.NidAut == oldAut {
+				idx = i
+				break
+			}
+		}
+	}
+	if idx < 0 {
+		return false
+	}
+	sessions[idx] = SessionToken{NidAut: newAut, NidSes: newSes}
+	if !CredWriteSessions(target, sessions) {
+		return false
+	}
+	InvalidateConfigCache()
+	return true
+}
+
 // SwitchSession: index번째 세션을 활성(0번) 세션으로 전환
 func SwitchSession(index int, expected *[2]SessionToken) bool {
 	target := GetTargetName()
@@ -411,9 +443,8 @@ func (t *cookieCapturingTransport) RoundTrip(req *http.Request) (*http.Response,
 	return resp, nil
 }
 
-// RefreshNaverSession: 장기 보관된 NID_AUT 쿠키를 사용하여 최신 NID_SES 세션 쿠키를 무중단 자동 갱신합니다.
-// 성공 시 새 쿠키를 Windows Credential Manager에 안전하게 저장하고 메모리 캐시를 즉시 갱신합니다.
-func RefreshNaverSession(nidAut string) (newAut, newSes string, err error) {
+// RefreshNaverSessionTokens: 장기 보관된 NID_AUT 쿠키로 최신 NID_SES를 발급받아 저장하지 않고 반환합니다.
+func RefreshNaverSessionTokens(nidAut string) (newAut, newSes string, err error) {
 	cleanAut := strings.TrimSpace(nidAut)
 	if cleanAut == "" {
 		return "", "", fmt.Errorf("유효한 NID_AUT 쿠키가 없습니다")
@@ -498,13 +529,22 @@ func RefreshNaverSession(nidAut string) (newAut, newSes string, err error) {
 		capturedAut = cleanAut
 	}
 
-	// 자격 증명 관리자에 안전하게 자동 저장
-	SaveConfig(map[string]interface{}{
-		"nid_aut": capturedAut,
-		"nid_ses": capturedSes,
-	})
-	LogInfo("[Auth] 네이버 세션 쿠키 자동 갱신 완료 (NID_SES 발급 성공)")
+	return capturedAut, capturedSes, nil
+}
 
+// RefreshNaverSession: 장기 보관된 NID_AUT 쿠키를 사용하여 최신 NID_SES 세션 쿠키를 무중단 자동 갱신합니다.
+// 성공 시 기존 세션을 제자리에서 갱신하여 계정 목록에 만료 세션이 중복 누적되지 않도록 합니다.
+func RefreshNaverSession(nidAut string) (newAut, newSes string, err error) {
+	cleanAut := strings.TrimSpace(nidAut)
+	capturedAut, capturedSes, err := RefreshNaverSessionTokens(cleanAut)
+	if err != nil {
+		return "", "", err
+	}
+	if !ReplaceSessionTokens(cleanAut, "", capturedAut, capturedSes, false) {
+		LogWarn("[Auth] 갱신된 세션 저장 생략 (기존 세션을 찾을 수 없거나 저장 실패)")
+		return capturedAut, capturedSes, fmt.Errorf("갱신된 세션을 저장할 수 없습니다")
+	}
+	LogInfo("[Auth] 네이버 세션 쿠키 자동 갱신 완료 (NID_SES 발급 성공)")
 	return capturedAut, capturedSes, nil
 }
 

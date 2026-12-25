@@ -32,6 +32,9 @@ Thumbs.db
 
 # Internal Planning & Private Documents
 /docs/internal/
+/docs/STREAM_DECK_OVERLAY_API.md
+/docs/guides/STREAM_DECK_OVERLAY_API.md
+/docs/guides/DEVELOPER_GUIDE.md
 BACKLOG.md
 BACKLOG_HISTORY.md
 RELEASE_HISTORY.md

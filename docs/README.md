@@ -1,8 +1,7 @@
 # <img src="icon.png" width="40" alt=""> CHZZK OBS Dock
 
-[![설치기 다운로드 (Windows 64비트)](https://img.shields.io/badge/Windows%2064bit-설치기%20다운로드-006B47?style=for-the-badge&labelColor=20242B)](https://github.com/MK0522/chzzk-dock/releases/latest/download/chzzk-dock-setup.exe)
-
-[안정화 버전 변경 사항](https://github.com/MK0522/chzzk-dock/releases/latest) · [미리보기 포함 전체 릴리스](https://github.com/MK0522/chzzk-dock/releases)
+<a href="https://github.com/MK0522/chzzk-dock/releases/latest/download/chzzk-dock-setup.exe"><img src="https://img.shields.io/badge/다운로드-설치형-006B47?style=for-the-badge&labelColor=20242B" height="84" alt="다운로드 설치형"></a>
+<a href="https://github.com/MK0522/chzzk-dock/releases/latest/download/chzzk-dock-portable-win-x64.zip"><img src="https://img.shields.io/badge/다운로드-포터블-1D4ED8?style=for-the-badge&labelColor=20242B" height="84" alt="다운로드 포터블"></a>
 
 OBS에서 치지직 방송 정보를 바꾸고 채팅과 후원을 관리하세요.
 
@@ -10,7 +9,7 @@ OBS에서 치지직 방송 정보를 바꾸고 채팅과 후원을 관리하세�
 | :---: | :---: |
 | <img src="images/preview.png" width="380" alt="CHZZK OBS Dock 메인 화면의 방송 제목, 카테고리, 같이보기와 태그 설정"> | <img src="images/twitch.png" width="380" alt="Twitch Info Dock의 방송 제목, 생방송 알림, 카테고리와 태그 설정"> |
 
-화면과 기능 설명은 미리보기 버전 `v0.8.3-beta2` 기준이며, 최신 안정화 버전과 일부 다를 수 있습니다.
+화면과 기능 설명은 안정화 버전 `v0.8.5` 기준입니다.
 
 ---
 
@@ -27,8 +26,8 @@ OBS에서 치지직 방송 정보를 바꾸고 채팅과 후원을 관리하세�
 
 ## 빠른 시작
 
-1. OBS를 닫고 [설치기](https://github.com/MK0522/chzzk-dock/releases/latest/download/chzzk-dock-setup.exe)를 받아 설치하세요.
-2. 치지직 독에서 **연결 설정 → OBS 플러그인 설치**를 누르세요.
+1. OBS를 닫고 안정화 버전 [설치형](https://github.com/MK0522/chzzk-dock/releases/latest/download/chzzk-dock-setup.exe)을 설치하거나 [포터블 ZIP](https://github.com/MK0522/chzzk-dock/releases/latest/download/chzzk-dock-portable-win-x64.zip)을 쓰기 가능한 폴더에 푸세요.
+2. 치지직 독에서 **연결 설정 → OBS 플러그인 설치**를 누르세요. (포터블은 실행 파일 옆 `Data` 폴더에 설정을 저장합니다.)
 3. OBS를 다시 열고 독의 **로그인 필요**를 눌러 네이버로 로그인하세요.
 
 <details>
@@ -40,7 +39,7 @@ OBS에서 치지직 방송 정보를 바꾸고 채팅과 후원을 관리하세�
 
 </details>
 
-[릴리스 노트](RELEASE_NOTES.md) · [Stream Deck 연동](guides/STREAM_DECK_OVERLAY_API.md) · [개발자 가이드](guides/DEVELOPER_GUIDE.md)
+[릴리스 노트](RELEASE_NOTES.md)
 
 ---
 
