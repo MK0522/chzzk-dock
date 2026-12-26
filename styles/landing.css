@@ -30,7 +30,7 @@
   --hover-wash: rgb(238 241 245 / 0.06);
 }
 
-html { overflow-x: hidden; overflow-x: clip; }
+html { overflow-x: hidden; overflow-x: clip; scrollbar-gutter: stable; }
 body { word-break: keep-all; overflow-wrap: anywhere; overflow-x: clip; }
 .main { overflow-x: clip; overflow-clip-margin: 40px; }
 :focus-visible { outline: 2px solid var(--x-accent); outline-offset: 3px; }
@@ -114,8 +114,24 @@ body { overscroll-behavior-y: auto; }
 }
 .x-sec__head { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-bottom: clamp(32px, 4vw, 48px); }
 .x-foot {
-  display: grid; gap: 14px; padding-top: 28px; border-top: 1px solid var(--x-line); font: var(--type-small); color: var(--text-secondary); line-height: 1.7; }
-.x-foot__row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 24px; }
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 20px 32px;
+  padding-top: 28px; border-top: 1px solid var(--x-line); font: var(--type-small); color: var(--text-secondary); line-height: 1.7;
+}
+.x-foot__left { display: grid; gap: 8px; }
+.x-foot__left p { margin: 0; }
+.x-foot__right { display: grid; justify-items: end; gap: 12px; }
+@media (max-width: 600px) { .x-foot__right { justify-items: start; } }
+.x-foot__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.x-foot-btn {
+  display: inline-flex; align-items: center; gap: 7px;
+  min-height: 36px; padding: 0 14px; border-radius: 8px;
+  background: var(--x-surface); border: 1px solid #2d3647;
+  color: var(--text-primary); font: 600 13px/1 var(--sans);
+  text-decoration: none; white-space: nowrap;
+  transition: border-color var(--dur-quick) ease, background-color var(--dur-quick) ease;
+}
+.x-foot-btn:hover { background: #171d28; border-color: #455269; }
+.x-foot-btn svg { width: 15px; height: 15px; flex: none; }
 
 
 .x-brand { display: inline-flex; align-items: center; gap: 10px; font: var(--type-body-strong); text-decoration: none; min-height: var(--tap); }
