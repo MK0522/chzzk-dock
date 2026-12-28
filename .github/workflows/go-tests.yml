@@ -42,3 +42,16 @@ jobs:
         uses: golangci/golangci-lint-action@v9
         with:
           version: v2.16.0
+
+  js-test:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+      - name: Run JavaScript tests
+        run: node --test scripts/obs-dock-restart.test.cjs scripts/overlay-chat.test.cjs scripts/remote-diagnostics.test.cjs scripts/ui-regression.test.cjs scripts/ui-sync.test.cjs

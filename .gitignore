@@ -49,8 +49,13 @@ docs/PROJECT_STRUCTURE_GUIDE.md
 *_L_test.go
 *.L.test.cjs
 **/testdata/private/
-# JavaScript tests remain private pending separate review.
+# JavaScript tests remain private except the explicitly reviewed public suite.
 *.test.cjs
+!scripts/obs-dock-restart.test.cjs
+!scripts/overlay-chat.test.cjs
+!scripts/remote-diagnostics.test.cjs
+!scripts/ui-regression.test.cjs
+!scripts/ui-sync.test.cjs
 release_body.md
 docs/SESSION_ARCHITECTURE_ELI5.md
 docs/*.html
