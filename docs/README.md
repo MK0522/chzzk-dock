@@ -9,7 +9,7 @@ OBS에서 치지직 방송 정보를 바꾸고 채팅과 후원을 관리하세�
 | :---: | :---: |
 | <img src="images/preview.png" width="380" alt="CHZZK OBS Dock 메인 화면의 방송 제목, 카테고리, 같이보기와 태그 설정"> | <img src="images/twitch.png" width="380" alt="Twitch Info Dock의 방송 제목, 생방송 알림, 카테고리와 태그 설정"> |
 
-화면과 기능 설명은 안정화 버전 `v0.8.5` 기준입니다.
+화면과 기능 설명은 안정화 버전 `v0.8.6` 기준입니다.
 
 ---
 
