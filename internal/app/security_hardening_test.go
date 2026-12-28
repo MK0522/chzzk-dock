@@ -336,7 +336,11 @@ func TestSecurityHeadersCSPAndNewAssets(t *testing.T) {
 			"/ui/shared/theme-init.js",
 			"/ui/ad-hud/app.js",
 			"/ui/mini-dock/app.js",
-			"/ui/stats-dock/app.js",
+			"/ui/stats-dock/js/metrics.js",
+			"/ui/stats-dock/js/diagnosis.js",
+			"/ui/stats-dock/js/storage.js",
+			"/ui/stats-dock/js/obs-socket.js",
+			"/ui/stats-dock/js/main.js",
 			"/ui/main-dock/js/events.js",
 		} {
 			req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8081"+p, nil)

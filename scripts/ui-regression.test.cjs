@@ -422,9 +422,12 @@ async function testRemoteFilterStripe() {
 }
 // 3. Stats Dock: Target FPS gradient, bitrate gradient vs CQP, separate stream/record toggles, 3-retry disconnect
 async function testStatsDockBehaviors() {
-  const scriptSrc = read('ui/stats-dock/app.js');
+  const { pathToFileURL } = require('node:url');
+  globalThis.__CHZZK_STATS_MANUAL_INIT__ = true;
+  const { createStatsDock } = await import(pathToFileURL(path.resolve(root, 'ui/stats-dock/js/main.js')).href);
 
   let theme = 'dark';
+  let now = 1000;
   const nodes = new Map();
   const timers = new Map();
   let seq = 0;
@@ -455,7 +458,7 @@ async function testStatsDockBehaviors() {
   const ctx = {
     document,
     console,
-    performance: { now: () => 1000 },
+    performance: { now: () => now },
     WebSocket: MockSocket,
     window: { addEventListener() {} },
     localStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; } },
@@ -469,63 +472,66 @@ async function testStatsDockBehaviors() {
   const mockFetch = ctx.apiFetch;
   vm.runInContext(read('ui/shared/api.js'), ctx);
   ctx.apiFetch = mockFetch;
+  ctx.chzzkApi = vm.runInContext('chzzkApi', ctx);
   ctx.connectDockEvents = apply => { applyTheme = apply; };
-  vm.runInContext(scriptSrc, ctx);
+  const dock = createStatsDock(ctx);
 
   // Target FPS from GetVideoSettings (59.94) + Red/Yellow/Green gradient
-  ctx.handleMessage({ op: 7, d: { requestId: 'GetVideoSettings-1', responseData: { fpsNumerator: 60000, fpsDenominator: 1001 } } });
-  const targetFps = vm.runInContext('targetFps', ctx);
+  dock.handleMessage({ op: 7, d: { requestId: 'GetVideoSettings-1', responseData: { fpsNumerator: 60000, fpsDenominator: 1001 } } });
+  const targetFps = dock.getTargetFps();
   assert(Math.abs(targetFps - (60000 / 1001)) < 0.01, `expected fractional targetFps ~59.94, got ${targetFps}`);
   const fpsVal = document.getElementById('val-fps');
-  ctx.applyFpsThreshold(fpsVal, 0, targetFps);
+  dock.applyFpsThreshold(fpsVal, 0, targetFps);
   assert.equal(fpsVal.style.color, 'rgb(244, 63, 94)');
-  ctx.applyFpsThreshold(fpsVal, targetFps / 2, targetFps);
+  dock.applyFpsThreshold(fpsVal, targetFps / 2, targetFps);
   assert.equal(fpsVal.style.color, 'rgb(251, 191, 36)');
-  ctx.applyFpsThreshold(fpsVal, targetFps, targetFps);
+  dock.applyFpsThreshold(fpsVal, targetFps, targetFps);
   assert.equal(fpsVal.style.color, 'rgb(0, 255, 163)');
 
   // Light theme FPS gradient switch
   applyTheme('light');
-  ctx.applyFpsThreshold(fpsVal, targetFps, targetFps);
+  dock.applyFpsThreshold(fpsVal, targetFps, targetFps);
   assert.equal(fpsVal.style.color, 'rgb(0, 122, 78)');
   applyTheme('dark');
 
   // CQP clears inline color while fixed target uses gradient
   const brVal = document.getElementById('val-record-bitrate');
   const brUnit = document.getElementById('label-rec-bitrate-unit');
-  ctx.applyBitrateColor(brVal, brUnit, 3000, true, { fixed: true, targetKbps: 6000 });
+  dock.applyBitrateColor(brVal, brUnit, 3000, true, { fixed: true, targetKbps: 6000 });
   assert.equal(brVal.style.color, 'rgb(251, 191, 36)');
-  ctx.applyBitrateColor(brVal, brUnit, 3000, true, { fixed: false, targetKbps: 0 });
+  dock.applyBitrateColor(brVal, brUnit, 3000, true, { fixed: false, targetKbps: 0 });
   assert.equal(brVal.style.color, '');
   assert(brVal.className.includes('text-white'));
 
   const fixed = { fixed: true, targetKbps: 6000 };
   ctx.apiFetch = async () => ({ok:true, json:async()=>({stream:fixed, record:fixed})});
-  vm.runInContext('lastRecordActive = lastStreamActive = true; lastRecordKbps = lastStreamKbps = 0', ctx);
-  await ctx.fetchObsBitrateTarget('test');
+  dock.renderStream({ outputActive: true, outputKbitsPerSec: 0, outputBytes: 0, outputTimecode: '00:00:01' });
+  dock.renderRecord({ outputActive: true, outputBytes: 1, outputTimecode: '00:00:01' });
+  await dock.fetchObsBitrateTarget('test');
   assert.equal(brVal.style.color, '', 'record placeholder stays neutral after profile load');
   assert.equal(document.getElementById('val-stream-bitrate').style.color, 'rgb(244, 63, 94)');
-  vm.runInContext('lastRecordKbps = 3000', ctx);
-  await ctx.fetchObsBitrateTarget('test');
+  now += 1000;
+  dock.renderRecord({ outputActive: true, outputBytes: 1 + 375000, outputTimecode: '00:00:02' });
+  await dock.fetchObsBitrateTarget('test');
   assert.equal(brVal.style.color, 'rgb(251, 191, 36)');
 
   // Independent stream & record toggles
-  ctx.toggleOutputDetailRow('stream');
+  dock.toggleOutputDetailRow('stream');
   assert(!document.getElementById('row-stream-detail').classList.contains('hidden'));
   assert(document.getElementById('row-record-detail').classList.contains('hidden'));
   assert(!document.getElementById('box-output-details-table').classList.contains('hidden'));
   assert(document.getElementById('btn-toggle-stream-detail').classList.contains('is-active-stream'));
 
-  ctx.toggleOutputDetailRow('record');
+  dock.toggleOutputDetailRow('record');
   assert(!document.getElementById('row-record-detail').classList.contains('hidden'));
   assert(document.getElementById('btn-toggle-record-detail').classList.contains('is-active-record'));
 
-  ctx.toggleOutputDetailRow('stream');
+  dock.toggleOutputDetailRow('stream');
   assert(document.getElementById('row-stream-detail').classList.contains('hidden'));
   assert(!document.getElementById('row-record-detail').classList.contains('hidden'));
   assert(!document.getElementById('box-output-details-table').classList.contains('hidden'));
 
-  ctx.toggleOutputDetailRow('record');
+  dock.toggleOutputDetailRow('record');
   assert(document.getElementById('box-output-details-table').classList.contains('hidden'));
 }
 

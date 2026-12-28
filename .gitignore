@@ -25,6 +25,7 @@ server_debug.txt
 *.env.*
 
 # Editor & System files
+node_modules/
 .vscode/
 .DS_Store
 Thumbs.db

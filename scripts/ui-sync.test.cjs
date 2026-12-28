@@ -1,10 +1,40 @@
 const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 const assert = require('node:assert/strict');
 const root = process.argv[2] || '.';
 const script = file => fs.readFileSync(path.join(root, file), 'utf8');
 const flush = () => new Promise(resolve => setImmediate(resolve));
+async function loadStatsModule() {
+  globalThis.__CHZZK_STATS_MANUAL_INIT__ = true;
+  return import(pathToFileURL(path.resolve(root, 'ui/stats-dock/js/main.js')).href);
+}
+async function statsHarness(api = {}) {
+  const { createStatsDock } = await loadStatsModule();
+  const nodes = new Map(), timers = new Map(), listeners = {};
+  let seq = 0, now = 100;
+  const document = { getElementById(id) {
+    if (id === 'stats-connection') return null; // Spinner rendering is covered by ui-regression.
+    if (!nodes.has(id)) nodes.set(id, { textContent: '—', style: {}, checked: false, value: '', classList: { add() {}, remove() {} } });
+    return nodes.get(id);
+  }};
+  const sockets = [];
+  const sent = [];
+  class Socket { static OPEN = 1; constructor() { this.readyState = 1; sockets.push(this); } close() {} send(message) { sent.push(JSON.parse(message)); } }
+  const env = {
+    document, console, performance: { now: () => now }, WebSocket: Socket,
+    localStorage: { getItem: () => null, setItem() {} },
+    window: { addEventListener(name, fn) { listeners[name] = fn; } },
+    chzzkApi: api,
+    setTimeout(fn, ms) { timers.set(++seq, { fn, ms }); return seq; },
+    clearTimeout(id) { timers.delete(id); }
+  };
+  const context = createStatsDock(env);
+  return { context, nodes, timers, listeners, sockets, sent,
+    el: id => document.getElementById(id), advance(ms) { now += ms; }
+  };
+}
 function harness(file, api = {}) {
   const nodes = new Map(), timers = new Map(), listeners = {};
   let seq = 0, now = 100;
@@ -78,7 +108,7 @@ async function run() {
   }
   console.log('PASS: mini chat launch shows one warning on channel errors, visible failure on server/network error, no false error on success');
   let diskCalls=0, diskFails=true;
-  const stats=harness('ui/stats-dock/app.js',{getDiskTotal:async()=>{
+  const stats=await statsHarness({getDiskTotal:async()=>{
     diskCalls++; if(diskFails)throw Error('temporary'); return ok({totalBytes:1000*1024*1024});
   }});
   await stats.sockets[0].onmessage({ data: JSON.stringify({ op: 2 }) });
@@ -89,7 +119,7 @@ async function run() {
   assert.equal(batches[0].d.haltOnFailure, false);
   assert.equal(stats.sent.some(message => types.includes(message.d.requestType)), false);
   const results = [];
-  const poll = harness('ui/stats-dock/app.js');
+  const poll = await statsHarness();
   poll.context.renderStats = data => results.push(['stats', data.value]);
   poll.context.renderStream = data => results.push(['stream', data.value]);
   poll.context.renderRecord = data => results.push(['record', data.value]);
@@ -102,13 +132,13 @@ async function run() {
   console.log('PASS: OBS poll sends one batch and renders successful results around a partial failure');
   stats.context.fetchTotalDiskSpace('C:/record'); await flush();
   diskFails=false; stats.context.fetchTotalDiskSpace('C:/record'); await flush();
-  assert.equal(diskCalls,2); assert.equal(stats.eval('cachedTotalDiskBytes'),1000*1024*1024);
+  assert.equal(diskCalls,2); assert.equal(stats.context.getCachedTotalDiskBytes(),1000*1024*1024);
   stats.context.renderStats({availableDiskSpace:400});
   assert.equal(stats.el('label-disk-pct').textContent,'60.0% 사용 중');
   stats.context.fetchTotalDiskSpace('C:/record');await flush();assert.equal(diskCalls,2);
   console.log('PASS: same-drive failure can retry, success is cached, usage is correct');
   let resetCalls = 0, resetFails = true;
-  const reset = harness('ui/stats-dock/app.js', { getDiskTotal: async () => {
+  const reset = await statsHarness({ getDiskTotal: async () => {
     resetCalls++;
     if (resetFails) throw Error('temporary');
     return ok({ totalBytes: 1000 * 1024 * 1024 });
@@ -121,7 +151,7 @@ async function run() {
   assert.equal(reset.el('label-disk-pct').textContent, '60.0% 사용 중');
   console.log('PASS: reset button recovers failed storage lookup without page reload');
   let autoCalls = 0;
-  const auto = harness('ui/stats-dock/app.js', { getDiskTotal: async () => {
+  const auto = await statsHarness({ getDiskTotal: async () => {
     if (++autoCalls === 1) throw Error('temporary');
     return ok({ totalBytes: 1000 * 1024 * 1024 });
   }});
@@ -135,7 +165,7 @@ async function run() {
   assert.equal(auto.el('label-disk-pct').textContent, '70.0% 사용 중');
   console.log('PASS: failed total recovers automatically and subsequent OBS values update usage');
   let resolveTotal;
-  const order=harness('ui/stats-dock/app.js',{getDiskTotal:()=>new Promise(r=>{resolveTotal=r})});
+  const order=await statsHarness({getDiskTotal:()=>new Promise(r=>{resolveTotal=r})});
   order.context.fetchTotalDiskSpace('D:/record'); order.context.fetchTotalDiskSpace('D:/record');
   order.context.renderStats({availableDiskSpace:400});assert.equal(order.el('label-disk-pct').textContent,'—');
   resolveTotal(ok({totalBytes:1000*1024*1024}));await flush();assert.equal(order.el('label-disk-pct').textContent,'60.0% 사용 중');

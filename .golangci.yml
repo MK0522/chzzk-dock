@@ -18,6 +18,7 @@ linters:
         - "S1*"
   exclusions:
     paths:
+      - "node_modules/"
       - "scratch/"
       - "testdata/"
 

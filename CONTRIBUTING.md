@@ -35,8 +35,10 @@ go test -short -count=1 ./...
 # 정적 검사 (CI 동일: golangci-lint v2.16.0)
 golangci-lint run
 
-# JS 테스트
-node --test scripts/obs-dock-restart.test.cjs scripts/overlay-chat.test.cjs scripts/remote-diagnostics.test.cjs scripts/ui-regression.test.cjs scripts/ui-sync.test.cjs
+# JS lint / 테스트 (ui/stats-dock ESM 시범 적용)
+npm ci
+npm run lint
+npm run test:js
 ```
 
 **개발용 실행 파일 (OBS 플러그인 DLL 미포함)**
