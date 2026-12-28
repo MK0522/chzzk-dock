@@ -18,8 +18,26 @@ jobs:
     permissions:
       contents: read
 
+  e2e:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+      - name: Run browser E2E tests
+        run: go test -v -tags e2e -count=1 ./tests/e2e
+
   build-and-release:
-    needs: test
+    needs: [test, e2e]
     # Note: actions/runner-images announced deprecation of windows-2025-vs2026 starting Dec 1, 2026.
     # Test Visual Studio 2026/2027 compatibility on a dry-run workflow_dispatch before switching labels.
     runs-on: windows-2025-vs2026

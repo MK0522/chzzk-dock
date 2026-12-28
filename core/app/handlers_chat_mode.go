@@ -7,12 +7,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"sync"
 )
 
-func fetchChatModeFromChzzk(channelId string) (*CleanChatMode, error) {
+func (s *Server) fetchChatModeFromChzzk(channelId string) (*CleanChatMode, error) {
 	path := core.ManagementPath(channelId, core.ManageChatMode)
-	status, data, err := callChzzk("GET", path, nil, true)
+	status, data, err := s.callChzzk("GET", path, nil, true)
 	if err != nil || status != http.StatusOK {
 		if err != nil {
 			core.LogWarn("[BFF] 채팅 설정 조회 실패 (status: %d): %v", status, err)
@@ -34,9 +33,9 @@ func fetchChatModeFromChzzk(channelId string) (*CleanChatMode, error) {
 	}, nil
 }
 
-func updateChatModeOnChzzk(channelID, field string, patch core.ChatModeFields, failure string) error {
+func (s *Server) updateChatModeOnChzzk(channelID, field string, patch core.ChatModeFields, failure string) error {
 	body, _ := json.Marshal(patch)
-	status, _, err := callChzzk("PATCH", core.ManagementPath(channelID, core.ManageChatMode+field), body, true)
+	status, _, err := s.callChzzk("PATCH", core.ManagementPath(channelID, core.ManageChatMode+field), body, true)
 	if err != nil || status != http.StatusOK {
 		return fmt.Errorf("%s (status: %d)", failure, status)
 	}
@@ -45,12 +44,12 @@ func updateChatModeOnChzzk(channelID, field string, patch core.ChatModeFields, f
 
 // 후원
 
-func handleChzzkChatModeGet(w http.ResponseWriter, r *http.Request) {
-	handleChzzkGet(w, r, requireDonationChannel, fetchChatModeFromChzzk)
+func (s *Server) handleChzzkChatModeGet(w http.ResponseWriter, r *http.Request) {
+	handleChzzkGet(w, r, s.requireDonationChannel, s.fetchChatModeFromChzzk)
 }
 
-func handleChzzkChatEmojiPut(w http.ResponseWriter, r *http.Request) {
-	cid, ok := requireDonationChannel(w, r)
+func (s *Server) handleChzzkChatEmojiPut(w http.ResponseWriter, r *http.Request) {
+	cid, ok := s.requireDonationChannel(w, r)
 	if !ok {
 		return
 	}
@@ -60,15 +59,15 @@ func handleChzzkChatEmojiPut(w http.ResponseWriter, r *http.Request) {
 	if !bindJSON(w, r, &req) {
 		return
 	}
-	if err := updateChatModeOnChzzk(cid, "/emoji", core.ChatModeFields{ChatEmojiMode: &req.Enabled}, "이모티콘 전용 모드 변경 실패"); err != nil {
+	if err := s.updateChatModeOnChzzk(cid, "/emoji", core.ChatModeFields{ChatEmojiMode: &req.Enabled}, "이모티콘 전용 모드 변경 실패"); err != nil {
 		respondErr(w, http.StatusBadGateway, err.Error())
 		return
 	}
-	respondUpdatedChatMode(w, cid)
+	s.respondUpdatedChatMode(w, cid)
 }
 
-func handleChzzkChatSlowPut(w http.ResponseWriter, r *http.Request) {
-	cid, ok := requireDonationChannel(w, r)
+func (s *Server) handleChzzkChatSlowPut(w http.ResponseWriter, r *http.Request) {
+	cid, ok := s.requireDonationChannel(w, r)
 	if !ok {
 		return
 	}
@@ -78,20 +77,20 @@ func handleChzzkChatSlowPut(w http.ResponseWriter, r *http.Request) {
 	if !bindJSON(w, r, &req) {
 		return
 	}
-	if err := updateChatModeOnChzzk(cid, "/slow", core.ChatModeFields{ChatSlowModeSec: &req.SlowSec}, "저속 모드 변경 실패"); err != nil {
+	if err := s.updateChatModeOnChzzk(cid, "/slow", core.ChatModeFields{ChatSlowModeSec: &req.SlowSec}, "저속 모드 변경 실패"); err != nil {
 		respondErr(w, http.StatusBadGateway, err.Error())
 		return
 	}
-	respondUpdatedChatMode(w, cid)
+	s.respondUpdatedChatMode(w, cid)
 }
 
-func respondUpdatedChatMode(w http.ResponseWriter, cid string) {
-	mode, err := fetchChatModeFromChzzk(cid)
+func (s *Server) respondUpdatedChatMode(w http.ResponseWriter, cid string) {
+	mode, err := s.fetchChatModeFromChzzk(cid)
 	if err != nil {
 		respondErr(w, http.StatusBadGateway, "채팅 모드 변경 결과 확인 실패")
 		return
 	}
-	if cid != GetCachedActiveChannelId() {
+	if cid != s.GetCachedActiveChannelId() {
 		respondChannelSessionChanged(w)
 		return
 	}
@@ -99,7 +98,7 @@ func respondUpdatedChatMode(w http.ResponseWriter, cid string) {
 		ChannelID string `json:"channelId"`
 		*CleanChatMode
 	}{cid, mode})
-	broadcastDockEvent("chat-mode", string(data))
+	s.broadcastDockEvent("chat-mode", string(data))
 	respondOK(w, mode)
 }
 
@@ -130,12 +129,12 @@ func readChatRule(ctx context.Context, request core.PartyRequest, path string) (
 	}, live, nil
 }
 
-func handleChzzkChatRuleGet(w http.ResponseWriter, r *http.Request) {
-	cid, ok := requireDonationChannel(w, r)
+func (s *Server) handleChzzkChatRuleGet(w http.ResponseWriter, r *http.Request) {
+	cid, ok := s.requireDonationChannel(w, r)
 	if !ok {
 		return
 	}
-	request, current := partySession(cid)
+	request, current := s.partySession(cid)
 	path := fmt.Sprintf("/manage/v1/channels/%s/live-setting/chat", cid)
 	rule, _, err := readChatRule(r.Context(), request, path)
 	if err != nil {
@@ -150,9 +149,7 @@ func handleChzzkChatRuleGet(w http.ResponseWriter, r *http.Request) {
 }
 
 // 여러 독이 동시에 서로 다른 항목을 바꿔도 앞서 저장한 값 위에 적용한다.
-var chatRuleMu sync.Mutex
-
-func handleChzzkChatRulePut(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleChzzkChatRulePut(w http.ResponseWriter, r *http.Request) {
 	var patch chatRulePatch
 	if !bindJSON(w, r, &patch) {
 		return
@@ -161,13 +158,13 @@ func handleChzzkChatRulePut(w http.ResponseWriter, r *http.Request) {
 		respondErr(w, http.StatusBadRequest, "변경할 채팅 설정이 없습니다.")
 		return
 	}
-	chatRuleMu.Lock()
-	defer chatRuleMu.Unlock()
-	cid, ok := requireDonationChannel(w, r)
+	s.chatRuleMu.Lock()
+	defer s.chatRuleMu.Unlock()
+	cid, ok := s.requireDonationChannel(w, r)
 	if !ok {
 		return
 	}
-	request, current := partySession(cid)
+	request, current := s.partySession(cid)
 	path := fmt.Sprintf("/manage/v1/channels/%s/live-setting/chat", cid)
 	_, live, err := readChatRule(r.Context(), request, path)
 	if err != nil {
@@ -218,6 +215,6 @@ func handleChzzkChatRulePut(w http.ResponseWriter, r *http.Request) {
 		ChannelID string `json:"channelId"`
 		CleanChatRule
 	}{cid, rule})
-	broadcastDockEvent("chat-rule", string(event))
+	s.broadcastDockEvent("chat-rule", string(event))
 	respondOK(w, rule)
 }

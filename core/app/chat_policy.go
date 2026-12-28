@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"sync"
 	"unicode/utf16"
 
 	"chzzk-dock/core"
@@ -114,9 +113,6 @@ func (e policyEdit) payload(method, kind string, id int64, live policyContent) (
 	return e.wordValue, 0
 }
 
-var policyWriteMu sync.Mutex
-var policyWriteSequence uint64
-
 type policyUpdate struct {
 	Channel  string          `json:"channelId"`
 	Kind     string          `json:"kind"`
@@ -168,21 +164,21 @@ func (e policyEdit) reflected(method, kind string, id int64, state policyContent
 	return false
 }
 
-func capturePolicySession(w http.ResponseWriter, r *http.Request) (string, core.PartyRequest, func() bool) {
-	dockAccountMu.RLock()
-	defer dockAccountMu.RUnlock()
-	if dockLoginPending() {
+func (s *Server) capturePolicySession(w http.ResponseWriter, r *http.Request) (string, core.PartyRequest, func() bool) {
+	s.dockAccountMu.RLock()
+	defer s.dockAccountMu.RUnlock()
+	if s.dockLoginPending() {
 		respondChannelSessionChanged(w)
 		return "", nil, nil
 	}
-	cid, request, current := captureActiveChannelSession(w, r)
+	cid, request, current := s.captureActiveChannelSession(w, r)
 	if request == nil {
 		return "", nil, nil
 	}
-	return cid, request, func() bool { return !dockLoginPending() && current() }
+	return cid, request, func() bool { return !s.dockLoginPending() && current() }
 }
 
-func handleChatPolicy(kind string) http.HandlerFunc {
+func (s *Server) handleChatPolicy(kind string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var id int64
 		if raw := r.PathValue("id"); raw != "" {
@@ -198,7 +194,7 @@ func handleChatPolicy(kind string) http.HandlerFunc {
 			respondErr(w, http.StatusBadRequest, "채널 확인이 필요합니다.")
 			return
 		}
-		cid, request, current := capturePolicySession(w, r)
+		cid, request, current := s.capturePolicySession(w, r)
 		if request == nil {
 			return
 		}
@@ -207,14 +203,14 @@ func handleChatPolicy(kind string) http.HandlerFunc {
 			if (r.Method != http.MethodDelete || id == 0) && !bindJSON(w, r, &edit) {
 				return
 			}
-			policyWriteMu.Lock()
-			defer policyWriteMu.Unlock()
+			s.policyWriteMu.Lock()
+			defer s.policyWriteMu.Unlock()
 		}
-		serveChatPolicy(w, r, kind, cid, id, edit, write, request, current)
+		s.serveChatPolicy(w, r, kind, cid, id, edit, write, request, current)
 	}
 }
 
-func serveChatPolicy(w http.ResponseWriter, r *http.Request, kind, cid string, id int64, edit policyEdit, write bool, request core.PartyRequest, current func() bool) {
+func (s *Server) serveChatPolicy(w http.ResponseWriter, r *http.Request, kind, cid string, id int64, edit policyEdit, write bool, request core.PartyRequest, current func() bool) {
 	path := "/manage/v1/channels/" + cid + "/" + kind
 	if !requireCurrentChannelSession(w, current) {
 		return
@@ -232,7 +228,7 @@ func serveChatPolicy(w http.ResponseWriter, r *http.Request, kind, cid string, i
 		return
 	}
 
-	update := policyUpdate{Channel: cid, Kind: kind, Revision: policyWriteSequence}
+	update := policyUpdate{Channel: cid, Kind: kind, Revision: s.policyWriteSequence}
 	payload, code := edit.payload(r.Method, kind, id, before)
 	if code != 0 {
 		update.Code, update.Message = code, "최신 상태와 입력값을 확인해 주세요."
@@ -275,17 +271,17 @@ func serveChatPolicy(w http.ResponseWriter, r *http.Request, kind, cid string, i
 	if !update.OK {
 		update.Code, update.Message = http.StatusBadGateway, "반영이 확인되지 않았습니다. 최신 상태를 확인해 주세요."
 	}
-	dockAccountMu.RLock()
+	s.dockAccountMu.RLock()
 	if !current() {
-		dockAccountMu.RUnlock()
+		s.dockAccountMu.RUnlock()
 		respondChannelSessionChanged(w)
 		return
 	}
-	policyWriteSequence++
-	update.Revision = policyWriteSequence
+	s.policyWriteSequence++
+	update.Revision = s.policyWriteSequence
 	event, _ := json.Marshal(update)
-	sendDockEvent(dockEvent{name: "chat-policy", data: string(event), current: current})
-	dockAccountMu.RUnlock()
+	s.sendDockEvent(dockEvent{name: "chat-policy", data: string(event), current: current})
+	s.dockAccountMu.RUnlock()
 	if update.OK {
 		respondOK(w, update)
 		return

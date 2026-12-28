@@ -8,12 +8,12 @@ import (
 	"time"
 )
 
-func openPartyDonationScope(w http.ResponseWriter, r *http.Request, channel string, partyNo int64) (*core.PartyDonationScope, context.CancelFunc, bool) {
+func (s *Server) openPartyDonationScope(w http.ResponseWriter, r *http.Request, channel string, partyNo int64) (*core.PartyDonationScope, context.CancelFunc, bool) {
 	if partyNo <= 0 || !channelIdRegex.MatchString(channel) {
 		respondErr(w, http.StatusBadRequest, "파티 정보를 확인할 수 없습니다.")
 		return nil, nil, false
 	}
-	cid, ok := requireChannelID(w, r)
+	cid, ok := s.requireChannelID(w, r)
 	if !ok {
 		return nil, nil, false
 	}
@@ -24,7 +24,7 @@ func openPartyDonationScope(w http.ResponseWriter, r *http.Request, channel stri
 	ctx, cancel := context.WithTimeout(r.Context(), 24*time.Second)
 	rc := http.NewResponseController(w)
 	_ = rc.SetWriteDeadline(time.Now().Add(30 * time.Second))
-	request, current := partySession(cid)
+	request, current := s.partySession(cid)
 	return core.NewPartyDonationScope(ctx, cid, partyNo, current, channelIdRegex.MatchString, request), cancel, true
 }
 
@@ -43,9 +43,9 @@ func writePartyDonationResponse(w http.ResponseWriter, result any, failure *core
 	respondErr(w, status, failure.Message)
 }
 
-func handleNativePartyDonationStatus(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleNativePartyDonationStatus(w http.ResponseWriter, r *http.Request) {
 	partyNo, _ := strconv.ParseInt(r.URL.Query().Get("partyNo"), 10, 64)
-	scope, cancel, ok := openPartyDonationScope(w, r, r.URL.Query().Get("channelId"), partyNo)
+	scope, cancel, ok := s.openPartyDonationScope(w, r, r.URL.Query().Get("channelId"), partyNo)
 	if !ok {
 		return
 	}
@@ -54,7 +54,7 @@ func handleNativePartyDonationStatus(w http.ResponseWriter, r *http.Request) {
 	writePartyDonationResponse(w, result, failure)
 }
 
-func handleNativePartyDonationStart(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleNativePartyDonationStart(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Channel  string                  `json:"channelId"`
 		PartyNo  int64                   `json:"partyNo"`
@@ -63,7 +63,7 @@ func handleNativePartyDonationStart(w http.ResponseWriter, r *http.Request) {
 	if !bindJSON(w, r, &req) {
 		return
 	}
-	scope, cancel, ok := openPartyDonationScope(w, r, req.Channel, req.PartyNo)
+	scope, cancel, ok := s.openPartyDonationScope(w, r, req.Channel, req.PartyNo)
 	if !ok {
 		return
 	}
@@ -72,7 +72,7 @@ func handleNativePartyDonationStart(w http.ResponseWriter, r *http.Request) {
 	writePartyDonationResponse(w, result, failure)
 }
 
-func handleNativePartyDonationFinish(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleNativePartyDonationFinish(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Channel   string `json:"channelId"`
 		PartyNo   int64  `json:"partyNo"`
@@ -85,7 +85,7 @@ func handleNativePartyDonationFinish(w http.ResponseWriter, r *http.Request) {
 		respondErr(w, http.StatusBadRequest, "종료할 파티 후원을 확인할 수 없습니다.")
 		return
 	}
-	scope, cancel, ok := openPartyDonationScope(w, r, req.Channel, req.PartyNo)
+	scope, cancel, ok := s.openPartyDonationScope(w, r, req.Channel, req.PartyNo)
 	if !ok {
 		return
 	}
@@ -94,11 +94,11 @@ func handleNativePartyDonationFinish(w http.ResponseWriter, r *http.Request) {
 	writePartyDonationResponse(w, result, failure)
 }
 
-func handleNativePartyDonationSettingQuery[T any](w http.ResponseWriter, r *http.Request, run func(*core.PartyDonationScope, int64) (T, *core.PartyDonationError)) {
+func handleNativePartyDonationSettingQuery[T any](s *Server, w http.ResponseWriter, r *http.Request, run func(*core.PartyDonationScope, int64) (T, *core.PartyDonationError)) {
 	q := r.URL.Query()
 	partyNo, _ := strconv.ParseInt(q.Get("partyNo"), 10, 64)
 	settingNo, _ := strconv.ParseInt(q.Get("partyDonationSettingNo"), 10, 64)
-	scope, cancel, ok := openPartyDonationScope(w, r, q.Get("channelId"), partyNo)
+	scope, cancel, ok := s.openPartyDonationScope(w, r, q.Get("channelId"), partyNo)
 	if !ok {
 		return
 	}
@@ -107,16 +107,16 @@ func handleNativePartyDonationSettingQuery[T any](w http.ResponseWriter, r *http
 	writePartyDonationResponse(w, result, failure)
 }
 
-func handleNativePartyDonationQuote(w http.ResponseWriter, r *http.Request) {
-	handleNativePartyDonationSettingQuery(w, r, (*core.PartyDonationScope).Quote)
+func (s *Server) handleNativePartyDonationQuote(w http.ResponseWriter, r *http.Request) {
+	handleNativePartyDonationSettingQuery(s, w, r, (*core.PartyDonationScope).Quote)
 }
 
-func handleNativePartyDonationPreview(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleNativePartyDonationPreview(w http.ResponseWriter, r *http.Request) {
 	var req core.PartyDonationDistributionRequest
 	if !bindJSON(w, r, &req) {
 		return
 	}
-	scope, cancel, ok := openPartyDonationScope(w, r, req.Channel, req.PartyNo)
+	scope, cancel, ok := s.openPartyDonationScope(w, r, req.Channel, req.PartyNo)
 	if !ok {
 		return
 	}
@@ -125,11 +125,11 @@ func handleNativePartyDonationPreview(w http.ResponseWriter, r *http.Request) {
 	writePartyDonationResponse(w, result, failure)
 }
 
-func handleNativePartyDonationResult(w http.ResponseWriter, r *http.Request) {
-	handleNativePartyDonationSettingQuery(w, r, (*core.PartyDonationScope).Result)
+func (s *Server) handleNativePartyDonationResult(w http.ResponseWriter, r *http.Request) {
+	handleNativePartyDonationSettingQuery(s, w, r, (*core.PartyDonationScope).Result)
 }
 
-func handleNativePartyDonationConfirm(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleNativePartyDonationConfirm(w http.ResponseWriter, r *http.Request) {
 	var req core.PartyDonationDistributionRequest
 	if !bindJSON(w, r, &req) {
 		return
@@ -138,7 +138,7 @@ func handleNativePartyDonationConfirm(w http.ResponseWriter, r *http.Request) {
 		respondErr(w, http.StatusBadRequest, "최종 분배 금액을 먼저 확인해 주세요.")
 		return
 	}
-	scope, cancel, ok := openPartyDonationScope(w, r, req.Channel, req.PartyNo)
+	scope, cancel, ok := s.openPartyDonationScope(w, r, req.Channel, req.PartyNo)
 	if !ok {
 		return
 	}

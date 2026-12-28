@@ -16,7 +16,6 @@ import (
 
 func TestRemoteParityHandlers(t *testing.T) {
 	const cid = "mock-channel"
-	setupIsolatedConfig(t, cid)
 	var paused, miss, failed atomic.Bool
 	var puts, commands, saves atomic.Int32
 	var before, after atomic.Value
@@ -86,9 +85,11 @@ func TestRemoteParityHandlers(t *testing.T) {
 		}
 	}))
 	defer mock.Close()
-	oldBase, oldClient := chzzkApiBaseURL, httpClient
-	t.Cleanup(func() { chzzkApiBaseURL = oldBase; httpClient = oldClient })
-	chzzkApiBaseURL, httpClient = mock.URL, mock.Client()
+	s := newTestServer(t, func(cfg *ServerConfig) {
+		cfg.ChzzkAPIBaseURL = mock.URL
+		cfg.HTTPClient = mock.Client()
+	})
+	setupIsolatedConfig(t, s, cid)
 	run := func(handler http.HandlerFunc, method, channel, body string, want int) string {
 		t.Helper()
 		req := httptest.NewRequest(method, "/chzzkdock/remote/test", strings.NewReader(body))
@@ -103,9 +104,9 @@ func TestRemoteParityHandlers(t *testing.T) {
 	}
 	do := func(cmd string, want int) string {
 		t.Helper()
-		return run(handleChzzkRemoteMissionPut(cmd), "PUT", cid, `{"missionDonationId":"abc"}`, want)
+		return run(s.handleChzzkRemoteMissionPut(cmd), "PUT", cid, `{"missionDonationId":"abc"}`, want)
 	}
-	run(handleChzzkRemoteMissionPut("approve"), "PUT", "other", `{"missionDonationId":"abc"}`, 409)
+	run(s.handleChzzkRemoteMissionPut("approve"), "PUT", "other", `{"missionDonationId":"abc"}`, 409)
 	do("succeed", 409)
 	do("approve", 200)
 	after.Store(`{"code":200,"content":true}`)
@@ -129,34 +130,33 @@ func TestRemoteParityHandlers(t *testing.T) {
 	if puts.Load() != 5 {
 		t.Fatalf("wrong mutation count %d", puts.Load())
 	}
-	func() { remoteMissionMu.Lock(); defer remoteMissionMu.Unlock(); do("fail", 409) }()
-	run(handleChzzkRemoteStateGet, "GET", cid, "", 200)
-	run(handleChzzkRemoteVolumePatch, "PATCH", cid, `{"target":"TTS","volume":28}`, 200)
+	func() { s.remoteMissionMu.Lock(); defer s.remoteMissionMu.Unlock(); do("fail", 409) }()
+	run(s.handleChzzkRemoteStateGet, "GET", cid, "", 200)
+	run(s.handleChzzkRemoteVolumePatch, "PATCH", cid, `{"target":"TTS","volume":28}`, 200)
 	miss.Store(true)
-	run(handleChzzkRemoteStateGet, "GET", cid, "", 206)
-	run(handleChzzkRemoteVolumePatch, "PATCH", cid, `{"target":"TTS","volume":28}`, 409)
-	run(handleChzzkRemoteVolumePatch, "PATCH", cid, `{"target":"VIDEO","volume":28}`, 409)
+	run(s.handleChzzkRemoteStateGet, "GET", cid, "", 206)
+	run(s.handleChzzkRemoteVolumePatch, "PATCH", cid, `{"target":"TTS","volume":28}`, 409)
+	run(s.handleChzzkRemoteVolumePatch, "PATCH", cid, `{"target":"VIDEO","volume":28}`, 409)
 	if saves.Load() != 1 {
 		t.Error("wrong volume writes")
 	}
-	run(handleChzzkRemoteCommandPost, "POST", cid, `{"command":"SUBSCRIPTION_TTS_REPLAY","newsFeedNo":88}`, 200)
+	run(s.handleChzzkRemoteCommandPost, "POST", cid, `{"command":"SUBSCRIPTION_TTS_REPLAY","newsFeedNo":88}`, 200)
 	paused.Store(true)
-	run(handleChzzkRemoteCommandPost, "POST", cid, `{"command":"SKIP"}`, 409)
-	run(handleChzzkRemoteCommandPost, "POST", cid, `{"command":"SUBSCRIPTION_TTS_REPLAY","newsFeedNo":88}`, 409)
-	run(handleChzzkRemoteCommandPost, "POST", cid, `{"command":"PLAY"}`, 400)
+	run(s.handleChzzkRemoteCommandPost, "POST", cid, `{"command":"SKIP"}`, 409)
+	run(s.handleChzzkRemoteCommandPost, "POST", cid, `{"command":"SUBSCRIPTION_TTS_REPLAY","newsFeedNo":88}`, 409)
+	run(s.handleChzzkRemoteCommandPost, "POST", cid, `{"command":"PLAY"}`, 400)
 	if commands.Load() != 1 {
 		t.Error("wrong command count")
 	}
-	run(handleChzzkRemoteAdPostponePost, "POST", "other", "{}", 409)
+	run(s.handleChzzkRemoteAdPostponePost, "POST", "other", "{}", 409)
 	failed.Store(true)
-	run(handleChzzkRemoteStateGet, "GET", cid, "", 502)
-	run(handleChzzkRemoteFeedsGet, "GET", cid, "", 502)
+	run(s.handleChzzkRemoteStateGet, "GET", cid, "", 502)
+	run(s.handleChzzkRemoteFeedsGet, "GET", cid, "", 502)
 	do("fail", 502)
 }
 
 func TestRemoteActionEnvelopeTolerance(t *testing.T) {
 	const cid = "mock-channel"
-	setupIsolatedConfig(t, cid)
 	var replyStatus atomic.Int32
 	var replyBody atomic.Value
 	replyStatus.Store(http.StatusOK)
@@ -177,9 +177,11 @@ func TestRemoteActionEnvelopeTolerance(t *testing.T) {
 		}
 	}))
 	defer mock.Close()
-	oldBase, oldClient := chzzkApiBaseURL, httpClient
-	t.Cleanup(func() { chzzkApiBaseURL = oldBase; httpClient = oldClient })
-	chzzkApiBaseURL, httpClient = mock.URL, mock.Client()
+	s := newTestServer(t, func(cfg *ServerConfig) {
+		cfg.ChzzkAPIBaseURL = mock.URL
+		cfg.HTTPClient = mock.Client()
+	})
+	setupIsolatedConfig(t, s, cid)
 
 	for _, tc := range []struct {
 		name   string
@@ -202,7 +204,7 @@ func TestRemoteActionEnvelopeTolerance(t *testing.T) {
 			req.Header.Set("Content-Type", "application/json")
 			req.Header.Set("X-ChzzkDock-Channel", cid)
 			w := httptest.NewRecorder()
-			handleChzzkRemoteCommandPost(w, req)
+			s.handleChzzkRemoteCommandPost(w, req)
 			if w.Code != tc.want {
 				t.Fatalf("%s: got %d want %d body=%s", tc.name, w.Code, tc.want, w.Body.String())
 			}

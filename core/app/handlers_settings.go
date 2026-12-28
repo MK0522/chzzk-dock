@@ -10,19 +10,17 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"time"
 )
 
 // --- [방송 설정 & 프리셋 핸들러] ---
 
-func handleGetBroadcastPresets(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleGetBroadcastPresets(w http.ResponseWriter, r *http.Request) {
 	presets := core.GetBroadcastPresets()
 	respondOK(w, map[string]any{"code": 200, "presets": presets})
 }
 
-func handleSaveBroadcastPresets(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleSaveBroadcastPresets(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Presets []core.BroadcastPreset `json:"presets"`
 	}
@@ -59,12 +57,12 @@ func handleSaveBroadcastPresets(w http.ResponseWriter, r *http.Request) {
 	respondOK(w, map[string]any{"code": 200, "presets": req.Presets, "message": "프리셋이 성공적으로 저장되었습니다."})
 }
 
-func handleGetCategoryFavorites(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleGetCategoryFavorites(w http.ResponseWriter, r *http.Request) {
 	favs := core.GetCategoryFavorites()
 	respondOK(w, map[string]any{"code": 200, "favorites": favs})
 }
 
-func handleSaveCategoryFavorites(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleSaveCategoryFavorites(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Favorites []core.CategoryFavorite `json:"favorites"`
 	}
@@ -82,11 +80,11 @@ func handleSaveCategoryFavorites(w http.ResponseWriter, r *http.Request) {
 	}
 	respondOK(w, map[string]any{"code": 200, "favorites": req.Favorites, "message": "카테고리 즐겨찾기가 저장되었습니다."})
 	if payload, err := json.Marshal(req.Favorites); err == nil {
-		broadcastDockEvent("category-favorites", string(payload))
+		s.broadcastDockEvent("category-favorites", string(payload))
 	}
 }
 
-func handleUploadThumbnail(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleUploadThumbnail(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseMultipartForm(6 * 1024 * 1024); err != nil {
 		respondErr(w, http.StatusBadRequest, "파일을 읽을 수 없습니다 (최대 5MB).")
 		return
@@ -131,10 +129,10 @@ func handleUploadThumbnail(w http.ResponseWriter, r *http.Request) {
 		_ = pw.Close()
 	}()
 
-	status, respBytes, err := doChzzkRequestCtx(
+	status, respBytes, err := s.doChzzkRequestCtx(
 		r.Context(),
 		"POST",
-		"https://comm-api.game.naver.com/nng_main/v1/remote/photo/upload",
+		s.naverGameAPIBaseURL+"/nng_main/v1/remote/photo/upload",
 		pr,
 		contentType,
 		true,
@@ -182,7 +180,7 @@ func validateDockPort(w http.ResponseWriter, port int) bool {
 	return false
 }
 
-func handleCheckPort(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleCheckPort(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Port int `json:"port"`
 	}
@@ -192,7 +190,7 @@ func handleCheckPort(w http.ResponseWriter, r *http.Request) {
 	if !validateDockPort(w, req.Port) {
 		return
 	}
-	if req.Port == activeHttpPort {
+	if req.Port == s.Port() {
 		respondOK(w, map[string]any{
 			"code":      200,
 			"available": true,
@@ -223,12 +221,7 @@ func handleCheckPort(w http.ResponseWriter, r *http.Request) {
 	respondOK(w, map[string]any{"code": 200, "available": true, "port": req.Port, "message": fmt.Sprintf("포트 %d번은 사용 가능합니다.", req.Port)})
 }
 
-var portChange struct {
-	sync.Mutex
-	restarting bool
-}
-
-func handleSavePort(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleSavePort(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Port    int  `json:"port"`
 		Restart bool `json:"restart"`
@@ -239,13 +232,14 @@ func handleSavePort(w http.ResponseWriter, r *http.Request) {
 	if !validateDockPort(w, req.Port) {
 		return
 	}
-	portChange.Lock()
-	defer portChange.Unlock()
-	if portChange.restarting {
+	s.portChange.Lock()
+	defer s.portChange.Unlock()
+	if s.portChange.restarting {
 		respondErr(w, http.StatusConflict, "이미 포트를 변경하고 있습니다.")
 		return
 	}
-	restart := req.Restart && req.Port != activeHttpPort
+	activePort := s.Port()
+	restart := req.Restart && req.Port != activePort
 	if restart {
 		if available, _, _, _ := core.CheckPortAvailable(req.Port); !available {
 			respondErr(w, http.StatusConflict, "사용할 수 없는 포트입니다. 다른 포트를 선택해 주세요.")
@@ -258,12 +252,12 @@ func handleSavePort(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if restart {
-		if err := restartExecutor(); err != nil {
+		if err := s.restartExecutor(); err != nil {
 			core.LogError("[Main] 재시작 실패: %v", err)
 			respondErr(w, http.StatusInternalServerError, "포트는 저장했지만 재시작하지 못했습니다. 기존 서버는 계속 실행됩니다.")
 			return
 		}
-		portChange.restarting = true
+		s.portChange.restarting = true
 		respondOK(w, map[string]any{
 			"code":             200,
 			"port":             req.Port,
@@ -271,18 +265,16 @@ func handleSavePort(w http.ResponseWriter, r *http.Request) {
 			"restarting":       true,
 			"message":          fmt.Sprintf("기본 포트가 %d번으로 설정되었습니다.\n프로그램을 재시작합니다.", req.Port),
 		})
-		time.AfterFunc(300*time.Millisecond, exitApp)
+		time.AfterFunc(300*time.Millisecond, s.exitApp)
 		return
 	}
 	respondOK(w, map[string]any{
 		"code":             200,
 		"port":             req.Port,
-		"restart_required": req.Port != activeHttpPort,
+		"restart_required": req.Port != activePort,
 		"message":          fmt.Sprintf("기본 포트가 %d번으로 설정되었습니다.\n프로그램을 재시작하면 새 포트로 작동합니다.", req.Port),
 	})
 }
-
-var obsConnectIntroSnoozed atomic.Bool
 
 func appSettingsControls(st core.AppSettings) map[string]any {
 	channel := st.GetUpdateChannel()
@@ -307,16 +299,16 @@ func appSettingsControls(st core.AppSettings) map[string]any {
 }
 
 // settings.json의 모든 일반 설정 및 런타임 상태(포트, 기본 브라우저)를 단일 JSON 객체로 반환
-func handleAppSettingsGet(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleAppSettingsGet(w http.ResponseWriter, r *http.Request) {
 	st := core.LoadSettings()
 	data := appSettingsControls(st)
 	maps.Copy(data, map[string]any{
 		"code":                          200,
 		"http_port":                     st.HttpPort,
-		"active_port":                   activeHttpPort,
+		"active_port":                   s.Port(),
 		"configured_port":               st.HttpPort,
-		"is_fallback":                   isFallbackPort,
-		"fallback_reason":               portFallbackReason,
+		"is_fallback":                   s.isFallbackPort,
+		"fallback_reason":               s.portFallbackReason,
 		"default_browser":               core.GetDefaultBrowserName(),
 		"theme_mode":                    st.GetThemeMode(),
 		"remote_filter_colors":          st.RemoteFilterColors,
@@ -324,18 +316,12 @@ func handleAppSettingsGet(w http.ResponseWriter, r *http.Request) {
 		"dismissed_watch_party_notices": st.DismissedWatchPartyNotices,
 		"dismissed_beta_notices":        st.DismissedBetaNotices,
 		"obs_connect_intro_hidden":      st.OBSConnectIntroHidden,
-		"obs_connect_intro_snoozed":     obsConnectIntroSnoozed.Load(),
+		"obs_connect_intro_snoozed":     s.obsConnectIntroSnoozed.Load(),
 		"collapsed_category_sections":   st.CollapsedCategorySections,
 		"overlay_source_columns":        st.OverlaySourceColumns,
 	})
 	respondOK(w, data)
 }
-
-var (
-	dockEventsMu     sync.Mutex
-	dockEventSubs    = make(map[chan dockEvent]bool) // true for same-origin remote feed subscribers
-	serverInstanceID = fmt.Sprintf("%d", time.Now().UnixNano())
-)
 
 type dockEvent struct {
 	name    string
@@ -343,13 +329,13 @@ type dockEvent struct {
 	current func() bool // Recheck private feed events after queueing, just before writing.
 }
 
-func broadcastDockEvent(name, data string) {
-	sendDockEvent(dockEvent{name: name, data: data})
+func (s *Server) broadcastDockEvent(name, data string) {
+	s.sendDockEvent(dockEvent{name: name, data: data})
 }
 
-func sendDockEvent(event dockEvent) {
-	dockEventsMu.Lock()
-	for ch, withRemote := range dockEventSubs {
+func (s *Server) sendDockEvent(event dockEvent) {
+	s.dockEventsMu.Lock()
+	for ch, withRemote := range s.dockEventSubs {
 		if (event.name == "remote-feed" || event.name == "chat-policy") && !withRemote {
 			continue
 		}
@@ -358,11 +344,11 @@ func sendDockEvent(event dockEvent) {
 		default:
 		}
 	}
-	dockEventsMu.Unlock()
+	s.dockEventsMu.Unlock()
 }
 
 // handleDockEvents streams settings updates over the existing /events/theme connection.
-func handleDockEvents(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleDockEvents(w http.ResponseWriter, r *http.Request) {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
 		http.Error(w, "Streaming unsupported", http.StatusInternalServerError)
@@ -377,17 +363,17 @@ func handleDockEvents(w http.ResponseWriter, r *http.Request) {
 
 	withRemote := remoteFeedEnabled(r)
 	ch := make(chan dockEvent, 32)
-	dockEventsMu.Lock()
-	dockEventSubs[ch] = withRemote
-	dockEventsMu.Unlock()
+	s.dockEventsMu.Lock()
+	s.dockEventSubs[ch] = withRemote
+	s.dockEventsMu.Unlock()
 	defer func() {
-		dockEventsMu.Lock()
-		delete(dockEventSubs, ch)
-		dockEventsMu.Unlock()
+		s.dockEventsMu.Lock()
+		delete(s.dockEventSubs, ch)
+		s.dockEventsMu.Unlock()
 	}()
 
 	if withRemote {
-		defer subscribeRemoteFeed()()
+		defer s.subscribeRemoteFeed()()
 	}
 
 	writeSSE := func(format string, args ...any) bool {
@@ -401,7 +387,7 @@ func handleDockEvents(w http.ResponseWriter, r *http.Request) {
 	}
 
 	current := core.LoadSettings().GetThemeMode()
-	if !writeSSE("retry: 5000\nid: %s\nevent: theme\ndata: %s\n\n", serverInstanceID, current) {
+	if !writeSSE("retry: 5000\nid: %s\nevent: theme\ndata: %s\n\n", s.serverInstanceID, current) {
 		return
 	}
 
@@ -428,20 +414,18 @@ func handleDockEvents(w http.ResponseWriter, r *http.Request) {
 }
 
 // 부분 설정(JSON map)을 기존 설정에 안전하게 머지하고 %LOCALAPPDATA%\ChzzkObsDock\settings.json에 즉시 디스크 영속화
-var dockSettingsPatchMu sync.Mutex
-
-func handleAppSettingsPut(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleAppSettingsPut(w http.ResponseWriter, r *http.Request) {
 	var patch map[string]any
 	if !bindJSON(w, r, &patch) {
 		return
 	}
 	if len(patch) == 1 && patch["obs_connect_intro_snoozed"] == true {
-		obsConnectIntroSnoozed.Store(true)
+		s.obsConnectIntroSnoozed.Store(true)
 		respondOK(w, map[string]any{"code": 200})
 		return
 	}
-	dockSettingsPatchMu.Lock()
-	defer dockSettingsPatchMu.Unlock()
+	s.dockSettingsPatchMu.Lock()
+	defer s.dockSettingsPatchMu.Unlock()
 	themeUpdated := false
 	var channel core.UpdateChannel
 	if raw, exists := patch["update_channel"]; exists {
@@ -555,7 +539,7 @@ func handleAppSettingsPut(w http.ResponseWriter, r *http.Request) {
 		core.SetWatchdogTimeoutSec(st.WatchdogTimeoutSec)
 	}
 	if themeUpdated {
-		broadcastDockEvent("theme", st.GetThemeMode())
+		s.broadcastDockEvent("theme", st.GetThemeMode())
 	}
 	changedControls := appSettingsControls(st)
 	_, channelChanged := patch["update_channel"]
@@ -569,7 +553,7 @@ func handleAppSettingsPut(w http.ResponseWriter, r *http.Request) {
 	})
 	if len(changedControls) > 0 {
 		if b, err := json.Marshal(changedControls); err == nil {
-			broadcastDockEvent("app-settings", string(b))
+			s.broadcastDockEvent("app-settings", string(b))
 		}
 	}
 	respondOK(w, map[string]any{"code": 200, "message": "설정이 성공적으로 저장되었습니다.", "settings": st})

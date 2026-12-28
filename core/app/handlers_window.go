@@ -3,23 +3,21 @@ package app
 import (
 	"chzzk-dock/core"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"os/exec"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 )
 
-func handleOpenBrowser(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleOpenBrowser(w http.ResponseWriter, r *http.Request) {
 	rawURL := r.URL.Query().Get("url")
 	if rawURL == "" || (!strings.HasPrefix(rawURL, "https://") && !strings.HasPrefix(rawURL, "http://")) {
 		respondErr(w, http.StatusBadRequest, "잘못된 URL입니다.")
 		return
 	}
-	core.OpenBrowser(rawURL)
+	s.openBrowserFn(rawURL)
 	respondOK(w, map[string]any{"status": "ok"})
 }
 
@@ -28,32 +26,27 @@ type toolWebviewChild struct {
 	warmOverlay bool
 }
 
-var toolWebviews = struct {
-	sync.Mutex
-	inputs map[io.WriteCloser]toolWebviewChild
-}{inputs: make(map[io.WriteCloser]toolWebviewChild)}
-
-func cancelCollabOverlayWarm() {
-	toolWebviews.Lock()
-	defer toolWebviews.Unlock()
-	for _, child := range toolWebviews.inputs {
+func (s *Server) cancelCollabOverlayWarm() {
+	s.toolWebviews.Lock()
+	defer s.toolWebviews.Unlock()
+	for _, child := range s.toolWebviews.inputs {
 		if child.warmOverlay && child.cancelWarm != nil {
 			child.cancelWarm()
 		}
 	}
 }
 
-func startToolWebview(mode, channelID string, extra ...string) error {
-	return startToolWebviewWithCollabWarm(mode, channelID, "", extra...)
+func (s *Server) startToolWebview(mode, channelID string, extra ...string) error {
+	return s.startToolWebviewWithCollabWarm(mode, channelID, "", extra...)
 }
 
-func startToolWebviewWithCollabWarm(mode, channelID, warmOwner string, extra ...string) error {
-	toolWebviews.Lock()
-	defer toolWebviews.Unlock()
-	return startToolWebviewLocked(mode, channelID, 0, warmOwner, extra...)
+func (s *Server) startToolWebviewWithCollabWarm(mode, channelID, warmOwner string, extra ...string) error {
+	s.toolWebviews.Lock()
+	defer s.toolWebviews.Unlock()
+	return s.startToolWebviewLocked(mode, channelID, 0, warmOwner, extra...)
 }
 
-func startToolWebviewLocked(mode, channelID string, retries int, warmOwner string, extra ...string) error {
+func (s *Server) startToolWebviewLocked(mode, channelID string, retries int, warmOwner string, extra ...string) error {
 	exePath, err := os.Executable()
 	if err != nil {
 		return err
@@ -68,14 +61,14 @@ func startToolWebviewLocked(mode, channelID string, retries int, warmOwner strin
 	collabOverlay := mode == "--chat-overlay" && len(extra) > 0 && extra[0] == "collab-chat"
 	collabWindow := mode == "--collab-chat-window" || collabOverlay
 	if collabWindow {
-		capability, err := collabViewerNonce()
+		capability, err := s.collabViewerNonce()
 		if err != nil {
 			return err
 		}
 		cmd.Env = append(cmd.Env, core.CollabViewerTokenEnv+"="+capability)
 	}
-	if activeHttpPort > 0 {
-		cmd.Env = append(cmd.Env, fmt.Sprintf("CHZZK_DOCK_PORT=%d", activeHttpPort))
+	if port := s.Port(); port > 0 {
+		cmd.Env = append(cmd.Env, fmt.Sprintf("CHZZK_DOCK_PORT=%d", port))
 	}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
@@ -85,7 +78,7 @@ func startToolWebviewLocked(mode, channelID string, retries int, warmOwner strin
 	child := toolWebviewChild{warmOverlay: collabOverlay}
 	if collabWindow && warmOwner != "" {
 		var opening uint64
-		opening, child.cancelWarm = warmCollabViewerOpen(warmOwner)
+		opening, child.cancelWarm = s.warmCollabViewerOpen(warmOwner)
 		if opening != 0 {
 			cmd.Env = append(cmd.Env, core.CollabViewerOpenEnv+"="+strconv.FormatUint(opening, 10))
 		}
@@ -97,17 +90,17 @@ func startToolWebviewLocked(mode, channelID string, retries int, warmOwner strin
 		_ = stdin.Close()
 		return err
 	}
-	toolWebviews.inputs[stdin] = child
+	s.toolWebviews.inputs[stdin] = child
 	go func() {
 		startedAt := time.Now()
 		waitErr := cmd.Wait()
 		if child.cancelWarm != nil {
 			child.cancelWarm()
 		}
-		toolWebviews.Lock()
-		defer toolWebviews.Unlock()
-		_, active := toolWebviews.inputs[stdin]
-		delete(toolWebviews.inputs, stdin)
+		s.toolWebviews.Lock()
+		defer s.toolWebviews.Unlock()
+		_, active := s.toolWebviews.inputs[stdin]
+		delete(s.toolWebviews.inputs, stdin)
 		exitCode := 0
 		if cmd.ProcessState != nil {
 			exitCode = cmd.ProcessState.ExitCode()
@@ -121,7 +114,7 @@ func startToolWebviewLocked(mode, channelID string, retries int, warmOwner strin
 			if time.Since(startedAt) > 3*time.Second {
 				nextRetries = 0
 			}
-			if err := startToolWebviewLocked(mode, channelID, nextRetries, "", extra...); err != nil {
+			if err := s.startToolWebviewLocked(mode, channelID, nextRetries, "", extra...); err != nil {
 				core.LogError("[Chat Overlay] restart failed: %v", err)
 			}
 		}
@@ -129,8 +122,8 @@ func startToolWebviewLocked(mode, channelID string, retries int, warmOwner strin
 	return nil
 }
 
-func handleRemoteWebview(w http.ResponseWriter, r *http.Request) {
-	channelId := resolveChannelIdFromRequest(r)
+func (s *Server) handleRemoteWebview(w http.ResponseWriter, r *http.Request) {
+	channelId := s.resolveChannelIdFromRequest(r)
 	core.LogInfo("[Remote] /remote-webview 요청 수신")
 	if core.BringRemoteWindowToFront() {
 		respondOK(w, map[string]any{
@@ -139,7 +132,7 @@ func handleRemoteWebview(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	if err := startToolWebview("--remote", channelId); err != nil {
+	if err := s.startToolWebview("--remote", channelId); err != nil {
 		core.LogError("[Remote] /remote-webview start failed: %v", err)
 		respondErr(w, http.StatusInternalServerError, "리모컨 창을 시작할 수 없습니다.")
 		return
@@ -162,9 +155,9 @@ func toolWindowError(w http.ResponseWriter, failure string) {
 	}
 }
 
-func handleCustomRemoteWebview(w http.ResponseWriter, r *http.Request) {
-	_, failure := runToolWindow(r.Context(), core.CustomRemoteWindow, false, func() string {
-		if err := startToolWebview("--custom-remote", strconv.Itoa(activeHttpPort)); err != nil {
+func (s *Server) handleCustomRemoteWebview(w http.ResponseWriter, r *http.Request) {
+	_, failure := s.runToolWindow(r.Context(), core.CustomRemoteWindow, false, func() string {
+		if err := s.startToolWebview("--custom-remote", strconv.Itoa(s.Port())); err != nil {
 			core.LogError("[Remote] /custom-remote-webview start failed: %v", err)
 			return "unavailable"
 		}
@@ -177,17 +170,17 @@ func handleCustomRemoteWebview(w http.ResponseWriter, r *http.Request) {
 	respondOK(w, map[string]any{"status": "started", "message": "커스텀 리모컨 창이 열렸습니다."})
 }
 
-func handleChatWebview(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleChatWebview(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("status") == "1" {
 		respondOK(w, map[string]any{"open": core.IsChatWindowOpen()})
 		return
 	}
-	closed, failure := runToolWindow(r.Context(), core.ChatWindow, r.URL.Query().Get("toggle") == "1", func() string {
-		channelID := resolveChannelIdFromRequest(r)
+	closed, failure := s.runToolWindow(r.Context(), core.ChatWindow, r.URL.Query().Get("toggle") == "1", func() string {
+		channelID := s.resolveChannelIdFromRequest(r)
 		if channelID == "" {
 			return "login_required"
 		}
-		if err := startToolWebview("--chat", channelID); err != nil {
+		if err := s.startToolWebview("--chat", channelID); err != nil {
 			core.LogError("[Chat] /chat-webview start failed: %v", err)
 			return "unavailable"
 		}
@@ -203,7 +196,8 @@ func handleChatWebview(w http.ResponseWriter, r *http.Request) {
 	}
 	respondOK(w, map[string]any{"status": "started", "open": true, "message": "치지직 채팅 창이 열렸습니다."})
 }
-func handleClipboardImage(w http.ResponseWriter, r *http.Request) {
+
+func (s *Server) handleClipboardImage(w http.ResponseWriter, r *http.Request) {
 	data, mime, err := core.GetClipboardImageBytes()
 	if err != nil || len(data) == 0 {
 		http.Error(w, "no image in clipboard", http.StatusNotFound)

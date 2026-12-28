@@ -7,14 +7,11 @@ import (
 	"encoding/hex"
 	"net/http"
 	"strconv"
-	"sync"
 
 	"chzzk-dock/core"
 )
 
-var collabViewerHub = core.NewCollabViewerHubWithPublicLookup(collabPublicRoomLookup)
-
-func collabPublicRoomLookup(ctx context.Context, channel string, detail bool) (int, []byte, error) {
+func (s *Server) collabPublicRoomLookup(ctx context.Context, channel string, detail bool) (int, []byte, error) {
 	if !core.ValidCollabChannelID(channel) {
 		return http.StatusBadRequest, nil, nil
 	}
@@ -22,83 +19,87 @@ func collabPublicRoomLookup(ctx context.Context, channel string, detail bool) (i
 	if detail {
 		path = "/service/v3/channels/" + channel + "/live-detail"
 	}
-	return callChzzkCtx(ctx, http.MethodGet, path, nil, false)
+	return s.callChzzkCtx(ctx, http.MethodGet, path, nil, false)
 }
 
-var collabViewerNonce = sync.OnceValues(func() (string, error) {
-	var key [32]byte
-	if _, err := rand.Read(key[:]); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(key[:]), nil
-})
+func (s *Server) collabViewerNonce() (string, error) {
+	s.collabViewerNonceOnce.Do(func() {
+		var key [32]byte
+		if _, err := rand.Read(key[:]); err != nil {
+			s.collabViewerNonceErr = err
+			return
+		}
+		s.collabViewerNonceVal = hex.EncodeToString(key[:])
+	})
+	return s.collabViewerNonceVal, s.collabViewerNonceErr
+}
 
-// Call with activeChannelIdLock held. Invalidate old streams immediately,
+// Call with activeChannelIDLock held. Invalidate old streams immediately,
 // including a sign-out/sign-in round trip ending on the same channel.
-func advanceDockAccountRevisionLocked() {
-	cachedAccountRevision++
-	collabPartyCache.Lock()
-	if collabPartyCache.cancelRefresh != nil {
-		collabPartyCache.cancelRefresh()
-		collabPartyCache.cancelRefresh = nil
+func (s *Server) advanceDockAccountRevisionLocked() {
+	s.cachedAccountRevision++
+	s.collabPartyCache.Lock()
+	if s.collabPartyCache.cancelRefresh != nil {
+		s.collabPartyCache.cancelRefresh()
+		s.collabPartyCache.cancelRefresh = nil
 	}
-	collabPartyCache.Unlock()
-	collabViewerHub.SetRoster(core.CollabViewerScope{Owner: cachedActiveChannelId, Generation: cachedAccountRevision}, core.PublicCollabView{})
+	s.collabPartyCache.Unlock()
+	s.collabViewerHub.SetRoster(core.CollabViewerScope{Owner: s.cachedActiveChannelID, Generation: s.cachedAccountRevision}, core.PublicCollabView{})
 }
 
 // Called with collabSettingsMu held, so an older settings read cannot restore
 // a removed channel after a newer read/save has taken effect.
-func syncViewerRosterLocked(ctx context.Context, s *core.CollabSettings) core.PublicCollabView {
-	return syncViewerRosterSnapshotLocked(ctx, s, true)
+func (s *Server) syncViewerRosterLocked(ctx context.Context, settings *core.CollabSettings) core.PublicCollabView {
+	return s.syncViewerRosterSnapshotLocked(ctx, settings, true)
 }
 
-func syncViewerRosterSnapshotLocked(ctx context.Context, s *core.CollabSettings, refreshParty bool) core.PublicCollabView {
-	id, g := dockAccountSnapshot()
-	roster := publicRosterSnapshot(ctx, s.Auto, refreshParty)
-	activeChannelIdLock.RLock()
-	defer activeChannelIdLock.RUnlock()
-	if cachedActiveChannelId != id || cachedAccountRevision != g || (roster.Own != nil && roster.Own.ID != id) {
+func (s *Server) syncViewerRosterSnapshotLocked(ctx context.Context, settings *core.CollabSettings, refreshParty bool) core.PublicCollabView {
+	id, g := s.dockAccountSnapshot()
+	roster := s.publicRosterSnapshot(ctx, settings.Auto, refreshParty)
+	s.activeChannelIDLock.RLock()
+	defer s.activeChannelIDLock.RUnlock()
+	if s.cachedActiveChannelID != id || s.cachedAccountRevision != g || (roster.Own != nil && roster.Own.ID != id) {
 		return core.PublicCollabView{}
 	}
-	view := cachedCollabView(s, roster)
+	view := s.cachedCollabView(settings, roster)
 	view.AccountGeneration, view.RosterNotice = g, roster.Notice
-	collabViewerHub.SetRoster(core.CollabViewerScope{Owner: id, Generation: g}, view)
+	s.collabViewerHub.SetRoster(core.CollabViewerScope{Owner: id, Generation: g}, view)
 	return view
 }
 
 // Use the same full, authorized roster as the renderer. Opening a window early
 // may start known sockets, but does not prefetch party membership or profiles.
-func warmCollabViewerOpen(owner string) (uint64, func()) {
+func (s *Server) warmCollabViewerOpen(owner string) (uint64, func()) {
 	path, err := collabSettingsPath()
 	if err != nil {
 		return 0, nil
 	}
-	collabSettingsMu.Lock()
-	defer collabSettingsMu.Unlock()
-	id, generation := dockAccountSnapshot()
+	s.collabSettingsMu.Lock()
+	defer s.collabSettingsMu.Unlock()
+	id, generation := s.dockAccountSnapshot()
 	if id != owner || !core.ValidCollabChannelID(id) {
 		return 0, nil
 	}
-	settings := collabSettingsCache.Load(path)
-	view := syncViewerRosterSnapshotLocked(context.Background(), settings, false)
+	settings := s.collabSettingsCache.Load(path)
+	view := s.syncViewerRosterSnapshotLocked(context.Background(), settings, false)
 	if !view.Enabled || view.AccountGeneration != generation {
 		return 0, nil
 	}
-	return collabViewerHub.WarmOpening(core.CollabViewerScope{Owner: owner, Generation: generation}, settings.Manual)
+	return s.collabViewerHub.WarmOpening(core.CollabViewerScope{Owner: owner, Generation: generation}, settings.Manual)
 }
 
-func handleViewerSelection(w http.ResponseWriter, r *http.Request) {
-	handleNativeViewer(w, r, true)
+func (s *Server) handleViewerSelection(w http.ResponseWriter, r *http.Request) {
+	s.handleNativeViewer(w, r, true)
 }
 
-func handleViewerStream(w http.ResponseWriter, r *http.Request) {
-	handleNativeViewer(w, r, false)
+func (s *Server) handleViewerStream(w http.ResponseWriter, r *http.Request) {
+	s.handleNativeViewer(w, r, false)
 }
 
-func nativeCollabViewerAllowed(w http.ResponseWriter, r *http.Request) bool {
-	cap, err := collabViewerNonce()
+func (s *Server) nativeCollabViewerAllowed(w http.ResponseWriter, r *http.Request) bool {
+	cap, err := s.collabViewerNonce()
 	if err != nil || cap == "" || subtle.ConstantTimeCompare([]byte(r.Header.Get(core.CollabViewerTokenHeader)), []byte(cap)) != 1 ||
-		r.Host != "127.0.0.1:"+strconv.Itoa(activeHttpPort) || r.Header.Get("Origin") != "" || r.Header.Get("Sec-Fetch-Site") != "" ||
+		r.Host != "127.0.0.1:"+strconv.Itoa(s.Port()) || r.Header.Get("Origin") != "" || r.Header.Get("Sec-Fetch-Site") != "" ||
 		r.Header.Get("Sec-Fetch-Mode") != "" || r.Header.Get("Sec-Fetch-Dest") != "" {
 		http.Error(w, "native viewer required", http.StatusForbidden)
 		return false
@@ -106,8 +107,8 @@ func nativeCollabViewerAllowed(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
-func handleNativeViewer(w http.ResponseWriter, r *http.Request, selection bool) {
-	if !nativeCollabViewerAllowed(w, r) {
+func (s *Server) handleNativeViewer(w http.ResponseWriter, r *http.Request, selection bool) {
+	if !s.nativeCollabViewerAllowed(w, r) {
 		return
 	}
 	q := r.URL.Query()
@@ -118,8 +119,8 @@ func handleNativeViewer(w http.ResponseWriter, r *http.Request, selection bool) 
 	}
 	scope := core.CollabViewerScope{Owner: q.Get("owner"), Generation: g}
 	if selection {
-		collabViewerHub.ServeSelection(w, r, scope)
+		s.collabViewerHub.ServeSelection(w, r, scope)
 		return
 	}
-	collabViewerHub.ServeWindow(w, r, scope, q.Get("channel"))
+	s.collabViewerHub.ServeWindow(w, r, scope, q.Get("channel"))
 }

@@ -12,18 +12,17 @@ import (
 )
 
 func TestDonationDetailGuard(t *testing.T) {
-	setupIsolatedConfig(t, "demo")
-	old := chzzkApiBaseURL
-	defer func() { chzzkApiBaseURL = old }()
+	s := newTestServer(t)
+	setupIsolatedConfig(t, s, "demo")
 
 	for _, tc := range []struct {
 		endpoint, method string
 		handler          http.HandlerFunc
 	}{
-		{"chat-setting", "PUT", handleChzzkDonationDetailChatPut},
-		{"video-setting", "PUT", handleChzzkDonationDetailVideoPut},
-		{"mission/setting", "PUT", handleChzzkDonationDetailMissionPut},
-		{"subscription-alert-setting", "PATCH", handleChzzkDonationDetailSubscriptionPatch},
+		{"chat-setting", "PUT", s.handleChzzkDonationDetailChatPut},
+		{"video-setting", "PUT", s.handleChzzkDonationDetailVideoPut},
+		{"mission/setting", "PUT", s.handleChzzkDonationDetailMissionPut},
+		{"subscription-alert-setting", "PATCH", s.handleChzzkDonationDetailSubscriptionPatch},
 	} {
 		t.Run(tc.endpoint, func(t *testing.T) {
 			var calls atomic.Int32
@@ -48,7 +47,7 @@ func TestDonationDetailGuard(t *testing.T) {
 				}
 			}))
 			defer stub.Close()
-			chzzkApiBaseURL = stub.URL
+			s.chzzkAPIBaseURL = stub.URL
 			for _, req := range []struct {
 				channel, body string
 				code          int
@@ -78,14 +77,6 @@ func TestDonationDetailGuard(t *testing.T) {
 
 func TestPartyEndVerificationAndLock(t *testing.T) {
 	channelID := "chan_1234567890abcdef"
-	setupIsolatedConfig(t, channelID)
-
-	oldBase := chzzkApiBaseURL
-	oldClient := httpClient
-	t.Cleanup(func() {
-		chzzkApiBaseURL = oldBase
-		httpClient = oldClient
-	})
 
 	var currentStatus atomic.Value
 	currentStatus.Store("PLAYING")
@@ -120,14 +111,17 @@ func TestPartyEndVerificationAndLock(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	chzzkApiBaseURL = upstream.URL
-	httpClient = upstream.Client()
+	s := newTestServer(t, func(cfg *ServerConfig) {
+		cfg.ChzzkAPIBaseURL = upstream.URL
+		cfg.HTTPClient = upstream.Client()
+	})
+	setupIsolatedConfig(t, s, channelID)
 
 	postEnd := func(body string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		req := httptest.NewRequest(http.MethodPost, "/chzzkdock/remote/party/end", strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
-		handleChzzkRemotePartyEndPost(w, req)
+		s.handleChzzkRemotePartyEndPost(w, req)
 		return w
 	}
 

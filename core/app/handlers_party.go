@@ -33,14 +33,14 @@ func extractInviteTokenFromContent(data []byte) string {
 	return ""
 }
 
-func handleChzzkRemotePartyGet(w http.ResponseWriter, r *http.Request) {
-	cid, ok := requireChannelID(w, r)
+func (s *Server) handleChzzkRemotePartyGet(w http.ResponseWriter, r *http.Request) {
+	cid, ok := s.requireChannelID(w, r)
 	if !ok {
 		return
 	}
 
 	path := fmt.Sprintf("/manage/v1/channels/%s/party", cid)
-	data, ok := callChzzkCheckedCtx(r.Context(), w, "GET", path, nil, "파티 상태 조회 실패")
+	data, ok := s.callChzzkCheckedCtx(r.Context(), w, "GET", path, nil, "파티 상태 조회 실패")
 	if !ok {
 		return
 	}
@@ -70,16 +70,16 @@ func handleChzzkRemotePartyGet(w http.ResponseWriter, r *http.Request) {
 	info := raw.Content.Info
 	isHost := info.IsHost || (info.Host != nil && info.Host.ChannelID == cid)
 	members := raw.Members(cid)
-	if r.URL.Query().Get("includeLive") == "1" && info.PartyNo > 0 && resolveActiveChannelId() == cid {
+	if r.URL.Query().Get("includeLive") == "1" && info.PartyNo > 0 && s.resolveActiveChannelId() == cid {
 		core.ApplyPartyMemberLive(members, channelIdRegex.MatchString, func(ctx context.Context, channel string) (string, error) {
-			status, err := fetchLiveStatusForDisplay(ctx, channel)
+			status, err := s.fetchLiveStatusForDisplay(ctx, channel)
 			if err != nil || status == nil {
 				return "", err
 			}
 			return status.Status, nil
 		}, func(key string, live bool) {
 			update, _ := json.Marshal(map[string]any{"key": key, "live": live})
-			broadcastDockEvent("party-member-live", string(update))
+			s.broadcastDockEvent("party-member-live", string(update))
 		})
 	}
 
@@ -92,7 +92,7 @@ func handleChzzkRemotePartyGet(w http.ResponseWriter, r *http.Request) {
 	inviteURL := ""
 	if isHost && info.PartyNo > 0 {
 		tokPath := fmt.Sprintf("/manage/v1/channels/%s/parties/%d/invitation/token", cid, info.PartyNo)
-		if tStatus, tData, tErr := callChzzkCtx(r.Context(), "GET", tokPath, nil, true); tErr == nil && tStatus == http.StatusOK {
+		if tStatus, tData, tErr := s.callChzzkCtx(r.Context(), "GET", tokPath, nil, true); tErr == nil && tStatus == http.StatusOK {
 			inviteToken = extractInviteTokenFromContent(tData)
 			if inviteToken != "" {
 				inviteURL = "https://studio.chzzk.naver.com/party-invite/" + inviteToken
@@ -115,19 +115,19 @@ func handleChzzkRemotePartyGet(w http.ResponseWriter, r *http.Request) {
 }
 
 // Pin each party request to its original credentials; never follow a redirect with them.
-func partySession(cid string) (core.PartyRequest, func() bool) {
-	_, revision := dockAccountSnapshot()
+func (s *Server) partySession(cid string) (core.PartyRequest, func() bool) {
+	_, revision := s.dockAccountSnapshot()
 	cfg := core.LoadConfig()
-	client := *httpClient
+	client := *s.httpClient
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	current := func() bool {
 		active := core.LoadConfig()
-		activeID, activeRevision := dockAccountSnapshot()
+		activeID, activeRevision := s.dockAccountSnapshot()
 		return activeID == cid && activeRevision == revision && cfg.NidAut != "" && cfg.NidSes != "" &&
 			active.NidAut == cfg.NidAut && active.NidSes == cfg.NidSes
 	}
 	request := func(ctx context.Context, method, path string, body io.Reader, contentType string) (int, []byte, error) {
-		return doChzzkRequestWithConfig(ctx, &client, method, chzzkApiBaseURL+path, body, contentType, &cfg)
+		return doChzzkRequestWithConfig(ctx, &client, method, s.chzzkAPIBaseURL+path, body, contentType, &cfg)
 	}
 	return request, current
 }
@@ -196,7 +196,7 @@ func startWaitingParty(ctx context.Context, cid string, partyNo int64, call part
 	return http.StatusOK, ""
 }
 
-func handleChzzkRemotePartyStartPut(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleChzzkRemotePartyStartPut(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		ChannelID string `json:"channelId"`
 		PartyNo   int64  `json:"partyNo"`
@@ -208,7 +208,7 @@ func handleChzzkRemotePartyStartPut(w http.ResponseWriter, r *http.Request) {
 		respondErr(w, http.StatusBadRequest, "파티 또는 채널 식별자가 올바르지 않습니다.")
 		return
 	}
-	cid, ok := requireChannelID(w, r)
+	cid, ok := s.requireChannelID(w, r)
 	if !ok {
 		return
 	}
@@ -216,7 +216,7 @@ func handleChzzkRemotePartyStartPut(w http.ResponseWriter, r *http.Request) {
 		respondErr(w, http.StatusConflict, "선택한 계정이 바뀌었습니다.")
 		return
 	}
-	runPartyMutation(w, r, cid, func(ctx context.Context, call partyCall, current func() bool) (int, string) {
+	s.runPartyMutation(w, r, cid, func(ctx context.Context, call partyCall, current func() bool) (int, string) {
 		status, message := startWaitingParty(ctx, cid, req.PartyNo, call, current)
 		if status == http.StatusOK {
 			core.LogInfo("[Party] 파티 시작 완료 (channel=%s, partyNo=%d)", cid, req.PartyNo)
@@ -227,7 +227,7 @@ func handleChzzkRemotePartyStartPut(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func runPartyMutation(w http.ResponseWriter, r *http.Request, cid string, mutate func(context.Context, partyCall, func() bool) (int, string)) {
+func (s *Server) runPartyMutation(w http.ResponseWriter, r *http.Request, cid string, mutate func(context.Context, partyCall, func() bool) (int, string)) {
 	release, ok := core.BeginPartyMutation(cid)
 	if !ok {
 		respondErr(w, http.StatusConflict, "다른 파티 요청을 이미 처리하고 있습니다.")
@@ -238,7 +238,7 @@ func runPartyMutation(w http.ResponseWriter, r *http.Request, cid string, mutate
 	ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
 	defer cancel()
 
-	request, current := partySession(cid)
+	request, current := s.partySession(cid)
 	call := func(ctx context.Context, method, path string) (int, []byte, error) {
 		return request(ctx, method, path, nil, "")
 	}
@@ -250,7 +250,7 @@ func runPartyMutation(w http.ResponseWriter, r *http.Request, cid string, mutate
 	respondOK(w, map[string]any{"status": "ok"})
 }
 
-func handleChzzkPartyDonationEligibleGet(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleChzzkPartyDonationEligibleGet(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	channel := query.Get("channelId")
 	partyNo, err := strconv.ParseInt(query.Get("partyNo"), 10, 64)
@@ -258,7 +258,7 @@ func handleChzzkPartyDonationEligibleGet(w http.ResponseWriter, r *http.Request)
 		respondErr(w, http.StatusBadRequest, "파티를 확인할 수 없습니다.")
 		return
 	}
-	cid, ok := requireChannelID(w, r)
+	cid, ok := s.requireChannelID(w, r)
 	if !ok {
 		return
 	}
@@ -266,7 +266,7 @@ func handleChzzkPartyDonationEligibleGet(w http.ResponseWriter, r *http.Request)
 		respondErr(w, http.StatusConflict, "선택한 계정이 바뀌었습니다.")
 		return
 	}
-	request, current := partySession(cid)
+	request, current := s.partySession(cid)
 	ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
 	defer cancel()
 	if !current() {
@@ -306,7 +306,7 @@ func handleChzzkPartyDonationEligibleGet(w http.ResponseWriter, r *http.Request)
 	respondOK(w, map[string]any{"channelId": cid, "partyNo": partyNo, "members": members})
 }
 
-func handleChzzkRemotePartyExcludePost(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleChzzkRemotePartyExcludePost(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		ChannelID      string `json:"channelId"`
 		GuestChannelID string `json:"guestChannelId"`
@@ -327,7 +327,7 @@ func handleChzzkRemotePartyExcludePost(w http.ResponseWriter, r *http.Request) {
 		respondErr(w, http.StatusConflict, "파티 시작 전에만 게스트를 제외할 수 있습니다.")
 		return
 	}
-	cid, ok := requireChannelID(w, r)
+	cid, ok := s.requireChannelID(w, r)
 	if !ok {
 		return
 	}
@@ -335,7 +335,7 @@ func handleChzzkRemotePartyExcludePost(w http.ResponseWriter, r *http.Request) {
 		respondErr(w, http.StatusConflict, "선택한 계정이 바뀌었습니다.")
 		return
 	}
-	runPartyMutation(w, r, cid, func(ctx context.Context, call partyCall, current func() bool) (int, string) {
+	s.runPartyMutation(w, r, cid, func(ctx context.Context, call partyCall, current func() bool) (int, string) {
 		path := fmt.Sprintf("/manage/v1/channels/%s/party", cid)
 		owned := func(party *core.PartyState) bool {
 			return party.HostedBy(cid, req.PartyNo) && strings.EqualFold(strings.TrimSpace(party.Content.Info.Status), state)
@@ -402,8 +402,8 @@ func readPartyName(w http.ResponseWriter, r *http.Request, emptyMessage string) 
 	return name, true
 }
 
-func handleChzzkPartyNameAction(w http.ResponseWriter, r *http.Request, method, pathSuffix, emptyMsg, failMsg string) {
-	cid, ok := requireChannelID(w, r)
+func (s *Server) handleChzzkPartyNameAction(w http.ResponseWriter, r *http.Request, method, pathSuffix, emptyMsg, failMsg string) {
+	cid, ok := s.requireChannelID(w, r)
 	if !ok {
 		return
 	}
@@ -412,22 +412,22 @@ func handleChzzkPartyNameAction(w http.ResponseWriter, r *http.Request, method, 
 		return
 	}
 	path := fmt.Sprintf("/manage/v1/channels/%s%s?partyName=%s", cid, pathSuffix, url.QueryEscape(name))
-	if _, ok := callChzzkCheckedCtx(r.Context(), w, method, path, []byte("{}"), failMsg); !ok {
+	if _, ok := s.callChzzkCheckedCtx(r.Context(), w, method, path, []byte("{}"), failMsg); !ok {
 		return
 	}
 	respondOK(w, map[string]any{"status": "ok", "partyName": name})
 }
 
-func handleChzzkRemotePartyCreatePost(w http.ResponseWriter, r *http.Request) {
-	handleChzzkPartyNameAction(w, r, "POST", "/party", "파티명을 입력해 주세요.", "파티 생성 실패")
+func (s *Server) handleChzzkRemotePartyCreatePost(w http.ResponseWriter, r *http.Request) {
+	s.handleChzzkPartyNameAction(w, r, "POST", "/party", "파티명을 입력해 주세요.", "파티 생성 실패")
 }
 
-func handleChzzkRemotePartyNamePut(w http.ResponseWriter, r *http.Request) {
-	handleChzzkPartyNameAction(w, r, "PUT", "/party/name", "변경할 파티명을 입력해 주세요.", "파티명 변경 실패")
+func (s *Server) handleChzzkRemotePartyNamePut(w http.ResponseWriter, r *http.Request) {
+	s.handleChzzkPartyNameAction(w, r, "PUT", "/party/name", "변경할 파티명을 입력해 주세요.", "파티명 변경 실패")
 }
 
-func handleChzzkRemotePartyTokenPatch(w http.ResponseWriter, r *http.Request) {
-	cid, ok := requireChannelID(w, r)
+func (s *Server) handleChzzkRemotePartyTokenPatch(w http.ResponseWriter, r *http.Request) {
+	cid, ok := s.requireChannelID(w, r)
 	if !ok {
 		return
 	}
@@ -438,7 +438,7 @@ func handleChzzkRemotePartyTokenPatch(w http.ResponseWriter, r *http.Request) {
 	}
 
 	path := fmt.Sprintf("/manage/v1/channels/%s/parties/%d/invitation/token", cid, partyNo)
-	data, ok := callChzzkCheckedCtx(r.Context(), w, http.MethodPatch, path, []byte("{}"), "초대 링크 처리 실패")
+	data, ok := s.callChzzkCheckedCtx(r.Context(), w, http.MethodPatch, path, []byte("{}"), "초대 링크 처리 실패")
 	if !ok {
 		return
 	}
@@ -451,8 +451,8 @@ func handleChzzkRemotePartyTokenPatch(w http.ResponseWriter, r *http.Request) {
 	respondOK(w, map[string]any{"token": token, "inviteUrl": inviteURL})
 }
 
-func handleChzzkRemotePartyJoinPost(w http.ResponseWriter, r *http.Request) {
-	cid, ok := requireChannelID(w, r)
+func (s *Server) handleChzzkRemotePartyJoinPost(w http.ResponseWriter, r *http.Request) {
+	cid, ok := s.requireChannelID(w, r)
 	if !ok {
 		return
 	}
@@ -470,7 +470,7 @@ func handleChzzkRemotePartyJoinPost(w http.ResponseWriter, r *http.Request) {
 
 	partyTitle := ""
 	sumPath := fmt.Sprintf("/manage/v1/channels/%s/party/invitation/%s/summary", cid, url.PathEscape(token))
-	if sStatus, sData, sErr := callChzzkCtx(r.Context(), "GET", sumPath, nil, true); sErr == nil && sStatus == http.StatusOK {
+	if sStatus, sData, sErr := s.callChzzkCtx(r.Context(), "GET", sumPath, nil, true); sErr == nil && sStatus == http.StatusOK {
 		var sum struct {
 			Content struct {
 				PartyName string `json:"partyName"`
@@ -489,14 +489,14 @@ func handleChzzkRemotePartyJoinPost(w http.ResponseWriter, r *http.Request) {
 	}
 
 	acceptPath := fmt.Sprintf("/manage/v1/channels/%s/party/invitation/%s/accept", cid, url.PathEscape(token))
-	if _, ok := callChzzkCheckedCtx(r.Context(), w, "POST", acceptPath, []byte("{}"), "파티 합류 실패"); !ok {
+	if _, ok := s.callChzzkCheckedCtx(r.Context(), w, "POST", acceptPath, []byte("{}"), "파티 합류 실패"); !ok {
 		return
 	}
 	respondOK(w, map[string]any{"status": "ok", "partyName": partyTitle})
 }
 
-func handleChzzkRemotePartyLeavePost(w http.ResponseWriter, r *http.Request) {
-	cid, ok := requireChannelID(w, r)
+func (s *Server) handleChzzkRemotePartyLeavePost(w http.ResponseWriter, r *http.Request) {
+	cid, ok := s.requireChannelID(w, r)
 	if !ok {
 		return
 	}
@@ -512,13 +512,13 @@ func handleChzzkRemotePartyLeavePost(w http.ResponseWriter, r *http.Request) {
 	}
 
 	path := fmt.Sprintf("/manage/v1/channels/%s/parties/%d/member/leave", cid, req.PartyNo)
-	if _, ok := callChzzkCheckedCtx(r.Context(), w, "POST", path, []byte("{}"), "파티 퇴장 실패"); !ok {
+	if _, ok := s.callChzzkCheckedCtx(r.Context(), w, "POST", path, []byte("{}"), "파티 퇴장 실패"); !ok {
 		return
 	}
 	respondOK(w, map[string]any{"status": "ok"})
 }
 
-func handleChzzkRemotePartyEndPost(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleChzzkRemotePartyEndPost(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		ChannelID string `json:"channelId"`
 		PartyNo   int64  `json:"partyNo"`
@@ -532,7 +532,7 @@ func handleChzzkRemotePartyEndPost(w http.ResponseWriter, r *http.Request) {
 		respondErr(w, http.StatusBadRequest, "종료할 파티 정보를 확인할 수 없습니다.")
 		return
 	}
-	cid, ok := requireChannelID(w, r)
+	cid, ok := s.requireChannelID(w, r)
 	if !ok {
 		return
 	}
@@ -549,7 +549,7 @@ func handleChzzkRemotePartyEndPost(w http.ResponseWriter, r *http.Request) {
 
 	ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
 	defer cancel()
-	request, current := partySession(cid)
+	request, current := s.partySession(cid)
 	call := func(ctx context.Context, method, path string) (int, []byte, error) {
 		return request(ctx, method, path, nil, "")
 	}

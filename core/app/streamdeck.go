@@ -14,20 +14,18 @@ import (
 	"chzzk-dock/core"
 )
 
-var deckBridge *core.DeckBridge
-
-func enableDeckBridge() {
-	controller := &deckController{}
-	b, err := core.OpenDeckBridge(activeHttpPort, controller.run)
+func (s *Server) enableDeckBridge() {
+	controller := &deckController{srv: s}
+	b, err := core.OpenDeckBridge(s.Port(), controller.run)
 	if err != nil {
 		core.LogWarn("[Stream Deck] 로컬 연결을 준비하지 못했습니다.")
 		return
 	}
-	deckBridge = b
+	s.deckBridge = b
 }
 
-func deckBroadcastStatus(ctx context.Context, channel string) *bool {
-	live, err := fetchLiveStatusWithCtx(ctx, channel)
+func (s *Server) deckBroadcastStatus(ctx context.Context, channel string) *bool {
+	live, err := s.fetchLiveStatusWithCtx(ctx, channel)
 	if err != nil || live == nil {
 		return nil
 	}
@@ -49,6 +47,7 @@ type deckAdCache struct {
 }
 
 type deckController struct {
+	srv          *Server
 	command      sync.Mutex
 	profiles     deckProfileCache
 	liveMu       sync.Mutex
@@ -101,7 +100,7 @@ func (d *deckController) adSnapshot(cid string, revision uint64) deckAdCache {
 func (d *deckController) refreshAd(ctx context.Context, cid string, revision uint64) {
 	adCtx, adCancel := context.WithTimeout(ctx, 4*time.Second)
 	defer adCancel()
-	if st, _, err := fetchAdTimelineState(adCtx, cid); err == nil && st != nil {
+	if st, _, err := d.srv.fetchAdTimelineState(adCtx, cid); err == nil && st != nil {
 		d.storeAd(cid, revision, st)
 	}
 }
@@ -110,11 +109,11 @@ func (d *deckController) liveState(revision uint64) *core.DeckLive {
 	d.liveMu.Lock()
 	defer d.liveMu.Unlock()
 	if d.live != nil && revision < d.liveRevision {
-		return &core.DeckLive{FetchLive: deckBroadcastStatus}
+		return &core.DeckLive{FetchLive: d.srv.deckBroadcastStatus}
 	}
 	if d.live == nil || d.liveRevision != revision {
 		d.liveRevision = revision
-		d.live = &core.DeckLive{FetchLive: deckBroadcastStatus}
+		d.live = &core.DeckLive{FetchLive: d.srv.deckBroadcastStatus}
 	}
 	return d.live
 }
@@ -158,20 +157,21 @@ type deckSnapshot struct {
 }
 
 func (d *deckController) run(ctx context.Context, c core.DeckCommand) any {
+	s := d.srv
 	switch c.Action {
 	case "profile.switch":
-		if !dockAccountMu.TryLock() {
+		if !s.dockAccountMu.TryLock() {
 			return deckSnapshot{Error: "busy"}
 		}
-		defer dockAccountMu.Unlock()
+		defer s.dockAccountMu.Unlock()
 	default:
-		if !dockAccountMu.TryRLock() {
+		if !s.dockAccountMu.TryRLock() {
 			return deckSnapshot{Error: "busy"}
 		}
-		defer dockAccountMu.RUnlock()
+		defer s.dockAccountMu.RUnlock()
 	}
-	cid, revision := dockAccountSnapshot()
-	if !channelIdRegex.MatchString(cid) || dockLoginPending() {
+	cid, revision := s.dockAccountSnapshot()
+	if !channelIdRegex.MatchString(cid) || s.dockLoginPending() {
 		cid = ""
 	}
 	live := d.liveState(revision)
@@ -191,24 +191,24 @@ func (d *deckController) run(ctx context.Context, c core.DeckCommand) any {
 		case "profile.switch":
 			failure = d.switchProfile(ctx, cid, c)
 			if failure == "" {
-				cid, revision = dockAccountSnapshot()
+				cid, revision = s.dockAccountSnapshot()
 				live = d.liveState(revision)
 			}
 		case "theme.set":
-			failure = setDeckTheme(c.ExpectedTheme, c.Theme)
+			failure = s.setDeckTheme(c.ExpectedTheme, c.Theme)
 		case "dock.open", "dock.toggle", "dock.pin":
 			failure = deckMainWindow(ctx, c)
 		case "chat.toggle", "remote.toggle", "collab.toggle":
-			failure = deckWindow(ctx, c, cid)
+			failure = s.deckWindow(ctx, c, cid)
 		case "ad.postpone":
 			failure = d.postponeAd(ctx, cid, revision)
 		case "overlay.mode", "overlay.layer.mode", "overlay.toggle", "overlay.capture":
-			failure = deckOverlay(ctx, c, cid)
+			failure = s.deckOverlay(ctx, c, cid)
 		case "chat.emoji", "chat.slow", "remote.pause", "remote.skip", "state":
 			if c.Action != "state" || cid != "" && (slices.Contains(c.Groups, "chat") || slices.Contains(c.Groups, "remote")) {
 				ctx, cancel := context.WithTimeout(ctx, 4500*time.Millisecond)
 				defer cancel()
-				request, current := partySession(cid)
+				request, current := s.partySession(cid)
 				failure = live.Run(ctx, c, cid, request, current)
 				if c.Action == "state" && failure == "busy" {
 					failure = ""
@@ -218,11 +218,11 @@ func (d *deckController) run(ctx context.Context, c core.DeckCommand) any {
 					case "chat.emoji", "chat.slow":
 						state := live.Snapshot(cid)
 						body, _ := json.Marshal(map[string]any{"channelId": cid, "emojiOnly": state.EmojiOnly, "slowSec": state.SlowSec})
-						broadcastDockEvent("chat-mode", string(body))
+						s.broadcastDockEvent("chat-mode", string(body))
 					case "remote.pause":
-						notifyRemoteChange(cid, "state")
+						s.notifyRemoteChange(cid, "state")
 					case "remote.skip":
-						notifyRemoteChange(cid, "refresh")
+						s.notifyRemoteChange(cid, "refresh")
 					}
 				}
 			}
@@ -232,14 +232,14 @@ func (d *deckController) run(ctx context.Context, c core.DeckCommand) any {
 	}
 	var profiles []deckProfile
 	if c.Action == "state" && cid != "" && slices.Contains(c.Groups, "profiles") {
-		if entries := d.profiles.list(ctx, core.LoadConfig()); entries != nil {
+		if entries := d.profiles.list(ctx, s, core.LoadConfig()); entries != nil {
 			profiles = make([]deckProfile, 0, len(entries))
 			for _, p := range entries {
 				profiles = append(profiles, p.deckProfile)
 			}
 		}
 	}
-	if current, latest := dockAccountSnapshot(); latest != revision || cid != "" && cid != current {
+	if current, latest := s.dockAccountSnapshot(); latest != revision || cid != "" && cid != current {
 		cid = ""
 		profiles = nil
 		revision = latest
@@ -290,20 +290,21 @@ func deckAccountScoped(action string) bool {
 }
 
 func (d *deckController) postponeAd(ctx context.Context, cid string, revision uint64) string {
+	s := d.srv
 	if cid == "" {
 		return "login_required"
 	}
-	if !adPostponeMu.TryLock() {
+	if !s.adPostponeMu.TryLock() {
 		return "busy"
 	}
-	defer adPostponeMu.Unlock()
-	request, current := partySession(cid)
+	defer s.adPostponeMu.Unlock()
+	request, current := s.partySession(cid)
 	if !current() {
 		return "channel_changed"
 	}
 	ctx, cancel := context.WithTimeout(ctx, 4500*time.Millisecond)
 	defer cancel()
-	before, _, err := fetchAdTimelineState(ctx, cid)
+	before, _, err := s.fetchAdTimelineState(ctx, cid)
 	if !current() {
 		return "channel_changed"
 	}
@@ -325,15 +326,15 @@ func (d *deckController) postponeAd(ctx context.Context, cid string, revision ui
 	if err != nil || !core.ManagementActionOK(status, data) {
 		return "unavailable"
 	}
-	after, _, err := fetchAdTimelineState(ctx, cid)
+	after, _, err := s.fetchAdTimelineState(ctx, cid)
 	if !current() {
 		return "channel_changed"
 	}
 	if err == nil && after != nil {
 		d.storeAd(cid, revision, after)
-		globalAdMonitor.NotifyExternalPostpone(after)
+		s.adMonitor.NotifyExternalPostpone(after)
 	}
-	notifyRemoteChange(cid, "refresh")
+	s.notifyRemoteChange(cid, "refresh")
 	return ""
 }
 
@@ -388,15 +389,13 @@ func waitForTool(ctx context.Context, timeout time.Duration, check func() (bool,
 	}
 }
 
-var toolWindowCommand sync.Mutex
-
 // Both the local dock buttons and Stream Deck wait for the native window,
 // not for navigation or a network response from CHZZK.
-func runToolWindow(ctx context.Context, tool core.ToolWindow, toggle bool, start func() string) (closed bool, failure string) {
-	if !toolWindowCommand.TryLock() {
+func (s *Server) runToolWindow(ctx context.Context, tool core.ToolWindow, toggle bool, start func() string) (closed bool, failure string) {
+	if !s.toolWindowCommand.TryLock() {
 		return false, "busy"
 	}
-	defer toolWindowCommand.Unlock()
+	defer s.toolWindowCommand.Unlock()
 	return confirmToolWindow(ctx, tool.ShowOrToggleExisting(toggle), start, tool.State, tool.Blocked)
 }
 
@@ -425,7 +424,7 @@ func confirmToolWindow(ctx context.Context, operation string, start, state func(
 	return closed, failure
 }
 
-func deckWindow(ctx context.Context, c core.DeckCommand, cid string) string {
+func (s *Server) deckWindow(ctx context.Context, c core.DeckCommand, cid string) string {
 	if c.Enabled != nil {
 		tool := core.ChatWindow
 		switch c.Action {
@@ -437,10 +436,10 @@ func deckWindow(ctx context.Context, c core.DeckCommand, cid string) string {
 		case "collab.toggle":
 			tool = core.CollabChatReaderWindow
 		}
-		if !toolWindowCommand.TryLock() {
+		if !s.toolWindowCommand.TryLock() {
 			return "busy"
 		}
-		defer toolWindowCommand.Unlock()
+		defer s.toolWindowCommand.Unlock()
 		want := *c.Enabled
 		hwnd, failure := tool.RequestDeckPin(want)
 		if failure != "" {
@@ -472,33 +471,33 @@ func deckWindow(ctx context.Context, c core.DeckCommand, cid string) string {
 	}
 	tool, mode, arg := core.ChatWindow, "--chat", cid
 	if c.Action == "remote.toggle" {
-		tool, mode, arg = core.CustomRemoteWindow, "--custom-remote", strconv.Itoa(activeHttpPort)
+		tool, mode, arg = core.CustomRemoteWindow, "--custom-remote", strconv.Itoa(s.Port())
 	}
 	if c.Action == "collab.toggle" {
 		tool = core.CollabChatReaderWindow
-		_, failure := runToolWindow(ctx, tool, true, func() string {
+		_, failure := s.runToolWindow(ctx, tool, true, func() string {
 			if cid == "" {
 				return "login_required"
 			}
-			if err := startToolWebviewWithCollabWarm("--collab-chat-window", strconv.Itoa(activeHttpPort), cid, "window", cid); err != nil {
+			if err := s.startToolWebviewWithCollabWarm("--collab-chat-window", strconv.Itoa(s.Port()), cid, "window", cid); err != nil {
 				return "unavailable"
 			}
 			return ""
 		})
 		return failure
 	}
-	_, failure := runToolWindow(ctx, tool, true, func() string {
+	_, failure := s.runToolWindow(ctx, tool, true, func() string {
 		if cid == "" {
 			return "login_required"
 		}
-		if err := startToolWebview(mode, arg); err != nil {
+		if err := s.startToolWebview(mode, arg); err != nil {
 			return "unavailable"
 		}
 		return ""
 	})
 	return failure
 }
-func deckOverlay(ctx context.Context, c core.DeckCommand, cid string) string {
+func (s *Server) deckOverlay(ctx context.Context, c core.DeckCommand, cid string) string {
 	if c.Action == "overlay.mode" {
 		if c.Mode == nil || *c.Mode > 2 {
 			return "invalid_action"
@@ -518,9 +517,9 @@ func deckOverlay(ctx context.Context, c core.DeckCommand, cid string) string {
 		if (c.Mode == nil) != c.FollowGlobal || (c.Mode != nil && *c.Mode > 2) {
 			return "invalid_action"
 		}
-		overlayChanges.Lock()
+		s.overlayChanges.Lock()
 		err := core.SetOverlayLayerMode(c.ID, c.Mode)
-		overlayChanges.Unlock()
+		s.overlayChanges.Unlock()
 		switch {
 		case errors.Is(err, os.ErrNotExist):
 			return "not_found"
@@ -532,10 +531,10 @@ func deckOverlay(ctx context.Context, c core.DeckCommand, cid string) string {
 	if c.Action == "overlay.capture" && c.Enabled == nil {
 		return "invalid_action"
 	}
-	overlayChanges.Lock()
+	s.overlayChanges.Lock()
 	if c.Action == "overlay.capture" {
 		next, err := core.SetOverlayLayerCapture(c.ID, *c.Enabled)
-		overlayChanges.Unlock()
+		s.overlayChanges.Unlock()
 		switch {
 		case errors.Is(err, core.ErrOverlayCaptureLocked):
 			return "capture_locked"
@@ -551,7 +550,7 @@ func deckOverlay(ctx context.Context, c core.DeckCommand, cid string) string {
 	}
 	layers, err := core.LoadOverlayLayers()
 	if err != nil {
-		overlayChanges.Unlock()
+		s.overlayChanges.Unlock()
 		return "unknown_state"
 	}
 	for _, layer := range layers {
@@ -562,28 +561,28 @@ func deckOverlay(ctx context.Context, c core.DeckCommand, cid string) string {
 		channel := ""
 		if show && layer.RequiresChatChannel() {
 			if cid == "" {
-				overlayChanges.Unlock()
+				s.overlayChanges.Unlock()
 				return "login_required"
 			}
 			channel = cid
 		}
-		err := changeOverlayVisibility(layer, show, channel)
-		overlayChanges.Unlock()
+		err := s.changeOverlayVisibility(layer, show, channel)
+		s.overlayChanges.Unlock()
 		if err != nil {
 			return "unavailable"
 		}
 		return deckWait(ctx, func() bool { return core.OverlayLayerOpen(c.ID) == show })
 	}
-	overlayChanges.Unlock()
+	s.overlayChanges.Unlock()
 	return "not_found"
 }
 
-func setDeckTheme(expected, theme string) string {
+func (s *Server) setDeckTheme(expected, theme string) string {
 	if (expected != "dark" && expected != "light") || (theme != "dark" && theme != "light") || expected == theme {
 		return "invalid_action"
 	}
-	dockSettingsPatchMu.Lock()
-	defer dockSettingsPatchMu.Unlock()
+	s.dockSettingsPatchMu.Lock()
+	defer s.dockSettingsPatchMu.Unlock()
 	stateChanged := errors.New("theme state changed")
 	st, err := core.UpdateSettings(func(st *core.AppSettings) error {
 		if st.GetThemeMode() != expected {
@@ -598,6 +597,6 @@ func setDeckTheme(expected, theme string) string {
 	if err != nil || st.GetThemeMode() != theme {
 		return "unconfirmed"
 	}
-	broadcastDockEvent("theme", theme)
+	s.broadcastDockEvent("theme", theme)
 	return ""
 }

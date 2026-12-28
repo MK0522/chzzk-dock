@@ -2167,7 +2167,14 @@
       if (isPollingUpdateStatus || !isUpdateInProgress) return;
       isPollingUpdateStatus = true;
       try {
-        const res = await apiFetch('/update-status', { timeout: 2000 });
+        let res = await apiFetch('/update-status', { timeout: 2000, skipSessionCheck: true });
+        if (res.status === 403) {
+          // 재시작된 새 서버는 세션 쿠키가 새로 발급되므로 / 응답으로 쿠키를 갱신한 뒤 재확인한다.
+          const refreshed = await fetch('/', { cache: 'no-store', signal: AbortSignal.timeout(2000) });
+          void refreshed.body?.cancel?.();
+          if (!refreshed.ok) return handleUpdateStatusUnavailable();
+          res = await apiFetch('/update-status', { timeout: 2000, skipSessionCheck: true });
+        }
         if (!res.ok) return handleUpdateStatusUnavailable();
         const data = await res.json();
         const p = data?.progress;

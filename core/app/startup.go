@@ -3,7 +3,6 @@
 package app
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -17,7 +16,6 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
-	"sync"
 	"syscall"
 	"time"
 	"unsafe"
@@ -29,27 +27,6 @@ import (
 const (
 	DEFAULT_HTTP_PORT = 8081
 	USER_AGENT        = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-)
-
-var (
-	activeHttpPort     = DEFAULT_HTTP_PORT
-	isFallbackPort     = false
-	portFallbackReason = ""
-	webviewProcess     *exec.Cmd
-	webviewWaitCh      chan struct{}
-	webviewLock        sync.Mutex
-	trayInstance       *core.PureWinTrayIcon
-	httpClient         = &http.Client{
-		Timeout:       10 * time.Second,
-		CheckRedirect: checkChzzkRedirect,
-		Transport: &http.Transport{
-			MaxIdleConns:        64,
-			MaxIdleConnsPerHost: 16,
-			IdleConnTimeout:     90 * time.Second,
-		},
-	}
-	chzzkApiBaseURL     = "https://api.chzzk.naver.com"
-	naverGameApiBaseURL = "https://comm-api.game.naver.com"
 )
 
 func sendBytes(w http.ResponseWriter, body []byte, contentType string) {
@@ -66,18 +43,7 @@ func sendJSON(w http.ResponseWriter, data interface{}, status int) {
 	_ = json.NewEncoder(w).Encode(data)
 }
 
-var (
-	globalMutexHandle uintptr
-	restartExecutor   = startReplacement
-)
-
-var getRenderedHTML = sync.OnceValue(func() []byte {
-	page := bytes.ReplaceAll(embeddedHTML, []byte("{{APP_VERSION}}"), []byte(runtimeAppVersion))
-	page = bytes.ReplaceAll(page, []byte("{{DOCK_INSTANCE}}"), []byte(serverInstanceID))
-	return bytes.ReplaceAll(page, []byte("{{OVERLAY_MANAGER}}"), embeddedOverlayManager)
-})
-
-func handleDiskTotal(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleDiskTotal(w http.ResponseWriter, r *http.Request) {
 	drive := strings.ToUpper(strings.TrimSpace(r.URL.Query().Get("drive")))
 	if drive == "" || len(drive) > 1 || drive[0] < 'A' || drive[0] > 'Z' {
 		drive = "C"
@@ -100,7 +66,7 @@ func handleDiskTotal(w http.ResponseWriter, r *http.Request) {
 	}, http.StatusOK)
 }
 
-func handleOpenFolder(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleOpenFolder(w http.ResponseWriter, r *http.Request) {
 	path := strings.TrimSpace(r.URL.Query().Get("path"))
 	if path == "" {
 		sendJSON(w, map[string]string{"error": "path is required"}, http.StatusBadRequest)
@@ -132,12 +98,20 @@ var (
 )
 
 // setCORSHeaders: [SEC-01] CORS Origin 엄격한 화이트리스트 제한
-func setCORSHeaders(w http.ResponseWriter, r *http.Request) {
+func (s *Server) setCORSHeaders(w http.ResponseWriter, r *http.Request) {
 	origin := r.Header.Get("Origin")
 	if origin == "" {
 		return
 	}
-	portStr := strconv.Itoa(activeHttpPort)
+	port := s.Port()
+	var portStr string
+	if port > 0 {
+		portStr = strconv.Itoa(port)
+	} else if _, p, err := net.SplitHostPort(r.Host); err == nil {
+		portStr = p
+	} else {
+		return
+	}
 	isAllowed := (strings.HasPrefix(origin, "http://localhost:") && origin[len("http://localhost:"):] == portStr) ||
 		(strings.HasPrefix(origin, "http://127.0.0.1:") && origin[len("http://127.0.0.1:"):] == portStr)
 	if isAllowed {
@@ -149,15 +123,15 @@ func setCORSHeaders(w http.ResponseWriter, r *http.Request) {
 }
 
 // verifySessionUserStatus: 특정 세션 토큰으로 치지직 사용자 상태 검증 및 오류 코드 반환
-func verifySessionUserStatus(aut, ses string) (channelID, channelName, profileImage, errCode, detail string, ok bool) {
-	return verifySessionUserStatusCtx(context.Background(), aut, ses)
+func (s *Server) verifySessionUserStatus(aut, ses string) (channelID, channelName, profileImage, errCode, detail string, ok bool) {
+	return s.verifySessionUserStatusCtx(context.Background(), aut, ses)
 }
 
-func verifySessionUserStatusCtx(ctx context.Context, aut, ses string) (channelID, channelName, profileImage, errCode, detail string, ok bool) {
+func (s *Server) verifySessionUserStatusCtx(ctx context.Context, aut, ses string) (channelID, channelName, profileImage, errCode, detail string, ok bool) {
 	if aut == "" && ses == "" {
 		return "", "", "", core.ErrAuthSessionExpired, "세션 쿠키 없음", false
 	}
-	st, err := core.FetchNaverUserStatus(ctx, naverGameApiBaseURL, aut, ses)
+	st, err := core.FetchNaverUserStatus(ctx, s.naverGameAPIBaseURL, aut, ses)
 	if err != nil {
 		if st.StatusCode == http.StatusOK {
 			return "", "", "", core.ErrApiOtherError, fmt.Sprintf("응답 파싱 실패: %v", err), false
@@ -183,16 +157,16 @@ func verifySessionUserStatusCtx(ctx context.Context, aut, ses string) (channelID
 }
 
 // fetchSessionUserStatus: 특정 세션 토큰으로 치지직 사용자 상태 조회
-func fetchSessionUserStatus(aut, ses string) (channelID, channelName, profileImage string, ok bool) {
-	channelID, channelName, profileImage, _, _, ok = verifySessionUserStatus(aut, ses)
+func (s *Server) fetchSessionUserStatus(aut, ses string) (channelID, channelName, profileImage string, ok bool) {
+	channelID, channelName, profileImage, _, _, ok = s.verifySessionUserStatus(aut, ses)
 	return
 }
 
-func exitApp() {
-	deckBridge.Close()
+func (s *Server) exitApp() {
+	s.Close()
 	core.DestroyDockWindow()
-	if trayInstance != nil {
-		trayInstance.Stop()
+	if s.trayInstance != nil {
+		s.trayInstance.Stop()
 	}
 	core.FinalizeSessionLog()
 	os.Exit(0)
@@ -256,20 +230,21 @@ func startupNotificationMessage(port int, fallbackPort, enabled bool) string {
 	return fmt.Sprintf("치지직 OBS 독 서버가 시작되었습니다.\n독 URL: http://localhost:%d", port)
 }
 
-func runTray(silentMode, reopenDock bool, updateReadyBy time.Time) {
+func (s *Server) runTray(silentMode, reopenDock bool, updateReadyBy time.Time) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
-	tray := core.NewPureWinTrayIcon(fmt.Sprintf("ChzzkDock-%s, port:%d", APP_VERSION, activeHttpPort))
+	activePort := s.Port()
+	tray := core.NewPureWinTrayIcon(fmt.Sprintf("ChzzkDock-%s, port:%d", s.appVersion, activePort))
 	tray.HeaderTitle = "CHZZK OBS Dock"
-	tray.HeaderVersion = APP_VERSION
-	if globalMutexHandle != 0 && appVersionLoadErr == nil && len(os.Args) == 3 {
+	tray.HeaderVersion = s.appVersion
+	if s.globalMutexHandle != 0 && s.appVersionLoadErr == nil && len(os.Args) == 3 {
 		tray.OnReady = func() {
 			ctx, cancel := context.WithDeadline(context.Background(), updateReadyBy)
 			defer cancel()
 			client := &http.Client{Timeout: 2 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-			err := core.ConfirmUpdateStartup(ctx, os.Args[1:], APP_VERSION, func(ctx context.Context) bool {
-				req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("http://127.0.0.1:%d/update-status", activeHttpPort), nil)
+			err := core.ConfirmUpdateStartup(ctx, os.Args[1:], s.appVersion, func(ctx context.Context) bool {
+				req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("http://127.0.0.1:%d/update-status", activePort), nil)
 				if err != nil {
 					return false
 				}
@@ -280,11 +255,11 @@ func runTray(silentMode, reopenDock bool, updateReadyBy time.Time) {
 					return false
 				}
 				defer resp.Body.Close()
-				var s struct {
+				var status struct {
 					Code    int
 					Version string
 				}
-				return resp.StatusCode == http.StatusOK && json.NewDecoder(io.LimitReader(resp.Body, 32768)).Decode(&s) == nil && s.Code == 200 && s.Version == APP_VERSION
+				return resp.StatusCode == http.StatusOK && json.NewDecoder(io.LimitReader(resp.Body, 32768)).Decode(&status) == nil && status.Code == 200 && status.Version == s.appVersion
 			})
 			if err != nil {
 				core.LogWarn("[Updater] 새 버전 시작 확인 실패: %v", err)
@@ -296,14 +271,14 @@ func runTray(silentMode, reopenDock bool, updateReadyBy time.Time) {
 	tray.ThemeProvider = func() string {
 		return core.LoadSettings().GetThemeMode()
 	}
-	trayInstance = tray
+	s.trayInstance = tray
 
 	// 포트 변경 직전에 보이던 창은 일반 시작 설정과 무관하게 복원한다.
 	showWindow := reopenDock || (!silentMode && core.GetPopupOnStart())
-	core.EnsureDockWindow(activeHttpPort, APP_VERSION, showWindow)
+	core.EnsureDockWindow(activePort, s.appVersion, showWindow)
 
 	tray.StartNotificationTitle = "CHZZK OBS Dock"
-	tray.StartNotificationMsg = startupNotificationMessage(activeHttpPort, isFallbackPort, core.LoadSettings().IsNotifyOnStartup())
+	tray.StartNotificationMsg = startupNotificationMessage(activePort, s.isFallbackPort, core.LoadSettings().IsNotifyOnStartup())
 
 	tray.MenuItems = []core.MenuItem{
 		{
@@ -322,10 +297,10 @@ func runTray(silentMode, reopenDock bool, updateReadyBy time.Time) {
 		},
 		{
 			Label:     "독 주소 복사",
-			RightText: fmt.Sprintf("포트: %d", activeHttpPort),
+			RightText: fmt.Sprintf("포트: %d", activePort),
 			IconKind:  "copy",
 			Callback: func() {
-				core.CopyDockUrl(activeHttpPort)
+				core.CopyDockUrl(activePort)
 			},
 		},
 		{IsSeparator: true},
@@ -334,7 +309,7 @@ func runTray(silentMode, reopenDock bool, updateReadyBy time.Time) {
 			IconKind:   "diag",
 			TrayThread: true,
 			Callback: func() {
-				core.ShowDiagnosticLogWindow(activeHttpPort)
+				core.ShowDiagnosticLogWindow(activePort)
 			},
 		},
 		{IsSeparator: true},
@@ -342,7 +317,7 @@ func runTray(silentMode, reopenDock bool, updateReadyBy time.Time) {
 			Label:    "서버 종료",
 			IconKind: "exit",
 			Danger:   true,
-			Callback: exitApp,
+			Callback: s.exitApp,
 		},
 	}
 
@@ -497,33 +472,33 @@ func isObsLaunchMode() bool {
 	return false
 }
 
-func acquireSingleInstanceMutex(silentMode bool, user32 *syscall.LazyDLL) {
+func (s *Server) acquireSingleInstanceMutex(silentMode bool, user32 *syscall.LazyDLL) {
 	kernel32 := syscall.NewLazyDLL("kernel32.dll")
 	mutexName := `Local\ChzzkDock`
 	mutexNamePtr, _ := syscall.UTF16PtrFromString(mutexName)
 	mutexHandle, _, errCall := kernel32.NewProc("CreateMutexW").Call(0, 0, uintptr(unsafe.Pointer(mutexNamePtr)))
-	globalMutexHandle = mutexHandle
+	s.globalMutexHandle = mutexHandle
 
 	errno, isErrno := errCall.(syscall.Errno)
 	// 183: ERROR_ALREADY_EXISTS, 5: ERROR_ACCESS_DENIED (관리자 OBS 실행 인스턴스를 일반 사용자가 감지한 경우)
 	// 접근이 거부된 경우 실제 프로세스가 있는지도 확인한다.
 	if isErrno && (errno == 183 || (errno == 5 && core.IsProcessRunning("chzzk-dock.exe"))) {
 		if silentMode || isObsLaunchMode() {
-			releaseSingleInstanceMutex()
+			s.releaseSingleInstanceMutex()
 			os.Exit(0)
 		}
 		core.LogInfo("[Main] 치지직 독 인스턴스가 이미 실행 중입니다. 기존 인스턴스 독 화면을 최상단으로 활성화합니다.")
 		activateExistingInstance(user32)
-		releaseSingleInstanceMutex()
+		s.releaseSingleInstanceMutex()
 		os.Exit(0)
 	}
 }
 
-func releaseSingleInstanceMutex() {
-	if globalMutexHandle != 0 {
+func (s *Server) releaseSingleInstanceMutex() {
+	if s.globalMutexHandle != 0 {
 		kernel32 := syscall.NewLazyDLL("kernel32.dll")
-		kernel32.NewProc("CloseHandle").Call(globalMutexHandle)
-		globalMutexHandle = 0
+		kernel32.NewProc("CloseHandle").Call(s.globalMutexHandle)
+		s.globalMutexHandle = 0
 	}
 }
 
@@ -540,17 +515,17 @@ func initWatchdog(silentMode bool) {
 	}
 }
 
-func triggerStartupSessionCheck() {
+func (s *Server) triggerStartupSessionCheck() {
 	go func() {
 		// 잠금 안에서는 현재 활성 세션과 계정 리비전만 읽고 즉시 해제해 외부 네트워크 지연이 로컬 API를 막지 않도록 한다.
-		dockAccountMu.RLock()
-		if dockLoginPending() {
-			dockAccountMu.RUnlock()
+		s.dockAccountMu.RLock()
+		if s.dockLoginPending() {
+			s.dockAccountMu.RUnlock()
 			return
 		}
 		cfg := core.LoadConfig()
-		_, startRev := dockAccountSnapshot()
-		dockAccountMu.RUnlock()
+		_, startRev := s.dockAccountSnapshot()
+		s.dockAccountMu.RUnlock()
 
 		if strings.TrimSpace(cfg.NidAut) == "" {
 			return
@@ -587,19 +562,19 @@ func triggerStartupSessionCheck() {
 				core.LogWarn("[Auth] 시작 시 세션 자동 갱신 실패: %v", err)
 				return
 			}
-			if fetched, _, _, ok := fetchSessionUserStatus(newAut, newSes); ok {
+			if fetched, _, _, ok := s.fetchSessionUserStatus(newAut, newSes); ok {
 				cid = fetched
 			}
 		}
 
 		// 결과 반영 시에만 짧게 다시 잠가 도중 로그인·로그아웃·계정 전환이 없었는지 확인한다.
-		dockAccountMu.Lock()
-		defer dockAccountMu.Unlock()
-		if dockLoginPending() {
+		s.dockAccountMu.Lock()
+		defer s.dockAccountMu.Unlock()
+		if s.dockLoginPending() {
 			return
 		}
 		curCfg := core.LoadConfig()
-		_, curRev := dockAccountSnapshot()
+		_, curRev := s.dockAccountSnapshot()
 		if curRev != startRev || curCfg.NidAut != cfg.NidAut || curCfg.NidSes != cfg.NidSes {
 			core.LogInfo("[Auth] 시작 시 세션 점검 중 계정 상태가 변경되어 결과를 반영하지 않습니다.")
 			return
@@ -612,7 +587,7 @@ func triggerStartupSessionCheck() {
 			core.LogInfo("[Auth] 네이버 세션 쿠키 자동 갱신 완료 (NID_SES 발급 성공)")
 		}
 		if cid != "" {
-			SetCachedActiveChannelId(cid)
+			s.SetCachedActiveChannelId(cid)
 		}
 	}()
 }
@@ -629,7 +604,7 @@ func parseCliPort() int {
 	return 0
 }
 
-func bindServerListener(cliPort int, silentMode bool, user32 *syscall.LazyDLL) net.Listener {
+func (s *Server) bindServerListener(cliPort int, silentMode bool, user32 *syscall.LazyDLL) net.Listener {
 	var targetPort int
 	if cliPort > 0 {
 		targetPort = cliPort
@@ -642,7 +617,7 @@ func bindServerListener(cliPort int, silentMode bool, user32 *syscall.LazyDLL) n
 
 	addr := fmt.Sprintf("127.0.0.1:%d", targetPort)
 	listener, err := net.Listen("tcp", addr)
-	activeHttpPort = targetPort
+	s.SetPort(targetPort)
 
 	if err != nil {
 		pid, procName := core.FindProcessUsingPort(targetPort)
@@ -673,9 +648,9 @@ func bindServerListener(cliPort int, silentMode bool, user32 *syscall.LazyDLL) n
 		}
 
 		listener = fallbackListener
-		activeHttpPort = fallbackPort
-		isFallbackPort = true
-		portFallbackReason = fmt.Sprintf("지정 포트(%d)가 '%s'(PID: %d)에 의해 사용 중이어서 안전한 임시 포트(%d)로 자동 전환되었습니다.", targetPort, procName, pid, fallbackPort)
+		s.SetPort(fallbackPort)
+		s.isFallbackPort = true
+		s.portFallbackReason = fmt.Sprintf("지정 포트(%d)가 '%s'(PID: %d)에 의해 사용 중이어서 안전한 임시 포트(%d)로 자동 전환되었습니다.", targetPort, procName, pid, fallbackPort)
 
 		reasonHeader := fmt.Sprintf("기본 포트(%d)가 다른 프로그램에 의해 사용 중이어서\n", targetPort)
 		occupantLine := fmt.Sprintf("• 점유 프로그램: %s (PID: %d)\n", procName, pid)
@@ -698,25 +673,26 @@ func bindServerListener(cliPort int, silentMode bool, user32 *syscall.LazyDLL) n
 	return listener
 }
 
-func startHttpServer(listener net.Listener) {
+func (s *Server) startHttpServer(listener net.Listener) {
 	if err := core.InitDockSessionToken(); err != nil {
 		core.LogError("[Security] 세션 토큰 생성 실패: %v", err)
 		os.Exit(1)
 	}
 	server := &http.Server{
-		Handler:      buildRouter(),
+		Handler:      s.buildRouter(),
 		ReadTimeout:  15 * time.Second,
 		WriteTimeout: 15 * time.Second,
 	}
 
-	core.LogInfo("CHZZK OBS Dock Server (%s) 시작됨 (포트: %d, Fallback: %v)", APP_VERSION, activeHttpPort, isFallbackPort)
+	activePort := s.Port()
+	core.LogInfo("CHZZK OBS Dock Server (%s) 시작됨 (포트: %d, Fallback: %v)", s.appVersion, activePort, s.isFallbackPort)
 	fmt.Println(strings.Repeat("=", 60))
-	fmt.Printf("  CHZZK OBS Dock Server (%s)\n", APP_VERSION)
-	fmt.Printf("  HTTP (통합 방송 독) : http://localhost:%d\n", activeHttpPort)
+	fmt.Printf("  CHZZK OBS Dock Server (%s)\n", s.appVersion)
+	fmt.Printf("  HTTP (통합 방송 독) : http://localhost:%d\n", activePort)
 	fmt.Println(strings.Repeat("=", 60))
 
 	go func() {
-		defer deckBridge.Close()
+		defer s.Close()
 		if err := server.Serve(listener); err != nil && err != http.ErrServerClosed {
 			fmt.Printf("[HTTP Server Error] %v\n", err)
 		}
@@ -740,26 +716,26 @@ func Run(resources fs.FS) {
 		}
 		os.Exit(core.RunOBSPluginInstaller(os.Args[1] == core.OBSPluginUpgradeFlag))
 	}
-	loadResources(resources)
+	s := NewServer(ServerConfig{Resources: resources})
 	reopenDock := waitForRestartParent()
-	core.SetAppVersion(APP_VERSION)
-	if appVersionLoadErr != nil {
-		core.LogWarn("[Version] versioninfo.json 파싱 실패로 기본 버전(%s) 사용: %v", APP_VERSION, appVersionLoadErr)
+	core.SetAppVersion(s.appVersion)
+	if s.appVersionLoadErr != nil {
+		core.LogWarn("[Version] versioninfo.json 파싱 실패로 기본 버전(%s) 사용: %v", s.appVersion, s.appVersionLoadErr)
 	}
-	core.SetEmbeddedIcon(embeddedAppIcon)
-	core.OnShutdownCallback = exitApp
+	core.SetEmbeddedIcon(s.embeddedAppIcon)
+	core.OnShutdownCallback = s.exitApp
 	handleSubcommands()
 
-	core.SetDockShutdownCallback(exitApp)
+	core.SetDockShutdownCallback(s.exitApp)
 	core.InitProcessJobObject()
 	core.InitializeOverlayMode()
-	core.OnAdPostponeHotkey = globalAdMonitor.HandlePostponeHotkey
+	core.OnAdPostponeHotkey = s.adMonitor.HandlePostponeHotkey
 
 	silentMode := isSilentMode()
 	user32 := syscall.NewLazyDLL("user32.dll")
 
-	acquireSingleInstanceMutex(silentMode, user32)
-	defer releaseSingleInstanceMutex()
+	s.acquireSingleInstanceMutex(silentMode, user32)
+	defer s.releaseSingleInstanceMutex()
 
 	if err := core.InitSessionLog(); err != nil {
 		core.LogWarn("[Logger] 세션 로그 캐시 초기화 실패: %v", err)
@@ -767,19 +743,19 @@ func Run(resources fs.FS) {
 
 	initWatchdog(silentMode)
 	if !core.IsPortable() {
-		go core.CleanupLegacyArtifactsIfNeeded(APP_VERSION)
+		go core.CleanupLegacyArtifactsIfNeeded(s.appVersion)
 	}
-	triggerStartupSessionCheck()
+	s.triggerStartupSessionCheck()
 
 	cliPort := parseCliPort()
-	listener := bindServerListener(cliPort, silentMode, user32)
+	listener := s.bindServerListener(cliPort, silentMode, user32)
 
 	if !core.IsPortable() {
-		enableDeckBridge()
+		s.enableDeckBridge()
 	}
-	defer deckBridge.Close()
-	startHttpServer(listener)
-	globalAdMonitor.Start()
+	defer s.Close()
+	s.startHttpServer(listener)
+	s.adMonitor.Start()
 	go func() {
 		layers, err := core.LoadOverlayLayers()
 		if err != nil {
@@ -793,11 +769,11 @@ func Run(resources fs.FS) {
 			if layer.RequiresChatChannel() && layer.RestoreChannel == "" {
 				continue
 			}
-			if err := startToolWebview("--chat-overlay", layer.RestoreChannel, layer.ID); err != nil {
+			if err := s.startToolWebview("--chat-overlay", layer.RestoreChannel, layer.ID); err != nil {
 				core.LogWarn("[Chat Overlay] restore: %v", err)
 			}
 		}
 	}()
 	time.Sleep(150 * time.Millisecond)
-	runTray(silentMode, reopenDock, updateReadyBy)
+	s.runTray(silentMode, reopenDock, updateReadyBy)
 }

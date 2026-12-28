@@ -3,26 +3,19 @@ package app
 import (
 	"encoding/json"
 	"net/http"
-	"sync"
 )
 
-var dockUIState struct {
-	sync.Mutex
-	Sequence uint64
-	Latest   json.RawMessage
-}
-
 // UI state stays in memory and is shared through the existing dock event stream.
-func handleDockUI(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleDockUI(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodGet {
-		dockUIState.Lock()
-		defer dockUIState.Unlock()
-		if dockUIState.Latest == nil {
+		s.dockUIState.Lock()
+		defer s.dockUIState.Unlock()
+		if s.dockUIState.Latest == nil {
 			respondOK(w, nil)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		w.Write(dockUIState.Latest)
+		w.Write(s.dockUIState.Latest)
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 256*1024)
@@ -45,22 +38,22 @@ func handleDockUI(w http.ResponseWriter, r *http.Request) {
 		respondErr(w, http.StatusBadRequest, "화면 상태를 확인해 주세요.")
 		return
 	}
-	if s := message.Scroll; s != nil && (s.ID == "" || len(s.ID) > 128 || len(s.Channel) > 64 || s.Ratio < 0 || s.Ratio > 1) {
+	if sc := message.Scroll; sc != nil && (sc.ID == "" || len(sc.ID) > 128 || len(sc.Channel) > 64 || sc.Ratio < 0 || sc.Ratio > 1) {
 		respondErr(w, http.StatusBadRequest, "스크롤 위치를 확인해 주세요.")
 		return
 	}
-	dockUIState.Lock()
-	defer dockUIState.Unlock()
-	dockUIState.Sequence++
-	message.Sequence = dockUIState.Sequence
+	s.dockUIState.Lock()
+	defer s.dockUIState.Unlock()
+	s.dockUIState.Sequence++
+	message.Sequence = s.dockUIState.Sequence
 	data, err := json.Marshal(message)
 	if err != nil {
 		respondErr(w, http.StatusBadRequest, "화면 상태를 확인해 주세요.")
 		return
 	}
 	if len(message.State) > 0 {
-		dockUIState.Latest = data
+		s.dockUIState.Latest = data
 	}
-	broadcastDockEvent("dock-ui", string(data))
+	s.broadcastDockEvent("dock-ui", string(data))
 	respondOK(w, map[string]any{"ok": true})
 }

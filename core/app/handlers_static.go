@@ -22,23 +22,23 @@ func serveDockPage(w http.ResponseWriter, content []byte) {
 	sendNoCacheBytes(w, content, "text/html; charset=utf-8")
 }
 
-func handleIndexHtml(w http.ResponseWriter, r *http.Request) {
-	serveDockPage(w, getRenderedHTML())
+func (s *Server) handleIndexHtml(w http.ResponseWriter, r *http.Request) {
+	serveDockPage(w, s.getRenderedHTML())
 }
 
-func handleStatsHtml(w http.ResponseWriter, r *http.Request) {
-	serveDockPage(w, embeddedStatsHTML)
+func (s *Server) handleStatsHtml(w http.ResponseWriter, r *http.Request) {
+	serveDockPage(w, s.embeddedStatsHTML)
 }
 
-func handleMiniHtml(w http.ResponseWriter, r *http.Request) {
-	serveDockPage(w, embeddedMiniHTML)
+func (s *Server) handleMiniHtml(w http.ResponseWriter, r *http.Request) {
+	serveDockPage(w, s.embeddedMiniHTML)
 }
 
-func handleAppIconPNG(w http.ResponseWriter, r *http.Request) {
-	sendBytes(w, embeddedAppIconPNG, "image/png")
+func (s *Server) handleAppIconPNG(w http.ResponseWriter, r *http.Request) {
+	sendBytes(w, s.embeddedAppIconPNG, "image/png")
 }
 
-func handleStaticUI(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleStaticUI(w http.ResponseWriter, r *http.Request) {
 	relPath := strings.TrimPrefix(r.URL.Path, "/ui/")
 	if strings.Contains(relPath, "..") {
 		http.Error(w, "Forbidden", http.StatusForbidden)
@@ -52,9 +52,9 @@ func handleStaticUI(w http.ResponseWriter, r *http.Request) {
 	}
 
 	slashPath := "ui/" + filepath.ToSlash(cleanRel)
-	if data, err := fs.ReadFile(embeddedUI, slashPath); err == nil {
+	if data, err := fs.ReadFile(s.embeddedUI, slashPath); err == nil {
 		if slashPath == "ui/main-dock/index.html" {
-			data = getRenderedHTML()
+			data = s.getRenderedHTML()
 		}
 		if strings.EqualFold(filepath.Ext(cleanRel), ".html") {
 			core.SetDockSessionCookie(w)

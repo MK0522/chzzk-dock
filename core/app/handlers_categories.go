@@ -95,68 +95,63 @@ type categoryStatEntry struct {
 	fetchedAt           time.Time
 }
 
-var (
-	catStatsMu    sync.RWMutex
-	catStatsCache = make(map[string]categoryStatEntry)
-)
-
 const categoryStatTTL = 10 * time.Second
 
-func rememberCategoryStatsFromList(list []CleanCategory) {
+func (s *Server) rememberCategoryStatsFromList(list []CleanCategory) {
 	now := time.Now()
-	catStatsMu.Lock()
-	for id, entry := range catStatsCache {
+	s.catStatsMu.Lock()
+	for id, entry := range s.catStatsCache {
 		if now.Sub(entry.fetchedAt) > categoryStatTTL {
-			delete(catStatsCache, id)
+			delete(s.catStatsCache, id)
 		}
 	}
 	for _, c := range list {
 		if c.CategoryID == "" {
 			continue
 		}
-		catStatsCache[c.CategoryID] = categoryStatEntry{
+		s.catStatsCache[c.CategoryID] = categoryStatEntry{
 			OpenLiveCount:       c.OpenLiveCount,
 			ConcurrentUserCount: c.ConcurrentUserCount,
 			fetchedAt:           now,
 		}
 	}
-	catStatsMu.Unlock()
+	s.catStatsMu.Unlock()
 }
 
-func getCachedCategoryStat(catID string) (categoryStatEntry, bool) {
+func (s *Server) getCachedCategoryStat(catID string) (categoryStatEntry, bool) {
 	if catID == "" {
 		return categoryStatEntry{}, false
 	}
-	catStatsMu.RLock()
-	entry, ok := catStatsCache[catID]
-	catStatsMu.RUnlock()
+	s.catStatsMu.RLock()
+	entry, ok := s.catStatsCache[catID]
+	s.catStatsMu.RUnlock()
 	if !ok {
 		return categoryStatEntry{}, false
 	}
 	if time.Since(entry.fetchedAt) > categoryStatTTL {
-		catStatsMu.Lock()
-		if cur, exists := catStatsCache[catID]; exists && time.Since(cur.fetchedAt) > categoryStatTTL {
-			delete(catStatsCache, catID)
+		s.catStatsMu.Lock()
+		if cur, exists := s.catStatsCache[catID]; exists && time.Since(cur.fetchedAt) > categoryStatTTL {
+			delete(s.catStatsCache, catID)
 		}
-		catStatsMu.Unlock()
+		s.catStatsMu.Unlock()
 		return categoryStatEntry{}, false
 	}
 	return entry, true
 }
 
-func fetchCategoryInfoStat(ctx context.Context, catType, catID string) (categoryStatEntry, bool) {
+func (s *Server) fetchCategoryInfoStat(ctx context.Context, catType, catID string) (categoryStatEntry, bool) {
 	catType = strings.TrimSpace(catType)
 	catID = strings.TrimSpace(catID)
 	if catType == "" || catID == "" || strings.Contains(catType, "/") || strings.Contains(catID, "/") {
 		return categoryStatEntry{}, false
 	}
-	if cached, ok := getCachedCategoryStat(catID); ok {
+	if cached, ok := s.getCachedCategoryStat(catID); ok {
 		return cached, true
 	}
 	reqCtx, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
 	defer cancel()
 	path := fmt.Sprintf("/service/v1/categories/%s/%s/info", url.PathEscape(catType), url.PathEscape(catID))
-	status, data, err := callChzzkCtx(reqCtx, "GET", path, nil, false)
+	status, data, err := s.callChzzkCtx(reqCtx, "GET", path, nil, false)
 	if err != nil || status != http.StatusOK {
 		return categoryStatEntry{}, false
 	}
@@ -174,9 +169,9 @@ func fetchCategoryInfoStat(ctx context.Context, catType, catID string) (category
 		ConcurrentUserCount: res.Content.ConcurrentUserCount,
 		fetchedAt:           time.Now(),
 	}
-	catStatsMu.Lock()
-	catStatsCache[catID] = entry
-	catStatsMu.Unlock()
+	s.catStatsMu.Lock()
+	s.catStatsCache[catID] = entry
+	s.catStatsMu.Unlock()
 	return entry, true
 }
 
@@ -185,7 +180,7 @@ const (
 	chzzkRecommendedCategoriesURL  = "https://api.chzzk.naver.com" + chzzkRecommendedCategoriesPath
 )
 
-func loadRecommendedCategories(ctx context.Context) ([]byte, error) {
+func (s *Server) loadRecommendedCategories(ctx context.Context) ([]byte, error) {
 	targetURL := chzzkRecommendedCategoriesURL
 	if cached, found := core.GetCachedApiResponse("GET", targetURL); found {
 		var cachedRes struct {
@@ -196,7 +191,7 @@ func loadRecommendedCategories(ctx context.Context) ([]byte, error) {
 		}
 	}
 
-	status, data, err := callChzzkCtx(ctx, "GET", chzzkRecommendedCategoriesPath, nil, false)
+	status, data, err := s.callChzzkCtx(ctx, "GET", chzzkRecommendedCategoriesPath, nil, false)
 	if err != nil || status != http.StatusOK {
 		return nil, fmt.Errorf("치지직 API 응답 실패")
 	}
@@ -239,7 +234,7 @@ func loadRecommendedCategories(ctx context.Context) ([]byte, error) {
 			ConcurrentUserCount: item.ConcurrentUserCount,
 		})
 	}
-	rememberCategoryStatsFromList(cleaned)
+	s.rememberCategoryStatsFromList(cleaned)
 
 	respData := map[string]any{"code": 200, "categories": cleaned}
 	b, _ := json.Marshal(respData)
@@ -250,7 +245,7 @@ func loadRecommendedCategories(ctx context.Context) ([]byte, error) {
 }
 
 // 카테고리 검색 결과에 별칭과 시청자·방송 수를 보강한다.
-func handleChzzkCategoriesSearchGet(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleChzzkCategoriesSearchGet(w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(r.URL.Query().Get("keyword"))
 	if q == "" {
 		q = strings.TrimSpace(r.URL.Query().Get("query"))
@@ -268,7 +263,7 @@ func handleChzzkCategoriesSearchGet(w http.ResponseWriter, r *http.Request) {
 		sizeVal = 30
 	}
 	path := fmt.Sprintf("/manage/v1/auto-complete/categories?keyword=%s&size=%d", url.QueryEscape(q), sizeVal)
-	status, data, err := callChzzkCtx(r.Context(), "GET", path, nil, false)
+	status, data, err := s.callChzzkCtx(r.Context(), "GET", path, nil, false)
 	if err != nil || status != http.StatusOK {
 		respondErr(w, http.StatusBadGateway, "카테고리 검색 실패")
 		return
@@ -284,7 +279,7 @@ func handleChzzkCategoriesSearchGet(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Ensure top-50 cache is warm so popular matches get stats with zero extra /info calls.
-	_, _ = loadRecommendedCategories(r.Context())
+	_, _ = s.loadRecommendedCategories(r.Context())
 
 	type missingCat struct {
 		idx     int
@@ -298,7 +293,7 @@ func handleChzzkCategoriesSearchGet(w http.ResponseWriter, r *http.Request) {
 		if catID == "" {
 			continue
 		}
-		if stat, ok := getCachedCategoryStat(catID); ok {
+		if stat, ok := s.getCachedCategoryStat(catID); ok {
 			item["openLiveCount"] = stat.OpenLiveCount
 			item["concurrentUserCount"] = stat.ConcurrentUserCount
 		} else if len(missing) < 6 && catType != "" {
@@ -313,7 +308,7 @@ func handleChzzkCategoriesSearchGet(w http.ResponseWriter, r *http.Request) {
 			wg.Add(1)
 			go func(target missingCat) {
 				defer wg.Done()
-				if stat, ok := fetchCategoryInfoStat(r.Context(), target.catType, target.catID); ok {
+				if stat, ok := s.fetchCategoryInfoStat(r.Context(), target.catType, target.catID); ok {
 					mu.Lock()
 					raw.Content.Results[target.idx]["openLiveCount"] = stat.OpenLiveCount
 					raw.Content.Results[target.idx]["concurrentUserCount"] = stat.ConcurrentUserCount
@@ -327,8 +322,8 @@ func handleChzzkCategoriesSearchGet(w http.ResponseWriter, r *http.Request) {
 	respondOK(w, raw.Content.Results)
 }
 
-func handleChzzkCategoriesRecommendedGet(w http.ResponseWriter, r *http.Request) {
-	cachedBytes, err := loadRecommendedCategories(r.Context())
+func (s *Server) handleChzzkCategoriesRecommendedGet(w http.ResponseWriter, r *http.Request) {
+	cachedBytes, err := s.loadRecommendedCategories(r.Context())
 	if err != nil {
 		respondErr(w, http.StatusBadGateway, err.Error())
 		return
@@ -336,13 +331,13 @@ func handleChzzkCategoriesRecommendedGet(w http.ResponseWriter, r *http.Request)
 	sendBytes(w, cachedBytes, "application/json")
 }
 
-func handleChzzkCategoriesStatsGet(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleChzzkCategoriesStatsGet(w http.ResponseWriter, r *http.Request) {
 	rawItems := strings.TrimSpace(r.URL.Query().Get("items"))
 	if rawItems == "" {
 		respondOK(w, map[string]any{"code": 200, "stats": map[string]any{}})
 		return
 	}
-	_, _ = loadRecommendedCategories(r.Context())
+	_, _ = s.loadRecommendedCategories(r.Context())
 
 	parts := strings.Split(rawItems, ",")
 	if len(parts) > 10 {
@@ -360,7 +355,7 @@ func handleChzzkCategoriesStatsGet(w http.ResponseWriter, r *http.Request) {
 		wg.Add(1)
 		go func(t, id string) {
 			defer wg.Done()
-			if st, found := fetchCategoryInfoStat(r.Context(), t, id); found {
+			if st, found := s.fetchCategoryInfoStat(r.Context(), t, id); found {
 				mu.Lock()
 				stats[id] = map[string]int{
 					"openLiveCount":       st.OpenLiveCount,

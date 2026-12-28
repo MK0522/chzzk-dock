@@ -35,20 +35,17 @@ func TestBroadcastAccountGeneration(t *testing.T) {
 		{"unchanged account can retry drops", http.MethodPut, originalGeneration, 0, true, 2, http.StatusOK, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			initialGeneration, initialSequence, initialRevision := broadcastSettingsAccountGeneration, broadcastSettingsSequence, broadcastSettingsRevision
-			originalRevision := fmt.Sprintf("%s:7", broadcastSettingsEpoch)
-			broadcastSettingsAccountGeneration, broadcastSettingsSequence, broadcastSettingsRevision = originalGeneration, 7, originalRevision
-			t.Cleanup(func() {
-				broadcastSettingsAccountGeneration, broadcastSettingsSequence, broadcastSettingsRevision = initialGeneration, initialSequence, initialRevision
-			})
+			s := newTestServer(t)
+			originalRevision := fmt.Sprintf("%s:7", s.broadcastSettingsEpoch)
+			s.broadcastSettingsAccountGeneration, s.broadcastSettingsSequence, s.broadcastSettingsRevision = originalGeneration, 7, originalRevision
 			events := make(chan dockEvent, 1)
-			dockEventsMu.Lock()
-			dockEventSubs[events] = false
-			dockEventsMu.Unlock()
+			s.dockEventsMu.Lock()
+			s.dockEventSubs[events] = false
+			s.dockEventsMu.Unlock()
 			t.Cleanup(func() {
-				dockEventsMu.Lock()
-				delete(dockEventSubs, events)
-				dockEventsMu.Unlock()
+				s.dockEventsMu.Lock()
+				delete(s.dockEventSubs, events)
+				s.dockEventsMu.Unlock()
 			})
 			isCurrent := tc.staleAt != -1
 			calls := 0
@@ -88,9 +85,9 @@ func TestBroadcastAccountGeneration(t *testing.T) {
 			r.Header.Set("X-ChzzkDock-Revision", originalRevision)
 			r.Header.Set("X-ChzzkDock-Request-ID", "test-request")
 			if tc.method == http.MethodGet {
-				serveChzzkBroadcastGet(w, r, session)
+				s.serveChzzkBroadcastGet(w, r, session)
 			} else {
-				serveChzzkBroadcastPut(w, r, session)
+				s.serveChzzkBroadcastPut(w, r, session)
 			}
 			if w.Code != tc.wantStatus || calls != tc.wantCalls {
 				t.Fatalf("status/calls = %d/%d, want %d/%d", w.Code, calls, tc.wantStatus, tc.wantCalls)
@@ -100,7 +97,7 @@ func TestBroadcastAccountGeneration(t *testing.T) {
 			}
 			if tc.wantStatus == http.StatusOK {
 				revision := w.Header().Get("X-ChzzkDock-Revision")
-				if revision == originalRevision || !strings.HasPrefix(revision, broadcastSettingsEpoch+":") {
+				if revision == originalRevision || !strings.HasPrefix(revision, s.broadcastSettingsEpoch+":") {
 					t.Fatalf("invalid revision %q", revision)
 				}
 				if got := w.Header().Get("X-ChzzkDock-Fallback"); (got == "drops_disabled") != tc.dropsError {

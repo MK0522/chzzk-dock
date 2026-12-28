@@ -18,6 +18,7 @@ import (
 
 func TestDeckCaptureOne(t *testing.T) {
 	t.Setenv("LOCALAPPDATA", t.TempDir())
+	s := newTestServer(t)
 	if err := core.SaveOverlayLayers([]core.OverlayLayer{{ID: "chzzk", Name: "a"}, {ID: "ad-hud", Name: "b"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -26,7 +27,7 @@ func TestDeckCaptureOne(t *testing.T) {
 		r := httptest.NewRequest("POST", "http://127.0.0.1/overlay-layers/action", bytes.NewBufferString(`{"id":"chzzk","action":"layerCapture","excludeFromCapture":false}`))
 		r.Header.Set("X-Requested-With", "ChzzkDock")
 		r.AddCookie(&http.Cookie{Name: core.DockSessionCookieName, Value: core.GetDockSessionToken()})
-		buildRouter().ServeHTTP(w, r)
+		s.Handler().ServeHTTP(w, r)
 		return w.Code
 	}
 	if trigger() != http.StatusConflict {
@@ -50,6 +51,7 @@ func TestDeckCaptureOne(t *testing.T) {
 
 func TestDeckEditorPreservesConcurrentSettings(t *testing.T) {
 	t.Setenv("LOCALAPPDATA", t.TempDir())
+	s := newTestServer(t)
 	if err := core.SaveOverlayLayers([]core.OverlayLayer{{ID: "chzzk", Name: "A", Enabled: true, RestoreChannel: "active"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +63,7 @@ func TestDeckEditorPreservesConcurrentSettings(t *testing.T) {
 		r.Header.Set("X-Requested-With", "ChzzkDock")
 		r.AddCookie(&http.Cookie{Name: core.DockSessionCookieName, Value: core.GetDockSessionToken()})
 		w := httptest.NewRecorder()
-		buildRouter().ServeHTTP(w, r)
+		s.Handler().ServeHTTP(w, r)
 		if w.Code != 200 {
 			t.Fatalf("PUT status %d", w.Code)
 		}
@@ -81,7 +83,7 @@ func TestDeckEditorPreservesConcurrentSettings(t *testing.T) {
 func TestDeckRouteUnavailableWithoutBridge(t *testing.T) {
 	r := httptest.NewRequest("POST", "http://127.0.0.1/streamdeck/v1", nil)
 	w := httptest.NewRecorder()
-	buildRouter().ServeHTTP(w, r)
+	newTestServer(t).Handler().ServeHTTP(w, r)
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("uninitialized bridge status=%d, want 404", w.Code)
 	}
@@ -89,6 +91,7 @@ func TestDeckRouteUnavailableWithoutBridge(t *testing.T) {
 
 func TestDeckExplicitCaptureTarget(t *testing.T) {
 	t.Setenv("LOCALAPPDATA", t.TempDir())
+	s := newTestServer(t)
 	const id = "deck-test-isolated-z85D"
 	if err := core.SaveOverlayLayers([]core.OverlayLayer{{ID: id, Name: "not running", URL: "https://example.invalid/"}}); err != nil {
 		t.Fatal(err)
@@ -98,13 +101,13 @@ func TestDeckExplicitCaptureTarget(t *testing.T) {
 	}
 	cmd := core.DeckCommand{Action: "overlay.capture", ID: id}
 	ctx := context.Background()
-	if got := deckOverlay(ctx, cmd, ""); got != "invalid_action" {
+	if got := s.deckOverlay(ctx, cmd, ""); got != "invalid_action" {
 		t.Fatalf("blind toggle should be refused, got %q", got)
 	}
 	on := true
 	cmd.Enabled = &on
 	for i := 0; i < 2; i++ {
-		if got := deckOverlay(ctx, cmd, ""); got != "" {
+		if got := s.deckOverlay(ctx, cmd, ""); got != "" {
 			t.Fatalf("set exclusion: %q", got)
 		}
 		layers, err := core.LoadOverlayLayers()
@@ -116,7 +119,7 @@ func TestDeckExplicitCaptureTarget(t *testing.T) {
 		t.Fatal(err)
 	}
 	on = false
-	if got := deckOverlay(ctx, cmd, ""); got != "capture_locked" {
+	if got := s.deckOverlay(ctx, cmd, ""); got != "capture_locked" {
 		t.Fatalf("override global lock: %q", got)
 	}
 }
@@ -159,10 +162,9 @@ func TestDeckWindowResultRequiresObservation(t *testing.T) {
 }
 
 func TestDeckOBSReadiness(t *testing.T) {
-	originalPort := activeHttpPort
+	s := newTestServer(t, func(cfg *ServerConfig) { cfg.Port = 55715 })
 	originalArgs := os.Args
-	t.Cleanup(func() { activeHttpPort = originalPort; os.Args = originalArgs })
-	activeHttpPort = 55715
+	t.Cleanup(func() { os.Args = originalArgs })
 	os.Args = []string{"chzzk-dock.exe", "--obs-launch"}
 	if !isObsLaunchMode() {
 		t.Fatal("OBS launch mode was not recognized")
@@ -182,11 +184,11 @@ func TestDeckOBSReadiness(t *testing.T) {
 			r.RemoteAddr = tc.remote
 			r.Header.Set("X-Requested-With", tc.header)
 			w := httptest.NewRecorder()
-			buildRouter().ServeHTTP(w, r)
+			s.Handler().ServeHTTP(w, r)
 			if w.Code != tc.want {
 				t.Fatalf("status=%d want %d", w.Code, tc.want)
 			}
-			if tc.want == 200 && (w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("Content-Type") != "text/plain; charset=utf-8" || w.Body.String() != fmt.Sprintf("CHZZK-DOCK/1 %d %d\n", os.Getpid(), activeHttpPort)) {
+			if tc.want == 200 && (w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("Content-Type") != "text/plain; charset=utf-8" || w.Body.String() != fmt.Sprintf("CHZZK-DOCK/1 %d %d\n", os.Getpid(), s.Port())) {
 				t.Fatal("OBS plugin requires exact PID/port readiness response without caching")
 			}
 		})
@@ -194,8 +196,7 @@ func TestDeckOBSReadiness(t *testing.T) {
 }
 
 func TestDeckBroadcastStatus(t *testing.T) {
-	prev := chzzkApiBaseURL
-	t.Cleanup(func() { chzzkApiBaseURL = prev })
+	s := newTestServer(t)
 	for _, tc := range []struct {
 		status int
 		body   string
@@ -216,8 +217,8 @@ func TestDeckBroadcastStatus(t *testing.T) {
 			w.WriteHeader(tc.status)
 			fmt.Fprint(w, tc.body)
 		}))
-		chzzkApiBaseURL = svr.URL
-		got, _ := json.Marshal(deckBroadcastStatus(context.Background(), "test"))
+		s.chzzkAPIBaseURL = svr.URL
+		got, _ := json.Marshal(s.deckBroadcastStatus(context.Background(), "test"))
 		svr.Close()
 		if string(got) != tc.want {
 			t.Fatalf("%s: got %s want %s", tc.body, got, tc.want)
@@ -227,6 +228,7 @@ func TestDeckBroadcastStatus(t *testing.T) {
 
 func TestDeckThemeCommandChangesSettingAndEvent(t *testing.T) {
 	t.Setenv("LOCALAPPDATA", t.TempDir())
+	s := newTestServer(t)
 	original := core.LoadSettings()
 	t.Cleanup(func() { _ = core.SaveSettings(original) })
 	st := original
@@ -235,11 +237,11 @@ func TestDeckThemeCommandChangesSettingAndEvent(t *testing.T) {
 		t.Fatal(err)
 	}
 	ch := make(chan dockEvent, 2)
-	dockEventsMu.Lock()
-	dockEventSubs[ch] = false
-	dockEventsMu.Unlock()
-	defer func() { dockEventsMu.Lock(); delete(dockEventSubs, ch); dockEventsMu.Unlock() }()
-	d := &deckController{}
+	s.dockEventsMu.Lock()
+	s.dockEventSubs[ch] = false
+	s.dockEventsMu.Unlock()
+	defer func() { s.dockEventsMu.Lock(); delete(s.dockEventSubs, ch); s.dockEventsMu.Unlock() }()
+	d := &deckController{srv: s}
 	c := d.run(context.Background(), core.DeckCommand{Action: "theme.set", Theme: "light", ExpectedTheme: "dark"}).(deckSnapshot)
 	if !c.OK || c.Theme != "light" || core.LoadSettings().GetThemeMode() != "light" {
 		t.Fatalf("theme not reflected: %+v", c)
@@ -262,26 +264,24 @@ func TestDeckSavedProfileSwitchRefreshesAndRejectsStaleRevision(t *testing.T) {
 	t.Setenv("LOCALAPPDATA", t.TempDir())
 	const a, b = "fixture-channel-alpha", "fixture-channel-beta"
 	tokens := []core.SessionToken{{NidAut: "fixture-only-a", NidSes: "fixture-cookie-a"}, {NidAut: "fixture-only-b", NidSes: "fixture-cookie-b"}, {NidAut: "fixture-expired", NidSes: "fixture-cookie-c"}}
-	seedTestSessions(t, tokens...)
 	status := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c, _ := r.Cookie("NID_AUT")
-		s := struct{ Content map[string]any }{}
+		st := struct{ Content map[string]any }{}
 		switch c.Value {
 		case tokens[0].NidAut:
-			s.Content = map[string]any{"loggedIn": true, "nickname": "Alpha", "userIdHash": a, "profileImageUrl": "https://nng-phinf.pstatic.net/20261216/A-1_2.png"}
+			st.Content = map[string]any{"loggedIn": true, "nickname": "Alpha", "userIdHash": a, "profileImageUrl": "https://nng-phinf.pstatic.net/20261216/A-1_2.png"}
 		case tokens[1].NidAut:
-			s.Content = map[string]any{"loggedIn": true, "nickname": "Beta", "userIdHash": b, "profileImageUrl": "https://nng-phinf.pstatic.net/path.jpg?key=private-test"}
+			st.Content = map[string]any{"loggedIn": true, "nickname": "Beta", "userIdHash": b, "profileImageUrl": "https://nng-phinf.pstatic.net/path.jpg?key=private-test"}
 		default:
-			s.Content = map[string]any{"loggedIn": false}
+			st.Content = map[string]any{"loggedIn": false}
 		}
-		_ = json.NewEncoder(w).Encode(s)
+		_ = json.NewEncoder(w).Encode(st)
 	}))
 	defer status.Close()
-	before := naverGameApiBaseURL
-	naverGameApiBaseURL = status.URL
-	defer func() { naverGameApiBaseURL = before }()
-	SetCachedActiveChannelId(a)
-	d := &deckController{}
+	s := newTestServer(t, func(cfg *ServerConfig) { cfg.NaverGameAPIBaseURL = status.URL })
+	seedTestSessions(t, s, tokens...)
+	s.SetCachedActiveChannelId(a)
+	d := &deckController{srv: s}
 	call := func(cmd core.DeckCommand) deckSnapshot { return d.run(context.Background(), cmd).(deckSnapshot) }
 	get := func() deckSnapshot { return call(core.DeckCommand{Action: "state", Groups: []string{"profiles"}}) }
 	alpha := get()
@@ -295,8 +295,8 @@ func TestDeckSavedProfileSwitchRefreshesAndRejectsStaleRevision(t *testing.T) {
 	if unrequested := call(core.DeckCommand{Action: "state"}); unrequested.Profiles != nil {
 		t.Error("profile metadata exposed outside the profiles group")
 	}
-	for _, s := range tokens {
-		if bytes.Contains(raw, []byte(s.NidAut)) || bytes.Contains(raw, []byte(s.NidSes)) {
+	for _, tok := range tokens {
+		if bytes.Contains(raw, []byte(tok.NidAut)) || bytes.Contains(raw, []byte(tok.NidSes)) {
 			t.Fatal("credential leaked")
 		}
 	}
@@ -304,10 +304,10 @@ func TestDeckSavedProfileSwitchRefreshesAndRejectsStaleRevision(t *testing.T) {
 		t.Fatal("selector exposed raw channel ID")
 	}
 	ch := make(chan dockEvent, 4)
-	dockEventsMu.Lock()
-	dockEventSubs[ch] = false
-	dockEventsMu.Unlock()
-	defer func() { dockEventsMu.Lock(); delete(dockEventSubs, ch); dockEventsMu.Unlock() }()
+	s.dockEventsMu.Lock()
+	s.dockEventSubs[ch] = false
+	s.dockEventsMu.Unlock()
+	defer func() { s.dockEventsMu.Lock(); delete(s.dockEventSubs, ch); s.dockEventsMu.Unlock() }()
 	switchTo := func(from deckSnapshot, target string) deckSnapshot {
 		return call(core.DeckCommand{Action: "profile.switch", ProfileID: target, ChannelID: from.ChannelID, AccountRevision: from.AccountRevision})
 	}
@@ -325,7 +325,7 @@ func TestDeckSavedProfileSwitchRefreshesAndRejectsStaleRevision(t *testing.T) {
 		req.Header.Set("X-Requested-With", "ChzzkDock")
 		req.AddCookie(&http.Cookie{Name: core.DockSessionCookieName, Value: core.GetDockSessionToken()})
 		res := httptest.NewRecorder()
-		buildRouter().ServeHTTP(res, req)
+		s.Handler().ServeHTTP(res, req)
 		if res.Code != http.StatusConflict || len(core.LoadConfig().Sessions) != 3 || core.LoadConfig().Sessions[0] != tokens[1] {
 			t.Fatalf("stale native %s request accepted: %d", route, res.Code)
 		}
@@ -357,7 +357,7 @@ func TestDeckSavedProfileSwitchRefreshesAndRejectsStaleRevision(t *testing.T) {
 			req.Header.Set("X-Requested-With", "ChzzkDock")
 			req.AddCookie(&http.Cookie{Name: core.DockSessionCookieName, Value: core.GetDockSessionToken()})
 			res := httptest.NewRecorder()
-			buildRouter().ServeHTTP(res, req)
+			s.Handler().ServeHTTP(res, req)
 			if res.Code != http.StatusBadRequest || len(core.LoadConfig().Sessions) != 3 || core.LoadConfig().Sessions[0] != tokens[0] {
 				t.Fatalf("%s accepted invalid index %v: %d", route, index, res.Code)
 			}
@@ -368,7 +368,7 @@ func TestDeckSavedProfileSwitchRefreshesAndRejectsStaleRevision(t *testing.T) {
 	req.Header.Set("X-Requested-With", "ChzzkDock")
 	req.AddCookie(&http.Cookie{Name: core.DockSessionCookieName, Value: core.GetDockSessionToken()})
 	res := httptest.NewRecorder()
-	buildRouter().ServeHTTP(res, req)
+	s.Handler().ServeHTTP(res, req)
 	if sessions := core.LoadConfig().Sessions; res.Code != http.StatusOK || len(sessions) != 2 || sessions[0] != tokens[0] || sessions[1] != tokens[2] {
 		t.Fatalf("inactive session removal failed: %d", res.Code)
 	}
@@ -390,7 +390,7 @@ func TestDeckAvatarURL(t *testing.T) {
 
 func TestDeckMainWindowClosed(t *testing.T) {
 	t.Setenv("LOCALAPPDATA", t.TempDir())
-	ctrl := &deckController{}
+	ctrl := &deckController{srv: newTestServer(t)}
 	snap := func(cmd core.DeckCommand) deckSnapshot { return ctrl.run(context.Background(), cmd).(deckSnapshot) }
 	pin := true
 	s := snap(core.DeckCommand{Action: "dock.pin", Enabled: &pin})
@@ -426,7 +426,8 @@ func TestDeckMainWindowClosed(t *testing.T) {
 
 func TestDeckManagementContracts(t *testing.T) {
 	const cid = "fixture-channel-alpha"
-	setupIsolatedConfig(t, cid)
+	s := newTestServer(t)
+	setupIsolatedConfig(t, s, cid)
 	type exchange struct {
 		method, path, body, reply string
 		code                      int
@@ -472,16 +473,16 @@ func TestDeckManagementContracts(t *testing.T) {
 				_, _ = io.WriteString(w, q.reply)
 			}))
 			defer upstream.Close()
-			before := chzzkApiBaseURL
-			chzzkApiBaseURL = upstream.URL
-			defer func() { chzzkApiBaseURL = before }()
+			before := s.chzzkAPIBaseURL
+			s.chzzkAPIBaseURL = upstream.URL
+			defer func() { s.chzzkAPIBaseURL = before }()
 			r := httptest.NewRequest(tc.method, "http://127.0.0.1/chzzkdock/"+tc.route, strings.NewReader(tc.payload))
 			r.Header.Set("Content-Type", "application/json")
 			r.Header.Set("X-Requested-With", "ChzzkDock")
 			r.Header.Set("X-ChzzkDock-Channel", tc.header)
 			r.AddCookie(&http.Cookie{Name: core.DockSessionCookieName, Value: core.GetDockSessionToken()})
 			w := httptest.NewRecorder()
-			buildRouter().ServeHTTP(w, r)
+			s.Handler().ServeHTTP(w, r)
 			if w.Code != tc.status || !strings.Contains(w.Body.String(), tc.contains) || seen != len(tc.calls) {
 				t.Fatalf("status=%d want=%d body=%q calls=%d want=%d", w.Code, tc.status, w.Body.String(), seen, len(tc.calls))
 			}

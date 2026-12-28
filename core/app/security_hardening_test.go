@@ -23,7 +23,7 @@ func addTestDockAuth(r *http.Request) {
 }
 
 func TestHTMLPagesIssueSessionCookie(t *testing.T) {
-	router := buildRouter()
+	router := newTestServer(t).Handler()
 	paths := []string{
 		"/",
 		"/index.html",
@@ -60,7 +60,7 @@ func TestHTMLPagesIssueSessionCookie(t *testing.T) {
 }
 
 func TestSessionTokenAndOriginEnforcement(t *testing.T) {
-	router := buildRouter()
+	router := newTestServer(t).Handler()
 	tok := core.GetDockSessionToken()
 
 	t.Run("browser API rejects missing or wrong token and bad origin/fetch-site", func(t *testing.T) {
@@ -147,12 +147,12 @@ func TestSessionTokenAndOriginEnforcement(t *testing.T) {
 }
 
 func TestOBSThumbnailWriteExemptButReserveRequiresCookie(t *testing.T) {
-	srv := httptest.NewServer(buildRouter())
+	s := newTestServer(t)
+	srv := httptest.NewServer(s.Handler())
 	defer srv.Close()
 	_, port, _ := net.SplitHostPort(srv.Listener.Addr().String())
-	prev := activeHttpPort
-	activeHttpPort, _ = strconv.Atoi(port)
-	t.Cleanup(func() { activeHttpPort = prev })
+	p, _ := strconv.Atoi(port)
+	s.SetPort(p)
 
 	id := strings.Repeat("b", 32)
 	// reserve without cookie -> 403
@@ -188,14 +188,14 @@ func TestOBSThumbnailWriteExemptButReserveRequiresCookie(t *testing.T) {
 }
 
 func TestCollabPublicViewNativeCapOrCookie(t *testing.T) {
-	srv := httptest.NewServer(buildRouter())
+	s := newTestServer(t)
+	srv := httptest.NewServer(s.Handler())
 	defer srv.Close()
 	_, port, _ := net.SplitHostPort(srv.Listener.Addr().String())
-	prev := activeHttpPort
-	activeHttpPort, _ = strconv.Atoi(port)
-	t.Cleanup(func() { activeHttpPort = prev })
+	p, _ := strconv.Atoi(port)
+	s.SetPort(p)
 
-	cap, err := collabViewerNonce()
+	cap, err := s.collabViewerNonce()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -263,6 +263,7 @@ func TestRequestBodySizeLimits(t *testing.T) {
 	})
 
 	t.Run("serveChzzkBroadcastPut rejects >1MiB with 413", func(t *testing.T) {
+		s := newTestServer(t)
 		big := `{"defaultLiveTitle":"` + strings.Repeat("x", (1<<20)+16) + `"}`
 		req := httptest.NewRequest(http.MethodPut, "/chzzkdock/broadcast", strings.NewReader(big))
 		w := httptest.NewRecorder()
@@ -270,7 +271,7 @@ func TestRequestBodySizeLimits(t *testing.T) {
 			channel: "chan_test",
 			current: func() bool { return true },
 		}
-		serveChzzkBroadcastPut(w, req, sess)
+		s.serveChzzkBroadcastPut(w, req, sess)
 		if w.Code != http.StatusRequestEntityTooLarge {
 			t.Fatalf("status=%d want 413 body=%s", w.Code, w.Body.String())
 		}
@@ -278,7 +279,7 @@ func TestRequestBodySizeLimits(t *testing.T) {
 }
 
 func TestSecurityHeadersCSPAndNewAssets(t *testing.T) {
-	router := buildRouter()
+	router := newTestServer(t).Handler()
 
 	htmlPaths := []string{
 		"/",

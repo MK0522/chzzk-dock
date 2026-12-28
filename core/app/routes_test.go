@@ -15,18 +15,10 @@ import (
 )
 
 func TestDockUIStateAndTransientConfirmation(t *testing.T) {
-	dockUIState.Lock()
-	previous, sequence := dockUIState.Latest, dockUIState.Sequence
-	dockUIState.Latest, dockUIState.Sequence = nil, 0
-	dockUIState.Unlock()
-	t.Cleanup(func() {
-		dockUIState.Lock()
-		dockUIState.Latest, dockUIState.Sequence = previous, sequence
-		dockUIState.Unlock()
-	})
+	s := newTestServer(t)
 	request := func(method, body string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
-		handleDockUI(w, httptest.NewRequest(method, "/dock-ui", strings.NewReader(body)))
+		s.handleDockUI(w, httptest.NewRequest(method, "/dock-ui", strings.NewReader(body)))
 		return w
 	}
 	for _, body := range []string{`{"state":{}}`, `{"source":"one"}`, `{"source":"one","state":"` + strings.Repeat("x", 256*1024) + `"}`} {
@@ -62,13 +54,6 @@ func TestDockUIStateAndTransientConfirmation(t *testing.T) {
 
 func TestRemoteDiagnosticRoutes(t *testing.T) {
 	const channel = "private_channel_1234567890"
-	setupIsolatedConfig(t, channel)
-	if err := core.InitSessionLog(); err != nil {
-		t.Fatal(err)
-	}
-	defer core.FinalizeSessionLog()
-	base, client := chzzkApiBaseURL, httpClient
-	defer func() { chzzkApiBaseURL, httpClient = base, client }()
 	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/manage/v1/channels/" + channel + "/streaming-info":
@@ -85,8 +70,16 @@ func TestRemoteDiagnosticRoutes(t *testing.T) {
 		io.WriteString(w, "{\"code\":409,\"message\":\"private-server-message\"}")
 	}))
 	defer mock.Close()
-	chzzkApiBaseURL, httpClient = mock.URL, mock.Client()
-	router := buildRouter()
+	s := newTestServer(t, func(cfg *ServerConfig) {
+		cfg.ChzzkAPIBaseURL = mock.URL
+		cfg.HTTPClient = mock.Client()
+	})
+	setupIsolatedConfig(t, s, channel)
+	if err := core.InitSessionLog(); err != nil {
+		t.Fatal(err)
+	}
+	defer core.FinalizeSessionLog()
+	router := s.Handler()
 	post := func(path, body string, auth bool, want int) {
 		t.Helper()
 		req := httptest.NewRequest("POST", "/chzzkdock/remote/"+path+"?test=private-query", strings.NewReader(body))
@@ -114,7 +107,7 @@ func TestRemoteDiagnosticRoutes(t *testing.T) {
 	post("command", "{\"command\":\"PLAY\",\"donationId\":\"private-donation\"}", true, 409)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	done := make(chan struct{})
-	go func() { defer close(done); watchRemoteAccount(ctx, channel) }()
+	go func() { defer close(done); s.watchRemoteAccount(ctx, channel) }()
 	for ctx.Err() == nil {
 		data, _ := os.ReadFile(logPath)
 		if strings.Contains(string(data), "feed INFO_FAILED") {
@@ -140,8 +133,9 @@ func TestRemoteDiagnosticRoutes(t *testing.T) {
 }
 
 func TestLoadAppVersion(t *testing.T) {
-	if appVersionLoadErr != nil || strings.TrimSpace(APP_VERSION) == "" || APP_VERSION == "v0.0.0-dev" {
-		t.Fatalf("invalid versioninfo.json: %q, %v", APP_VERSION, appVersionLoadErr)
+	s := newTestServer(t)
+	if s.appVersionLoadErr != nil || strings.TrimSpace(s.AppVersion()) == "" || s.AppVersion() == "v0.0.0-dev" {
+		t.Fatalf("invalid versioninfo.json: %q, %v", s.AppVersion(), s.appVersionLoadErr)
 	}
 }
 
@@ -158,15 +152,6 @@ func TestSendStaticAssetDisablesCaching(t *testing.T) {
 
 func TestPartyDonationWriteDeadlineOverride(t *testing.T) {
 	channelID := "chan_1234567890abcdef"
-	setupIsolatedConfig(t, channelID)
-
-	oldBase := chzzkApiBaseURL
-	oldClient := httpClient
-	t.Cleanup(func() {
-		chzzkApiBaseURL = oldBase
-		httpClient = oldClient
-	})
-
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		time.Sleep(250 * time.Millisecond)
 		w.Header().Set("Content-Type", "application/json")
@@ -174,11 +159,14 @@ func TestPartyDonationWriteDeadlineOverride(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	chzzkApiBaseURL = upstream.URL
-	httpClient = upstream.Client()
+	s := newTestServer(t, func(cfg *ServerConfig) {
+		cfg.ChzzkAPIBaseURL = upstream.URL
+		cfg.HTTPClient = upstream.Client()
+	})
+	setupIsolatedConfig(t, s, channelID)
 
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		scope, cancel, ok := openPartyDonationScope(w, r, channelID, 7)
+		scope, cancel, ok := s.openPartyDonationScope(w, r, channelID, 7)
 		if !ok {
 			return
 		}
@@ -203,27 +191,21 @@ func TestPartyDonationWriteDeadlineOverride(t *testing.T) {
 
 func TestWatchPartiesUpstreamError(t *testing.T) {
 	channelID := "chan_1234567890abcdef"
-	setupIsolatedConfig(t, channelID)
-
-	oldBase := chzzkApiBaseURL
-	oldClient := httpClient
-	t.Cleanup(func() {
-		chzzkApiBaseURL = oldBase
-		httpClient = oldClient
-	})
-
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadGateway)
 		_, _ = w.Write([]byte(`{"code":502,"message":"upstream error"}`))
 	}))
 	defer upstream.Close()
 
-	chzzkApiBaseURL = upstream.URL
-	httpClient = upstream.Client()
+	s := newTestServer(t, func(cfg *ServerConfig) {
+		cfg.ChzzkAPIBaseURL = upstream.URL
+		cfg.HTTPClient = upstream.Client()
+	})
+	setupIsolatedConfig(t, s, channelID)
 
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/chzzkdock/watch-parties", nil)
-	handleChzzkWatchPartiesGet(w, req)
+	s.handleChzzkWatchPartiesGet(w, req)
 
 	if w.Code != http.StatusBadGateway {
 		t.Fatalf("expected 502 on upstream failure, got %d (%s)", w.Code, w.Body.String())
@@ -231,6 +213,7 @@ func TestWatchPartiesUpstreamError(t *testing.T) {
 }
 
 func TestDiagnosticLogEmbeddedAssets(t *testing.T) {
+	s := newTestServer(t)
 	for _, c := range []struct{ path, contentType, marker string }{
 		{"/ui/diagnostic-log/index.html", "text/html", "로그 폴더 열기"},
 		{"/ui/diagnostic-log/app.js", "javascript", "diagnostic-log:"},
@@ -238,7 +221,7 @@ func TestDiagnosticLogEmbeddedAssets(t *testing.T) {
 	} {
 		t.Run(c.path, func(t *testing.T) {
 			w := httptest.NewRecorder()
-			handleStaticUI(w, httptest.NewRequest(http.MethodGet, c.path, nil))
+			s.handleStaticUI(w, httptest.NewRequest(http.MethodGet, c.path, nil))
 			if w.Code != http.StatusOK || !strings.Contains(w.Header().Get("Content-Type"), c.contentType) || !strings.Contains(w.Body.String(), c.marker) {
 				t.Fatalf("embedded view returned %d, content-type %q, want %q marker %q", w.Code, w.Header().Get("Content-Type"), c.contentType, c.marker)
 			}

@@ -74,8 +74,6 @@ func newRemoteHistoryBroker(emit func(dockEvent)) *remoteHistoryBroker {
 	}
 }
 
-var remoteHistory = newRemoteHistoryBroker(sendDockEvent)
-
 func (h *remoteHistoryBroker) pruneLocked(now time.Time) map[remoteHistoryScope]bool {
 	active := make(map[remoteHistoryScope]bool, len(h.watches))
 	for view, lease := range h.watches {
@@ -271,29 +269,29 @@ func emitRemoteFeed(send func(dockEvent), wire remoteFeedWire, current func() bo
 	}
 }
 
-func captureRemoteHistorySession(w http.ResponseWriter, r *http.Request) (remoteHistoryAccount, core.PartyRequest, func() bool) {
-	dockAccountMu.RLock()
-	defer dockAccountMu.RUnlock()
-	if dockLoginPending() {
+func (s *Server) captureRemoteHistorySession(w http.ResponseWriter, r *http.Request) (remoteHistoryAccount, core.PartyRequest, func() bool) {
+	s.dockAccountMu.RLock()
+	defer s.dockAccountMu.RUnlock()
+	if s.dockLoginPending() {
 		respondChannelSessionChanged(w)
 		return remoteHistoryAccount{}, nil, nil
 	}
-	cid, request, current := captureActiveChannelSession(w, r)
+	cid, request, current := s.captureActiveChannelSession(w, r)
 	if request == nil {
 		return remoteHistoryAccount{}, nil, nil
 	}
-	_, generation := dockAccountSnapshot()
-	return remoteHistoryAccount{cid, generation}, request, func() bool { return !dockLoginPending() && current() }
+	_, generation := s.dockAccountSnapshot()
+	return remoteHistoryAccount{cid, generation}, request, func() bool { return !s.dockLoginPending() && current() }
 }
 
-func serveWatchedRemoteHistory(w http.ResponseWriter, r *http.Request, view string, filters string, size int) {
-	account, request, current := captureRemoteHistorySession(w, r)
+func (s *Server) serveWatchedRemoteHistory(w http.ResponseWriter, r *http.Request, view string, filters string, size int) {
+	account, request, current := s.captureRemoteHistorySession(w, r)
 	if request == nil {
 		return
 	}
 	scope := remoteHistoryScope{account, filters, size}
 	var result remoteHistoryResult
-	job := remoteHistory.watch(view, scope, request, current)
+	job := s.remoteHistory.watch(view, scope, request, current)
 	if job == nil {
 		result = fetchRemoteHistory(r.Context(), scope, request, current)
 	} else {

@@ -29,20 +29,21 @@ func TestOBSThumbnailValidJPEG(t *testing.T) {
 }
 
 func TestOBSThumbnailTransport(t *testing.T) {
+	s := newTestServer(t)
 	id := strings.Repeat("a", 32)
-	host := "127.0.0.1:" + strconv.Itoa(activeHttpPort)
+	host := "127.0.0.1:" + strconv.Itoa(s.Port())
 	channel := "thumbnail-test-channel"
 	current := true
-	ticket, ok := obsThumbnailCaptures.reserve(id, channel, func() bool { return current })
+	ticket, ok := s.obsThumbnailCaptures.reserve(id, channel, func() bool { return current })
 	if !ok {
 		t.Fatal("reservation failed")
 	}
 	t.Cleanup(func() {
-		obsThumbnailCaptures.mu.Lock()
-		defer obsThumbnailCaptures.mu.Unlock()
-		if slot := obsThumbnailCaptures.jobs[id]; slot != nil {
+		s.obsThumbnailCaptures.mu.Lock()
+		defer s.obsThumbnailCaptures.mu.Unlock()
+		if slot := s.obsThumbnailCaptures.jobs[id]; slot != nil {
 			slot.timer.Stop()
-			delete(obsThumbnailCaptures.jobs, id)
+			delete(s.obsThumbnailCaptures.jobs, id)
 		}
 	})
 	jpg := testObsThumbnailJPEG(t, 4, 5)
@@ -60,7 +61,7 @@ func TestOBSThumbnailTransport(t *testing.T) {
 		}
 		r.ContentLength = length
 		w := httptest.NewRecorder()
-		handleOBSPluginThumbnail(w, r)
+		s.handleOBSPluginThumbnail(w, r)
 		return w
 	}
 	check := func(w *httptest.ResponseRecorder, expected int) {
@@ -88,7 +89,7 @@ func TestOBSThumbnailTransport(t *testing.T) {
 		t.Fatal("wrong image bytes or response headers")
 	}
 	check(call("read", ticket.Reader, host, loop, "http://"+host, channel, nil, 0), http.StatusNotFound)
-	ticket, ok = obsThumbnailCaptures.reserve(id, channel, func() bool { return current })
+	ticket, ok = s.obsThumbnailCaptures.reserve(id, channel, func() bool { return current })
 	if !ok {
 		t.Fatal("second reservation failed")
 	}

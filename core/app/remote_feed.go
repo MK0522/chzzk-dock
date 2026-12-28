@@ -5,18 +5,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
-	"sync"
 	"time"
 
 	"chzzk-dock/core"
 )
-
-// One upstream connection for all main docks, including the standalone remote.
-var remoteFeedHub struct {
-	sync.Mutex
-	clients int
-	stop    context.CancelFunc
-}
 
 func remoteFeedEnabled(r *http.Request) bool {
 	origin := r.Header.Get("Origin")
@@ -24,13 +16,13 @@ func remoteFeedEnabled(r *http.Request) bool {
 		(origin == "" || origin == "http://"+r.Host)
 }
 
-func subscribeRemoteFeed() func() {
-	h := &remoteFeedHub
+func (s *Server) subscribeRemoteFeed() func() {
+	h := &s.remoteFeedHub
 	h.Lock()
 	if h.clients == 0 {
 		ctx, cancel := context.WithCancel(context.Background())
 		h.stop = cancel
-		go watchRemoteChannel(ctx)
+		go s.watchRemoteChannel(ctx)
 	}
 	h.clients++
 	h.Unlock()
@@ -38,19 +30,20 @@ func subscribeRemoteFeed() func() {
 		h.Lock()
 		defer h.Unlock()
 		h.clients--
-		if h.clients == 0 {
+		if h.clients == 0 && h.stop != nil {
 			h.stop()
+			h.stop = nil
 		}
 	}
 }
 
-func watchRemoteChannel(ctx context.Context) {
+func (s *Server) watchRemoteChannel(ctx context.Context) {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	for ctx.Err() == nil {
-		cid := GetCachedActiveChannelId()
+		cid := s.GetCachedActiveChannelId()
 		if channelIdRegex.MatchString(cid) {
-			watchRemoteAccount(ctx, cid)
+			s.watchRemoteAccount(ctx, cid)
 		}
 		select {
 		case <-ctx.Done():
@@ -60,15 +53,15 @@ func watchRemoteChannel(ctx context.Context) {
 	}
 }
 
-func watchRemoteAccount(ctx context.Context, cid string) {
-	active, generation := dockAccountSnapshot()
+func (s *Server) watchRemoteAccount(ctx context.Context, cid string) {
+	active, generation := s.dockAccountSnapshot()
 	if active != cid {
 		return
 	}
 	account := remoteHistoryAccount{cid, generation}
-	request, sessionCurrent := partySession(cid)
+	request, sessionCurrent := s.partySession(cid)
 	current := func() bool {
-		channel, revision := dockAccountSnapshot()
+		channel, revision := s.dockAccountSnapshot()
 		return channel == cid && revision == generation && sessionCurrent()
 	}
 	if !current() {
@@ -127,9 +120,9 @@ func watchRemoteAccount(ctx context.Context, cid string) {
 					core.RemoteFeedEvent("CONNECTED", 0, 0)
 				}
 				sequence++
-				emitRemoteFeed(sendDockEvent, remoteFeedWire{Channel: cid, Kind: kind, Generation: generation, Sequence: sequence, Item: data}, current)
+				emitRemoteFeed(s.sendDockEvent, remoteFeedWire{Channel: cid, Kind: kind, Generation: generation, Sequence: sequence, Item: data}, current)
 				if kind != "disconnected" {
-					remoteHistory.schedule(account)
+					s.remoteHistory.schedule(account)
 				}
 			})
 		}

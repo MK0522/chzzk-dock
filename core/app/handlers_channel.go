@@ -28,9 +28,9 @@ type CleanStreamingInfo struct {
 	CleanStreamingUrls        // 임베딩
 }
 
-func fetchStreamingRawFromChzzk(channelId string) (*CleanStreamingInfo, error) {
+func (s *Server) fetchStreamingRawFromChzzk(channelId string) (*CleanStreamingInfo, error) {
 	path := fmt.Sprintf("/manage/v1/channels/%s/streaming-info", channelId)
-	status, data, err := callChzzk("GET", path, nil, true)
+	status, data, err := s.callChzzk("GET", path, nil, true)
 	if err != nil || status != http.StatusOK {
 		return nil, fmt.Errorf("스트리밍 정보 조회 실패 (status: %d)", status)
 	}
@@ -82,13 +82,13 @@ func fetchStreamingRawFromChzzk(channelId string) (*CleanStreamingInfo, error) {
 	return info, nil
 }
 
-func handleChzzkStreamingUrlsGet(w http.ResponseWriter, r *http.Request) {
-	handleChzzkGet(w, r, requireChannelID, fetchStreamingRawFromChzzk)
+func (s *Server) handleChzzkStreamingUrlsGet(w http.ResponseWriter, r *http.Request) {
+	handleChzzkGet(w, r, s.requireChannelID, s.fetchStreamingRawFromChzzk)
 }
 
-func reissueStreamKeyOnChzzk(channelId string) (string, error) {
+func (s *Server) reissueStreamKeyOnChzzk(channelId string) (string, error) {
 	path := fmt.Sprintf("/manage/v1/channels/%s/streams/change-key", channelId)
-	status, data, err := callChzzk("PUT", path, nil, true)
+	status, data, err := s.callChzzk("PUT", path, nil, true)
 	if err != nil || status != http.StatusOK {
 		return "", fmt.Errorf("스트림 키 재발급 실패 (status: %d)", status)
 	}
@@ -103,12 +103,12 @@ func reissueStreamKeyOnChzzk(channelId string) (string, error) {
 	return raw.Content.StreamKey, nil
 }
 
-func handleChzzkStreamKeyPut(w http.ResponseWriter, r *http.Request) {
-	cid, ok := requireChannelID(w, r)
+func (s *Server) handleChzzkStreamKeyPut(w http.ResponseWriter, r *http.Request) {
+	cid, ok := s.requireChannelID(w, r)
 	if !ok {
 		return
 	}
-	newKey, err := reissueStreamKeyOnChzzk(cid)
+	newKey, err := s.reissueStreamKeyOnChzzk(cid)
 	if err != nil {
 		respondErr(w, http.StatusBadGateway, err.Error())
 		return
@@ -116,9 +116,9 @@ func handleChzzkStreamKeyPut(w http.ResponseWriter, r *http.Request) {
 	respondOK(w, map[string]string{"streamKey": newKey})
 }
 
-func fetchChannelProfileFromChzzk(channelId string) (*CleanChannelProfile, error) {
+func (s *Server) fetchChannelProfileFromChzzk(channelId string) (*CleanChannelProfile, error) {
 	path := fmt.Sprintf("/service/v1/channels/%s", channelId)
-	status, data, err := callChzzk("GET", path, nil, false)
+	status, data, err := s.callChzzk("GET", path, nil, false)
 	if err != nil || status != http.StatusOK {
 		return nil, fmt.Errorf("채널 프로필 조회 실패 (status: %d)", status)
 	}
@@ -147,16 +147,16 @@ func fetchChannelProfileFromChzzk(channelId string) (*CleanChannelProfile, error
 	}, nil
 }
 
-func handleChzzkProfileGet(w http.ResponseWriter, r *http.Request) {
-	handleChzzkGet(w, r, requireChannelID, fetchChannelProfileFromChzzk)
+func (s *Server) handleChzzkProfileGet(w http.ResponseWriter, r *http.Request) {
+	handleChzzkGet(w, r, s.requireChannelID, s.fetchChannelProfileFromChzzk)
 }
 
-func handleChzzkLiveStatusGet(w http.ResponseWriter, r *http.Request) {
-	cid, ok := requireChannelID(w, r)
+func (s *Server) handleChzzkLiveStatusGet(w http.ResponseWriter, r *http.Request) {
+	cid, ok := s.requireChannelID(w, r)
 	if !ok {
 		return
 	}
-	liveStatus, err := fetchLiveStatusForDisplay(r.Context(), cid)
+	liveStatus, err := s.fetchLiveStatusForDisplay(r.Context(), cid)
 	if err != nil {
 		core.LogWarn("[BFF] 치지직 라이브 상태 조회 실패: %v", err)
 		respondErr(w, http.StatusBadGateway, err.Error())
@@ -165,8 +165,8 @@ func handleChzzkLiveStatusGet(w http.ResponseWriter, r *http.Request) {
 	respondOK(w, liveStatus)
 }
 
-func handleChzzkUserStatusGet(w http.ResponseWriter, r *http.Request) {
-	_, revision := dockAccountSnapshot()
+func (s *Server) handleChzzkUserStatusGet(w http.ResponseWriter, r *http.Request) {
+	_, revision := s.dockAccountSnapshot()
 	cfg := core.LoadConfig()
 	if cfg.NidAut == "" || cfg.NidSes == "" {
 		respondOK(w, map[string]any{
@@ -174,14 +174,14 @@ func handleChzzkUserStatusGet(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	cid, cname, avatar, ok := fetchSessionUserStatus(cfg.NidAut, cfg.NidSes)
+	cid, cname, avatar, ok := s.fetchSessionUserStatus(cfg.NidAut, cfg.NidSes)
 	if !ok {
 		respondOK(w, map[string]any{
 			"loggedIn": false,
 		})
 		return
 	}
-	if !cacheVerifiedChannel(cfg, revision, cid) {
+	if !s.cacheVerifiedChannel(cfg, revision, cid) {
 		respondErr(w, http.StatusConflict, "계정이 변경되었습니다.")
 		return
 	}
@@ -194,13 +194,13 @@ func handleChzzkUserStatusGet(w http.ResponseWriter, r *http.Request) {
 }
 
 // 프론트엔드 기동 시 단 1회 왕복으로 인증 상태, 서버 설정 마스크, 세션 목록, 채널 프로필을 일괄 제공
-func handleChzzkSessionBootstrap(w http.ResponseWriter, r *http.Request) {
-	_, revision := dockAccountSnapshot()
+func (s *Server) handleChzzkSessionBootstrap(w http.ResponseWriter, r *http.Request) {
+	_, revision := s.dockAccountSnapshot()
 	core.InvalidateConfigCache()
 	cfg := core.LoadConfig()
 	configMap := buildMaskedConfigResponse(cfg)
 
-	views := buildSessionViews(cfg)
+	views := s.buildSessionViews(cfg)
 
 	loggedIn := false
 	channelID := ""
@@ -215,7 +215,7 @@ func handleChzzkSessionBootstrap(w http.ResponseWriter, r *http.Request) {
 		profileImageURL = views[0].ProfileImageURL
 		subscriptionAvailable = views[0].SubscriptionAvailable
 	} else if cfg.NidAut != "" && cfg.NidSes != "" {
-		cid, cname, avatar, ok := fetchSessionUserStatus(cfg.NidAut, cfg.NidSes)
+		cid, cname, avatar, ok := s.fetchSessionUserStatus(cfg.NidAut, cfg.NidSes)
 		if ok {
 			loggedIn = true
 			channelID = cid
@@ -224,13 +224,13 @@ func handleChzzkSessionBootstrap(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	if loggedIn && channelID != "" && !cacheVerifiedChannel(cfg, revision, channelID) {
+	if loggedIn && channelID != "" && !s.cacheVerifiedChannel(cfg, revision, channelID) {
 		respondErr(w, http.StatusConflict, "계정이 변경되었습니다.")
 		return
 	}
 
 	if loggedIn && (channelName == "" || profileImageURL == "") && channelID != "" {
-		if prof, err := fetchChannelProfileFromChzzk(channelID); err == nil && prof != nil {
+		if prof, err := s.fetchChannelProfileFromChzzk(channelID); err == nil && prof != nil {
 			if channelName == "" {
 				channelName = prof.Nickname
 			}
@@ -244,7 +244,7 @@ func handleChzzkSessionBootstrap(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	if !tagDockSessionList(views, cfg) {
+	if !s.tagDockSessionList(views, cfg) {
 		respondErr(w, http.StatusConflict, "계정 목록이 변경되었습니다.")
 		return
 	}
@@ -262,7 +262,7 @@ func handleChzzkSessionBootstrap(w http.ResponseWriter, r *http.Request) {
 	respondOK(w, resp)
 }
 
-func handleChzzkOpenChannelPost(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleChzzkOpenChannelPost(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		ChannelID string `json:"channelId"`
 	}
@@ -274,7 +274,7 @@ func handleChzzkOpenChannelPost(w http.ResponseWriter, r *http.Request) {
 		respondErr(w, http.StatusBadRequest, "유효한 채널 ID가 아닙니다.")
 		return
 	}
-	openBrowserFn("https://chzzk.naver.com/live/" + cid)
+	s.openBrowserFn("https://chzzk.naver.com/live/" + cid)
 	respondOK(w, map[string]any{"status": "ok"})
 }
 
@@ -323,8 +323,8 @@ func fetchMyPagePart[T any](ctx context.Context, request core.PartyRequest, path
 	return result.Content
 }
 
-func handleChzzkMyPageGet(w http.ResponseWriter, r *http.Request) {
-	cid, request, current := activeChannelSession(w, r)
+func (s *Server) handleChzzkMyPageGet(w http.ResponseWriter, r *http.Request) {
+	cid, request, current := s.activeChannelSession(w, r)
 	if request == nil {
 		return
 	}

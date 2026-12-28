@@ -11,20 +11,12 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"sync"
-	"time"
 )
 
-var broadcastSettingsMu sync.Mutex
-var broadcastSettingsEpoch = fmt.Sprintf("%d", time.Now().UnixNano())
-var broadcastSettingsSequence uint64
-var broadcastSettingsRevision = broadcastSettingsEpoch + ":0"
-var broadcastSettingsAccountGeneration uint64
-
 // Calls must hold broadcastSettingsMu. Retain the existing opaque epoch:sequence wire format.
-func advanceBroadcastSettingsRevision() {
-	broadcastSettingsSequence++
-	broadcastSettingsRevision = fmt.Sprintf("%s:%d", broadcastSettingsEpoch, broadcastSettingsSequence)
+func (s *Server) advanceBroadcastSettingsRevision() {
+	s.broadcastSettingsSequence++
+	s.broadcastSettingsRevision = fmt.Sprintf("%s:%d", s.broadcastSettingsEpoch, s.broadcastSettingsSequence)
 }
 
 type broadcastChannelSession struct {
@@ -34,61 +26,61 @@ type broadcastChannelSession struct {
 	current    func() bool
 }
 
-func captureBroadcastChannelSession(w http.ResponseWriter, r *http.Request) (broadcastChannelSession, bool) {
-	dockAccountMu.RLock()
-	defer dockAccountMu.RUnlock()
-	if !requireCurrentChannelSession(w, func() bool { return !dockLoginPending() }) {
+func (s *Server) captureBroadcastChannelSession(w http.ResponseWriter, r *http.Request) (broadcastChannelSession, bool) {
+	s.dockAccountMu.RLock()
+	defer s.dockAccountMu.RUnlock()
+	if !requireCurrentChannelSession(w, func() bool { return !s.dockLoginPending() }) {
 		return broadcastChannelSession{}, false
 	}
-	cid, request, current := captureActiveChannelSession(w, r)
+	cid, request, current := s.captureActiveChannelSession(w, r)
 	if request == nil {
 		return broadcastChannelSession{}, false
 	}
-	_, generation := dockAccountSnapshot()
+	_, generation := s.dockAccountSnapshot()
 	return broadcastChannelSession{
 		channel: cid, generation: generation, request: request,
-		current: func() bool { return !dockLoginPending() && current() },
+		current: func() bool { return !s.dockLoginPending() && current() },
 	}, true
 }
 
-func (s broadcastChannelSession) prepare(w http.ResponseWriter) bool {
-	if !requireCurrentChannelSession(w, s.current) {
+func (bs broadcastChannelSession) prepare(s *Server, w http.ResponseWriter) bool {
+	if !requireCurrentChannelSession(w, bs.current) {
 		return false
 	}
 	// An A → B → A switch also invalidates a pre-switch draft revision.
-	if broadcastSettingsAccountGeneration != s.generation {
-		broadcastSettingsAccountGeneration = s.generation
-		advanceBroadcastSettingsRevision()
+	if s.broadcastSettingsAccountGeneration != bs.generation {
+		s.broadcastSettingsAccountGeneration = bs.generation
+		s.advanceBroadcastSettingsRevision()
 	}
 	return true
 }
 
-func (s broadcastChannelSession) call(w http.ResponseWriter, ctx context.Context, method string, payload []byte) (int, []byte, error, bool) {
-	if !requireCurrentChannelSession(w, s.current) {
+func (bs broadcastChannelSession) call(w http.ResponseWriter, ctx context.Context, method string, payload []byte) (int, []byte, error, bool) {
+	if !requireCurrentChannelSession(w, bs.current) {
 		return 0, nil, nil, false
 	}
-	path := fmt.Sprintf("/manage/v1/channels/%s/live-setting/normal", s.channel)
+	path := fmt.Sprintf("/manage/v1/channels/%s/live-setting/normal", bs.channel)
 	var body io.Reader
 	contentType := ""
 	if len(payload) > 0 {
 		body, contentType = bytes.NewReader(payload), "application/json"
 	}
-	status, data, err := s.request(ctx, method, path, body, contentType)
-	return status, data, err, requireCurrentChannelSession(w, s.current)
+	status, data, err := bs.request(ctx, method, path, body, contentType)
+	return status, data, err, requireCurrentChannelSession(w, bs.current)
 }
 
-func handleChzzkBroadcastGet(w http.ResponseWriter, r *http.Request) {
-	session, ok := captureBroadcastChannelSession(w, r)
+func (s *Server) handleChzzkBroadcastGet(w http.ResponseWriter, r *http.Request) {
+	session, ok := s.captureBroadcastChannelSession(w, r)
 	if !ok {
 		return
 	}
-	serveChzzkBroadcastGet(w, r, session)
+	s.serveChzzkBroadcastGet(w, r, session)
 }
 
-func serveChzzkBroadcastGet(w http.ResponseWriter, r *http.Request, session broadcastChannelSession) {
-	broadcastSettingsMu.Lock()
-	defer broadcastSettingsMu.Unlock()
-	if !session.prepare(w) {
+func (s *Server) serveChzzkBroadcastGet(w http.ResponseWriter, r *http.Request, session broadcastChannelSession) {
+	s.broadcastSettingsMu.Lock()
+	defer s.broadcastSettingsMu.Unlock()
+	if !session.prepare(s, w) {
 		return
 	}
 	status, data, err, current := session.call(w, r.Context(), http.MethodGet, nil)
@@ -110,16 +102,16 @@ func serveChzzkBroadcastGet(w http.ResponseWriter, r *http.Request, session broa
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("X-ChzzkDock-Revision", broadcastSettingsRevision)
+	w.Header().Set("X-ChzzkDock-Revision", s.broadcastSettingsRevision)
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(raw.Content)
 }
 
-func broadcastLiveSettingsEvent(sentBody, respData []byte, requestID, revision, channelID string) {
-	broadcastLiveSettingsEventForSession(sentBody, respData, requestID, revision, channelID, nil)
+func (s *Server) broadcastLiveSettingsEvent(sentBody, respData []byte, requestID, revision, channelID string) {
+	s.broadcastLiveSettingsEventForSession(sentBody, respData, requestID, revision, channelID, nil)
 }
 
-func broadcastLiveSettingsEventForSession(sentBody, respData []byte, requestID, revision, channelID string, current func() bool) {
+func (s *Server) broadcastLiveSettingsEventForSession(sentBody, respData []byte, requestID, revision, channelID string, current func() bool) {
 	merged := make(map[string]any)
 	_ = json.Unmarshal(sentBody, &merged)
 	var res struct {
@@ -136,25 +128,25 @@ func broadcastLiveSettingsEventForSession(sentBody, respData []byte, requestID, 
 	merged["_dockRevision"] = revision
 	merged["_dockChannelId"] = channelID
 	if b, err := json.Marshal(merged); err == nil {
-		sendDockEvent(dockEvent{name: "broadcast-updated", data: string(b), current: current})
+		s.sendDockEvent(dockEvent{name: "broadcast-updated", data: string(b), current: current})
 	}
 }
 
-func handleChzzkBroadcastPut(w http.ResponseWriter, r *http.Request) {
-	session, ok := captureBroadcastChannelSession(w, r)
+func (s *Server) handleChzzkBroadcastPut(w http.ResponseWriter, r *http.Request) {
+	session, ok := s.captureBroadcastChannelSession(w, r)
 	if !ok {
 		return
 	}
-	serveChzzkBroadcastPut(w, r, session)
+	s.serveChzzkBroadcastPut(w, r, session)
 }
 
-func serveChzzkBroadcastPut(w http.ResponseWriter, r *http.Request, session broadcastChannelSession) {
-	broadcastSettingsMu.Lock()
-	defer broadcastSettingsMu.Unlock()
-	if !session.prepare(w) {
+func (s *Server) serveChzzkBroadcastPut(w http.ResponseWriter, r *http.Request, session broadcastChannelSession) {
+	s.broadcastSettingsMu.Lock()
+	defer s.broadcastSettingsMu.Unlock()
+	if !session.prepare(s, w) {
 		return
 	}
-	if revision := r.Header.Get("X-ChzzkDock-Revision"); revision != "" && revision != broadcastSettingsRevision {
+	if revision := r.Header.Get("X-ChzzkDock-Revision"); revision != "" && revision != s.broadcastSettingsRevision {
 		respondErr(w, http.StatusConflict, "다른 독에서 방송 설정을 변경했습니다. 확인 후 다시 적용해 주세요.")
 		return
 	}
@@ -187,7 +179,7 @@ func serveChzzkBroadcastPut(w http.ResponseWriter, r *http.Request, session broa
 				}
 				if retryErr == nil && retryStatus == http.StatusOK {
 					core.LogInfo("[BFF] Broadcast PUT 드롭스 에러 감지 -> dropsCampaignNo: null 자동 복구 성공")
-					finishBroadcastSettingsPut(w, r, session, retryBody, retryData, "drops_disabled")
+					s.finishBroadcastSettingsPut(w, r, session, retryBody, retryData, "drops_disabled")
 					return
 				}
 			}
@@ -210,22 +202,22 @@ func serveChzzkBroadcastPut(w http.ResponseWriter, r *http.Request, session broa
 		respondErr(w, http.StatusBadGateway, msg)
 		return
 	}
-	finishBroadcastSettingsPut(w, r, session, body, data, "")
+	s.finishBroadcastSettingsPut(w, r, session, body, data, "")
 }
 
-func finishBroadcastSettingsPut(w http.ResponseWriter, r *http.Request, session broadcastChannelSession, body, data []byte, fallback string) {
+func (s *Server) finishBroadcastSettingsPut(w http.ResponseWriter, r *http.Request, session broadcastChannelSession, body, data []byte, fallback string) {
 	// Don't hold the account lock across network requests. Only the local commit
 	// and queueing must be atomic with respect to account switches.
-	dockAccountMu.RLock()
+	s.dockAccountMu.RLock()
 	if !session.current() {
-		dockAccountMu.RUnlock()
+		s.dockAccountMu.RUnlock()
 		respondChannelSessionChanged(w)
 		return
 	}
-	advanceBroadcastSettingsRevision()
-	revision := broadcastSettingsRevision
-	broadcastLiveSettingsEventForSession(body, data, r.Header.Get("X-ChzzkDock-Request-ID"), revision, session.channel, session.current)
-	dockAccountMu.RUnlock()
+	s.advanceBroadcastSettingsRevision()
+	revision := s.broadcastSettingsRevision
+	s.broadcastLiveSettingsEventForSession(body, data, r.Header.Get("X-ChzzkDock-Request-ID"), revision, session.channel, session.current)
+	s.dockAccountMu.RUnlock()
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("X-ChzzkDock-Revision", revision)
 	if fallback != "" {
@@ -235,13 +227,13 @@ func finishBroadcastSettingsPut(w http.ResponseWriter, r *http.Request, session 
 	_, _ = w.Write(data)
 }
 
-func handleChzzkWatchPartiesGet(w http.ResponseWriter, r *http.Request) {
-	cid, ok := requireChannelID(w, r)
+func (s *Server) handleChzzkWatchPartiesGet(w http.ResponseWriter, r *http.Request) {
+	cid, ok := s.requireChannelID(w, r)
 	if !ok {
 		return
 	}
 	path := fmt.Sprintf("/manage/v1/channels/%s/watch-parties", cid)
-	status, data, err := callChzzkCtx(r.Context(), "GET", path, nil, true)
+	status, data, err := s.callChzzkCtx(r.Context(), "GET", path, nil, true)
 	if err != nil || status != http.StatusOK {
 		core.LogWarn("[WatchParty] 같이보기 목록 조회 실패 (channel=%s, status=%d, err=%v)", cid, status, err)
 		respondErr(w, http.StatusBadGateway, "같이보기 목록 조회 실패")
@@ -272,13 +264,13 @@ type CleanDropsCampaign struct {
 	PosterImageURL string `json:"posterImageUrl,omitempty"`
 }
 
-func handleChzzkDropsCampaignsGet(w http.ResponseWriter, r *http.Request) {
-	cid, ok := requireChannelID(w, r)
+func (s *Server) handleChzzkDropsCampaignsGet(w http.ResponseWriter, r *http.Request) {
+	cid, ok := s.requireChannelID(w, r)
 	if !ok {
 		return
 	}
 	path := fmt.Sprintf("/manage/v1/channels/%s/drops/campaigns", cid)
-	status, data, err := callChzzkCtx(r.Context(), "GET", path, nil, true)
+	status, data, err := s.callChzzkCtx(r.Context(), "GET", path, nil, true)
 	if err != nil || status != http.StatusOK {
 		respondOK(w, []any{})
 		return
@@ -422,7 +414,7 @@ func formatDropsConditionText(rawSec int) string {
 	return fmt.Sprintf("%d분 시청", m)
 }
 
-func handleChzzkDropsMatchGet(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleChzzkDropsMatchGet(w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(r.URL.Query().Get("campaignNo"))
 	if q == "" {
 		q = strings.TrimSpace(r.URL.Query().Get("category"))
@@ -443,14 +435,14 @@ func handleChzzkDropsMatchGet(w http.ResponseWriter, r *http.Request) {
 		matchedCampaignNo = no
 	} else {
 		// 2. 카테고리 문자열이 전달된 경우의 폴백: 채널 활성 목록에서 카테고리명/ID 대조
-		cid := resolveActiveChannelId()
+		cid := s.resolveActiveChannelId()
 		if cid == "" {
 			respondOK(w, dropsMatchResponse{Supported: false})
 			return
 		}
 
 		listPath := fmt.Sprintf("/manage/v1/channels/%s/drops/campaigns", cid)
-		status, data, err := callChzzkCtx(r.Context(), "GET", listPath, nil, true)
+		status, data, err := s.callChzzkCtx(r.Context(), "GET", listPath, nil, true)
 		if err == nil && status == http.StatusOK {
 			var rawList struct {
 				Content struct {
@@ -495,10 +487,10 @@ func handleChzzkDropsMatchGet(w http.ResponseWriter, r *http.Request) {
 	}
 
 	detailPath := fmt.Sprintf("/service/v2/drops/campaigns/%d", matchedCampaignNo)
-	status, data, err := callChzzkCtx(r.Context(), "GET", detailPath, nil, false)
+	status, data, err := s.callChzzkCtx(r.Context(), "GET", detailPath, nil, false)
 	if err != nil || status != http.StatusOK {
 		detailPath = fmt.Sprintf("/service/v1/drops/campaigns/%d", matchedCampaignNo)
-		status, data, err = callChzzkCtx(r.Context(), "GET", detailPath, nil, false)
+		status, data, err = s.callChzzkCtx(r.Context(), "GET", detailPath, nil, false)
 	}
 
 	res := dropsMatchResponse{

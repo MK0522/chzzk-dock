@@ -12,9 +12,9 @@ import (
 	"time"
 )
 
-func fetchDonationsFromChzzk(channelId string) (*CleanDonations, error) {
+func (s *Server) fetchDonationsFromChzzk(channelId string) (*CleanDonations, error) {
 	pathDon := fmt.Sprintf("/manage/v1/channels/%s/donations/setting", channelId)
-	statusDon, dataDon, errDon := callChzzk("GET", pathDon, nil, true)
+	statusDon, dataDon, errDon := s.callChzzk("GET", pathDon, nil, true)
 	if errDon != nil || statusDon != http.StatusOK {
 		if errDon != nil {
 			core.LogWarn("[BFF] 후원 설정 조회 실패 (status: %d): %v", statusDon, errDon)
@@ -34,7 +34,7 @@ func fetchDonationsFromChzzk(channelId string) (*CleanDonations, error) {
 	// 구독 알림 조회 권한이 없는 채널은 기본값 false를 유지한다.
 	subActive := false
 	pathSub := fmt.Sprintf("/manage/v1/channels/%s/donations/subscription-alert-setting", channelId)
-	statusSub, dataSub, errSub := callChzzk("GET", pathSub, nil, true)
+	statusSub, dataSub, errSub := s.callChzzk("GET", pathSub, nil, true)
 	if errSub == nil && statusSub == http.StatusOK {
 		var rawSub struct {
 			Content struct {
@@ -54,22 +54,22 @@ func fetchDonationsFromChzzk(channelId string) (*CleanDonations, error) {
 	}, nil
 }
 
-func updateDonationActiveOnChzzk(channelId string, dType string, active bool) error {
+func (s *Server) updateDonationActiveOnChzzk(channelId string, dType string, active bool) error {
 	path := fmt.Sprintf("/manage/v1/channels/%s/donations/active-setting", channelId)
 	body, _ := json.Marshal(map[string]any{
 		"donationType": dType,
 		"active":       active,
 	})
-	status, _, err := callChzzk("PUT", path, body, true)
+	status, _, err := s.callChzzk("PUT", path, body, true)
 	if err != nil || status != http.StatusOK {
 		return fmt.Errorf("후원 설정 토글 실패 (status: %d)", status)
 	}
 	return nil
 }
 
-func updateSubscriptionAlertOnChzzk(channelId string, active bool) error {
+func (s *Server) updateSubscriptionAlertOnChzzk(channelId string, active bool) error {
 	path := fmt.Sprintf("/manage/v1/channels/%s/donations/subscription-alert-setting", channelId)
-	patchStatus, _, patchErr := mergeChzzkSettingMap(context.Background(), http.MethodPatch, path, map[string]any{"alertActive": active})
+	patchStatus, _, patchErr := s.mergeChzzkSettingMap(context.Background(), http.MethodPatch, path, map[string]any{"alertActive": active})
 	if patchErr != nil || patchStatus != http.StatusOK {
 		return fmt.Errorf("구독 알림 설정 변경 실패 (status: %d)", patchStatus)
 	}
@@ -78,12 +78,12 @@ func updateSubscriptionAlertOnChzzk(channelId string, active bool) error {
 
 // 채팅 모드 핸들러
 
-func handleChzzkDonationsGet(w http.ResponseWriter, r *http.Request) {
-	handleChzzkGet(w, r, requireChannelID, fetchDonationsFromChzzk)
+func (s *Server) handleChzzkDonationsGet(w http.ResponseWriter, r *http.Request) {
+	handleChzzkGet(w, r, s.requireChannelID, s.fetchDonationsFromChzzk)
 }
 
-func requireDonationChannel(w http.ResponseWriter, r *http.Request) (string, bool) {
-	cid, ok := requireChannelID(w, r)
+func (s *Server) requireDonationChannel(w http.ResponseWriter, r *http.Request) (string, bool) {
+	cid, ok := s.requireChannelID(w, r)
 	if !ok {
 		return "", false
 	}
@@ -94,9 +94,9 @@ func requireDonationChannel(w http.ResponseWriter, r *http.Request) (string, boo
 	return cid, true
 }
 
-func handleChzzkDonationToggle(target string) http.HandlerFunc {
+func (s *Server) handleChzzkDonationToggle(target string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		cid, ok := requireDonationChannel(w, r)
+		cid, ok := s.requireDonationChannel(w, r)
 		if !ok {
 			return
 		}
@@ -110,13 +110,13 @@ func handleChzzkDonationToggle(target string) http.HandlerFunc {
 		var updateErr error
 		switch strings.ToLower(target) {
 		case "chat":
-			updateErr = updateDonationActiveOnChzzk(cid, "CHAT", req.Enabled)
+			updateErr = s.updateDonationActiveOnChzzk(cid, "CHAT", req.Enabled)
 		case "video":
-			updateErr = updateDonationActiveOnChzzk(cid, "VIDEO", req.Enabled)
+			updateErr = s.updateDonationActiveOnChzzk(cid, "VIDEO", req.Enabled)
 		case "mission":
-			updateErr = updateDonationActiveOnChzzk(cid, "MISSION", req.Enabled)
+			updateErr = s.updateDonationActiveOnChzzk(cid, "MISSION", req.Enabled)
 		case "subscription", "sub":
-			updateErr = updateSubscriptionAlertOnChzzk(cid, req.Enabled)
+			updateErr = s.updateSubscriptionAlertOnChzzk(cid, req.Enabled)
 		default:
 			respondErr(w, http.StatusBadRequest, "알 수 없는 후원 유형입니다.")
 			return
@@ -127,7 +127,7 @@ func handleChzzkDonationToggle(target string) http.HandlerFunc {
 			return
 		}
 
-		don, err := fetchDonationsFromChzzk(cid)
+		don, err := s.fetchDonationsFromChzzk(cid)
 		if err != nil {
 			core.LogWarn("[BFF] 최신 후원 설정 동기화 실패: %v", err)
 			respondErr(w, http.StatusBadGateway, "최신 후원 설정 동기화에 실패했습니다.")
@@ -146,7 +146,7 @@ type CleanDonationDetails struct {
 	Subscription any `json:"subscription,omitempty"`
 }
 
-func fetchDonationDetailsFromChzzk(channelId string) *CleanDonationDetails {
+func (s *Server) fetchDonationDetailsFromChzzk(channelId string) *CleanDonationDetails {
 	details := &CleanDonationDetails{}
 	targets := []struct {
 		path string
@@ -163,7 +163,7 @@ func fetchDonationDetailsFromChzzk(channelId string) *CleanDonationDetails {
 		wg.Add(1)
 		go func(path string, dest *any) {
 			defer wg.Done()
-			status, data, err := callChzzk("GET", path, nil, true)
+			status, data, err := s.callChzzk("GET", path, nil, true)
 			if err == nil && status == http.StatusOK {
 				var raw struct {
 					Content any `json:"content"`
@@ -178,12 +178,12 @@ func fetchDonationDetailsFromChzzk(channelId string) *CleanDonationDetails {
 	return details
 }
 
-func handleChzzkDonationDetailsGet(w http.ResponseWriter, r *http.Request) {
-	cid, ok := requireDonationChannel(w, r)
+func (s *Server) handleChzzkDonationDetailsGet(w http.ResponseWriter, r *http.Request) {
+	cid, ok := s.requireDonationChannel(w, r)
 	if !ok {
 		return
 	}
-	respondOK(w, fetchDonationDetailsFromChzzk(cid))
+	respondOK(w, s.fetchDonationDetailsFromChzzk(cid))
 }
 
 func respondRawJSON(w http.ResponseWriter, data []byte) {
@@ -196,8 +196,8 @@ func respondRawJSON(w http.ResponseWriter, data []byte) {
 	sendBytes(w, trimmed, "application/json; charset=utf-8")
 }
 
-func readDonationDetailUpdate(w http.ResponseWriter, r *http.Request) (string, map[string]any, bool) {
-	cid, ok := requireDonationChannel(w, r)
+func (s *Server) readDonationDetailUpdate(w http.ResponseWriter, r *http.Request) (string, map[string]any, bool) {
+	cid, ok := s.requireDonationChannel(w, r)
 	var body map[string]any
 	if !ok || !bindJSON(w, r, &body) {
 		return "", nil, false
@@ -205,8 +205,8 @@ func readDonationDetailUpdate(w http.ResponseWriter, r *http.Request) (string, m
 	return cid, body, true
 }
 
-func handleChzzkDonationDetailChatPut(w http.ResponseWriter, r *http.Request) {
-	cid, body, ok := readDonationDetailUpdate(w, r)
+func (s *Server) handleChzzkDonationDetailChatPut(w http.ResponseWriter, r *http.Request) {
+	cid, body, ok := s.readDonationDetailUpdate(w, r)
 	if !ok {
 		return
 	}
@@ -214,7 +214,7 @@ func handleChzzkDonationDetailChatPut(w http.ResponseWriter, r *http.Request) {
 	if exp, ok := body["exposureDonationAmount"]; ok {
 		expPath := fmt.Sprintf("/manage/v1/channels/%s/donations/chat-setting/exposure_amount", cid)
 		expBody, _ := json.Marshal(map[string]any{"exposureDonationAmount": exp})
-		status, _, err := callChzzk("PUT", expPath, expBody, true)
+		status, _, err := s.callChzzk("PUT", expPath, expBody, true)
 		if err != nil || status != http.StatusOK {
 			respondErr(w, http.StatusBadGateway, "노출 금액 설정 실패")
 			return
@@ -227,68 +227,68 @@ func handleChzzkDonationDetailChatPut(w http.ResponseWriter, r *http.Request) {
 
 	// 부분 수정으로 전달되지 않은 기존 필드는 유지한다.
 	chatPath := fmt.Sprintf("/manage/v1/channels/%s/donations/chat-setting", cid)
-	status, data, err := mergeChzzkSettingMap(r.Context(), http.MethodPut, chatPath, body)
+	status, data, err := s.mergeChzzkSettingMap(r.Context(), http.MethodPut, chatPath, body)
 	if err != nil || status != http.StatusOK {
 		respondErr(w, http.StatusBadGateway, "채팅 후원 조건 저장 실패")
 		return
 	}
 
 	if activeVal, ok := body["donationActive"].(bool); ok {
-		_ = updateDonationActiveOnChzzk(cid, "CHAT", activeVal)
+		_ = s.updateDonationActiveOnChzzk(cid, "CHAT", activeVal)
 	}
 
 	respondRawJSON(w, data)
 }
 
-func handleChzzkDonationDetailVideoPut(w http.ResponseWriter, r *http.Request) {
-	cid, body, ok := readDonationDetailUpdate(w, r)
+func (s *Server) handleChzzkDonationDetailVideoPut(w http.ResponseWriter, r *http.Request) {
+	cid, body, ok := s.readDonationDetailUpdate(w, r)
 	if !ok {
 		return
 	}
 
 	videoPath := fmt.Sprintf("/manage/v1/channels/%s/donations/video-setting", cid)
-	status, data, err := mergeChzzkSettingMap(r.Context(), http.MethodPut, videoPath, body)
+	status, data, err := s.mergeChzzkSettingMap(r.Context(), http.MethodPut, videoPath, body)
 	if err != nil || status != http.StatusOK {
 		respondErr(w, http.StatusBadGateway, "영상 후원 설정 저장 실패")
 		return
 	}
 
 	if activeVal, ok := body["donationActive"].(bool); ok {
-		_ = updateDonationActiveOnChzzk(cid, "VIDEO", activeVal)
+		_ = s.updateDonationActiveOnChzzk(cid, "VIDEO", activeVal)
 	}
 
 	respondRawJSON(w, data)
 }
 
-func handleChzzkDonationDetailMissionPut(w http.ResponseWriter, r *http.Request) {
-	cid, body, ok := readDonationDetailUpdate(w, r)
+func (s *Server) handleChzzkDonationDetailMissionPut(w http.ResponseWriter, r *http.Request) {
+	cid, body, ok := s.readDonationDetailUpdate(w, r)
 	if !ok {
 		return
 	}
 	body["channelId"] = cid
 
 	missionPath := fmt.Sprintf("/manage/v1/channels/%s/donations/mission/setting", cid)
-	status, data, err := mergeChzzkSettingMap(r.Context(), http.MethodPut, missionPath, body)
+	status, data, err := s.mergeChzzkSettingMap(r.Context(), http.MethodPut, missionPath, body)
 	if err != nil || status != http.StatusOK {
 		respondErr(w, http.StatusBadGateway, "미션 후원 설정 저장 실패")
 		return
 	}
 
 	if activeVal, ok := body["donationActive"].(bool); ok {
-		_ = updateDonationActiveOnChzzk(cid, "MISSION", activeVal)
+		_ = s.updateDonationActiveOnChzzk(cid, "MISSION", activeVal)
 	}
 
 	respondRawJSON(w, data)
 }
 
-func handleChzzkDonationDetailSubscriptionPatch(w http.ResponseWriter, r *http.Request) {
-	cid, body, ok := readDonationDetailUpdate(w, r)
+func (s *Server) handleChzzkDonationDetailSubscriptionPatch(w http.ResponseWriter, r *http.Request) {
+	cid, body, ok := s.readDonationDetailUpdate(w, r)
 	if !ok {
 		return
 	}
 
 	subPath := fmt.Sprintf("/manage/v1/channels/%s/donations/subscription-alert-setting", cid)
-	status, data, err := mergeChzzkSettingMap(r.Context(), http.MethodPatch, subPath, body)
+	status, data, err := s.mergeChzzkSettingMap(r.Context(), http.MethodPatch, subPath, body)
 	if err != nil || status != http.StatusOK {
 		respondErr(w, http.StatusBadGateway, "구독 알림 설정 저장 실패")
 		return
@@ -346,8 +346,8 @@ func validRevenueSummaryMonth(data []byte, yearMonth string) bool {
 	return year == yearMonth[:4] && month == yearMonth[4:]
 }
 
-func handleChzzkRevenueSummaryGet(w http.ResponseWriter, r *http.Request) {
-	cid, request, current := activeChannelSession(w, r)
+func (s *Server) handleChzzkRevenueSummaryGet(w http.ResponseWriter, r *http.Request) {
+	cid, request, current := s.activeChannelSession(w, r)
 	if request == nil {
 		return
 	}
@@ -404,8 +404,8 @@ var donationTestEndpointByType = map[string]string{
 	"party":   "party-donation-test",
 }
 
-func handleChzzkDonationTestPost(w http.ResponseWriter, r *http.Request) {
-	cid, ok := requireChannelID(w, r)
+func (s *Server) handleChzzkDonationTestPost(w http.ResponseWriter, r *http.Request) {
+	cid, ok := s.requireChannelID(w, r)
 	if !ok {
 		return
 	}
@@ -422,7 +422,7 @@ func handleChzzkDonationTestPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path := fmt.Sprintf("/manage/v1/channels/%s/chats/%s", cid, endpoint)
-	status, _, err := callChzzk("POST", path, nil, true)
+	status, _, err := s.callChzzk("POST", path, nil, true)
 	if err != nil || status < 200 || status >= 300 {
 		respondErr(w, http.StatusBadGateway, fmt.Sprintf("테스트 알림 발송 실패 (status: %d)", status))
 		return

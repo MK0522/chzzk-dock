@@ -23,19 +23,20 @@ func TestRestartDropsUpdateSession(t *testing.T) {
 	}
 }
 
-func putTestSettings(body string) int {
+func putTestSettings(s *Server, body string) int {
 	w := httptest.NewRecorder()
-	handleAppSettingsPut(w, httptest.NewRequest("POST", "/app-settings", strings.NewReader(body)))
+	s.handleAppSettingsPut(w, httptest.NewRequest("POST", "/app-settings", strings.NewReader(body)))
 	return w.Code
 }
 
 func TestChatHintsMergeAcrossDocks(t *testing.T) {
 	t.Setenv("LOCALAPPDATA", t.TempDir())
+	s := newTestServer(t)
 	for _, body := range []string{
 		`{"dismissed_chat_hints":{"mode":true}}`,
 		`{"dismissed_chat_hints":{"rules":true,"mode":false,"other":true,"words":"true"}}`,
 	} {
-		if got := putTestSettings(body); got != http.StatusOK {
+		if got := putTestSettings(s, body); got != http.StatusOK {
 			t.Fatalf("save hints: %d", got)
 		}
 	}
@@ -47,10 +48,11 @@ func TestChatHintsMergeAcrossDocks(t *testing.T) {
 
 func TestSettingsWatchdogValidationAndCommitOrder(t *testing.T) {
 	t.Setenv("LOCALAPPDATA", t.TempDir())
+	s := newTestServer(t)
 	original := core.GetWatchdogTimeoutSec()
 	t.Cleanup(func() { core.SetWatchdogTimeoutSec(original) })
 	for _, sec := range []int{-1, 0, 5, 60, 86400} {
-		if got := putTestSettings(fmt.Sprintf(`{"watchdog_timeout_sec":%d}`, sec)); got != 200 {
+		if got := putTestSettings(s, fmt.Sprintf(`{"watchdog_timeout_sec":%d}`, sec)); got != 200 {
 			t.Fatalf("valid %d: %d", sec, got)
 		}
 		st := core.LoadSettings()
@@ -64,7 +66,7 @@ func TestSettingsWatchdogValidationAndCommitOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, invalid := range []string{"1", "-2", "4", "5.5", "86401", `"60"`, "null"} {
-		if got := putTestSettings(`{"watchdog_timeout_sec":` + invalid + `,"theme_mode":"light"}`); got != 400 {
+		if got := putTestSettings(s, `{"watchdog_timeout_sec":`+invalid+`,"theme_mode":"light"}`); got != 400 {
 			t.Fatalf("invalid %s: %d", invalid, got)
 		}
 	}
@@ -74,7 +76,7 @@ func TestSettingsWatchdogValidationAndCommitOrder(t *testing.T) {
 	if err := os.Mkdir(path+".lock", 0700); err != nil {
 		t.Fatal(err)
 	}
-	if got := putTestSettings(`{"watchdog_timeout_sec":0,"theme_mode":"light"}`); got != 500 {
+	if got := putTestSettings(s, `{"watchdog_timeout_sec":0,"theme_mode":"light"}`); got != 500 {
 		t.Fatalf("write failure: %d", got)
 	}
 	after, err := os.ReadFile(path)
@@ -85,6 +87,7 @@ func TestSettingsWatchdogValidationAndCommitOrder(t *testing.T) {
 
 func TestSettingsFreshDiskAndNoMalformedOverwrite(t *testing.T) {
 	t.Setenv("LOCALAPPDATA", t.TempDir())
+	s := newTestServer(t)
 	if err := core.SaveConfiguredPort(8011); err != nil {
 		t.Fatal(err)
 	}
@@ -92,17 +95,17 @@ func TestSettingsFreshDiskAndNoMalformedOverwrite(t *testing.T) {
 	if err := os.WriteFile(path, []byte(`{"http_port":8012,"obs_scripts_dir":"keep","theme_mode":"dark"}`), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if got := putTestSettings(`{"font_scale":1.5,"obs_scripts_dir":"incorrect","http_port":7000}`); got != 200 {
+	if got := putTestSettings(s, `{"font_scale":1.5,"obs_scripts_dir":"incorrect","http_port":7000}`); got != 200 {
 		t.Fatal(got)
 	}
 	st := core.LoadSettings()
 	if st.HttpPort != 8012 || st.ObsScriptsDir != "keep" || st.FontScale != 1.5 {
 		t.Fatalf("unrelated persisted value lost: %+v", st)
 	}
-	if got := setDeckTheme("dark", "light"); got != "" {
+	if got := s.setDeckTheme("dark", "light"); got != "" {
 		t.Fatal(got)
 	}
-	if got := setDeckTheme("dark", "light"); got != "state_changed" {
+	if got := s.setDeckTheme("dark", "light"); got != "state_changed" {
 		t.Fatal(got)
 	}
 	if err := os.WriteFile(path, []byte("broken"), 0600); err != nil {
@@ -177,10 +180,11 @@ func TestSettingsConcurrentProcesses(t *testing.T) {
 func TestStartupNotificationSetting(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("LOCALAPPDATA", dir)
+	s := newTestServer(t)
 	get := func() map[string]any {
 		t.Helper()
 		w := httptest.NewRecorder()
-		handleAppSettingsGet(w, httptest.NewRequest(http.MethodGet, "/app-settings", nil))
+		s.handleAppSettingsGet(w, httptest.NewRequest(http.MethodGet, "/app-settings", nil))
 		var data map[string]any
 		if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &data) != nil {
 			t.Fatalf("settings read: %d %s", w.Code, w.Body.String())
@@ -194,7 +198,7 @@ func TestStartupNotificationSetting(t *testing.T) {
 	for _, enabled := range []bool{false, true, false} {
 		body, _ := json.Marshal(map[string]bool{"notify_on_startup": enabled})
 		w := httptest.NewRecorder()
-		handleAppSettingsPut(w, httptest.NewRequest(http.MethodPut, "/app-settings", bytes.NewReader(body)))
+		s.handleAppSettingsPut(w, httptest.NewRequest(http.MethodPut, "/app-settings", bytes.NewReader(body)))
 		if w.Code != http.StatusOK {
 			t.Fatalf("save failed: %s", w.Body.String())
 		}
@@ -218,10 +222,11 @@ func TestStartupNotificationSetting(t *testing.T) {
 
 func TestUpdateChannelSettingsAPI(t *testing.T) {
 	t.Setenv("LOCALAPPDATA", t.TempDir())
+	s := newTestServer(t)
 	get := func() string {
 		t.Helper()
 		w := httptest.NewRecorder()
-		handleAppSettingsGet(w, httptest.NewRequest(http.MethodGet, "/app-settings", nil))
+		s.handleAppSettingsGet(w, httptest.NewRequest(http.MethodGet, "/app-settings", nil))
 		var value struct {
 			Channel string `json:"update_channel"`
 		}
@@ -244,7 +249,7 @@ func TestUpdateChannelSettingsAPI(t *testing.T) {
 		{`{"update_channel":true}`, 400, "rc"},
 		{`{"update_channel":"stable"}`, 200, "stable"},
 	} {
-		if got := putTestSettings(tc.body); got != tc.code {
+		if got := putTestSettings(s, tc.body); got != tc.code {
 			t.Fatalf("PUT %s: %d", tc.body, got)
 		}
 		if got := get(); got != tc.want {

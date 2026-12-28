@@ -24,21 +24,16 @@ type adReminderCacheEntry struct {
 	fetchedAt time.Time
 }
 
-var (
-	adReminderMu    sync.Mutex
-	adReminderCache = make(map[string]adReminderCacheEntry)
-)
-
-func fetchAdReminderSetting(ctx context.Context, channelID string) (string, int, error) {
-	adReminderMu.Lock()
-	if cached, ok := adReminderCache[channelID]; ok && time.Since(cached.fetchedAt) < 2*time.Minute {
-		adReminderMu.Unlock()
+func (s *Server) fetchAdReminderSetting(ctx context.Context, channelID string) (string, int, error) {
+	s.adReminderMu.Lock()
+	if cached, ok := s.adReminderCache[channelID]; ok && time.Since(cached.fetchedAt) < 2*time.Minute {
+		s.adReminderMu.Unlock()
 		return cached.reminder, cached.threshold, nil
 	}
-	adReminderMu.Unlock()
+	s.adReminderMu.Unlock()
 
 	path := fmt.Sprintf("/manage/v1/channels/%s/live-ad-setting", channelID)
-	status, data, err := callChzzkCtx(ctx, "GET", path, nil, true)
+	status, data, err := s.callChzzkCtx(ctx, "GET", path, nil, true)
 	if err != nil || status != http.StatusOK {
 		if err != nil {
 			core.LogWarn("[AdHUD] live-ad-setting 조회 실패(기본 5분 사용): status=%d err=%v", status, err)
@@ -59,28 +54,28 @@ func fetchAdReminderSetting(ctx context.Context, channelID string) (string, int,
 	}
 
 	reminder, threshold := core.AdReminderToThresholdSec(raw.Content.AdReminder)
-	adReminderMu.Lock()
-	adReminderCache[channelID] = adReminderCacheEntry{
+	s.adReminderMu.Lock()
+	s.adReminderCache[channelID] = adReminderCacheEntry{
 		reminder:  reminder,
 		threshold: threshold,
 		fetchedAt: time.Now(),
 	}
-	adReminderMu.Unlock()
+	s.adReminderMu.Unlock()
 	return reminder, threshold, nil
 }
 
-func invalidateAdReminderCache(channelID string) {
-	adReminderMu.Lock()
+func (s *Server) invalidateAdReminderCache(channelID string) {
+	s.adReminderMu.Lock()
 	if channelID == "" {
-		clear(adReminderCache)
+		clear(s.adReminderCache)
 	} else {
-		delete(adReminderCache, channelID)
+		delete(s.adReminderCache, channelID)
 	}
-	adReminderMu.Unlock()
+	s.adReminderMu.Unlock()
 }
 
-func fetchLiveStatusWithCtx(ctx context.Context, channelID string) (*CleanLiveStatus, error) {
-	status, data, err := callChzzkCtx(ctx, "GET", fmt.Sprintf("/polling/v2/channels/%s/live-status", channelID), nil, false)
+func (s *Server) fetchLiveStatusWithCtx(ctx context.Context, channelID string) (*CleanLiveStatus, error) {
+	status, data, err := s.callChzzkCtx(ctx, "GET", fmt.Sprintf("/polling/v2/channels/%s/live-status", channelID), nil, false)
 	if err != nil {
 		return nil, fmt.Errorf("라이브 상태 조회 실패: %w", err)
 	}
@@ -104,20 +99,20 @@ func fetchLiveStatusWithCtx(ctx context.Context, channelID string) (*CleanLiveSt
 	}, nil
 }
 
-func fetchAdTimelineState(ctx context.Context, channelID string) (*AdTimelineState, string, error) {
-	return fetchAdTimelineWithLiveStatus(ctx, channelID, fetchLiveStatusWithCtx)
+func (s *Server) fetchAdTimelineState(ctx context.Context, channelID string) (*AdTimelineState, string, error) {
+	return s.fetchAdTimelineWithLiveStatus(ctx, channelID, s.fetchLiveStatusWithCtx)
 }
 
-func fetchAdTimelineForDisplay(ctx context.Context, channelID string) (*AdTimelineState, string, error) {
-	return fetchAdTimelineWithLiveStatus(ctx, channelID, fetchLiveStatusForDisplay)
+func (s *Server) fetchAdTimelineForDisplay(ctx context.Context, channelID string) (*AdTimelineState, string, error) {
+	return s.fetchAdTimelineWithLiveStatus(ctx, channelID, s.fetchLiveStatusForDisplay)
 }
 
-func fetchAdTimelineWithLiveStatus(ctx context.Context, channelID string, fetchLive func(context.Context, string) (*CleanLiveStatus, error)) (*AdTimelineState, string, error) {
+func (s *Server) fetchAdTimelineWithLiveStatus(ctx context.Context, channelID string, fetchLive func(context.Context, string) (*CleanLiveStatus, error)) (*AdTimelineState, string, error) {
 	liveSt, err := fetchLive(ctx, channelID)
 	if err != nil {
 		return nil, "", err
 	}
-	reminder, threshold, _ := fetchAdReminderSetting(ctx, channelID)
+	reminder, threshold, _ := s.fetchAdReminderSetting(ctx, channelID)
 	if !liveSt.IsLive {
 		st := &AdTimelineState{
 			ChannelID:        channelID,
@@ -134,7 +129,7 @@ func fetchAdTimelineWithLiveStatus(ctx context.Context, channelID string, fetchL
 	}
 
 	path := fmt.Sprintf("/manage/v2/channels/%s/ad-timeline", channelID)
-	status, data, err := callChzzkCtx(ctx, "GET", path, nil, true)
+	status, data, err := s.callChzzkCtx(ctx, "GET", path, nil, true)
 	if err != nil {
 		return nil, "", fmt.Errorf("ad-timeline 조회 실패: %w", err)
 	}
@@ -179,6 +174,7 @@ func adSlotKey(st *AdTimelineState, now time.Time) string {
 }
 
 type AdMonitor struct {
+	srv                    *Server
 	mu                     sync.Mutex
 	started                bool
 	wakeCh                 chan struct{}
@@ -202,11 +198,14 @@ type AdMonitor struct {
 	gen                    atomic.Uint64
 }
 
-var globalAdMonitor = &AdMonitor{
-	wakeCh:       make(chan struct{}, 1),
-	warnedSlots:  make(map[string]bool),
-	urgentSlots:  make(map[string]bool),
-	playingSlots: make(map[string]bool),
+func newAdMonitor(srv *Server) *AdMonitor {
+	return &AdMonitor{
+		srv:          srv,
+		wakeCh:       make(chan struct{}, 1),
+		warnedSlots:  make(map[string]bool),
+		urgentSlots:  make(map[string]bool),
+		playingSlots: make(map[string]bool),
+	}
 }
 
 func (m *AdMonitor) Start() {
@@ -247,7 +246,7 @@ func (m *AdMonitor) BroadcastConfig(layer core.OverlayLayer) {
 		DurationSec: layer.EffectiveHudDurationSec(),
 	}
 	if b, err := json.Marshal(ev); err == nil {
-		broadcastDockEvent("ad-hud", string(b))
+		m.srv.broadcastDockEvent("ad-hud", string(b))
 	}
 }
 
@@ -262,7 +261,7 @@ func (m *AdMonitor) BroadcastLiveHudConfig(bgOpacity int, crispAccent bool) {
 		CrispAccent: crispAccent,
 	}
 	if b, err := json.Marshal(ev); err == nil {
-		broadcastDockEvent("ad-hud", string(b))
+		m.srv.broadcastDockEvent("ad-hud", string(b))
 	}
 }
 
@@ -293,7 +292,7 @@ func (m *AdMonitor) dispatchHudEvent(ev AdHudEvent) {
 	}
 	core.LogInfo("[AdHUD] HUD 표시 (type=%s state=%s reason=%s title=%q rem=%s count=%s dur=%ds shake=%t gen=%d preview=%t)",
 		ev.Type, ev.State, ev.Reason, ev.Title, formatIntPtrLog(ev.RemainingSec), formatIntPtrLog(ev.PostponeCount), ev.DurationSec, ev.Shake, ev.Gen, ev.Preview)
-	broadcastDockEvent("ad-hud", string(b))
+	m.srv.broadcastDockEvent("ad-hud", string(b))
 }
 
 func (m *AdMonitor) emitHud(ev AdHudEvent, layer core.OverlayLayer) {
@@ -341,7 +340,7 @@ func (m *AdMonitor) tick(forced bool) bool {
 		m.resetLiveTracking()
 		return false
 	}
-	cid := resolveActiveChannelId()
+	cid := m.srv.resolveActiveChannelId()
 	if cid == "" {
 		m.resetLiveTracking()
 		return true
@@ -361,10 +360,10 @@ func (m *AdMonitor) tick(forced bool) bool {
 
 	if due {
 		ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
-		fetch := fetchAdTimelineForDisplay
+		fetch := m.srv.fetchAdTimelineForDisplay
 		// An automatic action or a forced refresh must use its own fresh read.
 		if forced || layer.AutoDelayFirst {
-			fetch = fetchAdTimelineState
+			fetch = m.srv.fetchAdTimelineState
 		}
 		st, rawSnippet, err := fetch(ctx, cid)
 		cancel()
@@ -646,23 +645,23 @@ func (m *AdMonitor) HandlePostponeHotkey() {
 	}()
 
 	layer, _ := findAdHudLayer()
-	cid := resolveActiveChannelId()
+	cid := m.srv.resolveActiveChannelId()
 	core.LogInfo("[AdHUD] 미루기 단축키 입력 수신 (cid=%s layerFound=%t layerEnabled=%t)", cid, layer.ID != "", layer.Enabled)
 	if cid == "" {
 		core.LogWarn("[AdHUD] 미루기 단축키 실패: 로그인된 채널이 없습니다.")
 		return
 	}
 
-	if !adPostponeMu.TryLock() {
+	if !m.srv.adPostponeMu.TryLock() {
 		return
 	}
-	defer adPostponeMu.Unlock()
-	request, current := partySession(cid)
+	defer m.srv.adPostponeMu.Unlock()
+	request, current := m.srv.partySession(cid)
 	if !current() {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	st, rawSnippet, err := fetchAdTimelineState(ctx, cid)
+	st, rawSnippet, err := m.srv.fetchAdTimelineState(ctx, cid)
 	cancel()
 	if err != nil {
 		core.LogWarn("[AdHUD] 단축키 ad-timeline 조회 실패: %v %s", err, rawSnippet)
@@ -733,7 +732,7 @@ func (m *AdMonitor) executePostpone(cid string, layer core.OverlayLayer, prev *A
 	time.Sleep(250 * time.Millisecond)
 
 	reCtx, reCancel := context.WithTimeout(context.Background(), 5*time.Second)
-	after, rawAfter, reErr := fetchAdTimelineState(reCtx, cid)
+	after, rawAfter, reErr := m.srv.fetchAdTimelineState(reCtx, cid)
 	reCancel()
 	if !current() {
 		return nil, false
@@ -784,16 +783,16 @@ func (m *AdMonitor) executeAutoPostponeLoop(cid string, layer core.OverlayLayer,
 		m.mu.Unlock()
 	}()
 
-	if !adPostponeMu.TryLock() {
+	if !m.srv.adPostponeMu.TryLock() {
 		return
 	}
-	defer adPostponeMu.Unlock()
-	request, current := partySession(cid)
+	defer m.srv.adPostponeMu.Unlock()
+	request, current := m.srv.partySession(cid)
 	if !current() || !initial.CanPostpone() {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	cur, _, err := fetchAdTimelineState(ctx, cid)
+	cur, _, err := m.srv.fetchAdTimelineState(ctx, cid)
 	cancel()
 	if err != nil || !current() || !cur.CanPostpone() {
 		return
@@ -944,8 +943,8 @@ func (m *AdMonitor) GetPendingPreview() *AdHudEvent {
 	return &cp
 }
 
-func handleChzzkAdHudPendingPreviewGet(w http.ResponseWriter, r *http.Request) {
-	if ev := globalAdMonitor.GetPendingPreview(); ev != nil {
+func (s *Server) handleChzzkAdHudPendingPreviewGet(w http.ResponseWriter, r *http.Request) {
+	if ev := s.adMonitor.GetPendingPreview(); ev != nil {
 		respondOK(w, ev)
 		return
 	}

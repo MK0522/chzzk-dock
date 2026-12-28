@@ -1,4 +1,6 @@
-package app
+//go:build windows && e2e
+
+package e2e
 
 import (
 	"crypto/sha256"
@@ -19,6 +21,7 @@ import (
 	"time"
 
 	"chzzk-dock/core"
+	"chzzk-dock/core/app"
 )
 
 // Redirect only the fixture's exact GitHub release asset to its loopback server.
@@ -57,43 +60,44 @@ func TestE2ERealDockServerHelper(t *testing.T) {
 		t.Fatalf("invalid CHZZK_E2E_PORT: %v", err)
 	}
 
-	runtimeAppVersion = os.Getenv("CHZZK_E2E_VERSION")
-	if runtimeAppVersion == "" {
-		runtimeAppVersion = APP_VERSION
-	}
-	activeHttpPort = port
-	if os.Getenv("CHZZK_E2E_LOGIN") == "1" {
-		seedTestSessions(t, core.SessionToken{NidAut: "e2e-aut", NidSes: "e2e-ses"})
-	}
-	core.SetAppVersion(runtimeAppVersion)
-
 	if relAPI := os.Getenv("CHZZK_E2E_RELEASE_API"); relAPI != "" {
 		core.GithubReleasesAPI = relAPI
 		http.DefaultTransport = e2eReleaseTransport{strings.TrimSuffix(relAPI, "/releases/latest"), http.DefaultTransport}
 	}
-	if stubAPI := os.Getenv("CHZZK_E2E_STUB_API"); stubAPI != "" {
-		chzzkApiBaseURL = stubAPI
-		naverGameApiBaseURL = stubAPI
-	}
+	stubAPI := os.Getenv("CHZZK_E2E_STUB_API")
 	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
 	if err != nil {
 		t.Fatalf("listen failed on %d: %v", port, err)
 	}
 
-	srv := &http.Server{
-		Handler:      buildRouter(),
+	var httpSrv *http.Server
+	srv := app.NewServer(app.ServerConfig{
+		Resources:           os.DirFS("../.."),
+		AppVersion:          os.Getenv("CHZZK_E2E_VERSION"),
+		Port:                port,
+		ChzzkAPIBaseURL:     stubAPI,
+		NaverGameAPIBaseURL: stubAPI,
+		OnUpdateShutdown: func() {
+			_ = ln.Close()
+			if httpSrv != nil {
+				_ = httpSrv.Close()
+			}
+			os.Exit(0)
+		},
+	})
+	if os.Getenv("CHZZK_E2E_LOGIN") == "1" {
+		seedTestSessions(t, srv, core.SessionToken{NidAut: "e2e-aut", NidSes: "e2e-ses"})
+	}
+	core.SetAppVersion(srv.AppVersion())
+
+	httpSrv = &http.Server{
+		Handler:      srv.Handler(),
 		ReadTimeout:  15 * time.Second,
 		WriteTimeout: 15 * time.Second,
 	}
 
-	updateShutdownFn = func() {
-		_ = ln.Close()
-		_ = srv.Close()
-		os.Exit(0)
-	}
-
-	fmt.Printf("READY:%d:%s\n", port, runtimeAppVersion)
-	_ = srv.Serve(ln)
+	fmt.Printf("READY:%d:%s\n", port, srv.AppVersion())
+	_ = httpSrv.Serve(ln)
 	os.Exit(0)
 }
 
@@ -128,6 +132,9 @@ func findBrowserBinary(t *testing.T) string {
 		if _, err := os.Stat(p); err == nil {
 			return p
 		}
+	}
+	if os.Getenv("CI") != "" {
+		t.Fatal("headless browser (Chrome/Edge) not installed")
 	}
 	t.Skip("headless browser (Chrome/Edge) not installed")
 	return ""
@@ -786,10 +793,10 @@ func runBrowserDriver(t *testing.T, browserBin, driverPath, mode, baseURL string
 }
 
 func TestRealBrowserE2EFlows(t *testing.T) {
-	if testing.Short() {
-		t.Skip("requires integration environment")
-	}
 	if _, err := exec.LookPath("node"); err != nil {
+		if os.Getenv("CI") != "" {
+			t.Fatal("node not installed")
+		}
 		t.Skip("node not installed")
 	}
 	browserBin := findBrowserBinary(t)
@@ -957,11 +964,11 @@ func TestRealBrowserE2EFlows(t *testing.T) {
 }
 
 func TestE2EPartyDonationDistributionFlow(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping browser E2E in short mode")
-	}
 	browserBin := findBrowserBinary(t)
 	if _, err := exec.LookPath("node"); err != nil {
+		if os.Getenv("CI") != "" {
+			t.Fatal("node is required for CDP browser driver")
+		}
 		t.Skip("node is required for CDP browser driver")
 	}
 
@@ -971,8 +978,6 @@ func TestE2EPartyDonationDistributionFlow(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(localAppData, "ChzzkObsDock", "settings.json"), []byte(`{"http_port":8081,"auto_check_update":false}`), 0644)
 
 	t.Setenv("LOCALAPPDATA", localAppData)
-	seedTestSessions(t, core.SessionToken{NidAut: "e2e-aut", NidSes: "e2e-ses"})
-	SetCachedActiveChannelId(channelID)
 
 	var donationState atomic.Value
 	donationState.Store("IN_PROGRESS")
@@ -1031,20 +1036,19 @@ func TestE2EPartyDonationDistributionFlow(t *testing.T) {
 	}))
 	defer stubChzzk.Close()
 
-	oldBase := chzzkApiBaseURL
-	oldNaver := naverGameApiBaseURL
-	oldClient := httpClient
-	t.Cleanup(func() {
-		chzzkApiBaseURL = oldBase
-		naverGameApiBaseURL = oldNaver
-		httpClient = oldClient
+	srv := app.NewServer(app.ServerConfig{
+		Resources:           os.DirFS("../.."),
+		ChzzkAPIBaseURL:     stubChzzk.URL,
+		NaverGameAPIBaseURL: stubChzzk.URL,
+		HTTPClient:          stubChzzk.Client(),
 	})
-	chzzkApiBaseURL = stubChzzk.URL
-	naverGameApiBaseURL = stubChzzk.URL
-	httpClient = stubChzzk.Client()
+	t.Cleanup(srv.Close)
+	seedTestSessions(t, srv, core.SessionToken{NidAut: "e2e-aut", NidSes: "e2e-ses"})
+	srv.SetActiveChannelID(channelID)
 
-	dockSrv := httptest.NewServer(buildRouter())
+	dockSrv := httptest.NewServer(srv.Handler())
 	defer dockSrv.Close()
+	srv.SetPort(dockSrv.Listener.Addr().(*net.TCPAddr).Port)
 
 	driverPath := filepath.Join(t.TempDir(), "party-dist-e2e.cjs")
 	driverScript := `
@@ -1167,7 +1171,7 @@ function launch() {
     // 9. Click 확인 -> modal closes, no past-result banner, host controls return & 파티 후원 설정 is enabled
     await evalJS("document.querySelector('#party-dist-footer button').click()");
     await waitFor("!document.getElementById('party-donation-distribute-modal').open");
-    const afterClose = await evalJS("(() => { const controlsEl = document.getElementById('party-host-controls'); return { liveHidden: document.getElementById('party-donation-live').hidden, editHidden: !document.getElementById('btn-party-name-edit').offsetWidth, controlsHidden: controlsEl.hidden || controlsEl.classList.contains('hidden'), renamePrimary: document.getElementById('btn-party-rename').classList.contains('party-primary-button'), copyReissue: document.querySelector('#party-host-controls [onclick*=\"copyFieldValue\"]').classList.contains('party-reissue-button'), triggerDisabled: document.getElementById('party-draft-trigger').disabled, actionsHidden: document.getElementById('party-donation-actions').classList.contains('hidden') }; })()");
+    const afterClose = await evalJS("(() => { const controlsEl = document.getElementById('party-host-controls'); return { liveHidden: document.getElementById('party-donation-live').hidden, editHidden: !document.getElementById('btn-party-name-edit').offsetWidth, controlsHidden: controlsEl.hidden || controlsEl.classList.contains('hidden'), renamePrimary: document.getElementById('btn-party-rename').classList.contains('party-primary-button'), copyReissue: document.querySelector('#party-host-controls [data-on-click=\"click:copy-party-invite\"]').classList.contains('party-reissue-button'), triggerDisabled: document.getElementById('party-draft-trigger').disabled, actionsHidden: document.getElementById('party-donation-actions').classList.contains('hidden') }; })()");
     assert.equal(afterClose.liveHidden, true, 'no leftover past-result banner after confirmation');
     assert.equal(afterClose.editHidden, false, 'party name editing must return after confirmation');
     assert.equal(afterClose.controlsHidden, false, '#party-host-controls must be visible again after confirmation');

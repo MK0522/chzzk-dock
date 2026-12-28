@@ -9,12 +9,27 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	loadResources(os.DirFS("../.."))
 	core.UseInMemorySessions()
 	os.Exit(testenv.Run(m))
 }
 
-func seedTestSessions(t *testing.T, sessions ...core.SessionToken) {
+func newTestServer(t *testing.T, opts ...func(*ServerConfig)) *Server {
+	t.Helper()
+	cfg := ServerConfig{
+		Resources: os.DirFS("../.."),
+		Port:      DEFAULT_HTTP_PORT,
+	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(&cfg)
+		}
+	}
+	s := NewServer(cfg)
+	t.Cleanup(s.Close)
+	return s
+}
+
+func seedTestSessions(t *testing.T, s *Server, sessions ...core.SessionToken) {
 	t.Helper()
 	target := "ChzzkDockTests/" + t.Name()
 	t.Setenv("CHZZK_CRED_TARGET", target)
@@ -23,7 +38,9 @@ func seedTestSessions(t *testing.T, sessions ...core.SessionToken) {
 	}
 	core.InvalidateConfigCache()
 	t.Cleanup(func() {
-		SetCachedActiveChannelId("")
+		if s != nil {
+			s.SetCachedActiveChannelId("")
+		}
 		core.CredDelete(target)
 		core.InvalidateConfigCache()
 		if len(core.CredReadSessions(target)) != 0 {
@@ -35,11 +52,11 @@ func seedTestSessions(t *testing.T, sessions ...core.SessionToken) {
 	}
 }
 
-func setupIsolatedConfig(t *testing.T, channelID string) {
+func setupIsolatedConfig(t *testing.T, s *Server, channelID string) {
 	t.Helper()
 	t.Setenv("LOCALAPPDATA", t.TempDir())
-	seedTestSessions(t, core.SessionToken{NidAut: "test-aut", NidSes: "test-ses"})
-	SetCachedActiveChannelId(channelID)
+	seedTestSessions(t, s, core.SessionToken{NidAut: "test-aut", NidSes: "test-ses"})
+	s.SetCachedActiveChannelId(channelID)
 }
 
 func TestSessionIsolation(t *testing.T) {

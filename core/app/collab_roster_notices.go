@@ -17,24 +17,22 @@ type collabRosterNoticeSignal struct {
 	wake     chan struct{}
 }
 
-var collabRosterNotices = collabRosterNoticeSignal{wake: make(chan struct{})}
-
-func (s *collabRosterNoticeSignal) snapshot() (uint64, <-chan struct{}) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.revision, s.wake
+func (sig *collabRosterNoticeSignal) snapshot() (uint64, <-chan struct{}) {
+	sig.mu.Lock()
+	defer sig.mu.Unlock()
+	return sig.revision, sig.wake
 }
 
-func (s *collabRosterNoticeSignal) publish() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.revision++
-	close(s.wake)
-	s.wake = make(chan struct{})
+func (sig *collabRosterNoticeSignal) publish() {
+	sig.mu.Lock()
+	defer sig.mu.Unlock()
+	sig.revision++
+	close(sig.wake)
+	sig.wake = make(chan struct{})
 }
 
-func currentCollabRosterNotice() uint64 {
-	notice, _ := collabRosterNotices.snapshot()
+func (s *Server) currentCollabRosterNotice() uint64 {
+	notice, _ := s.collabRosterNotices.snapshot()
 	return notice
 }
 
@@ -54,14 +52,14 @@ func sameCollabPartyMembership(before, after []core.CollabChannel) bool {
 	return true
 }
 
-func publishCollabParty(id string, generation uint64, snapshot collabPartySnapshot) {
+func (s *Server) publishCollabParty(id string, generation uint64, snapshot collabPartySnapshot) {
 	party := snapshot.members
-	activeChannelIdLock.RLock()
-	defer activeChannelIdLock.RUnlock()
-	if cachedActiveChannelId != id || cachedAccountRevision != generation {
+	s.activeChannelIDLock.RLock()
+	defer s.activeChannelIDLock.RUnlock()
+	if s.cachedActiveChannelID != id || s.cachedAccountRevision != generation {
 		return
 	}
-	cache := &collabPartyCache
+	cache := &s.collabPartyCache
 	cache.Lock()
 	defer cache.Unlock()
 	if cache.id != id || cache.rev != generation {
@@ -71,12 +69,12 @@ func publishCollabParty(id string, generation uint64, snapshot collabPartySnapsh
 	cache.good.PartyKey = snapshot.key
 	cache.good.Party, cache.good.PartyKnown = party, true
 	if changed {
-		collabRosterNotices.publish()
+		s.collabRosterNotices.publish()
 	}
 }
 
-func handleCollabRosterNotices(w http.ResponseWriter, r *http.Request) {
-	if !nativeCollabViewerAllowed(w, r) {
+func (s *Server) handleCollabRosterNotices(w http.ResponseWriter, r *http.Request) {
+	if !s.nativeCollabViewerAllowed(w, r) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/x-ndjson")
@@ -90,7 +88,7 @@ func handleCollabRosterNotices(w http.ResponseWriter, r *http.Request) {
 	defer heartbeat.Stop()
 	var sent uint64
 	for {
-		revision, wake := collabRosterNotices.snapshot()
+		revision, wake := s.collabRosterNotices.snapshot()
 		if revision > sent {
 			if rc.SetWriteDeadline(time.Now().Add(5*time.Second)) != nil || enc.Encode(revision) != nil || rc.Flush() != nil || rc.SetWriteDeadline(time.Time{}) != nil {
 				return

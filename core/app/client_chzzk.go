@@ -49,8 +49,8 @@ type CleanChatRule struct {
 }
 
 // requireChannelID: 현재 활성 세션 쿠키에서 채널 ID를 조회하고, 없으면 401 응답을 전송합니다.
-func requireChannelID(w http.ResponseWriter, _ *http.Request) (string, bool) {
-	if id := resolveActiveChannelId(); id != "" {
+func (s *Server) requireChannelID(w http.ResponseWriter, _ *http.Request) (string, bool) {
+	if id := s.resolveActiveChannelId(); id != "" {
 		return id, true
 	}
 	respondErr(w, http.StatusUnauthorized, "로그인이 필요하거나 채널 식별자를 확인할 수 없습니다.")
@@ -58,8 +58,8 @@ func requireChannelID(w http.ResponseWriter, _ *http.Request) (string, bool) {
 }
 
 // mergeChzzkSettingMap: 치지직 실시간 설정을 GET한 뒤 기존 Content 위에 변경 필드만 병합해 PUT/PATCH 전송합니다.
-func mergeChzzkSettingMap(ctx context.Context, method, path string, updates map[string]any) (int, []byte, error) {
-	getStatus, getData, getErr := callChzzkCtx(ctx, http.MethodGet, path, nil, true)
+func (s *Server) mergeChzzkSettingMap(ctx context.Context, method, path string, updates map[string]any) (int, []byte, error) {
+	getStatus, getData, getErr := s.callChzzkCtx(ctx, http.MethodGet, path, nil, true)
 	if getErr != nil || getStatus != http.StatusOK {
 		return getStatus, getData, getErr
 	}
@@ -74,7 +74,7 @@ func mergeChzzkSettingMap(ctx context.Context, method, path string, updates map[
 		merged[k] = v
 	}
 	payload, _ := json.Marshal(merged)
-	return callChzzkCtx(ctx, method, path, payload, true)
+	return s.callChzzkCtx(ctx, method, path, payload, true)
 }
 
 var errChzzkRedirectBlocked = errors.New("CHZZK-REDIRECT-BLOCKED: 치지직 API 주소 변경을 따라가지 않았습니다.")
@@ -100,13 +100,13 @@ func checkChzzkRedirect(next *http.Request, via []*http.Request) error {
 	return nil
 }
 
-func doChzzkRequestCtx(ctx context.Context, method, targetURL string, bodyReader io.Reader, contentType string, withAuth bool) (int, []byte, error) {
+func (s *Server) doChzzkRequestCtx(ctx context.Context, method, targetURL string, bodyReader io.Reader, contentType string, withAuth bool) (int, []byte, error) {
 	var auth *core.Config
 	if withAuth {
 		cfg := core.LoadConfig()
 		auth = &cfg
 	}
-	return doChzzkRequestWithConfig(ctx, httpClient, method, targetURL, bodyReader, contentType, auth)
+	return doChzzkRequestWithConfig(ctx, s.httpClient, method, targetURL, bodyReader, contentType, auth)
 }
 
 func doChzzkRequestWithConfig(ctx context.Context, client *http.Client, method, targetURL string, bodyReader io.Reader, contentType string, auth *core.Config) (int, []byte, error) {
@@ -149,11 +149,11 @@ func doChzzkRequestWithConfig(ctx context.Context, client *http.Client, method, 
 }
 
 // withAuth가 true이면 네이버 로그인 쿠키(NID_AUT, NID_SES)와 보안 헤더를 자동 주입합니다.
-func callChzzk(method, path string, bodyBytes []byte, withAuth bool) (int, []byte, error) {
-	return callChzzkCtx(context.Background(), method, path, bodyBytes, withAuth)
+func (s *Server) callChzzk(method, path string, bodyBytes []byte, withAuth bool) (int, []byte, error) {
+	return s.callChzzkCtx(context.Background(), method, path, bodyBytes, withAuth)
 }
 
-func callChzzkCtx(ctx context.Context, method, path string, bodyBytes []byte, withAuth bool) (int, []byte, error) {
+func (s *Server) callChzzkCtx(ctx context.Context, method, path string, bodyBytes []byte, withAuth bool) (int, []byte, error) {
 	var bodyReader io.Reader
 	contentType := ""
 	if len(bodyBytes) > 0 {
@@ -162,7 +162,7 @@ func callChzzkCtx(ctx context.Context, method, path string, bodyBytes []byte, wi
 			contentType = "application/json"
 		}
 	}
-	return doChzzkRequestCtx(ctx, method, chzzkApiBaseURL+path, bodyReader, contentType, withAuth)
+	return s.doChzzkRequestCtx(ctx, method, s.chzzkAPIBaseURL+path, bodyReader, contentType, withAuth)
 }
 
 // 채팅 모드
@@ -180,8 +180,8 @@ func handleChzzkGet[T any](w http.ResponseWriter, r *http.Request, requireChanne
 	respondOK(w, res)
 }
 
-func activeChannelSession(w http.ResponseWriter, r *http.Request) (string, core.PartyRequest, func() bool) {
-	cid, request, current := captureActiveChannelSession(w, r)
+func (s *Server) activeChannelSession(w http.ResponseWriter, r *http.Request) (string, core.PartyRequest, func() bool) {
+	cid, request, current := s.captureActiveChannelSession(w, r)
 	if request == nil {
 		return "", nil, nil
 	}
@@ -189,12 +189,12 @@ func activeChannelSession(w http.ResponseWriter, r *http.Request) (string, core.
 }
 
 // captureActiveChannelSession returns a side-effect-free guard, safe to use for queued events.
-func captureActiveChannelSession(w http.ResponseWriter, r *http.Request) (string, core.PartyRequest, func() bool) {
-	cid, ok := requireDonationChannel(w, r)
+func (s *Server) captureActiveChannelSession(w http.ResponseWriter, r *http.Request) (string, core.PartyRequest, func() bool) {
+	cid, ok := s.requireDonationChannel(w, r)
 	if !ok {
 		return "", nil, nil
 	}
-	request, current := partySession(cid)
+	request, current := s.partySession(cid)
 	if !requireCurrentChannelSession(w, current) {
 		return "", nil, nil
 	}
@@ -217,7 +217,6 @@ func respondChannelSessionChanged(w http.ResponseWriter) {
 
 // Preserve the local summaryList schema; reject upstream rows outside the requested month.
 var (
-	openBrowserFn         = core.OpenBrowser
 	partyTokenRegex       = regexp.MustCompile(`^[a-zA-Z0-9_-]{4,128}$`)
 	revenueYearMonthRegex = regexp.MustCompile(`^[0-9]{6}$`)
 )
@@ -232,8 +231,8 @@ func extractChzzkMessage(data []byte, fallback string) string {
 	return fallback
 }
 
-func callChzzkCheckedCtx(ctx context.Context, w http.ResponseWriter, method, path string, bodyBytes []byte, fallbackErr string) ([]byte, bool) {
-	status, data, err := callChzzkCtx(ctx, method, path, bodyBytes, true)
+func (s *Server) callChzzkCheckedCtx(ctx context.Context, w http.ResponseWriter, method, path string, bodyBytes []byte, fallbackErr string) ([]byte, bool) {
+	status, data, err := s.callChzzkCtx(ctx, method, path, bodyBytes, true)
 	if err != nil {
 		respondErr(w, http.StatusBadGateway, fallbackErr)
 		return data, false

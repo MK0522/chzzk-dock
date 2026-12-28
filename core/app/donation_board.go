@@ -8,8 +8,8 @@ import (
 )
 
 // Save the board against live server settings, never the dock's other drafts.
-func handleDonationBoardPut(w http.ResponseWriter, r *http.Request) {
-	cid, ok := requireChannelID(w, r)
+func (s *Server) handleDonationBoardPut(w http.ResponseWriter, r *http.Request) {
+	cid, ok := s.requireChannelID(w, r)
 	if !ok {
 		return
 	}
@@ -28,10 +28,10 @@ func handleDonationBoardPut(w http.ResponseWriter, r *http.Request) {
 		respondErr(w, http.StatusConflict, "계정이 변경되었습니다. 다시 확인해 주세요.")
 		return
 	}
-	broadcastSettingsMu.Lock()
-	defer broadcastSettingsMu.Unlock()
+	s.broadcastSettingsMu.Lock()
+	defer s.broadcastSettingsMu.Unlock()
 	path := fmt.Sprintf("/manage/v1/channels/%s/live-setting/normal", cid)
-	status, data, err := callChzzkCtx(r.Context(), http.MethodGet, path, nil, true)
+	status, data, err := s.callChzzkCtx(r.Context(), http.MethodGet, path, nil, true)
 	var live struct {
 		Content map[string]json.RawMessage `json:"content"`
 	}
@@ -69,15 +69,15 @@ func handleDonationBoardPut(w http.ResponseWriter, r *http.Request) {
 		respondErr(w, http.StatusBadGateway, "현재 설정을 처리하지 못했습니다.")
 		return
 	}
-	status, _, err = callChzzkCtx(r.Context(), http.MethodPut, path, body, true)
+	status, _, err = s.callChzzkCtx(r.Context(), http.MethodPut, path, body, true)
 	if err != nil || status != http.StatusOK {
 		respondErr(w, http.StatusBadGateway, "전광판을 저장하지 못했습니다. 문구를 확인하고 다시 시도해 주세요.")
 		return
 	}
-	broadcastSettingsSequence++
-	broadcastSettingsRevision = fmt.Sprintf("%s:%d", broadcastSettingsEpoch, broadcastSettingsSequence)
+	s.broadcastSettingsSequence++
+	s.broadcastSettingsRevision = fmt.Sprintf("%s:%d", s.broadcastSettingsEpoch, s.broadcastSettingsSequence)
 	patch, _ := json.Marshal(map[string]any{"channelDonationBoardMessage": *req.Message})
-	broadcastLiveSettingsEvent(patch, nil, "", broadcastSettingsRevision, cid)
-	w.Header().Set("X-ChzzkDock-Revision", broadcastSettingsRevision)
+	s.broadcastLiveSettingsEvent(patch, nil, "", s.broadcastSettingsRevision, cid)
+	w.Header().Set("X-ChzzkDock-Revision", s.broadcastSettingsRevision)
 	respondOK(w, map[string]any{"message": *req.Message})
 }

@@ -27,6 +27,8 @@ jobs:
         run: go build ./...
       - name: Run isolated Go tests
         run: go test -short -count=1 ./...
+      - name: Compile E2E browser tests
+        run: go test -tags e2e -c -o nul ./tests/e2e
 
   lint:
     runs-on: windows-latest

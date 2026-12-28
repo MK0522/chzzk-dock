@@ -37,15 +37,16 @@ func TestChatPolicyVerificationFlow(t *testing.T) {
 		{"stale during verification", policyEdit{Rule: &newRule, Previous: &previous}, latest, nil, 3, []string{"GET", "PUT", "GET"}, 409, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			s := newTestServer(t)
 			verified, unverified := make(chan dockEvent, 3), make(chan dockEvent, 3)
-			dockEventsMu.Lock()
-			dockEventSubs[verified], dockEventSubs[unverified] = true, false
-			dockEventsMu.Unlock()
+			s.dockEventsMu.Lock()
+			s.dockEventSubs[verified], s.dockEventSubs[unverified] = true, false
+			s.dockEventsMu.Unlock()
 			t.Cleanup(func() {
-				dockEventsMu.Lock()
-				delete(dockEventSubs, verified)
-				delete(dockEventSubs, unverified)
-				dockEventsMu.Unlock()
+				s.dockEventsMu.Lock()
+				delete(s.dockEventSubs, verified)
+				delete(s.dockEventSubs, unverified)
+				s.dockEventsMu.Unlock()
 			})
 			var calls []string
 			current := true
@@ -71,9 +72,9 @@ func TestChatPolicyVerificationFlow(t *testing.T) {
 			}
 			w := httptest.NewRecorder()
 			r := httptest.NewRequest(http.MethodPut, "/chzzkdock/chat-rules", strings.NewReader("{}"))
-			policyWriteMu.Lock()
-			serveChatPolicy(w, r, chatGuidelines, c, 0, test.edit, true, req, func() bool { return current })
-			policyWriteMu.Unlock()
+			s.policyWriteMu.Lock()
+			s.serveChatPolicy(w, r, chatGuidelines, c, 0, test.edit, true, req, func() bool { return current })
+			s.policyWriteMu.Unlock()
 			if w.Code != test.wantCode || !reflect.DeepEqual(calls, test.wantCalls) {
 				t.Fatalf("status, calls = %d/%v want %d/%v", w.Code, calls, test.wantCode, test.wantCalls)
 			}

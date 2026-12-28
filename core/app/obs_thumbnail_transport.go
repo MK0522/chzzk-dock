@@ -41,8 +41,6 @@ type obsThumbnailInbox struct {
 	jobs map[string]*obsThumbnailSlot
 }
 
-var obsThumbnailCaptures obsThumbnailInbox
-
 func obsThumbnailHex(s string, n int) bool {
 	if len(s) != n {
 		return false
@@ -130,18 +128,18 @@ func (in *obsThumbnailInbox) take(id, key, channel string) *obsThumbnailSlot {
 	return slot
 }
 
-func obsThumbnailLocalRequest(r *http.Request) bool {
+func (s *Server) obsThumbnailLocalRequest(r *http.Request) bool {
 	peer, err := netip.ParseAddrPort(r.RemoteAddr)
 	return err == nil && peer.Addr().Unmap().IsLoopback() &&
-		r.Host == "127.0.0.1:"+strconv.Itoa(activeHttpPort) && r.URL.RawQuery == ""
+		r.Host == "127.0.0.1:"+strconv.Itoa(s.Port()) && r.URL.RawQuery == ""
 }
 
-func handleOBSPluginThumbnail(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleOBSPluginThumbnail(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
 	key, id := r.Header.Get(obsThumbnailKey), r.Header.Get(obsThumbnailJob)
-	if !obsThumbnailLocalRequest(r) || !obsThumbnailHex(id, 32) {
+	if !s.obsThumbnailLocalRequest(r) || !obsThumbnailHex(id, 32) {
 		w.WriteHeader(http.StatusForbidden)
 		return
 	}
@@ -157,11 +155,11 @@ func handleOBSPluginThumbnail(w http.ResponseWriter, r *http.Request) {
 
 	switch step {
 	case "reserve":
-		session, ok := captureBroadcastChannelSession(w, r)
+		session, ok := s.captureBroadcastChannelSession(w, r)
 		if !ok {
 			return
 		}
-		ticket, ok := obsThumbnailCaptures.reserve(id, session.channel, session.current)
+		ticket, ok := s.obsThumbnailCaptures.reserve(id, session.channel, session.current)
 		if !ok {
 			w.WriteHeader(http.StatusConflict)
 			return
@@ -177,25 +175,25 @@ func handleOBSPluginThumbnail(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusRequestEntityTooLarge)
 			return
 		}
-		slot := obsThumbnailCaptures.beginWrite(id, key)
+		slot := s.obsThumbnailCaptures.beginWrite(id, key)
 		if slot == nil {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
 		if !slot.current() {
-			obsThumbnailCaptures.finishWrite(id, slot, nil)
+			s.obsThumbnailCaptures.finishWrite(id, slot, nil)
 			w.WriteHeader(http.StatusConflict)
 			return
 		}
 		pixels := make([]byte, int(r.ContentLength))
 		_, err := io.ReadFull(r.Body, pixels)
 		if err != nil || !obsThumbnailValidJPEG(pixels) {
-			obsThumbnailCaptures.finishWrite(id, slot, nil)
+			s.obsThumbnailCaptures.finishWrite(id, slot, nil)
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		if !slot.current() || !obsThumbnailCaptures.finishWrite(id, slot, pixels) {
-			obsThumbnailCaptures.finishWrite(id, slot, nil)
+		if !slot.current() || !s.obsThumbnailCaptures.finishWrite(id, slot, pixels) {
+			s.obsThumbnailCaptures.finishWrite(id, slot, nil)
 			w.WriteHeader(http.StatusConflict)
 			return
 		}
@@ -205,7 +203,7 @@ func handleOBSPluginThumbnail(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
-		slot := obsThumbnailCaptures.take(id, key, r.Header.Get(obsThumbnailUser))
+		slot := s.obsThumbnailCaptures.take(id, key, r.Header.Get(obsThumbnailUser))
 		if slot == nil {
 			w.WriteHeader(http.StatusNotFound)
 			return

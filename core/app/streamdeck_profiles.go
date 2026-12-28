@@ -52,7 +52,7 @@ func deckProfileID(cid string) string {
 }
 
 // Only this public channel identity is used for the opaque key; credentials stay in Go.
-func (p *deckProfileCache) list(ctx context.Context, cfg core.Config) []deckSavedProfile {
+func (p *deckProfileCache) list(ctx context.Context, s *Server, cfg core.Config) []deckSavedProfile {
 	if !p.mu.TryLock() {
 		return nil
 	}
@@ -69,7 +69,7 @@ func (p *deckProfileCache) list(ctx context.Context, cfg core.Config) []deckSave
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			cid, name, avatar, code, _, ok := verifySessionUserStatusCtx(ctx, token.NidAut, token.NidSes)
+			cid, name, avatar, code, _, ok := s.verifySessionUserStatusCtx(ctx, token.NidAut, token.NidSes)
 			unavailable[i] = !ok && code != core.ErrAuthSessionExpired && code != core.ErrApiUnauthorized
 			id := deckProfileID(cid)
 			if !ok || id == "" {
@@ -111,10 +111,11 @@ func (p *deckProfileCache) list(ctx context.Context, cfg core.Config) []deckSave
 }
 
 func (d *deckController) switchProfile(ctx context.Context, cid string, cmd core.DeckCommand) string {
+	s := d.srv
 	if cid == "" {
 		return "login_required"
 	}
-	if dockLoginPending() {
+	if s.dockLoginPending() {
 		return "busy"
 	}
 	if len(cmd.ProfileID) != 32 || cmd.ChannelID != cid {
@@ -124,12 +125,12 @@ func (d *deckController) switchProfile(ctx context.Context, cid string, cmd core
 	if len(cfg.Sessions) == 0 {
 		return "login_required"
 	}
-	for _, p := range d.profiles.list(ctx, cfg) {
+	for _, p := range d.profiles.list(ctx, s, cfg) {
 		if p.ID != cmd.ProfileID {
 			continue
 		}
 		ctx, cancel := context.WithTimeout(ctx, 2500*time.Millisecond)
-		next, _, _, _, _, ok := verifySessionUserStatusCtx(ctx, p.token.NidAut, p.token.NidSes)
+		next, _, _, _, _, ok := s.verifySessionUserStatusCtx(ctx, p.token.NidAut, p.token.NidSes)
 		cancel()
 		if !ok || deckProfileID(next) != p.ID {
 			d.profiles.mu.Lock()
@@ -145,10 +146,10 @@ func (d *deckController) switchProfile(ctx context.Context, cid string, cmd core
 		}
 		active := core.LoadConfig()
 		if active.NidAut != p.token.NidAut || active.NidSes != p.token.NidSes {
-			applyDockSessionChange("")
+			s.applyDockSessionChange("")
 			return "unconfirmed"
 		}
-		applyDockSessionChange(next)
+		s.applyDockSessionChange(next)
 		return ""
 	}
 	return "profile_unavailable"

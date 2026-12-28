@@ -13,23 +13,23 @@ import (
 	"time"
 )
 
-func notifyRemoteChange(channel, kind string) {
-	active, generation := dockAccountSnapshot()
+func (s *Server) notifyRemoteChange(channel, kind string) {
+	active, generation := s.dockAccountSnapshot()
 	if active != channel {
 		return
 	}
 	current := func() bool {
-		id, revision := dockAccountSnapshot()
+		id, revision := s.dockAccountSnapshot()
 		return id == channel && revision == generation
 	}
 	if kind == "refresh" {
-		remoteHistory.invalidate(remoteHistoryAccount{channel, generation})
+		s.remoteHistory.invalidate(remoteHistoryAccount{channel, generation})
 	}
-	emitRemoteFeed(sendDockEvent, remoteFeedWire{Channel: channel, Kind: kind, Generation: generation, Local: true}, current)
+	emitRemoteFeed(s.sendDockEvent, remoteFeedWire{Channel: channel, Kind: kind, Generation: generation, Local: true}, current)
 }
 
-func handleChzzkRemoteStateGet(w http.ResponseWriter, r *http.Request) {
-	cid, request, current := activeChannelSession(w, r)
+func (s *Server) handleChzzkRemoteStateGet(w http.ResponseWriter, r *http.Request) {
+	cid, request, current := s.activeChannelSession(w, r)
 	if request == nil {
 		return
 	}
@@ -148,7 +148,7 @@ func remoteAction(w http.ResponseWriter, r *http.Request, request core.PartyRequ
 	return false
 }
 
-func handleChzzkRemoteFeedsGet(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleChzzkRemoteFeedsGet(w http.ResponseWriter, r *http.Request) {
 	size := 20
 	if rawSize := strings.TrimSpace(r.URL.Query().Get("size")); rawSize != "" {
 		if parsed, convErr := strconv.Atoi(rawSize); convErr == nil && parsed > 0 && parsed <= 100 {
@@ -157,11 +157,11 @@ func handleChzzkRemoteFeedsGet(w http.ResponseWriter, r *http.Request) {
 	}
 	typeFilters := strings.TrimSpace(r.URL.Query().Get("typeFilters"))
 	if view := r.URL.Query().Get("watch"); remoteHistoryViewToken.MatchString(view) && len(typeFilters) <= 512 && size <= 20 {
-		serveWatchedRemoteHistory(w, r, view, typeFilters, size)
+		s.serveWatchedRemoteHistory(w, r, view, typeFilters, size)
 		return
 	}
 
-	cid, request, current := activeChannelSession(w, r)
+	cid, request, current := s.activeChannelSession(w, r)
 	if request == nil {
 		return
 	}
@@ -187,8 +187,8 @@ func handleChzzkRemoteFeedsGet(w http.ResponseWriter, r *http.Request) {
 	respondOK(w, map[string]any{"feeds": feeds})
 }
 
-func handleChzzkRemotePausePut(w http.ResponseWriter, r *http.Request) {
-	cid, request, current := activeChannelSession(w, r)
+func (s *Server) handleChzzkRemotePausePut(w http.ResponseWriter, r *http.Request) {
+	cid, request, current := s.activeChannelSession(w, r)
 	if request == nil {
 		return
 	}
@@ -204,14 +204,14 @@ func handleChzzkRemotePausePut(w http.ResponseWriter, r *http.Request) {
 	if !remoteAction(w, r, request, current, "PUT", path, body, "알림 정지/재개 변경 실패") {
 		return
 	}
-	notifyRemoteChange(cid, "state")
+	s.notifyRemoteChange(cid, "state")
 	respondOK(w, map[string]any{"paused": req.Active,
 		"canSendCommands": (core.DonationPauseFields{Active: &req.Active}).CommandBlockReason() == "",
 	})
 }
 
-func handleChzzkRemoteVolumePatch(w http.ResponseWriter, r *http.Request) {
-	cid, request, current := activeChannelSession(w, r)
+func (s *Server) handleChzzkRemoteVolumePatch(w http.ResponseWriter, r *http.Request) {
+	cid, request, current := s.activeChannelSession(w, r)
 	if request == nil {
 		return
 	}
@@ -270,12 +270,12 @@ func handleChzzkRemoteVolumePatch(w http.ResponseWriter, r *http.Request) {
 	if !remoteAction(w, r, request, current, "PATCH", path, patchBody, "볼륨 설정 저장 실패") {
 		return
 	}
-	notifyRemoteChange(cid, "state")
+	s.notifyRemoteChange(cid, "state")
 	respondOK(w, map[string]any{"target": target, "volume": vol})
 }
 
-func handleChzzkRemoteCommandPost(w http.ResponseWriter, r *http.Request) {
-	cid, request, current := activeChannelSession(w, r)
+func (s *Server) handleChzzkRemoteCommandPost(w http.ResponseWriter, r *http.Request) {
+	cid, request, current := s.activeChannelSession(w, r)
 	if request == nil {
 		return
 	}
@@ -319,16 +319,16 @@ func handleChzzkRemoteCommandPost(w http.ResponseWriter, r *http.Request) {
 	if !remoteAction(w, r, request, current, "POST", path, body, "리모컨 명령 전송 실패") {
 		return
 	}
-	notifyRemoteChange(cid, "refresh")
+	s.notifyRemoteChange(cid, "refresh")
 	respondOK(w, map[string]any{"status": "ok", "command": cmd})
 }
 
-func handleChzzkAdTimelineGet(w http.ResponseWriter, r *http.Request) {
-	cid, _, current := activeChannelSession(w, r)
+func (s *Server) handleChzzkAdTimelineGet(w http.ResponseWriter, r *http.Request) {
+	cid, _, current := s.activeChannelSession(w, r)
 	if current == nil {
 		return
 	}
-	st, _, err := fetchAdTimelineForDisplay(r.Context(), cid)
+	st, _, err := s.fetchAdTimelineForDisplay(r.Context(), cid)
 	if !current() {
 		return
 	}
@@ -339,17 +339,17 @@ func handleChzzkAdTimelineGet(w http.ResponseWriter, r *http.Request) {
 	respondOK(w, core.AdTimelineDisplay(st))
 }
 
-func handleChzzkRemoteAdPostponePost(w http.ResponseWriter, r *http.Request) {
-	cid, request, current := activeChannelSession(w, r)
+func (s *Server) handleChzzkRemoteAdPostponePost(w http.ResponseWriter, r *http.Request) {
+	cid, request, current := s.activeChannelSession(w, r)
 	if request == nil {
 		return
 	}
-	if !adPostponeMu.TryLock() {
+	if !s.adPostponeMu.TryLock() {
 		respondErr(w, http.StatusConflict, "다른 광고 미루기 요청을 처리 중입니다.")
 		return
 	}
-	defer adPostponeMu.Unlock()
-	before, _, err := fetchAdTimelineState(r.Context(), cid)
+	defer s.adPostponeMu.Unlock()
+	before, _, err := s.fetchAdTimelineState(r.Context(), cid)
 	if !current() {
 		return
 	}
@@ -365,26 +365,24 @@ func handleChzzkRemoteAdPostponePost(w http.ResponseWriter, r *http.Request) {
 	if !remoteAction(w, r, request, current, "POST", path, nil, "중간 광고 미루기 실패") {
 		return
 	}
-	after, _, err := fetchAdTimelineState(r.Context(), cid)
+	after, _, err := s.fetchAdTimelineState(r.Context(), cid)
 	if !current() {
 		return
 	}
 	if err == nil {
-		globalAdMonitor.NotifyExternalPostpone(after)
+		s.adMonitor.NotifyExternalPostpone(after)
 	}
-	notifyRemoteChange(cid, "refresh")
+	s.notifyRemoteChange(cid, "refresh")
 	respondOK(w, map[string]any{"status": "ok", "timeline": core.AdTimelineDisplay(after)})
 }
 
-var remoteMissionMu sync.Mutex
-
-func handleChzzkRemoteMissionPut(action string) http.HandlerFunc {
+func (s *Server) handleChzzkRemoteMissionPut(action string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		cid, ok := requireDonationChannel(w, r)
+		cid, ok := s.requireDonationChannel(w, r)
 		if !ok {
 			return
 		}
-		request, current := partySession(cid)
+		request, current := s.partySession(cid)
 		if !current() {
 			respondChannelSessionChanged(w)
 			return
@@ -401,17 +399,17 @@ func handleChzzkRemoteMissionPut(action string) http.HandlerFunc {
 		} else if !bindJSON(w, r, &req) {
 			return
 		}
-		if !remoteMissionMu.TryLock() {
+		if !s.remoteMissionMu.TryLock() {
 			respondErr(w, http.StatusConflict, "다른 미션을 처리 중입니다. 잠시 후 다시 확인해 주세요.")
 			return
 		}
-		defer remoteMissionMu.Unlock()
+		defer s.remoteMissionMu.Unlock()
 		result, status, message := core.ActOnMission(r.Context(), cid, action, req.ID, request, current)
 		if status != http.StatusOK {
 			respondErr(w, status, message)
 			return
 		}
-		notifyRemoteChange(cid, "refresh")
+		s.notifyRemoteChange(cid, "refresh")
 		respondOK(w, struct {
 			core.RemoteMission
 			Actions core.RemoteMissionActionWindow `json:"dockMissionActions"`

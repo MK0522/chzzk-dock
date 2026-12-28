@@ -53,37 +53,28 @@ func TestCollabPartyPublishesBeforeProfile(t *testing.T) {
 }
 
 func TestCollabPartyMembershipNoticesAndScope(t *testing.T) {
+	s := newTestServer(t)
 	owner := strings.Repeat("a", 32)
-	activeChannelIdLock.Lock()
-	oldID, oldRev := cachedActiveChannelId, cachedAccountRevision
-	cachedActiveChannelId, cachedAccountRevision = owner, 701
-	collabPartyCache.Lock()
-	oldCacheID, oldCacheRev, oldRoster := collabPartyCache.id, collabPartyCache.rev, collabPartyCache.good
-	collabPartyCache.id, collabPartyCache.rev, collabPartyCache.good = owner, 701, core.CollabRoster{}
-	collabPartyCache.Unlock()
-	activeChannelIdLock.Unlock()
-	t.Cleanup(func() {
-		activeChannelIdLock.Lock()
-		defer activeChannelIdLock.Unlock()
-		cachedActiveChannelId, cachedAccountRevision = oldID, oldRev
-		collabPartyCache.Lock()
-		defer collabPartyCache.Unlock()
-		collabPartyCache.id, collabPartyCache.rev, collabPartyCache.good = oldCacheID, oldCacheRev, oldRoster
-	})
-	baseline := currentCollabRosterNotice()
-	publishCollabParty(owner, 700, collabPartySnapshot{members: []core.CollabChannel{{ID: "stale"}}})
-	publishCollabParty(owner, 701, collabPartySnapshot{members: nil}) // no new channels
-	if currentCollabRosterNotice() != baseline {
+	s.activeChannelIDLock.Lock()
+	s.cachedActiveChannelID, s.cachedAccountRevision = owner, 701
+	s.collabPartyCache.Lock()
+	s.collabPartyCache.id, s.collabPartyCache.rev, s.collabPartyCache.good = owner, 701, core.CollabRoster{}
+	s.collabPartyCache.Unlock()
+	s.activeChannelIDLock.Unlock()
+	baseline := s.currentCollabRosterNotice()
+	s.publishCollabParty(owner, 700, collabPartySnapshot{members: []core.CollabChannel{{ID: "stale"}}})
+	s.publishCollabParty(owner, 701, collabPartySnapshot{members: nil}) // no new channels
+	if s.currentCollabRosterNotice() != baseline {
 		t.Fatal("stale generation or unchanged empty result notified")
 	}
 	party := []core.CollabChannel{{ID: "a"}, {ID: "b"}}
-	publishCollabParty(owner, 701, collabPartySnapshot{members: party})
-	publishCollabParty(owner, 701, collabPartySnapshot{members: []core.CollabChannel{{ID: "b"}, {ID: "a", Name: "changed label"}}})
-	if currentCollabRosterNotice() != baseline+1 {
+	s.publishCollabParty(owner, 701, collabPartySnapshot{members: party})
+	s.publishCollabParty(owner, 701, collabPartySnapshot{members: []core.CollabChannel{{ID: "b"}, {ID: "a", Name: "changed label"}}})
+	if s.currentCollabRosterNotice() != baseline+1 {
 		t.Fatal("a changed membership should notify once; order/name alone should not")
 	}
-	publishCollabParty(owner, 701, collabPartySnapshot{members: []core.CollabChannel{{ID: "b"}}})
-	if currentCollabRosterNotice() != baseline+2 {
+	s.publishCollabParty(owner, 701, collabPartySnapshot{members: []core.CollabChannel{{ID: "b"}}})
+	if s.currentCollabRosterNotice() != baseline+2 {
 		t.Fatal("removal did not notify")
 	}
 }
@@ -91,19 +82,19 @@ func TestCollabPartyMembershipNoticesAndScope(t *testing.T) {
 func TestNativeCollabRosterNoticeBoundary(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	srv := httptest.NewServer(buildRouter())
+	s := newTestServer(t)
+	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
 	_, port, err := net.SplitHostPort(srv.Listener.Addr().String())
 	if err != nil {
 		t.Fatal(err)
 	}
-	previous := activeHttpPort
-	activeHttpPort, err = strconv.Atoi(port)
+	portNum, err := strconv.Atoi(port)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { activeHttpPort = previous })
-	cap, err := collabViewerNonce()
+	s.SetPort(portNum)
+	cap, err := s.collabViewerNonce()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,8 +125,8 @@ func TestNativeCollabRosterNoticeBoundary(t *testing.T) {
 				t.Fatalf("status %d, want %d", res.StatusCode, tc.want)
 			}
 			if tc.want == http.StatusOK {
-				before := currentCollabRosterNotice()
-				collabRosterNotices.publish()
+				before := s.currentCollabRosterNotice()
+				s.collabRosterNotices.publish()
 				dec := json.NewDecoder(res.Body)
 				for {
 					var rev uint64
@@ -152,16 +143,14 @@ func TestNativeCollabRosterNoticeBoundary(t *testing.T) {
 }
 
 func TestCollabViewerNativeViewerAccessBoundary(t *testing.T) {
-	before := activeHttpPort
-	activeHttpPort = 19861
-	t.Cleanup(func() { activeHttpPort = before })
-	cap, err := collabViewerNonce()
+	s := newTestServer(t, func(cfg *ServerConfig) { cfg.Port = 19861 })
+	cap, err := s.collabViewerNonce()
 	if err != nil || cap == "" {
 		t.Fatal("no native capability")
 	}
-	host := fmt.Sprintf("127.0.0.1:%d", activeHttpPort)
+	host := fmt.Sprintf("127.0.0.1:%d", s.Port())
 	owner := strings.Repeat("a", 32)
-	wrapped := buildRouter()
+	wrapped := s.Handler()
 	for _, tc := range []struct {
 		name, host, remote, origin, fetch, cap string
 		want                                   int
