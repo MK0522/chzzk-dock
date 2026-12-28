@@ -43,7 +43,7 @@ jobs:
         run: choco install innosetup -y --no-progress
 
       - name: Generate PE Resource
-        run: go run github.com/josephspurrier/goversioninfo/cmd/goversioninfo@v1.7.0 -64 -o resource_windows_amd64.syso
+        run: go run github.com/josephspurrier/goversioninfo/cmd/goversioninfo@v1.7.0 -64 -o resource_windows_amd64.syso packaging/versioninfo.json
 
       - name: Build OBS Plugin from Source
         shell: pwsh
@@ -103,9 +103,9 @@ jobs:
       - name: Build Inno Setup Installer
         run: |
           if (Get-Command iscc -ErrorAction SilentlyContinue) {
-            iscc installer.iss
+            iscc packaging/installer.iss
           } elseif (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe") {
-            & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss
+            & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" packaging/installer.iss
           } else {
             throw "ISCC compiler not found"
           }

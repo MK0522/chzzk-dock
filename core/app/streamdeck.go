@@ -143,9 +143,9 @@ type deckSnapshot struct {
 	DockTopmost      *bool         `json:"dockTopmost"`
 	ChatWindow       string        `json:"chatWindow"`
 	ChatTopmost      *bool         `json:"chatTopmost"`
-	RemoteWindow       string        `json:"remoteWindow"`
-	RemoteTopmost      *bool         `json:"remoteTopmost"`
-	RemotePanel        *bool         `json:"remotePanel"`
+	RemoteWindow     string        `json:"remoteWindow"`
+	RemoteTopmost    *bool         `json:"remoteTopmost"`
+	RemotePanel      *bool         `json:"remotePanel"`
 	CollabWindow     string        `json:"collabWindow"`
 	CollabTopmost    *bool         `json:"collabTopmost"`
 	AdCanPostpone    *bool         `json:"adCanPostpone"`

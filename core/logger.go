@@ -284,10 +284,6 @@ func LogError(format string, args ...interface{}) {
 	appLogger.Log(LevelError, format, args...)
 }
 
-func GetLogsText() string {
-	return appLogger.GetLogsText()
-}
-
 func InitSessionLog() error {
 	return appLogger.InitSessionLog("")
 }

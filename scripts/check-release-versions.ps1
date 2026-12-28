@@ -1,12 +1,12 @@
 param([string]$ReleaseTag = '')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
-$metadata = (Get-Content -LiteralPath (Join-Path $root 'versioninfo.json') -Raw | ConvertFrom-Json).StringFileInfo
+$metadata = (Get-Content -LiteralPath (Join-Path $root 'packaging/versioninfo.json') -Raw | ConvertFrom-Json).StringFileInfo
 $version = $metadata.ProductVersion
 if ($version -cnotmatch '^[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}(?:-(?:alpha|beta|rc)[1-9][0-9]{0,8})?$') {
     throw "Invalid application ProductVersion: '$version'."
 }
-$source = Get-Content -LiteralPath (Join-Path $root 'installer.iss') -Raw
+$source = Get-Content -LiteralPath (Join-Path $root 'packaging/installer.iss') -Raw
 $setupVersion = [regex]::Matches($source, '(?m)^#define MyAppVersion "([^"\r\n]+)"[ \t]*\r?$')
 if ($setupVersion.Count -ne 1 -or $setupVersion[0].Groups[1].Value -cne $version) {
     throw 'Inno Setup and application source versions do not match.'

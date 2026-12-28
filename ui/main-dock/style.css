@@ -3151,48 +3151,6 @@ html[data-theme="light"] #btn-preset-manage.border-amber-400 {
 #settings-panel :is(.section-card,.shortcut-row) :is(.text-xs,strong) { font-size: 13px; }
 #settings-panel .shortcut-name small { color: var(--ui-muted); }
 #settings-panel .shortcut-list { background: var(--ui-surface); }
-#settings-panel .settings-disclosure { margin-top: 10px; }
-#settings-panel .settings-disclosure > summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 32px;
-  padding: 5px 9px;
-  list-style: none;
-  border: 1px solid var(--ui-line);
-  border-radius: 7px;
-  background: var(--quiet-control);
-  color: var(--ui-text);
-  font-size: 12px;
-  font-weight: 650;
-  cursor: pointer;
-}
-#settings-panel .settings-disclosure > summary::-webkit-details-marker { display: none; }
-#settings-panel .settings-disclosure > summary:hover { background: var(--ui-hover); }
-#settings-panel .settings-disclosure > summary:focus-visible { outline: 2px solid var(--ui-action); outline-offset: 2px; }
-.settings-disclosure-action {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--ui-action);
-  font-weight: 600;
-  white-space: nowrap;
-}
-.settings-disclosure-action::before { content: '펼치기'; }
-.settings-disclosure[open] .settings-disclosure-action::before { content: '접기'; }
-.settings-disclosure-action::after {
-  content: '';
-  width: 6px;
-  height: 6px;
-  margin: -3px 3px 0 0;
-  border: solid currentColor;
-  border-width: 0 1.5px 1.5px 0;
-  transform: rotate(45deg);
-}
-.settings-disclosure[open] .settings-disclosure-action::after { margin-top: 3px; transform: rotate(225deg); }
-.settings-disclosure-body { padding: 8px 9px 1px; color: var(--ui-muted); font-size: 12px; line-height: 1.55; }
-ul.settings-disclosure-body { padding-left: 26px; list-style: disc; }
 #settings-panel .quiet-button { font-size: 12px; }
 #settings-panel .capture-target { color: var(--ui-action); background: var(--ui-selected); }
 .theme-choice {
@@ -3259,11 +3217,6 @@ ul.settings-disclosure-body { padding-left: 26px; list-style: disc; }
 #settings-panel #btn-obs-script-action { margin-top: 12px; }
 #settings-panel :is(#btn-obs-script-action, .obs-folder-action):disabled { opacity: .55; cursor: default; }
 #settings-panel :is(#btn-obs-script-action, .obs-folder-action):enabled:hover { filter: brightness(.92); }
-.obs-version-paths { position: relative; display: flex; flex-wrap: wrap; gap: 5px 11px; margin-top: 6px; }
-.obs-version-hint { color: var(--ui-action); text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
-.obs-version-hint code { position: absolute; z-index: 10; inset-block-start: 100%; max-width: 100%; overflow-wrap: anywhere; padding: 6px 8px; border: 1px solid var(--ui-line); border-radius: 6px; background: var(--ui-surface); color: var(--ui-text); box-shadow: 0 3px 10px rgb(0 0 0 / .2); }
-.obs-version-hint code { display: none; inset-inline-start: 0; }
-.obs-version-hint:is(:hover, :focus) code { display: block; }
 .font-scale-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; }
 .font-scale-row > div { margin-inline-start: auto; }
 :is(#font-scale-default, .font-scale-actions button) {

@@ -89,16 +89,6 @@ var confirmModalResolver = null;
 var confirmModalDismissHandler = null;
 var confirmModalCloseHandler = null;
 
-function escapeHtml(str) {
-  if (str == null) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
 function safeHttpUrl(raw) {
   if (!raw || typeof raw !== 'string') return '';
   let trimmed = raw.trim();
@@ -445,38 +435,20 @@ function closeTopmostOverlayOnEsc() {
     return el && !el.classList.contains('hidden');
   };
 
-  if (isShown('modal-custom-confirm')) {
-    if (typeof window.__resolveConfirmModal === 'function') window.__resolveConfirmModal(false);
-    return true;
-  }
-  if (isShown('modal-updater')) {
-    if (typeof closeUpdateModal === 'function') closeUpdateModal();
-    return true;
-  }
-  if (isShown('modal-donation-board')) {
-    if (typeof closeDonationBoardModal === 'function') closeDonationBoardModal();
-    return true;
-  }
-
-  const dsettingTypes = ['chat', 'video', 'mission', 'sub'];
-  for (const t of dsettingTypes) {
-    if (isShown(`modal-dsetting-${t}`)) {
-      if (typeof closeDonationModal === 'function') closeDonationModal(t);
+  const modalClosers = [
+    ['modal-custom-confirm', () => { if (typeof window.__resolveConfirmModal === 'function') window.__resolveConfirmModal(false); }],
+    ['modal-updater', () => { if (typeof closeUpdateModal === 'function') closeUpdateModal(); }],
+    ['modal-donation-board', () => { if (typeof closeDonationBoardModal === 'function') closeDonationBoardModal(); }],
+    ...['chat', 'video', 'mission', 'sub'].map(t => [`modal-dsetting-${t}`, () => { if (typeof closeDonationModal === 'function') closeDonationModal(t); }]),
+    ['modal-mypage', () => { if (typeof closeMyPageModal === 'function') closeMyPageModal({ escape: true }); }],
+    ['modal-thumbnail', () => { if (typeof closeThumbnailModal === 'function') closeThumbnailModal(); }],
+    ['modal-preset-load', () => { if (typeof closePresetLoadModal === 'function') closePresetLoadModal(); }],
+  ];
+  for (const [id, close] of modalClosers) {
+    if (isShown(id)) {
+      close();
       return true;
     }
-  }
-
-  if (isShown('modal-mypage')) {
-    if (typeof closeMyPageModal === 'function') closeMyPageModal({ escape: true });
-    return true;
-  }
-  if (isShown('modal-thumbnail')) {
-    if (typeof closeThumbnailModal === 'function') closeThumbnailModal();
-    return true;
-  }
-  if (isShown('modal-preset-load')) {
-    if (typeof closePresetLoadModal === 'function') closePresetLoadModal();
-    return true;
   }
   if (typeof window.setWatchPartyListOpen === 'function' && isShown('watch-party-list')) {
     window.setWatchPartyListOpen?.(false);
@@ -531,40 +503,18 @@ function closeTopmostOverlayOnEsc() {
     return true;
   }
 
-  const settingsPanel = document.getElementById('settings-panel');
-  if (settingsPanel && settingsPanel.classList.contains('open')) {
-    if (typeof closeToolPanel === 'function') closeToolPanel('settings-panel', toggleSettings);
-    else if (typeof toggleSettings === 'function') toggleSettings();
+  const closeOpenPanel = (id, toggleFn) => {
+    const panel = document.getElementById(id);
+    if (!panel || !panel.classList.contains('open')) return false;
+    if (typeof closeToolPanel === 'function') closeToolPanel(id, toggleFn);
+    else if (typeof toggleFn === 'function') toggleFn();
     return true;
-  }
-
-  const urlsPanel = document.getElementById('urls-panel');
-  if (urlsPanel && urlsPanel.classList.contains('open')) {
-    if (typeof closeToolPanel === 'function') closeToolPanel('urls-panel', toggleUrlsPanel);
-    else if (typeof toggleUrlsPanel === 'function') toggleUrlsPanel();
-    return true;
-  }
-
+  };
+  if (closeOpenPanel('settings-panel', typeof toggleSettings === 'function' ? toggleSettings : null)) return true;
+  if (closeOpenPanel('urls-panel', typeof toggleUrlsPanel === 'function' ? toggleUrlsPanel : null)) return true;
   if (typeof closePartyRoster === 'function' && closePartyRoster(true)) return true;
-  const partyPanel = document.getElementById('party-panel');
-  if (partyPanel?.classList.contains('open')) {
-    if (typeof closeToolPanel === 'function') closeToolPanel('party-panel', togglePartyPanel);
-    else if (typeof togglePartyPanel === 'function') togglePartyPanel();
-    return true;
-  }
-
-  const remotePanel = document.getElementById('remote-panel');
-  if (remotePanel && remotePanel.classList.contains('open')) {
-    if (typeof closeToolPanel === 'function') closeToolPanel('remote-panel', toggleRemotePanel);
-    else if (typeof toggleRemotePanel === 'function') toggleRemotePanel();
-    return true;
-  }
-
-  const thumbView = document.getElementById('broadcast-card-thumbnail');
-  if (thumbView && !thumbView.classList.contains('hidden')) {
-    if (typeof toggleBroadcastThumbView === 'function') toggleBroadcastThumbView(false);
-    return true;
-  }
+  if (closeOpenPanel('party-panel', typeof togglePartyPanel === 'function' ? togglePartyPanel : null)) return true;
+  if (closeOpenPanel('remote-panel', typeof toggleRemotePanel === 'function' ? toggleRemotePanel : null)) return true;
 
   return false;
 }

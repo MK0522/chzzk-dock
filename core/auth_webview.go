@@ -630,10 +630,7 @@ func RunLoginWebview() {
 	}
 
 	// 타이틀바 및 작업표시줄 아이콘 설정
-	if hIcon != 0 {
-		procSendMessageW.Call(hwnd, uintptr(WM_SETICON), uintptr(ICON_SMALL), uintptr(hIcon))
-		procSendMessageW.Call(hwnd, uintptr(WM_SETICON), uintptr(ICON_BIG), uintptr(hIcon))
-	}
+	setWindowIcons(hwnd, uintptr(hIcon))
 
 	applyDarkTheme(hwnd)
 

@@ -27,7 +27,7 @@ if errorlevel 1 goto :fail
 
 echo [*] Generating Windows PE Resource (Icon and Manifest)...
 del /f /q resource_windows_amd64.syso rsrc_*.syso >nul 2>&1
-call go run github.com/josephspurrier/goversioninfo/cmd/goversioninfo@v1.7.0 -64 -o resource_windows_amd64.syso
+call go run github.com/josephspurrier/goversioninfo/cmd/goversioninfo@v1.7.0 -64 -o resource_windows_amd64.syso packaging/versioninfo.json
 if errorlevel 1 goto :fail
 
 echo [*] Building chzzk-dock.exe for fast testing...
@@ -58,7 +58,7 @@ if exist "chzzk-dock-setup-pending.exe" (
     goto :fail
 )
 if exist "chzzk-dock-setup.exe\" goto :fail
-"%ISCC%" /Fchzzk-dock-setup-pending installer.iss || goto :installer_fail
+"%ISCC%" /Fchzzk-dock-setup-pending packaging\installer.iss || goto :installer_fail
 if not exist "chzzk-dock-setup-pending.exe" goto :installer_fail
 for %%F in ("chzzk-dock-setup-pending.exe") do if "%%~zF"=="0" goto :installer_fail
 move /y "chzzk-dock-setup-pending.exe" "chzzk-dock-setup.exe" >nul || goto :installer_fail

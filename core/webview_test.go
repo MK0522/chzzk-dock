@@ -48,16 +48,20 @@ func TestIsTrustedWebMessageSource(t *testing.T) {
 }
 
 func TestAllWebViewInstancesHardenDevTools(t *testing.T) {
-	userSrc, err := os.ReadFile("user_webview.go")
-	if err != nil {
-		t.Fatalf("failed to read user_webview.go: %v", err)
+	var userBuf strings.Builder
+	for _, name := range []string{"webview_window.go", "webview_dock.go", "webview_tool.go"} {
+		src, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatalf("failed to read %s: %v", name, err)
+		}
+		userBuf.Write(src)
 	}
 	authSrc, err := os.ReadFile("auth_webview.go")
 	if err != nil {
 		t.Fatalf("failed to read auth_webview.go: %v", err)
 	}
 
-	userText := string(userSrc)
+	userText := userBuf.String()
 	authText := string(authSrc)
 
 	if !strings.Contains(userText, "PutAreDevToolsEnabled(false)") ||

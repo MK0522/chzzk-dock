@@ -9,6 +9,7 @@ dist/
 *.spec
 *.exe
 *.exe~
+resource_windows_amd64.syso
 
 # Local Config & Credentials (SECURITY: DO NOT COMMIT)
 config.json

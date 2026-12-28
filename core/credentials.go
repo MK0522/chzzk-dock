@@ -587,22 +587,6 @@ func RefreshNaverSessionTokens(nidAut string) (newAut, newSes string, err error)
 	return capturedAut, capturedSes, nil
 }
 
-// RefreshNaverSession: 장기 보관된 NID_AUT 쿠키를 사용하여 최신 NID_SES 세션 쿠키를 무중단 자동 갱신합니다.
-// 성공 시 기존 세션을 제자리에서 갱신하여 계정 목록에 만료 세션이 중복 누적되지 않도록 합니다.
-func RefreshNaverSession(nidAut string) (newAut, newSes string, err error) {
-	cleanAut := strings.TrimSpace(nidAut)
-	capturedAut, capturedSes, err := RefreshNaverSessionTokens(cleanAut)
-	if err != nil {
-		return "", "", err
-	}
-	if !ReplaceSessionTokens(cleanAut, "", capturedAut, capturedSes, false) {
-		LogWarn("[Auth] 갱신된 세션 저장 생략 (기존 세션을 찾을 수 없거나 저장 실패)")
-		return capturedAut, capturedSes, fmt.Errorf("갱신된 세션을 저장할 수 없습니다")
-	}
-	LogInfo("[Auth] 네이버 세션 쿠키 자동 갱신 완료 (NID_SES 발급 성공)")
-	return capturedAut, capturedSes, nil
-}
-
 const naverUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
 // NaverUserStatus represents the decoded response from Naver's getUserStatus endpoint.
@@ -657,51 +641,4 @@ func FetchNaverUserStatus(ctx context.Context, baseURL, nidAut, nidSes string) (
 	out.Nickname = statusResp.Content.Nickname
 	out.ProfileImageUrl = statusResp.Content.ProfileImageUrl
 	return out, nil
-}
-
-// CheckAndRefreshSessionOnStartup: 프로그램 시작 시 백그라운드에서 세션 유효성을 점검하고 만료 시 자동 갱신합니다.
-// 세션이 이미 유효하면 확인된 userIdHash를 반환하여 중복 조회를 생략하며, 갱신이 발생하면 refreshed=true를 반환합니다.
-func CheckAndRefreshSessionOnStartup(nidAut, nidSes string) (userIdHash string, refreshed bool) {
-	if strings.TrimSpace(nidAut) == "" {
-		return "", false
-	}
-
-	// NID_SES가 비어있으면 즉시 자동 갱신 시도
-	if strings.TrimSpace(nidSes) == "" {
-		LogInfo("[Auth] NID_SES 미존재 감지 -> 시작 시 자동 세션 갱신 시도")
-		if _, _, err := RefreshNaverSession(nidAut); err != nil {
-			LogWarn("[Auth] 시작 시 세션 자동 갱신 실패: %v", err)
-			return "", false
-		}
-		return "", true
-	}
-
-	// NID_SES가 유효한지 사용자 상태 API(/nng_main/v1/user/getUserStatus)로 가볍게 점검
-	st, err := FetchNaverUserStatus(context.Background(), "", nidAut, nidSes)
-	if err != nil {
-		// 네트워크 일시 오류일 수 있으므로 무시
-		return "", false
-	}
-
-	if st.StatusCode == http.StatusUnauthorized {
-		LogInfo("[Auth] 시작 시 세션 만료 감지 (HTTP 401) -> 자동 갱신 수행")
-		if _, _, err := RefreshNaverSession(nidAut); err != nil {
-			LogWarn("[Auth] 시작 시 세션 자동 갱신 실패: %v", err)
-			return "", false
-		}
-		return "", true
-	}
-
-	if st.StatusCode == http.StatusOK {
-		if st.LoggedIn {
-			return st.UserIdHash, false
-		}
-		LogInfo("[Auth] 시작 시 세션 미인증 상태 감지 (loggedIn=false) -> 자동 갱신 수행")
-		if _, _, err := RefreshNaverSession(nidAut); err != nil {
-			LogWarn("[Auth] 시작 시 세션 자동 갱신 실패: %v", err)
-			return "", false
-		}
-		return "", true
-	}
-	return "", false
 }

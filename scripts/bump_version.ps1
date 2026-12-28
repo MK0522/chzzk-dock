@@ -23,7 +23,7 @@ Write-Host "======================================================"
 Write-Host "  Bumping CHZZK OBS Dock version to v$ver"
 Write-Host "======================================================"
 
-$viPath = "versioninfo.json"
+$viPath = "packaging/versioninfo.json"
 if (Test-Path $viPath) {
     $vi = Get-Content $viPath -Raw -Encoding UTF8 | ConvertFrom-Json
     foreach ($version in $vi.FixedFileInfo.FileVersion, $vi.FixedFileInfo.ProductVersion) {
@@ -40,7 +40,7 @@ if (Test-Path $viPath) {
     Write-Host "[OK] Updated $viPath"
 }
 
-$issPath = "installer.iss"
+$issPath = "packaging/installer.iss"
 if (Test-Path $issPath) {
     $c = Get-Content $issPath -Raw -Encoding UTF8
     $c = $c -replace '#define MyAppVersion "[^"]+"', "#define MyAppVersion `"$ver`""
@@ -49,7 +49,7 @@ if (Test-Path $issPath) {
 }
 
 Write-Host "[*] Regenerating PE Resource (resource_windows_amd64.syso)..."
-go run github.com/josephspurrier/goversioninfo/cmd/goversioninfo@v1.7.0 -64 -o resource_windows_amd64.syso
+go run github.com/josephspurrier/goversioninfo/cmd/goversioninfo@v1.7.0 -64 -o resource_windows_amd64.syso packaging/versioninfo.json
 if ($LASTEXITCODE -eq 0) {
     Write-Host "[OK] PE Resource generated successfully."
 } else {

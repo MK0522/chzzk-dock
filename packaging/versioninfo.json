@@ -30,6 +30,6 @@
       "CharsetID": "04B0"
     }
   },
-  "IconPath": "icon.ico",
-  "ManifestPath": "app.manifest"
+  "IconPath": "packaging/icon.ico",
+  "ManifestPath": "packaging/app.manifest"
 }

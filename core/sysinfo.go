@@ -12,8 +12,8 @@ import (
 	"golang.org/x/sys/windows/registry"
 )
 
-func regStr(k registry.Key, path, key string) string {
-	handle, err := registry.OpenKey(k, path, registry.QUERY_VALUE)
+func regStr(path, key string) string {
+	handle, err := registry.OpenKey(registry.LOCAL_MACHINE, path, registry.QUERY_VALUE)
 	if err != nil {
 		return ""
 	}
@@ -22,8 +22,8 @@ func regStr(k registry.Key, path, key string) string {
 	return strings.TrimSpace(val)
 }
 
-func regDword(k registry.Key, path, key string) uint32 {
-	handle, err := registry.OpenKey(k, path, registry.QUERY_VALUE)
+func regDword(path, key string) uint32 {
+	handle, err := registry.OpenKey(registry.LOCAL_MACHINE, path, registry.QUERY_VALUE)
 	if err != nil {
 		return 0
 	}
@@ -35,10 +35,10 @@ func regDword(k registry.Key, path, key string) uint32 {
 // GetOSInfo: Windows 10 vs 11, 에디션(Pro/Home), 빌드 번호 정밀 조합
 func GetOSInfo() string {
 	ntKey := `SOFTWARE\Microsoft\Windows NT\CurrentVersion`
-	buildNum := regDword(registry.LOCAL_MACHINE, ntKey, "CurrentBuildNumber")
+	buildNum := regDword(ntKey, "CurrentBuildNumber")
 	if buildNum == 0 {
 		// 문자열로 저장되어 있는 환경 대응
-		buildStr := regStr(registry.LOCAL_MACHINE, ntKey, "CurrentBuildNumber")
+		buildStr := regStr(ntKey, "CurrentBuildNumber")
 		var b uint32
 		_, _ = fmt.Sscanf(buildStr, "%d", &b)
 		buildNum = b
@@ -49,7 +49,7 @@ func GetOSInfo() string {
 		osName = "Windows 11"
 	}
 
-	edition := regStr(registry.LOCAL_MACHINE, ntKey, "EditionID")
+	edition := regStr(ntKey, "EditionID")
 	switch strings.ToLower(edition) {
 	case "professional":
 		edition = "Pro"
@@ -57,8 +57,8 @@ func GetOSInfo() string {
 		edition = "Home"
 	}
 
-	displayVer := regStr(registry.LOCAL_MACHINE, ntKey, "DisplayVersion")
-	ubr := regDword(registry.LOCAL_MACHINE, ntKey, "UBR")
+	displayVer := regStr(ntKey, "DisplayVersion")
+	ubr := regDword(ntKey, "UBR")
 
 	var buildPart string
 	if ubr > 0 {
@@ -87,7 +87,7 @@ func GetOSInfo() string {
 }
 
 func GetCPUInfo() string {
-	cpu := regStr(registry.LOCAL_MACHINE, `HARDWARE\DESCRIPTION\System\CentralProcessor\0`, "ProcessorNameString")
+	cpu := regStr(`HARDWARE\DESCRIPTION\System\CentralProcessor\0`, "ProcessorNameString")
 	if cpu == "" {
 		return "(알 수 없는 CPU)"
 	}
@@ -97,12 +97,12 @@ func GetCPUInfo() string {
 // GetMotherboardInfo: 메인보드 상세 모델명 + 바이오스 버전
 func GetMotherboardInfo() string {
 	mbKey := `HARDWARE\DESCRIPTION\System\BIOS`
-	model := regStr(registry.LOCAL_MACHINE, mbKey, "BaseBoardProduct")
+	model := regStr(mbKey, "BaseBoardProduct")
 	if model == "" {
 		model = "(알 수 없는 메인보드)"
 	}
 
-	biosVer := regStr(registry.LOCAL_MACHINE, mbKey, "BIOSVersion")
+	biosVer := regStr(mbKey, "BIOSVersion")
 	if biosVer != "" {
 		return fmt.Sprintf("%s (BIOS: %s)", model, biosVer)
 	}
@@ -130,8 +130,8 @@ func GetGPUList() []string {
 			continue
 		}
 		itemPath := classPath + `\` + sub
-		desc := regStr(registry.LOCAL_MACHINE, itemPath, "DriverDesc")
-		ver := regStr(registry.LOCAL_MACHINE, itemPath, "DriverVersion")
+		desc := regStr(itemPath, "DriverDesc")
+		ver := regStr(itemPath, "DriverVersion")
 
 		if desc != "" {
 			if ver != "" {

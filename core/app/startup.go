@@ -52,10 +52,10 @@ var (
 	naverGameApiBaseURL = "https://comm-api.game.naver.com"
 )
 
-func sendBytes(w http.ResponseWriter, body []byte, status int, contentType string) {
+func sendBytes(w http.ResponseWriter, body []byte, contentType string) {
 	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Content-Length", fmt.Sprintf("%d", len(body)))
-	w.WriteHeader(status)
+	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(body)
 }
 

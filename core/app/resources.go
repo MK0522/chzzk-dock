@@ -36,9 +36,9 @@ func loadResources(resources fs.FS) {
 	embeddedOverlayManager = read("ui/overlay-settings/manager.html")
 	embeddedStatsHTML = read("ui/stats-dock/index.html")
 	embeddedMiniHTML = read("ui/mini-dock/index.html")
-	embeddedAppIcon = read("icon.ico")
+	embeddedAppIcon = read("packaging/icon.ico")
 	embeddedAppIconPNG = read("docs/icon.png")
-	APP_VERSION, appVersionLoadErr = parseAppVersionFromJSON(read("versioninfo.json"))
+	APP_VERSION, appVersionLoadErr = parseAppVersionFromJSON(read("packaging/versioninfo.json"))
 	runtimeAppVersion = APP_VERSION
 }
 

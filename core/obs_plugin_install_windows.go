@@ -478,6 +478,42 @@ func lockOBSPath(target string, directory bool) (string, func(), error) {
 	return canonical, closeAll, nil
 }
 
+func existingOBSDir(root, dir string) (string, bool) {
+	cur := dir
+	for {
+		info, err := os.Lstat(cur)
+		if err == nil {
+			return cur, info.IsDir()
+		}
+		if !os.IsNotExist(err) || strings.EqualFold(cur, root) {
+			return "", false
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return "", false
+		}
+		cur = parent
+	}
+}
+
+func ensureProtectedOBSDir(dir, root string, sd *windows.SECURITY_DESCRIPTOR) error {
+	if !localOBSPath(dir) || !strings.EqualFold(filepath.Dir(filepath.Dir(dir)), root) {
+		return errors.New(obsPathUnavailable)
+	}
+	sa := windows.SecurityAttributes{SecurityDescriptor: sd}
+	sa.Length = uint32(unsafe.Sizeof(sa))
+	for _, target := range []string{filepath.Dir(dir), dir} {
+		err := windows.CreateDirectory(windowsPath(target), &sa)
+		if err != nil && !errors.Is(err, windows.ERROR_ALREADY_EXISTS) {
+			return err
+		}
+		if !dirExists(target) || !protectedOBSChain(target) {
+			return errors.New(obsPathUnavailable)
+		}
+	}
+	return nil
+}
+
 // OBS 33 also loads legacy third-party DLLs relative to the default application.
 func standardOBSInstall(root string) (path string, module obsModuleState, warning string) {
 	if root == "" || !strings.EqualFold(root, defaultOBSRoot()) {
@@ -485,10 +521,15 @@ func standardOBSInstall(root string) (path string, module obsModuleState, warnin
 	}
 	dir := filepath.Join(root, "obs-plugins", "64bit")
 	path = filepath.Join(dir, obsModuleName)
-	if !dirExists(dir) || !protectedOBSChain(dir) || !localOBSPath(path) {
+	existing, isDir := existingOBSDir(root, dir)
+	if !isDir || !localOBSPath(path) || !protectedOBSChain(existing) {
 		return path, obsModuleConflict, obsPathUnavailable
 	}
-	module = obsModuleAt(path)
+	if existing == dir {
+		module = obsModuleAt(path)
+	} else {
+		module = obsModuleMissing
+	}
 	if len(obsplugin.DLL) == 0 && module != obsModuleCompatible && module != obsModuleMissing {
 		return path, obsModuleConflict, "이 빌드에는 OBS 플러그인 설치 파일이 없어요."
 	}
@@ -529,6 +570,9 @@ func RunOBSPluginInstaller(upgrade bool) int {
 	sd, err := windows.SecurityDescriptorFromString("O:BAG:SYD:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FRFX;;;BU)")
 	if err != nil || sd == nil {
 		return 14
+	}
+	if err := ensureProtectedOBSDir(filepath.Dir(path), root, sd); err != nil {
+		return 12
 	}
 	if err := writeOBSModule(path, sd, upgrade); err != nil {
 		if errors.Is(err, errOBSRestore) {

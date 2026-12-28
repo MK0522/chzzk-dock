@@ -870,7 +870,7 @@ function buildRemoteFilterPreviewCard(key, colorHex) {
 
 function renderRemoteFilterEditor() {
   if (!remoteFilterDraft) return;
-  const { enabled, colors, selectedKey, saving, hasHexError } = remoteFilterDraft;
+  const { enabled, selectedKey, saving, hasHexError } = remoteFilterDraft;
   const activeCount = REMOTE_FILTER_KEYS.filter(key => Boolean(enabled[key])).length;
 
   const countEl = document.getElementById('remote-filter-draft-count');

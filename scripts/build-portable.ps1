@@ -1,4 +1,4 @@
-param([switch]$ForRelease)
+﻿param([switch]$ForRelease)
 
 # Build and package the portable edition. Keep the runnable build at the repository root.
 $ErrorActionPreference = 'Stop'
@@ -17,15 +17,15 @@ if ($ForRelease) {
 }
 Push-Location -LiteralPath $root
 try {
-    $version = (Get-Content -LiteralPath versioninfo.json -Raw -Encoding utf8 | ConvertFrom-Json).StringFileInfo.ProductVersion
+    $version = (Get-Content -LiteralPath packaging/versioninfo.json -Raw -Encoding utf8 | ConvertFrom-Json).StringFileInfo.ProductVersion
     if ($version -notmatch '^\d+\.\d+\.\d+(-(alpha|beta|rc)\d+)?$' -or
-        !(Select-String -LiteralPath installer.iss -SimpleMatch -Quiet ('#define MyAppVersion "' + $version + '"'))) {
+        !(Select-String -LiteralPath packaging/installer.iss -SimpleMatch -Quiet ('#define MyAppVersion "' + $version + '"'))) {
         throw 'The installer and app versions must match.'
     }
     $zipName = if ($ForRelease) { 'chzzk-dock-portable-win-x64.zip' } else { "chzzk-dock-v$version-portable-win-x64.zip" }
     $zip = Join-Path $outputDir $zipName
     if (Test-Path -LiteralPath $zip) { throw "ZIP already exists: $zip" }
-    if (!(Test-Path -LiteralPath icon-portable.ico -PathType Leaf)) { throw 'Portable icon is missing.' }
+    if (!(Test-Path -LiteralPath packaging/icon-portable.ico -PathType Leaf)) { throw 'Portable icon is missing.' }
     if (Test-Path -LiteralPath $exe) {
         try {
             $probe = [IO.File]::Open($exe, 'Open', 'ReadWrite', 'None')
@@ -39,7 +39,7 @@ try {
     $normalResourceDate = [IO.File]::GetLastWriteTimeUtc($resource)
     $description = 'CHZZK OBS Dock (포터블)'
     try {
-        go run github.com/josephspurrier/goversioninfo/cmd/goversioninfo@v1.7.0 -64 -icon icon-portable.ico -description $description -o $resource
+        go run github.com/josephspurrier/goversioninfo/cmd/goversioninfo@v1.7.0 -64 -icon packaging/icon-portable.ico -description $description -o $resource packaging/versioninfo.json
         go build -tags obsplugin -trimpath '-ldflags=-H windowsgui -s -w -X chzzk-dock/core.distribution=portable' -o $exe .
     } finally {
         [IO.File]::WriteAllBytes($resource, $normalResource)

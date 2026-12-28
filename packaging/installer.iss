@@ -7,7 +7,7 @@
 #define MyAppPublisher "CHZZK OBS Dock"
 #define MyAppURL "https://github.com/MK0522/chzzk-dock"
 #define MyAppExeName "chzzk-dock.exe"
-#if GetStringFileInfo(MyAppExeName, "FileDescription") != "CHZZK OBS Dock Server"
+#if GetStringFileInfo("..\\" + MyAppExeName, "FileDescription") != "CHZZK OBS Dock Server"
   #error Expected the installed edition of chzzk-dock.exe
 #endif
 
@@ -30,7 +30,7 @@ DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 
 ; 설치 결과 파일명
-OutputDir=.
+OutputDir=..
 OutputBaseFilename=chzzk-dock-setup
 SetupIconFile=icon.ico
 Compression=lzma2/max
@@ -50,7 +50,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Name: "startmenuicon"; Description: "시작 메뉴에 바로 가기 만들기(&M)"; GroupDescription: "{cm:AdditionalIcons}"
 
 [Files]
-Source: "chzzk-dock.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\chzzk-dock.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "icon.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
@@ -62,4 +62,4 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall; Check: not CheckForMutexes('Local\ChzzkDock')
 
-#include "scripts\installer-replace.iss"
+#include "..\scripts\installer-replace.iss"

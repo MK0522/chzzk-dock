@@ -45,10 +45,10 @@ function donationHeaders(channelId) {
   return channelId ? { 'X-ChzzkDock-Channel': channelId } : {};
 }
 
-function putChannelSetting(url, payload, channelId) {
+function putChannelSetting(url, payload, channelId, method = 'PUT') {
   return apiFetch(url, {
     headers: donationHeaders(channelId),
-    method: 'PUT',
+    method,
     body: JSON.stringify(payload)
   });
 }
@@ -56,16 +56,8 @@ function putChannelSetting(url, payload, channelId) {
 const chzzkApi = {
   // 실시간 채팅 모드
   getChatMode: (channelId) => apiFetch('/chzzkdock/chat-mode', { headers: donationHeaders(channelId) }),
-  setEmojiMode: (enabled, channelId) => apiFetch('/chzzkdock/chat-mode/emoji', {
-    headers: donationHeaders(channelId),
-    method: 'PUT',
-    body: JSON.stringify({ enabled: !!enabled })
-  }),
-  setSlowMode: (slowSec, channelId) => apiFetch('/chzzkdock/chat-mode/slow', {
-    headers: donationHeaders(channelId),
-    method: 'PUT',
-    body: JSON.stringify({ slowSec: Number(slowSec) || 0 })
-  }),
+  setEmojiMode: (enabled, channelId) => putChannelSetting('/chzzkdock/chat-mode/emoji', { enabled: !!enabled }, channelId),
+  setSlowMode: (slowSec, channelId) => putChannelSetting('/chzzkdock/chat-mode/slow', { slowSec: Number(slowSec) || 0 }, channelId),
 
   // 후원 제어 4종
   getDonations: () => apiFetch('/chzzkdock/donations'),
@@ -73,18 +65,10 @@ const chzzkApi = {
   saveDonationDetailChat: (payload, channelId) => putChannelSetting('/chzzkdock/donations/details/chat', payload, channelId),
   saveDonationDetailVideo: (payload, channelId) => putChannelSetting('/chzzkdock/donations/details/video', payload, channelId),
   saveDonationDetailMission: (payload, channelId) => putChannelSetting('/chzzkdock/donations/details/mission', payload, channelId),
-  saveDonationDetailSubscription: (payload, channelId) => apiFetch('/chzzkdock/donations/details/subscription', {
-    headers: donationHeaders(channelId),
-    method: 'PATCH',
-    body: JSON.stringify(payload)
-  }),
+  saveDonationDetailSubscription: (payload, channelId) => putChannelSetting('/chzzkdock/donations/details/subscription', payload, channelId, 'PATCH'),
   toggleDonation: (target, enabled, channelId) => {
     const t = target === 'sub' ? 'subscription' : target.toLowerCase();
-    return apiFetch(`/chzzkdock/donations/${t}`, {
-      method: 'PUT',
-      headers: donationHeaders(channelId),
-      body: JSON.stringify({ enabled: !!enabled })
-    });
+    return putChannelSetting(`/chzzkdock/donations/${t}`, { enabled: !!enabled }, channelId);
   },
 
   // 윈도우 웹뷰 제어 & 시스템 기능
@@ -147,26 +131,10 @@ const chzzkApi = {
     `/chzzkdock/remote/feeds?size=${encodeURIComponent(size)}${typeFilters ? '&typeFilters=' + encodeURIComponent(typeFilters) : ''}${watch ? '&watch=' + encodeURIComponent(watch) : ''}`,
     { headers: donationHeaders(channelId), cache: 'no-store' }
   ),
-  setRemotePause: (active, channelId) => apiFetch('/chzzkdock/remote/pause', {
-    headers: donationHeaders(channelId),
-    method: 'PUT',
-    body: JSON.stringify({ active: !!active })
-  }),
-  setRemoteVolume: (target, volume, channelId) => apiFetch('/chzzkdock/remote/volume', {
-    headers: donationHeaders(channelId),
-    method: 'PATCH',
-    body: JSON.stringify({ target, volume: Number(volume) })
-  }),
-  sendRemoteCommand: (command, donationId = '', newsFeedNo = null, channelId) => apiFetch('/chzzkdock/remote/command', {
-    headers: donationHeaders(channelId),
-    method: 'POST',
-    body: JSON.stringify({ command, donationId, newsFeedNo })
-  }),
-  postponeAd: channelId => apiFetch('/chzzkdock/remote/ad/postpone', {
-    headers: donationHeaders(channelId),
-    method: 'POST',
-    body: JSON.stringify({})
-  }),
+  setRemotePause: (active, channelId) => putChannelSetting('/chzzkdock/remote/pause', { active: !!active }, channelId),
+  setRemoteVolume: (target, volume, channelId) => putChannelSetting('/chzzkdock/remote/volume', { target, volume: Number(volume) }, channelId, 'PATCH'),
+  sendRemoteCommand: (command, donationId = '', newsFeedNo = null, channelId) => putChannelSetting('/chzzkdock/remote/command', { command, donationId, newsFeedNo }, channelId, 'POST'),
+  postponeAd: channelId => putChannelSetting('/chzzkdock/remote/ad/postpone', {}, channelId, 'POST'),
   settleMission: (outcome, missionDonationId, channelId) => putChannelSetting(
     '/chzzkdock/remote/mission/' + encodeURIComponent(outcome), { missionDonationId }, channelId
   ),
@@ -292,62 +260,42 @@ function connectDockEvents(onTheme, onChatMode, extraHandlers = {}) {
       }
       if (typeof onTheme === 'function' && e && e.data) onTheme(e.data);
     });
-    if (typeof onChatMode === 'function') {
-      es.addEventListener('chat-mode', (e) => {
+    const onJSON = (event, handler) => {
+      es.addEventListener(event, (e) => {
         if (stopped || es !== current) return;
-        let mode;
-        try { mode = JSON.parse(e.data); } catch (_) { return; }
+        let data;
+        try { data = JSON.parse(e.data); } catch (_) { return; }
+        handler(data);
+      });
+    };
+    if (typeof onChatMode === 'function') {
+      onJSON('chat-mode', (mode) => {
         if (typeof mode?.emojiOnly === 'boolean' && Number.isInteger(mode.slowSec)) onChatMode(mode);
       });
     }
     if (typeof extraHandlers?.onChatPolicy === 'function') {
-      es.addEventListener('chat-policy', e => {
-        if (stopped || es !== current) return;
-        let data;
-        try { data = JSON.parse(e.data); } catch { return; }
-        extraHandlers.onChatPolicy(data);
-      });
+      onJSON('chat-policy', (data) => extraHandlers.onChatPolicy(data));
     }
     if (typeof extraHandlers?.onChatRule === 'function') {
-      es.addEventListener('chat-rule', (e) => {
-        if (stopped || es !== current) return;
-        let rule;
-        try { rule = JSON.parse(e.data); } catch { return; }
-        extraHandlers.onChatRule(rule);
-      });
+      onJSON('chat-rule', (rule) => extraHandlers.onChatRule(rule));
     }
     if (typeof extraHandlers?.onAppSettings === 'function') {
-      es.addEventListener('app-settings', (e) => {
-        let data;
-        try { data = JSON.parse(e.data); } catch (_) { return; }
-        extraHandlers.onAppSettings(data);
-      });
+      onJSON('app-settings', (data) => extraHandlers.onAppSettings(data));
     }
     if (typeof extraHandlers?.onBroadcastUpdated === 'function') {
-      es.addEventListener('broadcast-updated', (e) => {
-        let data;
-        try { data = JSON.parse(e.data); } catch (_) { return; }
-        extraHandlers.onBroadcastUpdated(data);
-      });
+      onJSON('broadcast-updated', (data) => extraHandlers.onBroadcastUpdated(data));
     }
-    es.addEventListener('category-favorites', (e) => {
-      let favorites;
-      try { favorites = JSON.parse(e.data); } catch (_) { return; }
+    onJSON('category-favorites', (favorites) => {
       if (Array.isArray(favorites)) extraHandlers.onCategoryFavorites?.(favorites);
     });
-    es.addEventListener('party-member-live', (e) => {
-      if (typeof window.applyPartyMemberLive !== 'function') return;
-      let update;
-      try { update = JSON.parse(e.data); } catch (_) { return; }
-      window.applyPartyMemberLive(update);
+    onJSON('party-member-live', (update) => {
+      if (typeof window.applyPartyMemberLive === 'function') window.applyPartyMemberLive(update);
     });
-    es.addEventListener('dock-ui', (e) => {
-      if (typeof window.applyDockUI !== 'function') return;
-      let message;
-      try { message = JSON.parse(e.data); } catch (_) { return; }
-      window.applyDockUI(message);
+    onJSON('dock-ui', (message) => {
+      if (typeof window.applyDockUI === 'function') window.applyDockUI(message);
     });
     es.addEventListener('session-changed', (e) => {
+      if (stopped || es !== current) return;
       const cid = (e && typeof e.data === 'string') ? e.data : '';
       if (typeof extraHandlers?.onSessionChanged === 'function') {
         extraHandlers.onSessionChanged(cid);
