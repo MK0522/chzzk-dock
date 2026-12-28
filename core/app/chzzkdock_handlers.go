@@ -145,7 +145,7 @@ func doChzzkRequestWithConfig(ctx context.Context, client *http.Client, method, 
 	}
 	defer resp.Body.Close()
 
-	respBytes, err := io.ReadAll(resp.Body)
+	respBytes, err := core.ReadBodyLimited(resp.Body, 4<<20)
 	if err != nil {
 		return resp.StatusCode, nil, err
 	}
@@ -1275,8 +1275,14 @@ func serveChzzkBroadcastPut(w http.ResponseWriter, r *http.Request, session broa
 		respondErr(w, http.StatusConflict, "다른 독에서 방송 설정을 변경했습니다. 확인 후 다시 적용해 주세요.")
 		return
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			respondErr(w, http.StatusRequestEntityTooLarge, "요청 바디가 너무 큽니다.")
+			return
+		}
 		respondErr(w, http.StatusBadRequest, "요청 바디 읽기 실패")
 		return
 	}

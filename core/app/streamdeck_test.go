@@ -25,6 +25,7 @@ func TestDeckCaptureOne(t *testing.T) {
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest("POST", "http://127.0.0.1/overlay-layers/action", bytes.NewBufferString(`{"id":"chzzk","action":"layerCapture","excludeFromCapture":false}`))
 		r.Header.Set("X-Requested-With", "ChzzkDock")
+		r.AddCookie(&http.Cookie{Name: core.DockSessionCookieName, Value: core.GetDockSessionToken()})
 		buildRouter().ServeHTTP(w, r)
 		return w.Code
 	}
@@ -58,6 +59,7 @@ func TestDeckEditorPreservesConcurrentSettings(t *testing.T) {
 	update := func(query string) {
 		r := httptest.NewRequest("PUT", "http://127.0.0.1/overlay-layers?preserveRuntime=1"+query, bytes.NewBufferString(`[{"id":"chzzk","name":"renamed","excludeFromCapture":false}]`))
 		r.Header.Set("X-Requested-With", "ChzzkDock")
+		r.AddCookie(&http.Cookie{Name: core.DockSessionCookieName, Value: core.GetDockSessionToken()})
 		w := httptest.NewRecorder()
 		buildRouter().ServeHTTP(w, r)
 		if w.Code != 200 {
@@ -321,6 +323,7 @@ func TestDeckSavedProfileSwitchRefreshesAndRejectsStaleRevision(t *testing.T) {
 		body, _ := json.Marshal(map[string]any{"index": 1, "listRevision": alpha.AccountRevision})
 		req := httptest.NewRequest("POST", "http://127.0.0.1/"+route, bytes.NewReader(body))
 		req.Header.Set("X-Requested-With", "ChzzkDock")
+		req.AddCookie(&http.Cookie{Name: core.DockSessionCookieName, Value: core.GetDockSessionToken()})
 		res := httptest.NewRecorder()
 		buildRouter().ServeHTTP(res, req)
 		if res.Code != http.StatusConflict || len(core.LoadConfig().Sessions) != 3 || core.LoadConfig().Sessions[0] != tokens[1] {
@@ -352,6 +355,7 @@ func TestDeckSavedProfileSwitchRefreshesAndRejectsStaleRevision(t *testing.T) {
 			body, _ := json.Marshal(fields)
 			req := httptest.NewRequest("POST", "http://127.0.0.1/"+route, bytes.NewReader(body))
 			req.Header.Set("X-Requested-With", "ChzzkDock")
+			req.AddCookie(&http.Cookie{Name: core.DockSessionCookieName, Value: core.GetDockSessionToken()})
 			res := httptest.NewRecorder()
 			buildRouter().ServeHTTP(res, req)
 			if res.Code != http.StatusBadRequest || len(core.LoadConfig().Sessions) != 3 || core.LoadConfig().Sessions[0] != tokens[0] {
@@ -362,6 +366,7 @@ func TestDeckSavedProfileSwitchRefreshesAndRejectsStaleRevision(t *testing.T) {
 	body, _ := json.Marshal(map[string]any{"index": 1, "listRevision": back.AccountRevision})
 	req := httptest.NewRequest("POST", "http://127.0.0.1/remove-session", bytes.NewReader(body))
 	req.Header.Set("X-Requested-With", "ChzzkDock")
+	req.AddCookie(&http.Cookie{Name: core.DockSessionCookieName, Value: core.GetDockSessionToken()})
 	res := httptest.NewRecorder()
 	buildRouter().ServeHTTP(res, req)
 	if sessions := core.LoadConfig().Sessions; res.Code != http.StatusOK || len(sessions) != 2 || sessions[0] != tokens[0] || sessions[1] != tokens[2] {
@@ -474,6 +479,7 @@ func TestDeckManagementContracts(t *testing.T) {
 			r.Header.Set("Content-Type", "application/json")
 			r.Header.Set("X-Requested-With", "ChzzkDock")
 			r.Header.Set("X-ChzzkDock-Channel", tc.header)
+			r.AddCookie(&http.Cookie{Name: core.DockSessionCookieName, Value: core.GetDockSessionToken()})
 			w := httptest.NewRecorder()
 			buildRouter().ServeHTTP(w, r)
 			if w.Code != tc.status || !strings.Contains(w.Body.String(), tc.contains) || seen != len(tc.calls) {

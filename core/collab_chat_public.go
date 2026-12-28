@@ -62,6 +62,9 @@ func fetchPublicCollabView(ctx context.Context, setting string) ([]byte, uint64)
 		return nil, 0
 	}
 	req.Header.Set("X-Requested-With", "ChzzkDock")
+	if viewerChildToken != "" {
+		req.Header.Set(CollabViewerTokenHeader, viewerChildToken)
+	}
 	res, err := publicCollabClient.Do(req)
 	if err != nil {
 		return nil, 0

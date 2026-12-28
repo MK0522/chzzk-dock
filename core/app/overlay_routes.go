@@ -120,8 +120,7 @@ func handleOverlayLayers(w http.ResponseWriter, r *http.Request) {
 	var restartedOpen map[string]bool
 	if r.Method == http.MethodPut {
 		var next []core.OverlayLayer
-		r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
-		if !bindJSON(w, r, &next) {
+		if !bindJSONLimit(w, r, 2<<20, &next) {
 			return
 		}
 		// An open editor may still contain the old capture choice or enabled flag.

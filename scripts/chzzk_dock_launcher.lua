@@ -173,12 +173,8 @@ local function launch_server_process()
     end
 
     if not launched then
-        -- FFI 호출 실패 시 폴백
-        local launch_cmd = 'start "" "' .. target .. '" --obs-launch'
-        local ret = os.execute(launch_cmd)
-        if ret ~= 0 then
-            alert_error("치지직 독 서버를 실행하지 못했습니다.\n\n명령: " .. launch_cmd)
-        end
+        alert_error("치지직 독 서버를 실행하지 못했습니다. (ShellExecuteW 호출 실패)\n\n대상 경로:\n" .. target .. "\n\n해당 경로의 chzzk-dock.exe를 직접 실행해 주세요.")
+        return
     end
 end
 

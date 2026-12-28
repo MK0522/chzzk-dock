@@ -26,18 +26,41 @@ import (
 	"chzzk-dock/core"
 )
 
+const defaultJSONBodyLimit int64 = 1 << 20
+
 func bindJSON[T any](w http.ResponseWriter, r *http.Request, dst *T) bool {
+	return bindJSONLimit(w, r, defaultJSONBodyLimit, dst)
+}
+
+func bindJSONLimit[T any](w http.ResponseWriter, r *http.Request, maxBytes int64, dst *T) bool {
 	if r.Body == nil {
 		respondErr(w, http.StatusBadRequest, "요청 본문이 비어있습니다.")
 		return false
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxBytes)
 	defer r.Body.Close()
 	if err := json.NewDecoder(r.Body).Decode(dst); err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			respondErr(w, http.StatusRequestEntityTooLarge, "요청 본문이 너무 큽니다.")
+			return false
+		}
 		respondErr(w, http.StatusBadRequest, "잘못된 요청 형식입니다.")
 		return false
 	}
 	return true
 }
+
+type routeAuthMode uint8
+
+const (
+	routeAuthNone routeAuthMode = iota
+	routeAuthBrowserAPI
+	routeAuthSSE
+	routeAuthHeaderOnly
+	routeAuthOBSThumbnail
+	routeAuthCollabPublicView
+)
 
 func respondOK(w http.ResponseWriter, data any) {
 	sendJSON(w, data, http.StatusOK)
@@ -57,18 +80,56 @@ func buildRouter() http.Handler {
 	}
 
 	// 공통 미들웨어 가드 (보안 헤더, CORS, API 인증)
-	wrap := func(pattern string, handler http.HandlerFunc, isApi bool) {
+	wrapMode := func(pattern string, handler http.HandlerFunc, mode routeAuthMode) {
 		handler = core.WithRemoteDiagnostics(pattern, handler)
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			if !core.CheckSecurity(w, r) {
 				return
 			}
 			setCORSHeaders(w, r)
-			if isApi && !core.CheckApiAuth(w, r) {
-				return
+			switch mode {
+			case routeAuthBrowserAPI:
+				if !core.CheckBrowserApiAuth(w, r, activeHttpPort) {
+					return
+				}
+			case routeAuthSSE:
+				if !core.CheckSSEAuth(w, r, activeHttpPort) {
+					return
+				}
+			case routeAuthHeaderOnly:
+				if !core.CheckApiAuth(w, r) {
+					return
+				}
+			case routeAuthOBSThumbnail:
+				if !core.CheckApiAuth(w, r) {
+					return
+				}
+				if r.PathValue("step") != "write" {
+					if !core.CheckOriginAndFetchSite(w, r, activeHttpPort) || !core.CheckSessionCookie(w, r) {
+						return
+					}
+				}
+			case routeAuthCollabPublicView:
+				if !core.CheckApiAuth(w, r) {
+					return
+				}
+				if r.Header.Get(core.CollabViewerTokenHeader) != "" {
+					if !nativeCollabViewerAllowed(w, r) {
+						return
+					}
+				} else if !core.CheckOriginAndFetchSite(w, r, activeHttpPort) || !core.CheckSessionCookie(w, r) {
+					return
+				}
 			}
 			handler(w, r)
 		})
+	}
+	wrap := func(pattern string, handler http.HandlerFunc, isApi bool) {
+		mode := routeAuthNone
+		if isApi {
+			mode = routeAuthBrowserAPI
+		}
+		wrapMode(pattern, handler, mode)
 	}
 
 	// 인증 & 다중 계정 세션 라우트
@@ -106,11 +167,11 @@ func buildRouter() http.Handler {
 	}), false)
 	wrap("POST /collab-chat/roster", collabChatLocal(handleCollabChatRoster), true)
 	wrap("GET /collab-chat/roster", collabChatLocal(handleCollabChatRoster), true)
-	wrap("PUT /collab-chat/public-view", collabChatLocal(handlePublicCollabView), true)
-	wrap("GET /collab-chat/public-view", collabChatLocal(handlePublicCollabView), true)
-	wrap("GET "+core.CollabViewerStreamPath, collabChatLocal(handleViewerStream), true)
-	wrap("POST "+core.CollabViewerSelectionPath, collabChatLocal(handleViewerSelection), true)
-	wrap("GET "+core.CollabRosterNoticePath, collabChatLocal(handleCollabRosterNotices), true)
+	wrapMode("PUT /collab-chat/public-view", collabChatLocal(handlePublicCollabView), routeAuthCollabPublicView)
+	wrapMode("GET /collab-chat/public-view", collabChatLocal(handlePublicCollabView), routeAuthCollabPublicView)
+	wrapMode("GET "+core.CollabViewerStreamPath, collabChatLocal(handleViewerStream), routeAuthHeaderOnly)
+	wrapMode("POST "+core.CollabViewerSelectionPath, collabChatLocal(handleViewerSelection), routeAuthHeaderOnly)
+	wrapMode("GET "+core.CollabRosterNoticePath, collabChatLocal(handleCollabRosterNotices), routeAuthHeaderOnly)
 	wrap("GET /collab-chat/search", collabChatLocal(handleCollabChatSearch), true)
 	wrap("GET /collab-chat/settings", collabChatLocal(handleCollabChatSettings), true)
 	wrap("PUT /collab-chat/settings", collabChatLocal(handleCollabChatSettings), true)
@@ -127,12 +188,12 @@ func buildRouter() http.Handler {
 	wrap("POST /save-port", handleSavePort, true)
 	wrap("GET /app-settings", handleAppSettingsGet, true)
 	wrap("PUT /app-settings", handleAppSettingsPut, true)
-	wrap("GET /events/theme", handleDockEvents, false)
+	wrapMode("GET /events/theme", handleDockEvents, routeAuthSSE)
 	wrap("GET /dock-ui", handleDockUI, true)
 	wrap("POST /dock-ui", handleDockUI, true)
 
 	// OBS 연동 & 업데이트 라우트
-	wrap("GET /obs-plugin/ready", func(w http.ResponseWriter, r *http.Request) {
+	wrapMode("GET /obs-plugin/ready", func(w http.ResponseWriter, r *http.Request) {
 		peer, err := netip.ParseAddrPort(r.RemoteAddr)
 		if err != nil || !peer.Addr().Unmap().IsLoopback() {
 			respondErr(w, http.StatusForbidden, "Local access only.")
@@ -141,8 +202,8 @@ func buildRouter() http.Handler {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		fmt.Fprintf(w, "CHZZK-DOCK/1 %d %d\n", os.Getpid(), activeHttpPort)
-	}, true)
-	wrap("POST /obs-plugin/thumbnail/{step}", handleOBSPluginThumbnail, true)
+	}, routeAuthHeaderOnly)
+	wrapMode("POST /obs-plugin/thumbnail/{step}", handleOBSPluginThumbnail, routeAuthOBSThumbnail)
 	wrap("GET /obs-plugin/status", handleOBSPluginStatus, true)
 	wrap("POST /browse-obs-folder", handleBrowseObsFolder, true)
 	wrap("POST /obs-plugin/link", handleLinkOBSPlugin, true)
@@ -1880,6 +1941,7 @@ func sendNoCacheBytes(w http.ResponseWriter, content []byte, contentType string)
 }
 
 func serveDockPage(w http.ResponseWriter, content []byte) {
+	core.SetDockSessionCookie(w)
 	sendNoCacheBytes(w, content, "text/html; charset=utf-8")
 }
 
@@ -1916,6 +1978,9 @@ func handleStaticUI(w http.ResponseWriter, r *http.Request) {
 	if data, err := fs.ReadFile(embeddedUI, slashPath); err == nil {
 		if slashPath == "ui/main-dock/index.html" {
 			data = getRenderedHTML()
+		}
+		if strings.EqualFold(filepath.Ext(cleanRel), ".html") {
+			core.SetDockSessionCookie(w)
 		}
 		sendStaticAsset(w, cleanRel, data)
 		return

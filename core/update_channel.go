@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -71,7 +72,7 @@ func fetchUpdateRelease(ctx context.Context, client *http.Client, latestURL stri
 		if resp.StatusCode != http.StatusOK {
 			return false, fmt.Errorf("GitHub API 응답 오류 (HTTP %d)", resp.StatusCode)
 		}
-		return strings.Contains(resp.Header.Get("Link"), `rel="next"`), json.NewDecoder(resp.Body).Decode(target)
+		return strings.Contains(resp.Header.Get("Link"), `rel="next"`), json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(target)
 	}
 	var best updateRelease
 	if channel == UpdateChannelStable {

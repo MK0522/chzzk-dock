@@ -95,6 +95,7 @@ func TestRemoteDiagnosticRoutes(t *testing.T) {
 		req.Header.Set("X-ChzzkDock-Channel", channel)
 		if auth {
 			req.Header.Set("X-Requested-With", "ChzzkDock")
+			req.AddCookie(&http.Cookie{Name: core.DockSessionCookieName, Value: core.GetDockSessionToken()})
 		}
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, req)

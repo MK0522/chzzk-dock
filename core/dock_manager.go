@@ -874,7 +874,8 @@ func lookupUpdate(currentVersion string, channel UpdateChannel, force bool) (Upd
 
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
-	targetRelease, err := fetchUpdateRelease(ctx, http.DefaultClient, GithubReleasesAPI, channel)
+	client := &http.Client{Timeout: 8 * time.Second, CheckRedirect: validateUpdaterRedirect}
+	targetRelease, err := fetchUpdateRelease(ctx, client, GithubReleasesAPI, channel)
 	if err != nil {
 		return UpdateInfo{}, err
 	}
@@ -1062,8 +1063,36 @@ func failUpdate(err error) error {
 	return err
 }
 
+const maxSetupArchiveBytes int64 = 128 << 20
+
+func isAllowedUpdaterRedirectHost(host string) bool {
+	h := strings.ToLower(strings.TrimSpace(host))
+	switch h {
+	case "github.com", "api.github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com":
+		return true
+	}
+	if strings.HasSuffix(h, ".githubusercontent.com") {
+		sub := strings.TrimSuffix(h, ".githubusercontent.com")
+		return sub != "" && !strings.HasPrefix(sub, ".") && !strings.HasSuffix(sub, ".") && !strings.Contains(sub, "..")
+	}
+	return false
+}
+
+func validateUpdaterRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return fmt.Errorf("업데이트 리다이렉트 횟수 제한(10회)을 초과했습니다.")
+	}
+	if req.URL == nil || !strings.EqualFold(req.URL.Scheme, "https") || req.URL.User != nil {
+		return fmt.Errorf("허용되지 않은 업데이트 리다이렉트 스킴 또는 URL입니다.")
+	}
+	if !isAllowedUpdaterRedirectHost(req.URL.Hostname()) {
+		return fmt.Errorf("허용되지 않은 업데이트 리다이렉트 호스트입니다: %s", req.URL.Hostname())
+	}
+	return nil
+}
+
 func downloadUpdatePackage(info UpdateInfo, path string) error {
-	client := &http.Client{Timeout: 10 * time.Minute}
+	client := &http.Client{Timeout: 10 * time.Minute, CheckRedirect: validateUpdaterRedirect}
 	const maxAttempts = 3 // 최초 1회 + 최대 2회 재다운로드 시도
 	var err error
 	for attempt := range maxAttempts {
@@ -1099,12 +1128,24 @@ func downloadUpdatePackageOnce(client *http.Client, info UpdateInfo, path string
 		}
 		// Count at most one extra byte even if the server streams without a length.
 		body = io.LimitReader(body, info.AssetSize+1)
+	} else {
+		if info.AssetSize > maxSetupArchiveBytes || resp.ContentLength > maxSetupArchiveBytes {
+			return fmt.Errorf("업데이트 설치 파일 크기가 허용 한도를 초과했습니다.")
+		}
+		if info.AssetSize > 0 {
+			if resp.ContentLength >= 0 && resp.ContentLength != info.AssetSize {
+				return fmt.Errorf("업데이트 설치 파일 크기가 릴리스 정보와 일치하지 않습니다.")
+			}
+			body = io.LimitReader(body, info.AssetSize+1)
+		} else {
+			body = io.LimitReader(body, maxSetupArchiveBytes+1)
+		}
 	}
-	tmp := path + ".tmp"
-	out, err := os.Create(tmp)
+	out, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.tmp")
 	if err != nil {
 		return fmt.Errorf("임시 파일 생성 실패: %w", err)
 	}
+	tmp := out.Name()
 	defer func() {
 		if tmp != "" {
 			_ = os.Remove(tmp)
@@ -1127,6 +1168,14 @@ func downloadUpdatePackageOnce(client *http.Client, info UpdateInfo, path string
 	}
 	if info.Portable && received != info.AssetSize {
 		return fmt.Errorf("포터블 ZIP 크기가 릴리스 정보와 일치하지 않습니다.")
+	}
+	if !info.Portable {
+		if received > maxSetupArchiveBytes {
+			return fmt.Errorf("업데이트 설치 파일 크기가 허용 한도를 초과했습니다.")
+		}
+		if info.AssetSize > 0 && received != info.AssetSize {
+			return fmt.Errorf("업데이트 설치 파일 크기가 릴리스 정보와 일치하지 않습니다.")
+		}
 	}
 	if hex.EncodeToString(hash.Sum(nil)) != info.AssetDigest {
 		return fmt.Errorf("다운로드된 업데이트 파일의 무결성(SHA-256 해시) 검증에 실패했습니다.")

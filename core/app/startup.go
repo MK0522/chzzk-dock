@@ -272,6 +272,7 @@ func runTray(silentMode, reopenDock bool, updateReadyBy time.Time) {
 					return false
 				}
 				req.Header.Set("X-Requested-With", "ChzzkDock")
+				req.AddCookie(&http.Cookie{Name: core.DockSessionCookieName, Value: core.GetDockSessionToken()})
 				resp, err := client.Do(req)
 				if err != nil {
 					return false
@@ -696,6 +697,10 @@ func bindServerListener(cliPort int, silentMode bool, user32 *syscall.LazyDLL) n
 }
 
 func startHttpServer(listener net.Listener) {
+	if err := core.InitDockSessionToken(); err != nil {
+		core.LogError("[Security] 세션 토큰 생성 실패: %v", err)
+		os.Exit(1)
+	}
 	server := &http.Server{
 		Handler:      buildRouter(),
 		ReadTimeout:  15 * time.Second,

@@ -93,6 +93,10 @@ func InvalidateConfigCache() {
 func CredWriteSessions(targetName string, sessions []SessionToken) bool {
 	credLock.Lock()
 	defer credLock.Unlock()
+	return credWriteSessionsLocked(targetName, sessions)
+}
+
+func credWriteSessionsLocked(targetName string, sessions []SessionToken) bool {
 	if volatileSessions != nil {
 		volatileSessions[targetName] = slices.Clone(sessions)
 		return true
@@ -131,6 +135,11 @@ func CredWriteSessions(targetName string, sessions []SessionToken) bool {
 		uintptr(unsafe.Pointer(&cred)),
 		0,
 	)
+	runtime.KeepAlive(blobBytes)
+	runtime.KeepAlive(targetNamePtr)
+	runtime.KeepAlive(commentPtr)
+	runtime.KeepAlive(userNamePtr)
+	runtime.KeepAlive(&cred)
 	if r1 == 0 {
 		LogError("[Credentials] CredWriteW 실패: %v", callErr)
 		return false
@@ -143,6 +152,10 @@ func CredWriteSessions(targetName string, sessions []SessionToken) bool {
 func CredReadSessions(targetName string) []SessionToken {
 	credLock.Lock()
 	defer credLock.Unlock()
+	return credReadSessionsLocked(targetName)
+}
+
+func credReadSessionsLocked(targetName string) []SessionToken {
 	if volatileSessions != nil {
 		return slices.Clone(volatileSessions[targetName])
 	}
@@ -159,6 +172,7 @@ func CredReadSessions(targetName string) []SessionToken {
 		0,
 		uintptr(unsafe.Pointer(&pCred)),
 	)
+	runtime.KeepAlive(targetNamePtr)
 
 	if r1 == 0 || pCred == nil {
 		return nil
@@ -196,6 +210,7 @@ func CredReadSessions(targetName string) []SessionToken {
 				newCred.CredentialBlob = blobPtr
 				procCredWriteW.Call(uintptr(unsafe.Pointer(&newCred)), 0)
 				runtime.KeepAlive(blobBytes)
+				runtime.KeepAlive(&newCred)
 				LogInfo("[Credentials] 레거시 단일 세션 감지 -> 신규 세션 배열 스키마로 자동 마이그레이션 완료")
 				return migrated
 			}
@@ -215,6 +230,10 @@ func CredReadSessions(targetName string) []SessionToken {
 func CredDelete(targetName string) bool {
 	credLock.Lock()
 	defer credLock.Unlock()
+	return credDeleteLocked(targetName)
+}
+
+func credDeleteLocked(targetName string) bool {
 	if volatileSessions != nil {
 		delete(volatileSessions, targetName)
 		return true
@@ -230,8 +249,26 @@ func CredDelete(targetName string) bool {
 		uintptr(CRED_TYPE_GENERIC),
 		0,
 	)
+	runtime.KeepAlive(targetNamePtr)
 
 	return r1 != 0
+}
+
+func mutateSessions(target string, fn func(sessions []SessionToken) (next []SessionToken, write bool, del bool, ok bool)) bool {
+	credLock.Lock()
+	defer credLock.Unlock()
+	sessions := credReadSessionsLocked(target)
+	next, write, del, ok := fn(sessions)
+	if !ok {
+		return false
+	}
+	if del {
+		return credDeleteLocked(target)
+	}
+	if write {
+		return credWriteSessionsLocked(target, next)
+	}
+	return true
 }
 
 // GetTargetName: Windows Credential Manager 타깃 이름 반환
@@ -250,6 +287,7 @@ func LoadConfig() Config {
 	cachedConfigMu.RLock()
 	if cachedConfig != nil {
 		cfg := *cachedConfig
+		cfg.Sessions = slices.Clone(cfg.Sessions)
 		cachedConfigMu.RUnlock()
 		return cfg
 	}
@@ -258,18 +296,22 @@ func LoadConfig() Config {
 	cachedConfigMu.Lock()
 	defer cachedConfigMu.Unlock()
 	if cachedConfig != nil {
-		return *cachedConfig
+		cfg := *cachedConfig
+		cfg.Sessions = slices.Clone(cfg.Sessions)
+		return cfg
 	}
 
 	cfg := Config{NidAut: "", NidSes: "", Sessions: nil}
 	sessions := CredReadSessions(GetTargetName())
 	if len(sessions) > 0 {
-		cfg.Sessions = sessions
+		cfg.Sessions = slices.Clone(sessions)
 		cfg.NidAut = sessions[0].NidAut
 		cfg.NidSes = sessions[0].NidSes
 	}
 
-	cachedConfig = &cfg
+	cached := cfg
+	cached.Sessions = slices.Clone(cfg.Sessions)
+	cachedConfig = &cached
 	return cfg
 }
 
@@ -286,27 +328,32 @@ func SaveConfig(newData map[string]interface{}) (Config, bool) {
 		}
 	}
 
-	sessions := CredReadSessions(target)
 	if newAut != "" || newSes != "" {
-		newToken := SessionToken{NidAut: newAut, NidSes: newSes}
-		foundIdx := -1
-		for i, s := range sessions {
-			if s.NidAut == newAut && s.NidSes == newSes {
-				foundIdx = i
-				break
+		ok := mutateSessions(target, func(sessions []SessionToken) ([]SessionToken, bool, bool, bool) {
+			newToken := SessionToken{NidAut: newAut, NidSes: newSes}
+			foundIdx := -1
+			for i, s := range sessions {
+				if s.NidAut == newAut && s.NidSes == newSes {
+					foundIdx = i
+					break
+				}
 			}
-		}
-
-		if foundIdx == 0 {
-			// 이미 활성 세션임
-		} else if foundIdx > 0 {
-			// 이미 존재하는 세션이면 0번째로 이동 (활성화)
-			sessions = append([]SessionToken{sessions[foundIdx]}, append(sessions[:foundIdx], sessions[foundIdx+1:]...)...)
-		} else {
-			// 새 세션이면 맨 앞(0번)에 삽입
-			sessions = append([]SessionToken{newToken}, sessions...)
-		}
-		if !CredWriteSessions(target, sessions) {
+			if foundIdx == 0 {
+				return sessions, false, false, true
+			}
+			if foundIdx > 0 {
+				next := make([]SessionToken, 0, len(sessions))
+				next = append(next, sessions[foundIdx])
+				next = append(next, sessions[:foundIdx]...)
+				next = append(next, sessions[foundIdx+1:]...)
+				return next, true, false, true
+			}
+			next := make([]SessionToken, 0, len(sessions)+1)
+			next = append(next, newToken)
+			next = append(next, sessions...)
+			return next, true, false, true
+		})
+		if !ok {
 			return LoadConfig(), false
 		}
 	}
@@ -319,28 +366,31 @@ func SaveConfig(newData map[string]interface{}) (Config, bool) {
 // requireExactActive가 true이면 활성(0번) 세션의 NID_AUT·NID_SES가 모두 일치할 때만 교체합니다.
 func ReplaceSessionTokens(oldAut, oldSes, newAut, newSes string, requireExactActive bool) bool {
 	target := GetTargetName()
-	sessions := CredReadSessions(target)
-	if len(sessions) == 0 {
-		return false
-	}
-	idx := -1
-	if requireExactActive {
-		if sessions[0].NidAut == oldAut && sessions[0].NidSes == oldSes {
-			idx = 0
+	ok := mutateSessions(target, func(sessions []SessionToken) ([]SessionToken, bool, bool, bool) {
+		if len(sessions) == 0 {
+			return nil, false, false, false
 		}
-	} else {
-		for i, s := range sessions {
-			if s.NidAut == oldAut {
-				idx = i
-				break
+		idx := -1
+		if requireExactActive {
+			if sessions[0].NidAut == oldAut && sessions[0].NidSes == oldSes {
+				idx = 0
+			}
+		} else {
+			for i, s := range sessions {
+				if s.NidAut == oldAut {
+					idx = i
+					break
+				}
 			}
 		}
-	}
-	if idx < 0 {
-		return false
-	}
-	sessions[idx] = SessionToken{NidAut: newAut, NidSes: newSes}
-	if !CredWriteSessions(target, sessions) {
+		if idx < 0 {
+			return nil, false, false, false
+		}
+		next := slices.Clone(sessions)
+		next[idx] = SessionToken{NidAut: newAut, NidSes: newSes}
+		return next, true, false, true
+	})
+	if !ok {
 		return false
 	}
 	InvalidateConfigCache()
@@ -350,12 +400,14 @@ func ReplaceSessionTokens(oldAut, oldSes, newAut, newSes string, requireExactAct
 // SwitchSession: index번째 세션을 활성(0번) 세션으로 전환
 func SwitchSession(index int, expected *[2]SessionToken) bool {
 	target := GetTargetName()
-	sessions := CredReadSessions(target)
-	if index < 0 || index >= len(sessions) ||
-		expected != nil && (sessions[0] != expected[0] || sessions[index] != expected[1]) {
-		return false
-	}
-	if index != 0 {
+	ok := mutateSessions(target, func(sessions []SessionToken) ([]SessionToken, bool, bool, bool) {
+		if index < 0 || index >= len(sessions) ||
+			expected != nil && (sessions[0] != expected[0] || sessions[index] != expected[1]) {
+			return nil, false, false, false
+		}
+		if index == 0 {
+			return sessions, false, false, true
+		}
 		newSessions := make([]SessionToken, 0, len(sessions))
 		newSessions = append(newSessions, sessions[index])
 		for i, s := range sessions {
@@ -363,9 +415,10 @@ func SwitchSession(index int, expected *[2]SessionToken) bool {
 				newSessions = append(newSessions, s)
 			}
 		}
-		if !CredWriteSessions(target, newSessions) {
-			return false
-		}
+		return newSessions, true, false, true
+	})
+	if !ok {
+		return false
 	}
 	InvalidateConfigCache()
 	ClearApiCache()
@@ -375,24 +428,23 @@ func SwitchSession(index int, expected *[2]SessionToken) bool {
 // RemoveSession: index번째 세션 삭제
 func RemoveSession(index int) bool {
 	target := GetTargetName()
-	sessions := CredReadSessions(target)
-	if index < 0 || index >= len(sessions) {
+	ok := mutateSessions(target, func(sessions []SessionToken) ([]SessionToken, bool, bool, bool) {
+		if index < 0 || index >= len(sessions) {
+			return nil, false, false, false
+		}
+		newSessions := make([]SessionToken, 0, len(sessions)-1)
+		for i, s := range sessions {
+			if i != index {
+				newSessions = append(newSessions, s)
+			}
+		}
+		if len(newSessions) == 0 {
+			return nil, false, true, true
+		}
+		return newSessions, true, false, true
+	})
+	if !ok {
 		return false
-	}
-	newSessions := make([]SessionToken, 0, len(sessions)-1)
-	for i, s := range sessions {
-		if i != index {
-			newSessions = append(newSessions, s)
-		}
-	}
-	if len(newSessions) == 0 {
-		if !CredDelete(target) {
-			return false
-		}
-	} else {
-		if !CredWriteSessions(target, newSessions) {
-			return false
-		}
 	}
 	InvalidateConfigCache()
 	ClearApiCache()
@@ -402,17 +454,18 @@ func RemoveSession(index int) bool {
 // ClearConfig: 현재 활성 세션 삭제 (다중 세션일 경우 현재 활성만 제거)
 func ClearConfig() bool {
 	target := GetTargetName()
-	sessions := CredReadSessions(target)
-	switch len(sessions) {
-	case 0:
-	case 1:
-		if !CredDelete(target) {
-			return false
+	ok := mutateSessions(target, func(sessions []SessionToken) ([]SessionToken, bool, bool, bool) {
+		switch len(sessions) {
+		case 0:
+			return nil, false, false, true
+		case 1:
+			return nil, false, true, true
+		default:
+			return slices.Clone(sessions[1:]), true, false, true
 		}
-	default:
-		if !CredWriteSessions(target, sessions[1:]) {
-			return false
-		}
+	})
+	if !ok {
+		return false
 	}
 	InvalidateConfigCache()
 	ClearApiCache()
@@ -594,7 +647,7 @@ func FetchNaverUserStatus(ctx context.Context, baseURL, nidAut, nidSes string) (
 			ProfileImageUrl string `json:"profileImageUrl"`
 		} `json:"content"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&statusResp); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&statusResp); err != nil {
 		return out, err
 	}
 	out.LoggedIn = statusResp.Content.LoggedIn
