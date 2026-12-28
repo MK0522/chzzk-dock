@@ -1491,15 +1491,21 @@
       const listEl = document.getElementById('preset-load-list');
       if (!listEl) return;
 
-      listEl.innerHTML = '';
+      listEl.replaceChildren();
       if (broadcastPresets.length === 0) {
-        listEl.innerHTML = `
-          <div class="py-6 px-3 text-center rounded-lg bg-[#0E131A] border border-dashed border-[#1E2738] space-y-2">
-            <span class="text-2xl select-none">📋</span>
-            <div class="text-xs text-slate-300 font-medium">저장된 방송 프리셋이 없습니다.</div>
-            <div class="text-[10.5px] text-slate-500">현재 방송 정보 설정을 [💾 저장] 버튼을 눌러 등록해 보세요.</div>
-          </div>
-        `;
+        const empty = document.createElement('div');
+        empty.className = 'py-6 px-3 text-center rounded-lg bg-[#0E131A] border border-dashed border-[#1E2738] space-y-2';
+        const icon = document.createElement('span');
+        icon.className = 'text-2xl select-none';
+        icon.textContent = '📋';
+        const title = document.createElement('div');
+        title.className = 'text-xs text-slate-300 font-medium';
+        title.textContent = '저장된 방송 프리셋이 없습니다.';
+        const hint = document.createElement('div');
+        hint.className = 'text-[10.5px] text-slate-500';
+        hint.textContent = '현재 방송 정보 설정을 [💾 저장] 버튼을 눌러 등록해 보세요.';
+        empty.append(icon, title, hint);
+        listEl.appendChild(empty);
         return;
       }
 
@@ -1989,7 +1995,13 @@
       updateStatusLostAt = 0;
     }
 
-    function setUpdateProgressUI({ percent, status, pulse = true, tone = 'emerald', size, speed, cancelText, noticeHtml, noticeTone = 'emerald' } = {}) {
+    function makeUpdateNoticeNodes(icon, boldText, bodyText) {
+      const b = document.createElement('b');
+      b.textContent = boldText;
+      return [document.createTextNode(icon + ' '), b, document.createElement('br'), document.createTextNode(bodyText)];
+    }
+
+    function setUpdateProgressUI({ percent, status, pulse = true, tone = 'emerald', size, speed, cancelText, noticeContent, noticeTone = 'emerald' } = {}) {
       const progressBar = document.getElementById('update-progress-bar');
       const percentText = document.getElementById('update-percent-text');
       const statusText = document.getElementById('update-status-text');
@@ -2006,21 +2018,29 @@
       if (status !== undefined && statusText) {
         const dotColor = tone === 'amber' ? 'bg-amber-400' : 'bg-[#00FFA3]';
         const dotPulse = pulse ? ' animate-pulse' : '';
-        statusText.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${dotColor}${dotPulse}"></span> ${escapeHtml(status)}`;
+        const dot = document.createElement('span');
+        dot.className = `w-1.5 h-1.5 rounded-full ${dotColor}${dotPulse}`;
+        statusText.replaceChildren(dot, document.createTextNode(' ' + status));
       }
       if (size !== undefined && sizeDetail) sizeDetail.textContent = size;
       if (speed !== undefined && speedDetail) speedDetail.textContent = speed;
       if (cancelText !== undefined && cancelBtn) cancelBtn.textContent = cancelText;
       if (noticeBox && noticeMsg) {
-        if (noticeHtml === null) {
+        if (noticeContent === null) {
           noticeBox.classList.add('hidden');
-        } else if (noticeHtml !== undefined) {
+        } else if (noticeContent !== undefined) {
           const boxTone = noticeTone === 'amber'
             ? 'bg-amber-500/10 border-amber-500/30'
             : 'bg-[#00FFA3]/10 border-[#00FFA3]/30';
           noticeBox.classList.remove('hidden');
           noticeBox.className = `p-2.5 rounded-lg ${boxTone} border text-[11px] text-slate-200 leading-relaxed`;
-          noticeMsg.innerHTML = noticeHtml;
+          if (Array.isArray(noticeContent)) {
+            noticeMsg.replaceChildren(...noticeContent);
+          } else if (typeof Node !== 'undefined' && noticeContent instanceof Node) {
+            noticeMsg.replaceChildren(noticeContent);
+          } else {
+            noticeMsg.textContent = String(noticeContent);
+          }
         }
       }
     }
@@ -2033,7 +2053,7 @@
         size: '0.0 MB / 0.0 MB',
         speed: '대기 중...',
         cancelText: '백그라운드에서 진행',
-        noticeHtml: null
+        noticeContent: null
       });
     }
 
@@ -2067,7 +2087,7 @@
         percent: 100,
         status: '업데이트 완료! 화면 새로고침 중...',
         pulse: false,
-        noticeHtml: '🎉 <b>새 버전으로 업데이트가 완료되었습니다.</b><br>잠시 후 화면이 자동으로 새로고침됩니다.'
+        noticeContent: makeUpdateNoticeNodes('🎉', '새 버전으로 업데이트가 완료되었습니다.', '잠시 후 화면이 자동으로 새로고침됩니다.')
       });
 
       try {
@@ -2092,7 +2112,7 @@
           speed: '확인 시간 초과',
           cancelText: '닫기',
           noticeTone: 'amber',
-          noticeHtml: '⚠️ <b>새 버전 재시작 자동 확인 시간이 초과되었습니다.</b><br>새 버전이 시작되었다면 페이지를 수동으로 새로고침해 주세요.'
+          noticeContent: makeUpdateNoticeNodes('⚠️', '새 버전 재시작 자동 확인 시간이 초과되었습니다.', '새 버전이 시작되었다면 페이지를 수동으로 새로고침해 주세요.')
         });
         showToast('새로고침 대기 시간 초과', 'warn', '새 버전이 시작된 후 페이지를 수동으로 새로고침해 주세요.');
         return;
@@ -2103,7 +2123,7 @@
         status: '새 버전 적용 및 재시작 대기 중…',
         pulse: true,
         speed: '업데이트 진행 중',
-        noticeHtml: '✨ <b>다운로드가 완료되었습니다.</b><br>새 버전이 시작되면 화면이 자동으로 새로고침됩니다.'
+        noticeContent: makeUpdateNoticeNodes('✨', '다운로드가 완료되었습니다.', '새 버전이 시작되면 화면이 자동으로 새로고침됩니다.')
       });
     }
 
@@ -2120,7 +2140,7 @@
         pulse: true,
         size,
         speed,
-        noticeHtml: null
+        noticeContent: null
       });
     }
 
@@ -2134,7 +2154,7 @@
         pulse: !expired,
         speed: expired ? '연결 확인 필요' : '다시 연결 중…',
         noticeTone: 'amber',
-        noticeHtml: expired ? '진행 상태를 확인하지 못했습니다. 독을 새로고침하고 앱 버전을 확인해 주세요.' : null,
+        noticeContent: expired ? '진행 상태를 확인하지 못했습니다. 독을 새로고침하고 앱 버전을 확인해 주세요.' : null,
         cancelText: expired ? '닫기' : undefined
       });
       if (expired) {
@@ -2456,6 +2476,24 @@
         updateObsPluginUI();
         if (install || upgrade) {
           const needsApproval = !plugin.portable;
+          const details = document.createElement('details');
+          const summary = document.createElement('summary');
+          summary.textContent = '경로 확인';
+          details.appendChild(summary);
+          if (needsApproval) {
+            const p = document.createElement('p');
+            p.textContent = '개발 버전은 ‘알 수 없는 게시자’로 표시될 수 있어요.';
+            details.appendChild(p);
+          }
+          const addPathRow = (label, value) => {
+            details.appendChild(document.createTextNode(label));
+            const code = document.createElement('code');
+            code.textContent = value;
+            details.appendChild(code);
+          };
+          addPathRow('앱 경로', plugin.executable);
+          addPathRow('OBS 폴더', path);
+          addPathRow('OBS 플러그인 파일', plugin.dll);
           const confirmed = await showConfirmModal({
             variant: 'obs-connect',
             title: upgrade ? 'OBS 플러그인을 업데이트할까요?' : 'OBS 플러그인을 설치할까요?',
@@ -2464,14 +2502,7 @@
               ? '먼저 OBS를 닫아 주세요. 플러그인만 업데이트하며 연결된 앱과 자동 시작 설정은 그대로예요.'
               : '먼저 OBS를 닫아 주세요. 다음부터 OBS를 켜면 치지직 독이 함께 열려요.',
             submessage: needsApproval ? 'Windows 관리자 승인 전 앱 경로를 확인하세요. 다르거나 확실하지 않으면 취소하세요.' : '',
-            html: `
-              <details>
-                <summary>경로 확인</summary>
-                ${needsApproval ? '<p>개발 버전은 ‘알 수 없는 게시자’로 표시될 수 있어요.</p>' : ''}
-                앱 경로<code>${escapeHtml(plugin.executable)}</code>
-                OBS 폴더<code>${escapeHtml(path)}</code>
-                OBS 플러그인 파일<code>${escapeHtml(plugin.dll)}</code>
-              </details>`,
+            content: details,
             confirmText: upgrade ? '업데이트' : '설치 및 연결',
             cancelText: '취소',
           });

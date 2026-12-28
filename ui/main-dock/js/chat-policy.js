@@ -326,15 +326,54 @@ window.chatPolicy = (() => {
     el('total').textContent = total == null ? '—' : total.toLocaleString() + ' / 1,000';
     el('hits').textContent = total == null ? '—' : (search.value ? '검색 결과 ' : '전체 ') + rows.length + '개';
     selection(rows);
-    box.innerHTML = rows.map(w => {
-      const id = w.prohibitWordNo, disabled = term.disabled ? 'disabled' : '';
-      return `<div class="policy-item" data-word-id="${id}">
-        <label><input type="checkbox" ${selected.has(id)?'checked':''} ${disabled}>
-        <span><strong>${escapeHtml(display(w))}</strong><small>${w.matchType === 'LIKE' ? '포함' : '정확히 일치'}</small></span></label>
-        <button data-action="edit" aria-label="수정" title="수정" ${disabled}><svg width="15" height="15" viewBox="0 0 24 24"><path d="M4 20l4-1L20 7l-3-3L5 16z M14 7l3 3"/></svg></button>
-        <button data-action="delete" aria-label="삭제" title="삭제" ${disabled}><svg width="15" height="15" viewBox="0 0 24 24"><path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/></svg></button>
-      </div>`;
-    }).join('');
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const makePathSvg = (d) => {
+      const svg = document.createElementNS(svgNS, 'svg');
+      svg.setAttribute('width', '15');
+      svg.setAttribute('height', '15');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      const path = document.createElementNS(svgNS, 'path');
+      path.setAttribute('d', d);
+      svg.appendChild(path);
+      return svg;
+    };
+    const items = rows.map(w => {
+      const id = w.prohibitWordNo;
+      const item = document.createElement('div');
+      item.className = 'policy-item';
+      item.dataset.wordId = String(id);
+
+      const label = document.createElement('label');
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = selected.has(id);
+      cb.disabled = term.disabled;
+      const textWrap = document.createElement('span');
+      const strong = document.createElement('strong');
+      strong.textContent = display(w);
+      const small = document.createElement('small');
+      small.textContent = w.matchType === 'LIKE' ? '포함' : '정확히 일치';
+      textWrap.append(strong, small);
+      label.append(cb, textWrap);
+
+      const editBtn = document.createElement('button');
+      editBtn.dataset.action = 'edit';
+      editBtn.setAttribute('aria-label', '수정');
+      editBtn.title = '수정';
+      editBtn.disabled = term.disabled;
+      editBtn.appendChild(makePathSvg('M4 20l4-1L20 7l-3-3L5 16z M14 7l3 3'));
+
+      const delBtn = document.createElement('button');
+      delBtn.dataset.action = 'delete';
+      delBtn.setAttribute('aria-label', '삭제');
+      delBtn.title = '삭제';
+      delBtn.disabled = term.disabled;
+      delBtn.appendChild(makePathSvg('M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7'));
+
+      item.append(label, editBtn, delBtn);
+      return item;
+    });
+    box.replaceChildren(...items);
     if (!rows.length && total != null) box.textContent = search.value ? '일치하는 금칙어가 없습니다.' : '등록된 금칙어가 없습니다.';
   }
   search.oninput = () => { selected.clear(); list(); };

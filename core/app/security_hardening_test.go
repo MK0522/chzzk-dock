@@ -276,3 +276,74 @@ func TestRequestBodySizeLimits(t *testing.T) {
 		}
 	})
 }
+
+func TestSecurityHeadersCSPAndNewAssets(t *testing.T) {
+	router := buildRouter()
+
+	htmlPaths := []string{
+		"/",
+		"/mini",
+		"/stats",
+		"/ui/ad-hud/index.html",
+		"/ui/collab-chat/index.html",
+		"/ui/diagnostic-log/index.html",
+	}
+	for _, p := range htmlPaths {
+		t.Run("csp:"+p, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8081"+p, nil)
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, req)
+			if w.Code != http.StatusOK {
+				t.Fatalf("status=%d want 200", w.Code)
+			}
+			if w.Header().Get("X-Content-Type-Options") != "nosniff" {
+				t.Fatalf("missing nosniff on %s", p)
+			}
+			csp := w.Header().Get("Content-Security-Policy")
+			if !strings.Contains(csp, "script-src 'self';") || strings.Contains(csp, "'unsafe-eval'") {
+				t.Fatalf("unexpected CSP on %s: %q", p, csp)
+			}
+		})
+	}
+
+	t.Run("nosniff on 404 and API", func(t *testing.T) {
+		for _, p := range []string{"/does-not-exist", "/update-status"} {
+			req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8081"+p, nil)
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, req)
+			if w.Header().Get("X-Content-Type-Options") != "nosniff" {
+				t.Fatalf("missing nosniff on %s (status %d)", p, w.Code)
+			}
+		}
+	})
+
+	t.Run("collab renderer keeps stricter CSP", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8081"+core.CollabRendererPath, nil)
+		req.RemoteAddr = "127.0.0.1:12345"
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		if w.Code != http.StatusOK {
+			t.Fatalf("status=%d want 200", w.Code)
+		}
+		if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'none'") {
+			t.Fatalf("expected stricter default-src 'none' CSP, got %q", csp)
+		}
+	})
+
+	t.Run("new external JS assets served", func(t *testing.T) {
+		for _, p := range []string{
+			"/ui/shared/theme-init.js",
+			"/ui/ad-hud/app.js",
+			"/ui/mini-dock/app.js",
+			"/ui/stats-dock/app.js",
+			"/ui/main-dock/js/events.js",
+		} {
+			req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8081"+p, nil)
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, req)
+			if w.Code != http.StatusOK || !strings.Contains(w.Header().Get("Content-Type"), "javascript") {
+				t.Fatalf("asset %s failed: status=%d type=%q", p, w.Code, w.Header().Get("Content-Type"))
+			}
+		}
+	})
+}

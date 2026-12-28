@@ -651,17 +651,29 @@ async function initConnection() {
           btnReplay.classList.add('is-on');
           replayLabel = '자동 공개';
           if (svgReplay) {
-            svgReplay.innerHTML = '<path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>';
+            const ns = 'http://www.w3.org/2000/svg';
+            const mk = (d) => { const p = document.createElementNS(ns, 'path'); p.setAttribute('d', d); return p; };
+            svgReplay.replaceChildren(mk('M12 15V3'), mk('m7 8 5-5 5 5'), mk('M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3'));
           }
         } else if (replayVal === 'NONE') {
           replayLabel = '생성 안함';
           if (svgReplay) {
-            svgReplay.innerHTML = '<circle cx="12" cy="12" r="9"/><line x1="5.6" y1="5.6" x2="18.4" y2="18.4"/>';
+            const ns = 'http://www.w3.org/2000/svg';
+            const c = document.createElementNS(ns, 'circle');
+            c.setAttribute('cx', '12'); c.setAttribute('cy', '12'); c.setAttribute('r', '9');
+            const l = document.createElementNS(ns, 'line');
+            l.setAttribute('x1', '5.6'); l.setAttribute('y1', '5.6'); l.setAttribute('x2', '18.4'); l.setAttribute('y2', '18.4');
+            svgReplay.replaceChildren(c, l);
           }
         } else {
           btnReplay.classList.add('is-manual');
           if (svgReplay) {
-            svgReplay.innerHTML = '<circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/>';
+            const ns = 'http://www.w3.org/2000/svg';
+            const c = document.createElementNS(ns, 'circle');
+            c.setAttribute('cx', '12'); c.setAttribute('cy', '12'); c.setAttribute('r', '9');
+            const p = document.createElementNS(ns, 'path');
+            p.setAttribute('d', 'm8.5 12.5 2.5 2.5 4.5-5');
+            svgReplay.replaceChildren(c, p);
           }
         }
         const label = document.getElementById('opt-replay-label');
@@ -1045,7 +1057,10 @@ async function initConnection() {
         if (cachedSessions && cachedSessions.length > 0) {
           renderSessionItems(cachedSessions);
         } else {
-          listContainer.innerHTML = '<div class="p-2 text-center text-[10px] text-slate-400">계정 목록 불러오는 중...</div>';
+          const loading = document.createElement('div');
+          loading.className = 'p-2 text-center text-[10px] text-slate-400';
+          loading.textContent = '계정 목록 불러오는 중...';
+          listContainer.replaceChildren(loading);
         }
       }
 
@@ -1059,7 +1074,10 @@ async function initConnection() {
         renderSessionItems(cachedSessions);
       } catch (e) {
         if (!silent && !cachedSessions) {
-          listContainer.innerHTML = '<div class="p-2 text-center text-[10px] text-rose-400">계정 목록 불러오기 실패</div>';
+          const failed = document.createElement('div');
+          failed.className = 'p-2 text-center text-[10px] text-rose-400';
+          failed.textContent = '계정 목록 불러오기 실패';
+          listContainer.replaceChildren(failed);
         }
       } finally {
         channelSessionsFetchInFlight = false;
@@ -1337,7 +1355,10 @@ async function initConnection() {
       const select = document.getElementById('select-watch-party');
       if (!select) return;
       const currentVal = select.value;
-      select.innerHTML = '<option value="">일반 방송</option>';
+      const defaultOpt = document.createElement('option');
+      defaultOpt.value = '';
+      defaultOpt.textContent = '일반 방송';
+      select.replaceChildren(defaultOpt);
       if (Array.isArray(parties)) {
         parties.forEach(p => {
           const opt = document.createElement('option');
@@ -1942,7 +1963,13 @@ async function initConnection() {
       if (errorBox && errorMsg) {
         if (hasFailedError) {
           errorBox.classList.remove('hidden');
-          errorMsg.innerHTML = `⚠️ <b>이전 업데이트 시도가 실패했습니다:</b> ${escapeHtml(cachedUpdateInfo.last_error)}`;
+          const label = document.createElement('b');
+          label.textContent = '이전 업데이트 시도가 실패했습니다:';
+          errorMsg.replaceChildren(
+            document.createTextNode('⚠️ '),
+            label,
+            document.createTextNode(' ' + cachedUpdateInfo.last_error)
+          );
         } else {
           errorBox.classList.add('hidden');
           errorMsg.textContent = '';
@@ -3376,7 +3403,7 @@ async function initConnection() {
       }
 
       if (chipsWrapper) {
-        let html = '';
+        const nodes = [];
 
         // 1. 치지직 같이보기 시스템 규정 필수 태그 (스튜디오 동일: 삭제 불가 전용 고정 뱃지)
         if (activeWatchParty && activeWatchParty.watchPartyTag) {
@@ -3385,23 +3412,50 @@ async function initConnection() {
             ? '!border-[#00FFA3]/40 !bg-[#00FFA3]/10 !text-[#00FFA3]'
             : '!border-purple-500/40 !bg-purple-500/10 !text-purple-300';
 
-          html += `
-            <span class="tag-chip ${badgeClass} font-semibold cursor-default flex items-center gap-1 select-none" title="치지직 같이보기 규정 태그 (자동 부여 및 고정)">
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" class="flex-shrink-0" aria-hidden="true"><path d="M8 10V7.5a4 4 0 0 1 8 0V10" stroke="#CBD5E1" stroke-width="2.6" stroke-linecap="round"/><rect x="4.5" y="10" width="15" height="11" rx="2.6" fill="#FBBF24"/><path d="M12 10h4.9a2.6 2.6 0 0 1 2.6 2.6v5.8a2.6 2.6 0 0 1-2.6 2.6H12V10Z" fill="#F59E0B"/><circle cx="12" cy="15" r="1.7" fill="#78350F"/><rect x="11.2" y="15.5" width="1.6" height="2.8" rx="0.8" fill="#78350F"/></svg>
-              <span>${escapeHtml(activeWatchParty.watchPartyTag)}</span>
-            </span>
-          `;
+          const chip = document.createElement('span');
+          chip.className = `tag-chip ${badgeClass} font-semibold cursor-default flex items-center gap-1 select-none`;
+          chip.title = '치지직 같이보기 규정 태그 (자동 부여 및 고정)';
+
+          const ns = 'http://www.w3.org/2000/svg';
+          const svg = document.createElementNS(ns, 'svg');
+          svg.setAttribute('width', '11');
+          svg.setAttribute('height', '11');
+          svg.setAttribute('viewBox', '0 0 24 24');
+          svg.setAttribute('fill', 'none');
+          svg.setAttribute('class', 'flex-shrink-0');
+          svg.setAttribute('aria-hidden', 'true');
+          const addSvg = (tag, attrs) => {
+            const el = document.createElementNS(ns, tag);
+            Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, v));
+            svg.appendChild(el);
+          };
+          addSvg('path', { d: 'M8 10V7.5a4 4 0 0 1 8 0V10', stroke: '#CBD5E1', 'stroke-width': '2.6', 'stroke-linecap': 'round' });
+          addSvg('rect', { x: '4.5', y: '10', width: '15', height: '11', rx: '2.6', fill: '#FBBF24' });
+          addSvg('path', { d: 'M12 10h4.9a2.6 2.6 0 0 1 2.6 2.6v5.8a2.6 2.6 0 0 1-2.6 2.6H12V10Z', fill: '#F59E0B' });
+          addSvg('circle', { cx: '12', cy: '15', r: '1.7', fill: '#78350F' });
+          addSvg('rect', { x: '11.2', y: '15.5', width: '1.6', height: '2.8', rx: '0.8', fill: '#78350F' });
+
+          const txt = document.createElement('span');
+          txt.textContent = activeWatchParty.watchPartyTag;
+          chip.append(svg, txt);
+          nodes.push(chip);
         }
 
         // 2. 사용자가 직접 등록한 일반 태그 목록 (최대 5개, 삭제 가능)
-        html += currentTags.map((tag, i) => `
-          <span class="tag-chip">
-            ${escapeHtml(tag)}
-            <button type="button" onclick="removeTag(${i})" title="태그 삭제">✕</button>
-          </span>
-        `).join('');
+        currentTags.forEach((tag, i) => {
+          const chip = document.createElement('span');
+          chip.className = 'tag-chip';
+          chip.appendChild(document.createTextNode(tag + ' '));
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.title = '태그 삭제';
+          btn.textContent = '✕';
+          btn.addEventListener('click', () => removeTag(i));
+          chip.appendChild(btn);
+          nodes.push(chip);
+        });
 
-        chipsWrapper.innerHTML = html;
+        chipsWrapper.replaceChildren(...nodes);
       }
 
       if (currentTags.length >= 5) {

@@ -196,11 +196,28 @@ function showToast(title, type = 'info', detail = '') {
   const toast = document.createElement('div');
   toast.className = `toast ${type}`;
 
-  const iconMap = {
-    success: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg>',
-    error: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>',
-    warn: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
-    info: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>'
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const makeIcon = (children) => {
+    const svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('width', '13');
+    svg.setAttribute('height', '13');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2.5');
+    svg.setAttribute('stroke-linecap', 'round');
+    children.forEach(([tag, attrs]) => {
+      const node = document.createElementNS(svgNS, tag);
+      Object.entries(attrs).forEach(([k, v]) => node.setAttribute(k, v));
+      svg.appendChild(node);
+    });
+    return svg;
+  };
+  const iconSpecs = {
+    success: [['polyline', { points: '20 6 9 17 4 12' }]],
+    error: [['circle', { cx: '12', cy: '12', r: '10' }], ['line', { x1: '15', y1: '9', x2: '9', y2: '15' }], ['line', { x1: '9', y1: '9', x2: '15', y2: '15' }]],
+    warn: [['path', { d: 'M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z' }], ['line', { x1: '12', y1: '9', x2: '12', y2: '13' }], ['line', { x1: '12', y1: '17', x2: '12.01', y2: '17' }]],
+    info: [['circle', { cx: '12', cy: '12', r: '10' }], ['line', { x1: '12', y1: '16', x2: '12', y2: '12' }], ['line', { x1: '12', y1: '8', x2: '12.01', y2: '8' }]]
   };
 
   let message = title;
@@ -209,13 +226,19 @@ function showToast(title, type = 'info', detail = '') {
     detail = '';
   }
 
-  toast.innerHTML = `
-    <div class="flex items-center gap-1.5 font-bold">
-      ${iconMap[type] || iconMap.info}
-      <span>${escapeHtml(message)}</span>
-    </div>
-    ${detail ? `<div class="text-[10px] opacity-80 pl-4 font-normal">${escapeHtml(detail)}</div>` : ''}
-  `;
+  const headerRow = document.createElement('div');
+  headerRow.className = 'flex items-center gap-1.5 font-bold';
+  headerRow.appendChild(makeIcon(iconSpecs[type] || iconSpecs.info));
+  const msgSpan = document.createElement('span');
+  msgSpan.textContent = message;
+  headerRow.appendChild(msgSpan);
+  toast.appendChild(headerRow);
+  if (detail) {
+    const detailDiv = document.createElement('div');
+    detailDiv.className = 'text-[10px] opacity-80 pl-4 font-normal';
+    detailDiv.textContent = detail;
+    toast.appendChild(detailDiv);
+  }
 
   function dismiss(delay) {
     toast.classList.add('removing');
@@ -246,7 +269,7 @@ function showNoticeModal({
   title = '안내',
   message = '',
   submessage = '',
-  html = '',
+  content = null,
   checkboxLabel = '',
   checkboxChecked = false,
   icon = 'ℹ️',
@@ -282,20 +305,31 @@ function showNoticeModal({
   if (elMsg) { elMsg.textContent = message; elMsg.classList.toggle('hidden', !message); }
   if (elSub) { elSub.textContent = submessage; elSub.classList.toggle('hidden', !submessage); }
   if (elCustom) {
-    let customHtml = html || '';
-    if (checkboxLabel) {
-      customHtml += `
-        <label class="unified-notice-check mt-2 pt-2 border-t border-[#1E2738]/70 flex items-center gap-2 text-[10.5px] text-slate-300 cursor-pointer select-none">
-          <input id="confirm-modal-checkbox" type="checkbox" class="chzzk-checkbox-input" ${checkboxChecked ? 'checked' : ''} />
-          <span>${escapeHtml(checkboxLabel)}</span>
-        </label>`;
+    const nodes = [];
+    if (content) {
+      if (Array.isArray(content)) nodes.push(...content.filter(Boolean));
+      else if (typeof Node !== 'undefined' && content instanceof Node) nodes.push(content);
+      else nodes.push(document.createTextNode(String(content)));
     }
-    elCustom.innerHTML = customHtml;
-    elCustom.classList.toggle('hidden', !customHtml);
+    if (checkboxLabel) {
+      const labelEl = document.createElement('label');
+      labelEl.className = 'unified-notice-check mt-2 pt-2 border-t border-[#1E2738]/70 flex items-center gap-2 text-[10.5px] text-slate-300 cursor-pointer select-none';
+      const inputEl = document.createElement('input');
+      inputEl.id = 'confirm-modal-checkbox';
+      inputEl.type = 'checkbox';
+      inputEl.className = 'chzzk-checkbox-input';
+      inputEl.checked = Boolean(checkboxChecked);
+      const spanEl = document.createElement('span');
+      spanEl.textContent = checkboxLabel;
+      labelEl.append(inputEl, spanEl);
+      nodes.push(labelEl);
+    }
+    elCustom.replaceChildren(...nodes);
+    elCustom.classList.toggle('hidden', nodes.length === 0);
   }
 
   if (btnContainer) {
-    btnContainer.innerHTML = '';
+    btnContainer.replaceChildren();
     const list = buttons && buttons.length > 0 ? buttons : [
       {
         text: '확인',
@@ -357,13 +391,13 @@ function showBetaNoticeModal(betaKey, options = {}) {
   });
 }
 
-function showConfirmModal({ title = '확인', message = '', submessage = '', html = '', variant = '', confirmText = '확인', cancelText = '취소', danger = false, icon = '⚠️' } = {}) {
+function showConfirmModal({ title = '확인', message = '', submessage = '', content = null, variant = '', confirmText = '확인', cancelText = '취소', danger = false, icon = '⚠️' } = {}) {
   return new Promise((resolve) => {
     showNoticeModal({
       title,
       message,
       submessage,
-      html,
+      content,
       variant,
       icon,
       buttons: [

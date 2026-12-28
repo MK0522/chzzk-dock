@@ -73,6 +73,8 @@ func respondErr(w http.ResponseWriter, status int, msg string) {
 	}, status)
 }
 
+const mainDockCSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; img-src 'self' https: data: blob:; connect-src 'self' ws://127.0.0.1:* ws://localhost:*; font-src 'self' data: https://cdn.jsdelivr.net https://fonts.gstatic.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+
 func buildRouter() http.Handler {
 	mux := http.NewServeMux()
 	if deckBridge != nil {
@@ -302,7 +304,10 @@ func buildRouter() http.Handler {
 	wrap("GET /index.html", handleIndexHtml, false)
 	wrap("GET /ui/", handleStaticUI, false)
 
-	return mux
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		mux.ServeHTTP(w, r)
+	})
 }
 
 // --- [인증 및 세션 핸들러] ---
@@ -1942,6 +1947,7 @@ func sendNoCacheBytes(w http.ResponseWriter, content []byte, contentType string)
 
 func serveDockPage(w http.ResponseWriter, content []byte) {
 	core.SetDockSessionCookie(w)
+	w.Header().Set("Content-Security-Policy", mainDockCSP)
 	sendNoCacheBytes(w, content, "text/html; charset=utf-8")
 }
 
@@ -1981,6 +1987,7 @@ func handleStaticUI(w http.ResponseWriter, r *http.Request) {
 		}
 		if strings.EqualFold(filepath.Ext(cleanRel), ".html") {
 			core.SetDockSessionCookie(w)
+			w.Header().Set("Content-Security-Policy", mainDockCSP)
 		}
 		sendStaticAsset(w, cleanRel, data)
 		return
