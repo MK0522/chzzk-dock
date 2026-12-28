@@ -1,3 +1,5 @@
+//go:build windows
+
 package core
 
 import (
@@ -487,7 +489,7 @@ func startAndObserveLoginWebview(t *testing.T, localAppData, credTarget string, 
 		case <-readDone:
 		case <-time.After(1 * time.Second):
 		}
-		return outBuf.String(), exitCode, true, elapsed
+		return outBuf.String(), exitCode, exitedEarly, elapsed
 	case <-time.After(observeDuration):
 		elapsed = time.Since(start)
 	}

@@ -1,3 +1,5 @@
+//go:build windows
+
 package app
 
 import (
@@ -628,7 +630,7 @@ func parseCliPort() int {
 }
 
 func bindServerListener(cliPort int, silentMode bool, user32 *syscall.LazyDLL) net.Listener {
-	targetPort := DEFAULT_HTTP_PORT
+	var targetPort int
 	if cliPort > 0 {
 		targetPort = cliPort
 	} else {

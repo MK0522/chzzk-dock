@@ -1,3 +1,5 @@
+//go:build windows
+
 package core
 
 import (
@@ -785,9 +787,9 @@ func updateWindowTitle(hwnd uintptr, baseTitle string, topmost bool) {
 func updateSystemMenuTopmost(hwnd uintptr, topmost bool, cmdId uintptr) {
 	hSysMenu, _, _ := procGetSystemMenu.Call(hwnd, 0)
 	if hSysMenu != 0 {
-		flag := uintptr(0 /* MF_BYCOMMAND */ | 0 /* MF_UNCHECKED */)
+		flag := uintptr(0) // MF_BYCOMMAND | MF_UNCHECKED
 		if topmost {
-			flag = uintptr(0 /* MF_BYCOMMAND */ | 8 /* MF_CHECKED */)
+			flag = uintptr(8) // MF_BYCOMMAND | MF_CHECKED
 		}
 		procCheckMenuItem.Call(hSysMenu, cmdId, flag)
 	}

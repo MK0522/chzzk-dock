@@ -1,6 +1,12 @@
 name: Go tests
 
 on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
   workflow_call:
 
 permissions:
@@ -21,3 +27,18 @@ jobs:
         run: go build ./...
       - name: Run isolated Go tests
         run: go test -short -count=1 ./...
+
+  lint:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27'
+      - name: Run golangci-lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.16.0
