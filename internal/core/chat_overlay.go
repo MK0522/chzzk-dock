@@ -28,14 +28,10 @@ const (
 	overlayTrayModeMessage        = 0x8000 + 75
 	overlayFailureMessage         = 0x8000 + 76
 	overlayOrderMessage           = 0x8000 + 77
-	overlayAppearanceMessage      = 0x8000 + 78
 	overlayTraySetModeMessage     = 0x8000 + 79
 	overlaySurfaceReadyMessage    = 0x8000 + 80
-	overlayDonationMessage        = 0x8000 + 83
-	overlayColorMessage           = 0x8000 + 81
 	overlayShortcutMessage        = 0x8000 + 82
 	overlayRestartMessage         = 0x8000 + 84
-	overlayScaleMessage           = 0x8000 + 85
 	overlayCaptureMessage         = 0x8000 + 86
 	overlayHudVisibleMessage      = 0x8000 + 87
 	overlayHudSnapMessage         = 0x8000 + 88
@@ -282,10 +278,6 @@ func (o *chatOverlayWindow) applyAppearance(a overlayAppearance) {
 	}
 }
 
-func (o *chatOverlayWindow) setBackgroundOpacity(percent int) {
-	o.backgroundOpacity = percent
-}
-
 func (o *chatOverlayWindow) pageStateArguments() string {
 	crop := o.state.OverlayCrop.normalized()
 	background := 0
@@ -411,36 +403,6 @@ func (o *chatOverlayWindow) handleMessage(hwnd uintptr, msg uint32, wParam, lPar
 	case overlayBatchAppearanceMessage:
 		if appearance, ok := unpackOverlayAppearance(wParam, lParam); ok {
 			o.applyAppearance(appearance)
-		}
-		return true, 0
-	case overlayDonationMessage:
-		if wParam <= 100 {
-			o.donationBackgroundOpacity = int(wParam)
-			o.updatePage()
-		}
-		return true, 0
-	case overlayColorMessage:
-		o.backgroundColor = uint32(wParam)
-		o.updatePage()
-		return true, 0
-	case overlayScaleMessage:
-		if wParam >= 100 && wParam <= 170 {
-			o.chatScale = int(wParam)
-			o.updatePage()
-		}
-		return true, 0
-	case overlayAppearanceMessage:
-		opacityChanged := wParam <= 100 && o.windowOpacity != int(wParam)
-		if opacityChanged {
-			o.windowOpacity = int(wParam)
-		}
-		if lParam <= 100 {
-			o.setBackgroundOpacity(int(lParam))
-		}
-		if opacityChanged {
-			o.setMode(o.mode)
-		} else {
-			o.updatePage()
 		}
 		return true, 0
 	case overlaySetModeMessage:

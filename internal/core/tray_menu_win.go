@@ -41,15 +41,11 @@ const (
 	wsPopup              = 0x80000000
 	wsExTopmost          = 0x00000008
 	wsExToolWindow       = 0x00000080
-	wsExNoActivate       = 0x08000000
-	swShowNoActivate     = 4
 	swShow               = 5
 	wmDestroy            = 0x0002
 	wmActivate           = 0x0006
 	wmPaint              = 0x000F
 	wmEraseBkgnd         = 0x0014
-	wmMouseActivate      = 0x0021
-	maNoActivate         = 3
 	wmKeyDown            = 0x0100
 	wmMouseMove          = 0x0200
 	wmLButtonUp          = 0x0202
@@ -144,7 +140,6 @@ type trayRowKind int
 const (
 	rowHeader trayRowKind = iota
 	rowItem
-	rowSubToggle
 	rowSeparator
 )
 
@@ -152,34 +147,22 @@ type trayLayoutRow struct {
 	kind     trayRowKind
 	rect     RECT
 	item     *MenuItem
-	subIdx   int
 	isDanger bool
 }
 
 type trayPopupState struct {
-	tray             *PureWinTrayIcon
-	hInstance        uintptr
-	classNamePtr     *uint16
-	hwnd             uintptr
-	subHwnd          uintptr
-	dpi              int32
-	isLight          bool
-	anchorX          int32
-	anchorY          int32
-	winX             int32
-	winY             int32
-	width            int32
-	height           int32
-	subWidth         int32
-	subHeight        int32
-	hoverIndex       int
-	openSubIdx       int // -1 if none, else index into MenuItems
-	subHoverIndex    int
-	trackingLeave    bool
-	subTrackingLeave bool
-	rows             []trayLayoutRow
-	subRows          []trayLayoutRow
-	chosen           *MenuItem
+	tray          *PureWinTrayIcon
+	hwnd          uintptr
+	dpi           int32
+	isLight       bool
+	anchorX       int32
+	anchorY       int32
+	width         int32
+	height        int32
+	hoverIndex    int
+	trackingLeave bool
+	rows          []trayLayoutRow
+	chosen        *MenuItem
 }
 
 var (
@@ -222,17 +205,6 @@ func (s *trayPopupState) rebuildLayout() {
 				rect: RECT{Left: padX, Top: y, Right: w - padX, Bottom: y + sepH},
 			})
 			y += sepH
-			continue
-		}
-
-		if len(item.SubItems) > 0 {
-			rows = append(rows, trayLayoutRow{
-				kind:   rowSubToggle,
-				rect:   RECT{Left: padX, Top: y, Right: w - padX, Bottom: y + itemH},
-				item:   item,
-				subIdx: idx,
-			})
-			y += itemH
 			continue
 		}
 
@@ -306,7 +278,7 @@ func hitTestRows(rows []trayLayoutRow, lParam uintptr) int {
 	x := int32(int16(lParam))
 	y := int32(int16(lParam >> 16))
 	for i, r := range rows {
-		if r.kind != rowItem && r.kind != rowSubToggle {
+		if r.kind != rowItem {
 			continue
 		}
 		if x >= r.rect.Left && x < r.rect.Right && y >= r.rect.Top && y < r.rect.Bottom {
@@ -324,131 +296,11 @@ func applyTrayPopupDwmFrame(hwnd uintptr, isLight bool) {
 	procDwmSetWindowAttribute.Call(hwnd, uintptr(dwmBorderColor), uintptr(unsafe.Pointer(&borderColor)), unsafe.Sizeof(borderColor))
 }
 
-func (s *trayPopupState) closeSubmenu() {
-	if s.subHwnd != 0 {
-		sub := s.subHwnd
-		s.subHwnd = 0
-		procDestroyWindow.Call(sub)
-	}
-	if s.openSubIdx != -1 {
-		s.openSubIdx = -1
-		s.subHoverIndex = -1
-		s.subTrackingLeave = false
-		s.subRows = nil
-		if s.hwnd != 0 {
-			procInvalidateRect.Call(s.hwnd, 0, 0)
-		}
-	}
-}
-
 func (s *trayPopupState) destroyPopups() {
-	s.closeSubmenu()
 	if s.hwnd != 0 {
 		main := s.hwnd
 		s.hwnd = 0
 		procDestroyWindow.Call(main)
-	}
-}
-
-func (s *trayPopupState) openSubmenu(menuIdx int) {
-	if menuIdx < 0 || menuIdx >= len(s.tray.MenuItems) || len(s.tray.MenuItems[menuIdx].SubItems) == 0 {
-		s.closeSubmenu()
-		return
-	}
-	if s.openSubIdx == menuIdx && s.subHwnd != 0 {
-		return
-	}
-
-	var toggleTop int32
-	found := false
-	for _, r := range s.rows {
-		if r.kind == rowSubToggle && r.subIdx == menuIdx {
-			toggleTop = r.rect.Top
-			found = true
-			break
-		}
-	}
-	if !found {
-		return
-	}
-
-	if s.subHwnd != 0 {
-		sub := s.subHwnd
-		s.subHwnd = 0
-		procDestroyWindow.Call(sub)
-	}
-
-	padX := s.dp(6)
-	padY := s.dp(6)
-	subItemH := s.dp(30)
-	subW := s.dp(194)
-	subItems := s.tray.MenuItems[menuIdx].SubItems
-	subRows := make([]trayLayoutRow, 0, len(subItems))
-	y := padY
-	for i := range subItems {
-		sub := &subItems[i]
-		subRows = append(subRows, trayLayoutRow{
-			kind:     rowItem,
-			rect:     RECT{Left: padX, Top: y, Right: subW - padX, Bottom: y + subItemH},
-			item:     sub,
-			isDanger: sub.Danger,
-		})
-		y += subItemH
-	}
-	y += padY
-
-	s.subRows = subRows
-	s.subWidth = subW
-	s.subHeight = y
-	s.openSubIdx = menuIdx
-	s.subHoverIndex = -1
-	s.subTrackingLeave = false
-
-	work := monitorWorkRectForPoint(POINT{X: s.winX + s.width/2, Y: s.winY + s.height/2})
-	margin := s.dp(6)
-	gap := s.dp(4)
-	subX := s.winX + s.width + gap
-	if subX+s.subWidth > work.Right-margin {
-		subX = s.winX - s.subWidth - gap
-	}
-	if subX < work.Left+margin {
-		subX = work.Left + margin
-	}
-	if subX+s.subWidth > work.Right-margin {
-		subX = work.Right - margin - s.subWidth
-	}
-	subY := s.winY + toggleTop - padY
-	if subY+s.subHeight > work.Bottom-margin {
-		subY = work.Bottom - margin - s.subHeight
-	}
-	if subY < work.Top+margin {
-		subY = work.Top + margin
-	}
-
-	winNamePtr, _ := syscall.UTF16PtrFromString("CHZZK Tray Submenu")
-	subHwnd, _, _ := procCreateWindowExW.Call(
-		uintptr(wsExTopmost|wsExToolWindow|wsExNoActivate),
-		uintptr(unsafe.Pointer(s.classNamePtr)),
-		uintptr(unsafe.Pointer(winNamePtr)),
-		uintptr(wsPopup),
-		uintptr(subX), uintptr(subY),
-		uintptr(s.subWidth), uintptr(s.subHeight),
-		s.hwnd,
-		0,
-		s.hInstance,
-		0,
-	)
-	if subHwnd == 0 {
-		s.openSubIdx = -1
-		s.subRows = nil
-		return
-	}
-
-	s.subHwnd = subHwnd
-	applyTrayPopupDwmFrame(subHwnd, s.isLight)
-	procShowWindow.Call(subHwnd, uintptr(swShowNoActivate))
-	if s.hwnd != 0 {
-		procInvalidateRect.Call(s.hwnd, 0, 0)
 	}
 }
 
@@ -543,7 +395,7 @@ func (s *trayPopupState) drawVectorIcon(hdc uintptr, kind string, cx, cy int32, 
 	}
 }
 
-func (s *trayPopupState) paintWindow(hwnd uintptr, width, height int32, rows []trayLayoutRow, hoverIdx int, isSub bool) {
+func (s *trayPopupState) paintWindow(hwnd uintptr, width, height int32, rows []trayLayoutRow, hoverIdx int) {
 	var ps paintStruct
 	hdc, _, _ := procBeginPaint.Call(hwnd, uintptr(unsafe.Pointer(&ps)))
 	if hdc == 0 {
@@ -634,9 +486,8 @@ func (s *trayPopupState) paintWindow(hwnd uintptr, width, height int32, rows []t
 			procMoveToEx.Call(memDC, uintptr(r.rect.Left+s.dp(6)), uintptr(cy), 0)
 			procLineTo.Call(memDC, uintptr(r.rect.Right-s.dp(6)), uintptr(cy))
 
-		case rowItem, rowSubToggle:
-			isActiveSub := !isSub && r.kind == rowSubToggle && r.subIdx == s.openSubIdx
-			if i == hoverIdx || isActiveSub {
+		case rowItem:
+			if i == hoverIdx {
 				hbColor := pal.hoverBg
 				if r.isDanger {
 					hbColor = pal.dangerHover
@@ -678,8 +529,6 @@ func (s *trayPopupState) paintWindow(hwnd uintptr, width, height int32, rows []t
 			rightReserve := s.dp(8)
 			if r.item != nil && r.item.RightText != "" {
 				rightReserve = s.dp(72)
-			} else if r.kind == rowSubToggle {
-				rightReserve = s.dp(24)
 			}
 
 			labelRect := RECT{Left: textLeft, Top: r.rect.Top, Right: r.rect.Right - rightReserve, Bottom: r.rect.Bottom}
@@ -692,78 +541,11 @@ func (s *trayPopupState) paintWindow(hwnd uintptr, width, height int32, rows []t
 				procSetTextColor.Call(memDC, uintptr(pal.muted))
 				rightRect := RECT{Left: r.rect.Right - s.dp(70), Top: r.rect.Top, Right: r.rect.Right - s.dp(8), Bottom: r.rect.Bottom}
 				s.drawText(memDC, r.item.RightText, rightRect, dtRight|dtSingleLine|dtVCenter)
-			} else if r.kind == rowSubToggle {
-				procSelectObject.Call(memDC, fontSmall)
-				if isActiveSub {
-					procSetTextColor.Call(memDC, uintptr(pal.text))
-				} else {
-					procSetTextColor.Call(memDC, uintptr(pal.muted))
-				}
-				arrowRect := RECT{Left: r.rect.Right - s.dp(22), Top: r.rect.Top, Right: r.rect.Right - s.dp(8), Bottom: r.rect.Bottom}
-				s.drawText(memDC, "▸", arrowRect, dtRight|dtSingleLine|dtVCenter)
 			}
 		}
 	}
 
 	procBitBlt.Call(hdc, 0, 0, uintptr(width), uintptr(height), memDC, 0, 0, uintptr(srcCopy))
-}
-
-func (s *trayPopupState) handleSubWndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
-	switch msg {
-	case wmMouseActivate:
-		return uintptr(maNoActivate)
-	case wmEraseBkgnd:
-		return 1
-	case wmPaint:
-		s.paintWindow(hwnd, s.subWidth, s.subHeight, s.subRows, s.subHoverIndex, true)
-		return 0
-	case wmMouseMove:
-		if !s.subTrackingLeave {
-			trackPopupMouseLeave(hwnd)
-			s.subTrackingLeave = true
-		}
-		nextHover := hitTestRows(s.subRows, lParam)
-		if nextHover != s.subHoverIndex {
-			s.subHoverIndex = nextHover
-			procInvalidateRect.Call(hwnd, 0, 0)
-		}
-		return 0
-	case wmMouseLeave:
-		s.subTrackingLeave = false
-		if s.subHoverIndex != -1 {
-			s.subHoverIndex = -1
-			procInvalidateRect.Call(hwnd, 0, 0)
-		}
-		return 0
-	case wmLButtonUp:
-		idx := hitTestRows(s.subRows, lParam)
-		if idx >= 0 && idx < len(s.subRows) {
-			r := s.subRows[idx]
-			if r.item != nil && r.item.Callback != nil {
-				s.chosen = r.item
-				s.destroyPopups()
-				return 0
-			}
-		}
-		return 0
-	case wmKeyDown:
-		if wParam == vkEscape {
-			s.destroyPopups()
-			return 0
-		}
-	case wmActivate:
-		if (wParam&0xFFFF) == waInactive && lParam != s.hwnd {
-			s.destroyPopups()
-			return 0
-		}
-	case wmDestroy:
-		if s.subHwnd == hwnd {
-			s.subHwnd = 0
-		}
-		return 0
-	}
-	ret, _, _ := procDefWindowProcW.Call(hwnd, msg, wParam, lParam)
-	return ret
 }
 
 func trayPopupWndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
@@ -774,9 +556,6 @@ func trayPopupWndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 		ret, _, _ := procDefWindowProcW.Call(hwnd, msg, wParam, lParam)
 		return ret
 	}
-	if s.subHwnd != 0 && hwnd == s.subHwnd {
-		return s.handleSubWndProc(hwnd, msg, wParam, lParam)
-	}
 	if s.hwnd != 0 && hwnd != s.hwnd {
 		ret, _, _ := procDefWindowProcW.Call(hwnd, msg, wParam, lParam)
 		return ret
@@ -786,7 +565,7 @@ func trayPopupWndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 	case wmEraseBkgnd:
 		return 1
 	case wmPaint:
-		s.paintWindow(hwnd, s.width, s.height, s.rows, s.hoverIndex, false)
+		s.paintWindow(hwnd, s.width, s.height, s.rows, s.hoverIndex)
 		return 0
 	case wmMouseMove:
 		if !s.trackingLeave {
@@ -797,14 +576,6 @@ func trayPopupWndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 		if nextHover != s.hoverIndex {
 			s.hoverIndex = nextHover
 			procInvalidateRect.Call(hwnd, 0, 0)
-		}
-		if nextHover >= 0 && nextHover < len(s.rows) {
-			r := s.rows[nextHover]
-			if r.kind == rowSubToggle {
-				s.openSubmenu(r.subIdx)
-			} else if s.openSubIdx != -1 {
-				s.closeSubmenu()
-			}
 		}
 		return 0
 	case wmMouseLeave:
@@ -818,14 +589,6 @@ func trayPopupWndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 		idx := hitTestRows(s.rows, lParam)
 		if idx >= 0 && idx < len(s.rows) {
 			r := s.rows[idx]
-			if r.kind == rowSubToggle {
-				if s.openSubIdx == r.subIdx {
-					s.closeSubmenu()
-				} else {
-					s.openSubmenu(r.subIdx)
-				}
-				return 0
-			}
 			if r.item != nil && r.item.Callback != nil {
 				s.chosen = r.item
 				s.destroyPopups()
@@ -840,17 +603,10 @@ func trayPopupWndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 		}
 	case wmActivate:
 		if (wParam & 0xFFFF) == waInactive {
-			if lParam == 0 || lParam != s.subHwnd {
-				s.destroyPopups()
-			}
+			s.destroyPopups()
 			return 0
 		}
 	case wmDestroy:
-		if s.subHwnd != 0 {
-			sub := s.subHwnd
-			s.subHwnd = 0
-			procDestroyWindow.Call(sub)
-		}
 		s.hwnd = 0
 		trayPopupMu.Lock()
 		if activeTrayPopup == s {
@@ -893,16 +649,12 @@ func (t *PureWinTrayIcon) showCustomMenu() bool {
 	}
 
 	state := &trayPopupState{
-		tray:          t,
-		hInstance:     hInstance,
-		classNamePtr:  classNamePtr,
-		dpi:           96,
-		isLight:       isLight,
-		anchorX:       pt.X,
-		anchorY:       pt.Y,
-		hoverIndex:    -1,
-		openSubIdx:    -1,
-		subHoverIndex: -1,
+		tray:       t,
+		dpi:        96,
+		isLight:    isLight,
+		anchorX:    pt.X,
+		anchorY:    pt.Y,
+		hoverIndex: -1,
 	}
 
 	if t.Hwnd != 0 {
@@ -921,8 +673,6 @@ func (t *PureWinTrayIcon) showCustomMenu() bool {
 
 	winNamePtr, _ := syscall.UTF16PtrFromString("CHZZK Tray Menu")
 	x, y := state.computeClampedPos()
-	state.winX = x
-	state.winY = y
 
 	hwnd, _, _ := procCreateWindowExW.Call(
 		uintptr(wsExTopmost|wsExToolWindow),
@@ -950,8 +700,6 @@ func (t *PureWinTrayIcon) showCustomMenu() bool {
 		state.dpi = int32(d)
 		state.rebuildLayout()
 		x, y = state.computeClampedPos()
-		state.winX = x
-		state.winY = y
 		procMoveWindow.Call(hwnd, uintptr(x), uintptr(y), uintptr(state.width), uintptr(state.height), 0)
 	}
 

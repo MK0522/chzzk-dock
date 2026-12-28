@@ -174,7 +174,6 @@ type publicCollabBuffer struct {
 type collabRoom struct {
 	history, live list.List
 	rank          int // approved roster order, shared with the renderer's pane layout
-	tint          string
 }
 
 type publicCollabRow struct {
@@ -294,15 +293,9 @@ func (b *publicCollabBuffer) configure(now time.Time, page string, raw []byte) (
 			b.roster = append(b.roster, c.ID)
 		}
 	}
-	defaults := [...]string{"#60edbf", "#cca6ff", "#7ccaff", "#ffc189"}
 	for i, c := range pref.Channels {
 		if room := b.rooms[c.ID]; room != nil {
-			room.rank, room.tint = i, defaults[i%len(defaults)]
-			if len(c.Color) == 7 && c.Color[0] == '#' {
-				if _, err := strconv.ParseUint(c.Color[1:], 16, 24); err == nil {
-					room.tint = c.Color
-				}
-			}
+			room.rank = i
 		}
 	}
 	b.trimExpired(now)

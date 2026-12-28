@@ -126,10 +126,8 @@ func ReadBodyLimited(r io.Reader, limit int64) ([]byte, error) {
 }
 
 type CachedResponse struct {
-	Timestamp   time.Time
-	Body        []byte
-	Status      int
-	ContentType string
+	Timestamp time.Time
+	Body      []byte
 }
 
 var (
@@ -233,7 +231,7 @@ func GetCachedApiResponse(method, url string) (*CachedResponse, bool) {
 }
 
 // SetCachedApiResponse: [LEG-01] GET 응답 캐시 저장 (크기 제한 포함)
-func SetCachedApiResponse(method, url string, respBytes []byte, status int, contentType string) {
+func SetCachedApiResponse(method, url string, respBytes []byte, status int) {
 	if method != http.MethodGet || status != http.StatusOK {
 		return
 	}
@@ -269,10 +267,8 @@ func SetCachedApiResponse(method, url string, respBytes []byte, status int, cont
 	}
 
 	apiCache[cacheKey] = CachedResponse{
-		Timestamp:   now,
-		Body:        respBytes,
-		Status:      status,
-		ContentType: contentType,
+		Timestamp: now,
+		Body:      respBytes,
 	}
 }
 

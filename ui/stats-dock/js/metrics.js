@@ -1,6 +1,6 @@
-export const RECORD_AVG_WINDOW = 12;
+const RECORD_AVG_WINDOW = 12;
 
-export function lerpRGB(c1, c2, t) {
+function lerpRGB(c1, c2, t) {
   const r = Math.round(c1[0] + (c2[0] - c1[0]) * t);
   const g = Math.round(c1[1] + (c2[1] - c1[1]) * t);
   const b = Math.round(c1[2] + (c2[2] - c1[2]) * t);
@@ -8,7 +8,7 @@ export function lerpRGB(c1, c2, t) {
 }
 
 // 0%(빨강) -> 50%(노랑) -> 100%(초록) 연속 그라데이션 (FPS / 비트레이트 공통)
-export function getHealthGradientColor(ratio, doc = globalThis.document) {
+function getHealthGradientColor(ratio, doc = globalThis.document) {
   const safe = Number.isFinite(ratio) ? ratio : 1;
   const clamped = Math.max(0, Math.min(1, safe));
   const isLight = typeof doc !== 'undefined' && doc?.documentElement?.getAttribute?.('data-theme') === 'light';

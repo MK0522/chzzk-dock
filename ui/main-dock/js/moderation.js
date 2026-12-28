@@ -2025,7 +2025,7 @@ function togglePartyRoster() {
   list.scrollIntoView({ block: 'nearest' });
 }
 
-function updatePartyRoster(data, status, members, count, changed) {
+function updatePartyRoster(status, members, count, changed) {
   const stack = document.getElementById('party-stack');
   if (!stack) return;
   const phase = document.getElementById('party-phase');
@@ -2100,7 +2100,7 @@ function renderActivePartyView(data, manualRefresh = false) {
   if (removalNote) removalNote.hidden = !waiting || !members.some(member => showGuestRemoval(member) && !partyGuestCanRemove(member, userChannelId));
   const listKey = JSON.stringify([userChannelId, data.partyNo, isHost, status,
     members.map(({ live, liveLookup, ...profile }) => profile)]);
-  updatePartyRoster(data, status, members, count, listEl?.dataset.partyListKey !== listKey);
+  updatePartyRoster(status, members, count, listEl?.dataset.partyListKey !== listKey);
   if (listEl && listEl.dataset.partyListKey !== listKey) {
     listEl.dataset.partyListKey = listKey;
     if (members.length === 0) {
@@ -2351,7 +2351,7 @@ function extractPartyInviteToken(raw) {
   if (matchInvite && matchInvite[1]) return matchInvite[1];
   const matchTokenParam = str.match(/[?&]token=([a-zA-Z0-9_-]+)/i);
   if (matchTokenParam && matchTokenParam[1]) return matchTokenParam[1];
-  return str.replace(/^["'<(\[]+|["'>)\]]+$/g, '');
+  return str.replace(/^["'<([]+|["'>)\]]+$/g, '');
 }
 
 async function joinPartyByInviteLink(inputId) {
@@ -3534,10 +3534,8 @@ function openRemoteNoticeModal() {
 
 // 초기 로드 시 로컬 독 URL 사전 바인딩 및 물방울 탭 알약 초기화
 function syncAllVisibleLiquidPills() {
-  (IS_STANDALONE_REMOTE_VIEW ? ['mission-sort-group'] : ['mission-sort-group', 'settings-liquid-nav']).forEach(id => {
-    const active = document.querySelector(`#${id} .liquid-tab-btn.active, #${id} .settings-nav-btn.active`);
-    if (active) moveLiquidPill(id, active, false);
-  });
+  const active = document.querySelector('#mission-sort-group .liquid-tab-btn.active');
+  if (active) moveLiquidPill('mission-sort-group', active, false);
 }
 
 function initModerationUI() {

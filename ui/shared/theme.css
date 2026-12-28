@@ -12,11 +12,6 @@ html {
   --dock-accent: #5ff5c0;
   --dock-hover: #26282c;
   --dock-bg: #0d1219;
-  --dock-text: #e6edf5;
-  --dock-sub: #acbbcc;
-  --dock-surface: #161e29;
-  --dock-control: #202c3b;
-  --dock-border: #303f52;
   --dock-mint: #65e8bc;
   --dock-selected: #133c33;
   --dock-ring: #29856b;
@@ -31,11 +26,6 @@ html[data-theme=light] {
   --dock-accent: #4e41db;
   --dock-hover: #eef0f4;
   --dock-bg: #f3f5f8;
-  --dock-text: #152334;
-  --dock-sub: #526278;
-  --dock-surface: white;
-  --dock-control: #e9eff5;
-  --dock-border: #ced8e3;
   --dock-mint: #00664a;
   --dock-selected: #dbf7ed;
   --dock-ring: #75bca8;
@@ -394,13 +384,9 @@ html[data-theme="light"] ::-webkit-scrollbar-thumb:hover {
 html[data-theme="light"] .section-card,
 html[data-theme="light"] [class~="bg-[#121721]"],
 html[data-theme="light"] [class~="bg-[#0E131A]"],
-html[data-theme="light"] [class~="bg-[#0E131C]"],
-html[data-theme="light"] [class~="bg-[#0B1017]"],
 html[data-theme="light"] [class~="bg-[#161B22]"],
-html[data-theme="light"] [class~="bg-[#161B24]"],
 html[data-theme="light"] [class~="bg-[#181D26]"],
-html[data-theme="light"] [class*="bg-chzzk-card"],
-html[data-theme="light"] .bg-obsCard {
+html[data-theme="light"] [class*="bg-chzzk-card"] {
   background-color: #FFFFFF !important;
   border-color: rgba(15, 23, 42, 0.08) !important;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
@@ -415,20 +401,13 @@ html[data-theme="light"] .chzzk-select,
 html[data-theme="light"] [class~="bg-[#0B0F15]"],
 html[data-theme="light"] [class~="bg-[#090D13]"],
 html[data-theme="light"] [class~="bg-[#0B0F18]"],
-html[data-theme="light"] [class~="bg-[#080A0D]"],
-html[data-theme="light"] [class~="bg-[#080B10]"],
-html[data-theme="light"] [class~="bg-[#080B12]"],
 html[data-theme="light"] [class~="bg-[#05080C]"],
 html[data-theme="light"] [class~="bg-[#05080C]/70"],
 html[data-theme="light"] [class~="bg-[#05080C]/80"],
 html[data-theme="light"] [class~="bg-[#070A0F]"],
-html[data-theme="light"] [class~="bg-[#0A0D14]"],
-html[data-theme="light"] [class~="bg-[#0D1219]"],
 html[data-theme="light"] [class~="bg-[#0D131B]"],
 html[data-theme="light"] [class~="bg-[#0E1522]"],
-html[data-theme="light"] [class~="bg-[#141517]"],
-html[data-theme="light"] .bg-obsBg,
-html[data-theme="light"] .bg-obsBorderSubtle {
+html[data-theme="light"] [class~="bg-[#141517]"] {
   background-color: #F1F5F9 !important;
   border-color: rgba(15, 23, 42, 0.11) !important;
   color: #0F172A !important;
@@ -452,34 +431,22 @@ html[data-theme="light"] input[type="range"] {
 html[data-theme="light"] .sub-btn,
 html[data-theme="light"] [class~="bg-[#161F2E]"],
 html[data-theme="light"] [class~="bg-[#1A2233]"],
-html[data-theme="light"] [class~="bg-[#1A2436]"],
 html[data-theme="light"] [class~="bg-[#1B2535]"],
 html[data-theme="light"] [class~="bg-[#1C1C26]"],
-html[data-theme="light"] [class~="bg-[#1E2636]"],
 html[data-theme="light"] [class~="bg-[#1E2738]"],
 html[data-theme="light"] [class~="bg-[#1E293B]"],
-html[data-theme="light"] [class~="bg-[#1F1418]"],
-html[data-theme="light"] [class~="bg-[#1F2937]"],
-html[data-theme="light"] [class~="bg-slate-800"],
-html[data-theme="light"] [class~="bg-slate-800/80"],
-html[data-theme="light"] [class~="bg-zinc-800"],
-html[data-theme="light"] [class~="bg-zinc-900/80"] {
+html[data-theme="light"] [class~="bg-slate-800"] {
   background-color: #F1F5F9 !important;
   border-color: #CBD5E1 !important;
   color: #334155 !important;
 }
 html[data-theme="light"] .sub-btn:hover,
 html[data-theme="light"] [class*="hover:bg-[#161F2E]"]:hover,
-html[data-theme="light"] [class*="hover:bg-[#1C283C]"]:hover,
 html[data-theme="light"] [class*="hover:bg-[#1E2738]"]:hover,
-html[data-theme="light"] [class*="hover:bg-[#1E2A3D]"]:hover,
-html[data-theme="light"] [class*="hover:bg-[#202B3D]"]:hover,
-html[data-theme="light"] [class*="hover:bg-[#202C3F]"]:hover,
 html[data-theme="light"] [class*="hover:bg-[#253048]"]:hover,
 html[data-theme="light"] [class*="hover:bg-[#253247]"]:hover,
 html[data-theme="light"] [class*="hover:bg-[#282837]"]:hover,
 html[data-theme="light"] [class*="hover:bg-[#2C3B52]"]:hover,
-html[data-theme="light"] [class*="hover:bg-[#2D3748]"]:hover,
 html[data-theme="light"] [class*="hover:bg-slate-800"]:hover,
 html[data-theme="light"] [class~="bg-[#161F2E]"]:hover,
 html[data-theme="light"] [class~="bg-[#1A2233]"]:hover,
@@ -487,18 +454,6 @@ html[data-theme="light"] [class~="bg-[#1B2535]"]:hover,
 html[data-theme="light"] [class~="bg-slate-800"]:hover {
   background-color: #E2E8F0 !important;
   color: #0F172A !important;
-}
-
-/* 리모컨 알림 정지(#1E1936) & 보라 보조 버튼 */
-html[data-theme="light"] [class~="bg-[#1E1936]"] {
-  background-color: #EEF2FF !important;
-  border-color: #C7D2FE !important;
-  color: #4338CA !important;
-}
-html[data-theme="light"] [class~="bg-[#1E1936]"]:hover,
-html[data-theme="light"] [class*="hover:bg-[#28214A]"]:hover {
-  background-color: #E0E7FF !important;
-  color: #3730A3 !important;
 }
 
 /* 시맨틱 어두운 배지(-950/-900) 라이트 모드 파스텔 변환 */
@@ -527,7 +482,6 @@ html[data-theme="light"] [class*="bg-rose-900"]:hover {
 /* L3 플로팅 팝오버 · 모달 · 볼륨 서랍 */
 html[data-theme="light"] .category-dropdown,
 html[data-theme="light"] [class~="bg-[#151D28]"],
-html[data-theme="light"] [class~="bg-[#0D131C]"],
 html[data-theme="light"] [class~="bg-[#111116]"],
 html[data-theme="light"] #channel-popover-menu,
 html[data-theme="light"] #drops-reward-tooltip,
@@ -551,12 +505,9 @@ html[data-theme="light"] [class*="border-[#1E2738]"],
 html[data-theme="light"] [class*="border-[#1A2333]"],
 html[data-theme="light"] [class*="border-[#243044]"],
 html[data-theme="light"] [class*="border-[#262635]"],
-html[data-theme="light"] [class*="border-[#2B3E5E]"],
 html[data-theme="light"] [class*="border-[#2E3F58]"],
 html[data-theme="light"] [class*="border-[#242D42]"],
-html[data-theme="light"] [class*="border-chzzk-border"],
-html[data-theme="light"] .border-obsBorder,
-html[data-theme="light"] .border-obsBorderSubtle {
+html[data-theme="light"] [class*="border-chzzk-border"] {
   border-color: #CBD5E1 !important;
 }
 
@@ -574,15 +525,12 @@ html[data-theme="light"] .text-zinc-300 {
 }
 html[data-theme="light"] .text-slate-400,
 html[data-theme="light"] .text-slate-500,
-html[data-theme="light"] .text-zinc-400,
-html[data-theme="light"] .text-zinc-500,
 html[data-theme="light"] .text-chzzk-muted,
 html[data-theme="light"] [class*="text-obsMuted"] {
   color: #475569 !important;
 }
 html[data-theme="light"] button[class*="bg-[#5C3BFF]"]:not([class*="bg-[#5C3BFF]/"]),
 html[data-theme="light"] button[class*="bg-[#5C3BFF]"]:not([class*="bg-[#5C3BFF]/"]) *,
-html[data-theme="light"] button[class*="bg-emerald-6"],
 html[data-theme="light"] button[class*="bg-red-5"] {
   color: #FFFFFF !important;
 }
@@ -602,12 +550,10 @@ html[data-theme="light"] [class*="text-amber-4"] {
   color: #B45309 !important;
 }
 html[data-theme="light"] [class*="text-purple-3"],
-html[data-theme="light"] [class*="text-[#C4B5FD]"],
 html[data-theme="light"] [class*="text-[#A78BFA]"],
 html[data-theme="light"] [class*="text-[#A594FF]"] {
   color: #5B21B6 !important;
 }
-html[data-theme="light"] [class*="text-emerald-2"],
 html[data-theme="light"] [class*="text-emerald-3"],
 html[data-theme="light"] [class*="text-emerald-4"] {
   color: #047857 !important;
@@ -627,8 +573,7 @@ html[data-theme="light"] [class*="text-obsAccent"] {
   color: #047857 !important;
 }
 html[data-theme="light"] button[class~="bg-[#00FFA3]"]:not([title*="기본 그린"]),
-html[data-theme="light"] a[class~="bg-[#00FFA3]"],
-html[data-theme="light"] button[class~="bg-emerald-500"] {
+html[data-theme="light"] a[class~="bg-[#00FFA3]"] {
   background: #059669 !important;
   background-color: #059669 !important;
   background-image: none !important;
@@ -637,9 +582,7 @@ html[data-theme="light"] button[class~="bg-emerald-500"] {
 }
 html[data-theme="light"] button[class~="bg-[#00FFA3]"]:not([title*="기본 그린"]):hover,
 html[data-theme="light"] a[class~="bg-[#00FFA3]"]:hover,
-html[data-theme="light"] button[class~="bg-emerald-500"]:hover,
-html[data-theme="light"] button[class*="hover:bg-[#00FFA3]"]:hover,
-html[data-theme="light"] button[class*="hover:bg-emerald-4"]:hover {
+html[data-theme="light"] button[class*="hover:bg-[#00FFA3]"]:hover {
   background: #047857 !important;
   background-color: #047857 !important;
   background-image: none !important;
@@ -651,7 +594,6 @@ html[data-theme="light"] div[class~="bg-[#00FFA3]"] {
   background-color: #059669 !important;
 }
 html[data-theme="light"] [class~="bg-[#00FFA3]/10"],
-html[data-theme="light"] [class~="bg-[#00FFA3]/15"],
 html[data-theme="light"] [class~="bg-[#00FFA3]/20"],
 html[data-theme="light"] [class~="!bg-[#00FFA3]/10"] {
   background-color: rgba(5, 150, 105, 0.12) !important;
@@ -668,11 +610,7 @@ html[data-theme="light"] [class~="border-[#00FFA3]/50"],
 html[data-theme="light"] [class~="!border-[#00FFA3]/40"] {
   border-color: rgba(5, 150, 105, 0.45) !important;
 }
-html[data-theme="light"] [class*="hover:text-[#00FFA3]"]:hover,
-html[data-theme="light"] [class*="group-hover:text-[#00FFA3]"]:hover {
-  color: #047857 !important;
-}
-html[data-theme="light"] .group:hover [class*="group-hover:text-[#00FFA3]"] {
+html[data-theme="light"] [class*="hover:text-[#00FFA3]"]:hover {
   color: #047857 !important;
 }
 html[data-theme="light"] [class*="hover:border-[#00FFA3]"]:hover,
@@ -718,11 +656,6 @@ html[data-theme="light"] .chzzk-checkbox-input:checked {
 }
 html[data-theme="light"] .chzzk-checkbox-input:checked::before {
   border-color: #FFFFFF !important;
-}
-html[data-theme="light"] .chzzk-input:focus,
-html[data-theme="light"] .chzzk-select:focus {
-  border-color: #059669 !important;
-  box-shadow: 0 0 0 2px rgba(5, 150, 105, 0.16) !important;
 }
 html[data-theme="light"] input,
 html[data-theme="light"] textarea {

@@ -3272,7 +3272,7 @@ html[data-theme="light"] .version-channel[data-channel="stable"] { color: #09644
 html[data-theme="light"] .version-channel[data-channel="beta"] { color: #6239a0; background: #f1eafa; }
 .license-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 18px 0 7px; }
 #settings-panel .license-header .settings-group-title { margin: 0; }
-#settings-panel .license-list { padding: 0 !important; overflow: hidden; background: var(--ui-surface); }
+#settings-panel .license-list { padding: 0 !important; background: var(--ui-surface); }
 #settings-panel .license-list details { background: transparent; border: 0; border-radius: 0; }
 #settings-panel .license-list details + details { border-top: 1px solid var(--ui-line); }
 #settings-panel .license-list summary { padding: 9px 11px; gap: 7px; }
@@ -4486,7 +4486,7 @@ html:root :is(#category-dropdown, #popover-replay-menu, #drops-reward-tooltip, #
   border-color: var(--dock-line) !important;
 }
 :is(#modal-preset-load, #modal-updater, #modal-donation-board, #modal-custom-confirm, #party-dist-confirm-overlay,
-    #channel-popover-menu, #category-dropdown, #drops-reward-tooltip, #selected-category-stats) :is(.text-slate-400,.text-slate-500,.text-chzzk-muted,.text-zinc-400,.text-gray-400,#confirm-modal-submessage,.unified-notice-check) {
+    #channel-popover-menu, #category-dropdown, #drops-reward-tooltip, #selected-category-stats) :is(.text-slate-400,.text-slate-500,.text-chzzk-muted,#confirm-modal-submessage,.unified-notice-check) {
   color: var(--dock-muted) !important;
 }
 :is(#modal-preset-load, #modal-updater, #modal-donation-board, #modal-custom-confirm, #party-dist-confirm-overlay,

@@ -142,12 +142,11 @@ const syncPartyDonationDraft = (() => {
     }
     node('feedback').classList.toggle('is-error', Boolean(warning));
     node('feedback').textContent = notice || warning || previousWarning;
-    const confirming = false;
     node('back').hidden = false;
     node('back').disabled = starting;
     node('back').textContent = step === 1 ? '닫기' : '이전';
     node('next').hidden = step === 4;
-    node('submit').hidden = step !== 4 || confirming;
+    node('submit').hidden = step !== 4;
     node('submit').disabled = !canSubmit();
     node('submit').textContent = starting ? '시작 중...' : '파티 후원 시작하기';
   }

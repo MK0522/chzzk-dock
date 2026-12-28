@@ -1158,14 +1158,11 @@
       return {
         natW,
         natH,
-        baseScale,
         currentScale,
         renderedW,
         renderedH,
         minPanX: cropBoxW - renderedW, // 음수 또는 0
-        maxPanX: 0,
-        minPanY: cropBoxH - renderedH, // 음수 또는 0
-        maxPanY: 0
+        minPanY: cropBoxH - renderedH // 음수 또는 0
       };
     }
 

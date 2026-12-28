@@ -69,7 +69,6 @@ const (
 	TPM_RIGHTBUTTON = 0x0002
 	TPM_RETURNCMD   = 0x0100
 	MF_STRING       = 0x0000
-	MF_POPUP        = 0x0010
 	MF_SEPARATOR    = 0x0800
 
 	GMEM_MOVEABLE  = 0x0002
@@ -133,7 +132,6 @@ type MenuItem struct {
 	Callback    func()
 	TrayThread  bool // WebView2 창은 COM과 메시지 루프가 있는 트레이 스레드에서 연다.
 	IsSeparator bool
-	SubItems    []MenuItem
 }
 
 type PureWinTrayIcon struct {
@@ -249,33 +247,18 @@ func (t *PureWinTrayIcon) showMenu() {
 	cmdMap := make(map[uint32]func())
 	var cmdID uint32 = 1000
 
-	var appendMenuItems func(hTarget uintptr, items []MenuItem)
-	appendMenuItems = func(hTarget uintptr, items []MenuItem) {
-		for _, item := range items {
-			if item.IsSeparator {
-				procAppendMenuW.Call(hTarget, uintptr(MF_SEPARATOR), 0, 0)
-				continue
-			}
-
-			labelPtr, _ := syscall.UTF16PtrFromString(item.Label)
-
-			if len(item.SubItems) > 0 {
-				hSub, _, _ := procCreatePopupMenu.Call()
-				if hSub != 0 {
-					appendMenuItems(hSub, item.SubItems)
-					procAppendMenuW.Call(hTarget, uintptr(MF_POPUP), hSub, uintptr(unsafe.Pointer(labelPtr)))
-				}
-			} else {
-				procAppendMenuW.Call(hTarget, uintptr(MF_STRING), uintptr(cmdID), uintptr(unsafe.Pointer(labelPtr)))
-				if item.Callback != nil {
-					cmdMap[cmdID] = item.Callback
-				}
-				cmdID++
-			}
+	for _, item := range t.MenuItems {
+		if item.IsSeparator {
+			procAppendMenuW.Call(hmenu, uintptr(MF_SEPARATOR), 0, 0)
+			continue
 		}
+		labelPtr, _ := syscall.UTF16PtrFromString(item.Label)
+		procAppendMenuW.Call(hmenu, uintptr(MF_STRING), uintptr(cmdID), uintptr(unsafe.Pointer(labelPtr)))
+		if item.Callback != nil {
+			cmdMap[cmdID] = item.Callback
+		}
+		cmdID++
 	}
-
-	appendMenuItems(hmenu, t.MenuItems)
 
 	var pt POINT
 	procGetCursorPos.Call(uintptr(unsafe.Pointer(&pt)))

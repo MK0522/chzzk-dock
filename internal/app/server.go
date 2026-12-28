@@ -276,10 +276,6 @@ func (s *Server) SetActiveChannelID(cid string) {
 	s.SetCachedActiveChannelId(cid)
 }
 
-func (s *Server) ActiveChannelID() string {
-	return s.GetCachedActiveChannelId()
-}
-
 func (s *Server) Close() {
 	if s == nil {
 		return

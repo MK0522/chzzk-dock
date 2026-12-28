@@ -160,7 +160,7 @@ async function initConnection() {
     var livePopularCategoriesLastFetch = 0;
     var categoryFavoritesList = [];
     var isTagInputOpen = false;
-    var currentObsStatus = { detected: false, path: '', installed: false, needs_update: false };
+    var currentObsStatus = { detected: false, path: '' };
     var selfHealRunning = false;
     var pendingBroadcastSave = null;
     var broadcastClientId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -2125,11 +2125,11 @@ async function initConnection() {
       }
     }
 
-    window.addEventListener('focus', () => trySelfHeal('focus'));
+    window.addEventListener('focus', () => trySelfHeal());
 
     // OBS 브라우저 독은 focus 이벤트가 발생하지 않을 수 있으므로 visibilitychange도 감시
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) trySelfHeal('visibility');
+      if (!document.hidden) trySelfHeal();
     });
 
     async function readSettingsPart(request) {

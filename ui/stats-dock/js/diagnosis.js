@@ -131,9 +131,7 @@ export function createDiagnosisController({ doc, api, perfNow, getConnState, get
   }
 
   return {
-    renderObsDiagnosisPopover,
     fetchObsWsDiagnosis,
-    setObsDiagnosisPopoverVisible,
     initListeners,
     clear() {
       obsDiagPinned = false;

@@ -239,7 +239,7 @@ func (s *Server) loadRecommendedCategories(ctx context.Context) ([]byte, error) 
 	respData := map[string]any{"code": 200, "categories": cleaned}
 	b, _ := json.Marshal(respData)
 	if len(b) > 0 {
-		core.SetCachedApiResponse("GET", targetURL, b, http.StatusOK, "application/json")
+		core.SetCachedApiResponse("GET", targetURL, b, http.StatusOK)
 	}
 	return b, nil
 }

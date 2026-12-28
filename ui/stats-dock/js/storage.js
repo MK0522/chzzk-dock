@@ -1,4 +1,4 @@
-export function formatPathForTooltip(fullPath) {
+function formatPathForTooltip(fullPath) {
   if (!fullPath) return '폴더 경로 없음';
   const norm = fullPath.replace(/\//g, '\\').replace(/\\+$/, '');
   if (norm.length <= 30) return norm;
@@ -8,7 +8,7 @@ export function formatPathForTooltip(fullPath) {
 }
 
 // 전체 디스크 용량 표기 (제조사 마케팅 스펙 기준 반올림: 1TB, 500GB 등)
-export function formatTotalDiskSize(totalBytes) {
+function formatTotalDiskSize(totalBytes) {
   if (!totalBytes || totalBytes <= 0) return '???';
   const GB = 1024 * 1024 * 1024;
   const tbRatio = totalBytes / (GB * 1024);
@@ -18,7 +18,7 @@ export function formatTotalDiskSize(totalBytes) {
 }
 
 // 윈도우 탐색기 기준 용량 포맷팅 (1024 GiB 단위: 931 GB, 1.82 TB 등)
-export function formatExplorerDiskSize(totalBytes) {
+function formatExplorerDiskSize(totalBytes) {
   if (!totalBytes || totalBytes <= 0) return '0 GB';
   const GB = 1024 * 1024 * 1024;
   const TB = GB * 1024;
@@ -187,7 +187,6 @@ export function createStorageController({ doc, api, perfNow, setTimeoutFn, clear
   }
 
   return {
-    renderDiskSpace,
     fetchTotalDiskSpace,
     updateRecordDirectoryUI,
     openRecordDirectory,

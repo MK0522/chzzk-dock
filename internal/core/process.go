@@ -115,9 +115,6 @@ type JOBOBJECT_EXTENDED_LIMIT_INFORMATION struct {
 
 // InitProcessJobObject는 메인 서버가 비정상 종료돼도 Windows가 자식 프로세스를 회수하도록 한다.
 func InitProcessJobObject() {
-	if runtime.GOOS != "windows" {
-		return
-	}
 	hJob, _, err := procCreateJobObjectW.Call(0, 0)
 	if hJob == 0 {
 		LogError("[JobObject] 작업 개체 생성 실패 (CreateJobObjectW): %v", err)
@@ -148,9 +145,6 @@ func InitProcessJobObject() {
 }
 
 func StartParentWatchdog() {
-	if runtime.GOOS != "windows" {
-		return
-	}
 	ppid := os.Getppid()
 	if ppid <= 0 {
 		return
@@ -198,7 +192,7 @@ func StartParentWatchdog() {
 
 // DetachFromJob: 독립적으로 실행되어야 하는 프로세스(인스톨러, 재시작 등)가 현재 Job Object에 묶여 부모 종료 시 함께 종료되지 않도록 탈출 플래그를 설정합니다.
 func DetachFromJob(cmd *exec.Cmd) {
-	if cmd == nil || runtime.GOOS != "windows" {
+	if cmd == nil {
 		return
 	}
 	if cmd.SysProcAttr == nil {
@@ -296,7 +290,7 @@ func FindFirstProcessPID(targets ...string) (uint32, string) {
 // WaitForProcessExit: SYNCHRONIZE 핸들을 열어 대상 프로세스가 종료될 때까지 커널 이벤트로 대기합니다.
 // 핸들 열기에 실패하면 false를 반환해 호출자가 폴링으로 안전하게 폴백할 수 있게 합니다.
 func WaitForProcessExit(pid uint32) bool {
-	if runtime.GOOS != "windows" || pid == 0 {
+	if pid == 0 {
 		return false
 	}
 	const synchronize = 0x00100000

@@ -303,7 +303,7 @@
   const es = new EventSource('/events/theme');
   window.addEventListener('pagehide', () => { try { es.close(); } catch (_) {} }, { once: true });
   es.addEventListener('ad-hud', event => {
-    let payload = null;
+    let payload;
     try {
       payload = JSON.parse(event.data);
     } catch (_) {

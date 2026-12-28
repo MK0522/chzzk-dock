@@ -1,5 +1,5 @@
-export const OBS_LOOPBACK_HOSTS = ['127.0.0.1', '[::1]'];
-export const POLL_INTERVAL = 500;
+const OBS_LOOPBACK_HOSTS = ['127.0.0.1', '[::1]'];
+const POLL_INTERVAL = 500;
 export const MAX_LOADING_RETRIES = 3;
 
 export function createObsSocketClient({
@@ -24,7 +24,7 @@ export function createObsSocketClient({
   let wsReconnectTimer = null;
   let lastObsHandshakeFailure = '';
 
-  async function handleHello() {
+  function handleHello() {
     const identifyData = {
       rpcVersion: 1,
       eventSubscriptions: 1023
@@ -140,13 +140,13 @@ export function createObsSocketClient({
 
       socket.onopen = () => { phase = 'OBS Hello 대기'; };
 
-      ws.onmessage = async (e) => {
+      ws.onmessage = (e) => {
         if (ws !== socket) return;
         try {
           const msg = JSON.parse(e.data);
           if (msg.op === 0) {
             phase = msg.d?.authentication ? 'OBS 인증 응답 대기' : 'OBS 연결 확인 대기';
-            await handleHello(msg.d);
+            handleHello();
           } else if (msg.op === 2) {
             clearTimeoutFn(handshakeTimer);
             lastObsHandshakeFailure = '';
@@ -219,7 +219,6 @@ export function createObsSocketClient({
   return {
     connectOBS,
     sendReq,
-    schedulePoll,
     dispose,
     isOpen: () => Boolean(ws && ws.readyState === webSocketCtor.OPEN && isConnected),
     getLastHandshakeFailure: () => lastObsHandshakeFailure

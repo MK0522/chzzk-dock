@@ -234,7 +234,7 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 			overlay.windowOpacity = min(max(*cfg.OverlayLayer.WindowOpacity, 0), 100)
 		}
 		if cfg.OverlayLayer.BackgroundOpacity != nil {
-			overlay.setBackgroundOpacity(min(max(*cfg.OverlayLayer.BackgroundOpacity, 0), 100))
+			overlay.backgroundOpacity = min(max(*cfg.OverlayLayer.BackgroundOpacity, 0), 100)
 		}
 	}
 

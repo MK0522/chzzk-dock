@@ -57,7 +57,6 @@ async function loadServerConfig() {
       serverConfig = await res.json();
       const offlineBanner = document.getElementById('dock-server-offline-banner');
       if (offlineBanner) offlineBanner.classList.add('hidden');
-      return;
     }
   } catch (e) {
     const offlineBanner = document.getElementById('dock-server-offline-banner');
