@@ -3,7 +3,7 @@ package main
 import (
 	"embed"
 
-	"chzzk-dock/core/app"
+	"chzzk-dock/internal/app"
 )
 
 //go:embed ui/* packaging/icon.ico docs/icon.png packaging/versioninfo.json

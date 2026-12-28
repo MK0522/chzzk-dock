@@ -1632,7 +1632,7 @@ async function testRemoteParity() {
 
 function testCollabEmoteFallback() {
   // Exercise the shipped renderer without a WebView session or a live image server.
-  const source = read('core/collab_chat_public.js').replace(/\r\n/g, '\n');
+  const source = read('internal/core/collab_chat_public.js').replace(/\r\n/g, '\n');
   const token = source.match(/const emoteToken=[^;]+;/)?.[0];
   const render = source.match(/    function renderMessage\([\s\S]*?\n    }\n/)?.[0];
   assert.ok(token && render, 'locate the actual collaboration message renderer');

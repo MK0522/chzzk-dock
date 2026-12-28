@@ -6,9 +6,9 @@ import (
 	"os"
 	"testing"
 
-	"chzzk-dock/core"
-	"chzzk-dock/core/app"
-	"chzzk-dock/core/testenv"
+	"chzzk-dock/internal/core"
+	"chzzk-dock/internal/app"
+	"chzzk-dock/internal/testenv"
 )
 
 func TestMain(m *testing.M) {

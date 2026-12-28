@@ -53,8 +53,11 @@ go build -o chzzk-dock.exe .
 ## 디렉터리 구조
 
 - `main.go` — 진입점, UI 리소스 임베드
-- `core/app/` — 시작·종료, HTTP 라우팅, 요청 핸들러
-- `core/` — 인증, 외부 통신, 설정 저장, Windows 연동
+- `internal/app/` — 시작·종료, HTTP 라우팅, 요청 핸들러
+- `internal/core/` — 인증, 외부 통신, 설정 저장, Windows 연동
+- `internal/{party,obs,updater,streamdeck}/` — 파티·OBS·업데이트·Stream Deck 도메인
+- `internal/testenv/` — 테스트 격리 실행 환경
+- `tests/e2e/` — 브라우저 E2E 테스트 (`-tags e2e`)
 - `ui/` — 화면별 HTML·CSS·JS, 공용 코드(`shared/`)
 - `obs-plugin/` — OBS 네이티브 플러그인
 - `packaging/`, `scripts/` — 설치·버전 리소스, 빌드 자동화

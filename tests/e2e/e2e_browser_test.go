@@ -3,6 +3,7 @@
 package e2e
 
 import (
+	"chzzk-dock/internal/updater"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -20,8 +21,8 @@ import (
 	"testing"
 	"time"
 
-	"chzzk-dock/core"
-	"chzzk-dock/core/app"
+	"chzzk-dock/internal/core"
+	"chzzk-dock/internal/app"
 )
 
 // Redirect only the fixture's exact GitHub release asset to its loopback server.
@@ -61,7 +62,7 @@ func TestE2ERealDockServerHelper(t *testing.T) {
 	}
 
 	if relAPI := os.Getenv("CHZZK_E2E_RELEASE_API"); relAPI != "" {
-		core.GithubReleasesAPI = relAPI
+		updater.GithubReleasesAPI = relAPI
 		http.DefaultTransport = e2eReleaseTransport{strings.TrimSuffix(relAPI, "/releases/latest"), http.DefaultTransport}
 	}
 	stubAPI := os.Getenv("CHZZK_E2E_STUB_API")

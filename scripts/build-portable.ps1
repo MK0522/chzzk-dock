@@ -40,7 +40,7 @@ try {
     $description = 'CHZZK OBS Dock (포터블)'
     try {
         go run github.com/josephspurrier/goversioninfo/cmd/goversioninfo@v1.7.0 -64 -icon packaging/icon-portable.ico -description $description -o $resource packaging/versioninfo.json
-        go build -tags obsplugin -trimpath '-ldflags=-H windowsgui -s -w -X chzzk-dock/core.distribution=portable' -o $exe .
+        go build -tags obsplugin -trimpath '-ldflags=-H windowsgui -s -w -X chzzk-dock/internal/core.distribution=portable' -o $exe .
     } finally {
         [IO.File]::WriteAllBytes($resource, $normalResource)
         [IO.File]::SetLastWriteTimeUtc($resource, $normalResourceDate)

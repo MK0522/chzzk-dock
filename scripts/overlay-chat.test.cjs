@@ -112,7 +112,7 @@ if (!browser) throw new Error('Chrome/Edge executable not found for overlay-chat
 const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'dock-chat-'));
 try {
   const file = path.join(folder, 'test.html');
-  const overlay = fs.readFileSync(path.join(__dirname, '../core/chat_overlay.js'), 'utf8');
+  const overlay = fs.readFileSync(path.join(__dirname, '../internal/core/chat_overlay.js'), 'utf8');
   fs.writeFileSync(file, '<!doctype html><meta charset="utf-8"><body style="margin:0"><div id="root">'
     + '<aside id="aside-chatting" style="display:flex;flex-direction:column;height:100vh;position:relative">'
     + '<div class="_container_17o7b_2" style="height:44px;position:relative"><h2 class="_title_17o7b_12">채팅</h2>'
