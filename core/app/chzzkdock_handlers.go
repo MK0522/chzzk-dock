@@ -2426,7 +2426,7 @@ func handleChzzkAdTimelineGet(w http.ResponseWriter, r *http.Request) {
 		respondErr(w, http.StatusBadGateway, "광고 일정을 확인할 수 없습니다.")
 		return
 	}
-	respondOK(w, adTimelineDisplay(st))
+	respondOK(w, core.AdTimelineDisplay(st))
 }
 
 func handleChzzkRemoteAdPostponePost(w http.ResponseWriter, r *http.Request) {
@@ -2463,7 +2463,7 @@ func handleChzzkRemoteAdPostponePost(w http.ResponseWriter, r *http.Request) {
 		globalAdMonitor.NotifyExternalPostpone(after)
 	}
 	notifyRemoteChange(cid, "refresh")
-	respondOK(w, map[string]any{"status": "ok", "timeline": adTimelineDisplay(after)})
+	respondOK(w, map[string]any{"status": "ok", "timeline": core.AdTimelineDisplay(after)})
 }
 
 var remoteMissionMu sync.Mutex

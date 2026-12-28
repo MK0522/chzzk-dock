@@ -10,6 +10,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"chzzk-dock/core"
 )
 
 func TestRemoteParityHandlers(t *testing.T) {
@@ -381,7 +383,7 @@ func TestRemoteAdPostponePolicy(t *testing.T) {
 		if tc.status.CanPostpone() != tc.can {
 			t.Fatalf("wrong eligibility: %+v", tc.status)
 		}
-		if projection := adTimelineDisplay(tc.status); tc.status == nil && projection != nil ||
+		if projection := core.AdTimelineDisplay(tc.status); tc.status == nil && projection != nil ||
 			tc.status != nil && (projection == nil || projection.CanPostpone != tc.can) {
 			t.Fatalf("display does not share server policy: %+v", projection)
 		}

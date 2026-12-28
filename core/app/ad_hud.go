@@ -29,10 +29,6 @@ var (
 	adReminderCache = make(map[string]adReminderCacheEntry)
 )
 
-func adReminderToThresholdSec(adReminder string) (string, int) {
-	return core.AdReminderToThresholdSec(adReminder)
-}
-
 func fetchAdReminderSetting(ctx context.Context, channelID string) (string, int, error) {
 	adReminderMu.Lock()
 	if cached, ok := adReminderCache[channelID]; ok && time.Since(cached.fetchedAt) < 2*time.Minute {
@@ -62,7 +58,7 @@ func fetchAdReminderSetting(ctx context.Context, channelID string) (string, int,
 		return "FIVE_MINUTES_AGO", 300, err
 	}
 
-	reminder, threshold := adReminderToThresholdSec(raw.Content.AdReminder)
+	reminder, threshold := core.AdReminderToThresholdSec(raw.Content.AdReminder)
 	adReminderMu.Lock()
 	adReminderCache[channelID] = adReminderCacheEntry{
 		reminder:  reminder,
@@ -81,14 +77,6 @@ func invalidateAdReminderCache(channelID string) {
 		delete(adReminderCache, channelID)
 	}
 	adReminderMu.Unlock()
-}
-
-func normalizeAdSeconds(val *int, field string) *int {
-	return core.NormalizeAdSeconds(val, field)
-}
-
-func classifyAdTimelineState(st *AdTimelineState) {
-	core.ClassifyAdTimelineState(st)
 }
 
 func fetchLiveStatusWithCtx(ctx context.Context, channelID string) (*CleanLiveStatus, error) {
@@ -116,10 +104,6 @@ func fetchLiveStatusWithCtx(ctx context.Context, channelID string) (*CleanLiveSt
 	}, nil
 }
 
-func parseAdTimelinePayload(channelID string, isLive bool, liveStatus string, adReminder string, threshold int, data []byte) (*AdTimelineState, error) {
-	return core.ParseAdTimelinePayload(channelID, isLive, liveStatus, adReminder, threshold, data)
-}
-
 func fetchAdTimelineState(ctx context.Context, channelID string) (*AdTimelineState, string, error) {
 	return fetchAdTimelineWithLiveStatus(ctx, channelID, fetchLiveStatusWithCtx)
 }
@@ -145,7 +129,7 @@ func fetchAdTimelineWithLiveStatus(ctx context.Context, channelID string, fetchL
 			WarnThresholdSec: threshold,
 			FetchedAt:        time.Now().Unix(),
 		}
-		classifyAdTimelineState(st)
+		core.ClassifyAdTimelineState(st)
 		return st, "", nil
 	}
 
@@ -158,7 +142,7 @@ func fetchAdTimelineWithLiveStatus(ctx context.Context, channelID string, fetchL
 		return nil, truncateLogBody(data, 300), fmt.Errorf("ad-timeline 조회 실패 (HTTP %d)", status)
 	}
 
-	st, err := parseAdTimelinePayload(channelID, true, liveSt.Status, reminder, threshold, data)
+	st, err := core.ParseAdTimelinePayload(channelID, true, liveSt.Status, reminder, threshold, data)
 	if err != nil {
 		return nil, truncateLogBody(data, 400), err
 	}
@@ -405,7 +389,7 @@ func (m *AdMonitor) tick(forced bool) bool {
 				rch := max(0, *m.cached.PostponeRechargingRemainedSecond-elapsed)
 				cp.PostponeRechargingRemainedSecond = &rch
 			}
-			classifyAdTimelineState(&cp)
+			core.ClassifyAdTimelineState(&cp)
 			localCopy = &cp
 		}
 	}
