@@ -3349,6 +3349,7 @@ html[data-theme="light"] .version-channel[data-channel="beta"] { color: #6239a0;
 #settings-panel .license-list .license-badge[data-kind="MIT"] { color: #86cafa !important; border-color: #86cafa !important; background: #173d5a !important; }
 #settings-panel .license-list .license-badge[data-kind="BSD-3-Clause"] { color: #7edcba !important; border-color: #7edcba !important; background: #183e36 !important; }
 #settings-panel .license-list .license-badge[data-kind="ISC"] { color: #d2b8fa !important; border-color: #d2b8fa !important; background: #372853 !important; }
+#settings-panel .license-list .license-badge[data-kind="GPL-2.0-or-later"] { color: #fbbf77 !important; border-color: #fbbf77 !important; background: #4a2e14 !important; }
 [data-theme="light"] #settings-panel .license-list .license-badge[data-kind="MIT"] {
   color: #163f69 !important; background: #d8ebff !important; border-color: #729cc5 !important;
 }
@@ -3357,6 +3358,9 @@ html[data-theme="light"] .version-channel[data-channel="beta"] { color: #6239a0;
 }
 [data-theme="light"] #settings-panel .license-list .license-badge[data-kind="ISC"] {
   color: #4b2874 !important; background: #ecdefb !important; border-color: #a186c6 !important;
+}
+[data-theme="light"] #settings-panel .license-list .license-badge[data-kind="GPL-2.0-or-later"] {
+  color: #8a3d0b !important; background: #ffedd5 !important; border-color: #d98245 !important;
 }
 #settings-panel .license-list summary:has(.license-badge:is(:hover,:focus)) { z-index: 2; }
 

@@ -61,8 +61,10 @@ OBS에서 치지직 방송 정보를 바꾸고 채팅과 후원을 관리하세�
 
 ## 📜 라이선스 (License)
 
-- **CHZZK OBS Dock**: 본 프로젝트는 [Mozilla Public License 2.0 (MPL-2.0)](LICENSE) 라이선스 하에 배포됩니다.
+- **CHZZK OBS Dock (본체)**: 본 프로젝트는 [Mozilla Public License 2.0 (MPL-2.0)](LICENSE) 라이선스 하에 배포됩니다.
+- **CHZZK OBS Dock 네이티브 플러그인 (`obs-plugin/`)**: OBS Studio 라이브러리 연동 모듈은 [GNU General Public License v2.0 or later (GPL-2.0-or-later)](obs-plugin/LICENSE) 라이선스 하에 배포됩니다.
 - **오픈소스 크레딧 (Third-party Licenses)**: 본 프로젝트에서 사용하는 써드파티 오픈소스 목록입니다. 각 라이선스 전문은 링크된 문서를 통해 확인하실 수 있습니다.
+  - [OBS Studio (`libobs`, `obs-frontend-api`, `obs-browser`)](https://github.com/obsproject/obs-studio) — [GPL-2.0-or-later](docs/licenses/GPL-2.0.md) (Copyright © OBS Project Contributors)
   - [wailsapp/go-webview2](https://github.com/wailsapp/go-webview2) — [MIT License](docs/licenses/MIT.md) (Copyright © 2021 Lea Anthony)
   - [golang.org/x/sys](https://github.com/golang/sys) — [BSD-3-Clause License](docs/licenses/BSD-3-Clause.md) (Copyright © 2009 The Go Authors)
   - [jchv/go-winloader](https://github.com/jchv/go-winloader) — [MIT License](docs/licenses/MIT.md) (Copyright © 2021 John Chadwick)
