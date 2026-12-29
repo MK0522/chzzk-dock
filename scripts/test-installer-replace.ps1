@@ -20,6 +20,7 @@ $id = [guid]::NewGuid().ToString('N')
 $root = Join-Path ([IO.Path]::GetTempPath()) "Chzzk-Guard-$id"
 $null = New-Item -ItemType Directory -Path $root -ErrorAction Stop
 $fixture = Join-Path $root 'guards.iss'
+$fixtureInclude = Join-Path $root 'fixture-replace.iss'
 $binary = Join-Path $root 'guards.exe'
 $sentinel = Join-Path $root 'unrelated.exe'
 [IO.File]::WriteAllText($sentinel, 'Preserve this other file')
@@ -28,6 +29,11 @@ $quoted = $Payload.Replace("'","''")
 $version = (Get-Item -LiteralPath $Payload).VersionInfo.ProductVersion
 if ($version -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+(?:-(?:alpha|beta|rc)[0-9]+)?$') { throw "Unexpected test payload version: $version" }
 $wrongVersion = if ($version -eq '0.0.0') { '0.0.1' } else { '0.0.0' }
+# Allow remaining guard tests to run on elevated CI runners without changing production installer-replace.iss.
+$adminGuard = "RxRequire((not IsAdmin) and (not IsAdminInstallMode), 'Update copies as a standard user.');"
+$includeText = [IO.File]::ReadAllText($include)
+if (-not $includeText.Contains($adminGuard)) { throw 'Expected admin guard line not found in installer-replace.iss' }
+[IO.File]::WriteAllText($fixtureInclude, $includeText.Replace($adminGuard, 'RxRequire(not IsAdminInstallMode, ''Update copies as a standard user.'');'), [Text.UTF8Encoding]::new($false))
 @"
 #define MyAppExeName "chzzk-dock.exe"
 [Setup]
@@ -44,7 +50,7 @@ OutputBaseFilename=guards
 Compression=none
 [Files]
 Source: "$Payload"; DestName: "chzzk-dock.exe"; Flags: dontcopy
-#include "$include"
+#include "$fixtureInclude"
 [Code]
 // Integration of actual Win32 primitives on test-owned text files only.
 procedure TestSwapPrimitives;
@@ -163,7 +169,8 @@ try {
         $result -notmatch 'FIXTURE: EARLY EXIT WITHOUT PROCEED REJECTED' -or
         $result -notmatch [regex]::Escape('CHZZK-REPLACE: ' + $expected) -or
         $result -match 'Installation process succeeded|Starting the installation process|CHZZK-REPLACE: HEALTHY') {
-      throw "$label unexpected result ($($proc.ExitCode)). Log: $log"
+      $reason = if ($result -match 'CHZZK-REPLACE: ([^\r\n]+)') { " Reason: $($Matches[1])" } else { '' }
+      throw "$label unexpected result ($($proc.ExitCode)).$reason Log: $log"
     }
     if ((Get-FileHash -LiteralPath $sentinel).Hash -ne $original) { throw 'Sentinel changed' }
     Write-Output "PASS $label / exit=$($proc.ExitCode) / target unchanged"
@@ -203,7 +210,7 @@ try {
 } finally {
   if ($passed) {
     # Delete known direct children only; never traverse arbitrary paths.
-    (@('guards.iss','guards.exe','unrelated.exe') + @('unknown-mode','partial-special','directory-override','caller-image-mismatch','no-original-process','malformed-version','missing-version','wrong-version','authorization-timing').ForEach({ "$_.log" })) |
+    (@('guards.iss','fixture-replace.iss','guards.exe','unrelated.exe') + @('unknown-mode','partial-special','directory-override','caller-image-mismatch','no-original-process','malformed-version','missing-version','wrong-version','authorization-timing').ForEach({ "$_.log" })) |
       ForEach-Object { $f=Join-Path $root $_; if(Test-Path -LiteralPath $f -PathType Leaf){ Remove-Item -LiteralPath $f -Force } }
     [IO.Directory]::Delete($root, $false)
   } else { Write-Warning "Fixture evidence retained in $root" }
