@@ -15,7 +15,7 @@ import (
 
 func saveDiagnosticLogAs(hwnd uintptr, text string) (bool, error) {
 	dir := GetLogDir()
-	if err := os.MkdirAll(dir, 0755); err != nil {
+	if err := os.MkdirAll(dir, 0700); err != nil {
 		return false, err
 	}
 	path, err := pickDiagnosticLogPath(hwnd, dir, "chzzk-dock-"+time.Now().Format("20060102-150405")+".log")

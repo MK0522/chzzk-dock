@@ -585,7 +585,7 @@ func RunLoginWebview() {
 	// 치지직 로그인 및 공식 리모컨 창이 공유하는 일원화된 브라우저 프로필
 	profileDir := filepath.Join(AppDataDir(), "webview_profile")
 
-	_ = os.MkdirAll(profileDir, 0755)
+	_ = os.MkdirAll(profileDir, 0700)
 
 	windowTitle, _ := syscall.UTF16PtrFromString("네이버 로그인 - CHZZK OBS Dock")
 	hInst, _, _ := procGetModuleHandleW.Call(0)

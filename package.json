@@ -6,8 +6,8 @@
     "test:js": "node --test scripts/obs-dock-restart.test.cjs scripts/overlay-chat.test.cjs scripts/remote-diagnostics.test.cjs scripts/ui-regression.test.cjs scripts/ui-sync.test.cjs"
   },
   "devDependencies": {
-    "@eslint/js": "^10.0.1",
-    "eslint": "^10.17.0",
-    "globals": "^17.15.1"
+    "@eslint/js": "10.0.1",
+    "eslint": "10.17.0",
+    "globals": "17.15.1"
   }
 }

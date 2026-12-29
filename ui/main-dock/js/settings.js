@@ -653,10 +653,16 @@
     async function saveStreamOptionsLayout(input) {
       const split = input.checked;
       input.disabled = true;
-      const saved = await saveAppSettingField('split_stream_options', split);
-      if (saved && input.checked === split) setStreamOptionsLayout(split);
-      if (!saved) input.checked = document.getElementById('main-view').classList.contains('split-stream-options');
-      input.disabled = false;
+      try {
+        const saved = await saveAppSettingField('split_stream_options', split);
+        if (saved && input.checked === split) setStreamOptionsLayout(split);
+      } catch (err) {
+        console.warn('[Settings] Failed to save stream options layout:', err);
+      } finally {
+        input.disabled = false;
+        const view = document.getElementById('main-view');
+        if (view) input.checked = view.classList.contains('split-stream-options');
+      }
     }
 
     function saveShowViewerCountSetting(checked) {

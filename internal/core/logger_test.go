@@ -66,7 +66,7 @@ func TestSessionLog_CrashRecoveryAndRotation(t *testing.T) {
 
 	for i := 0; i < 4; i++ {
 		activePath := filepath.Join(dir, activeSessionFile)
-		if err := os.WriteFile(activePath, []byte(fmt.Sprintf("crashed line %d\n", i)), 0644); err != nil {
+		if err := os.WriteFile(activePath, []byte(fmt.Sprintf("crashed line %d\n", i)), 0600); err != nil {
 			t.Fatalf("seed crash cache failed: %v", err)
 		}
 		logger := &MemoryLogger{entries: make([]LogEntry, 0, 16)}

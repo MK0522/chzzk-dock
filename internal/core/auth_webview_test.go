@@ -133,7 +133,7 @@ func runHelperWebview(t *testing.T, fn func(hwnd syscall.Handle, chromium *edge.
 		t.Fatal("LOCALAPPDATA must be set in helper")
 	}
 	profileDir := filepath.Join(appData, "ChzzkObsDock", "webview_profile")
-	if err := os.MkdirAll(profileDir, 0755); err != nil {
+	if err := os.MkdirAll(profileDir, 0700); err != nil {
 		t.Fatalf("mkdir profileDir: %v", err)
 	}
 

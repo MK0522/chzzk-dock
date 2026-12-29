@@ -1,6 +1,9 @@
 function formatPathForTooltip(fullPath) {
   if (!fullPath) return '폴더 경로 없음';
-  const norm = fullPath.replace(/\//g, '\\').replace(/\\+$/, '');
+  const slashNorm = fullPath.replace(/\//g, '\\');
+  let end = slashNorm.length;
+  while (end > 0 && slashNorm[end - 1] === '\\') end--;
+  const norm = slashNorm.slice(0, end);
   if (norm.length <= 30) return norm;
   const parts = norm.split('\\');
   const folder = parts[parts.length - 1];

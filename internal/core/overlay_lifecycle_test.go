@@ -40,6 +40,26 @@ func TestWebViewCallbacksRejectMissingArgs(t *testing.T) {
 	if link.Invoke(nil, nil) != 0x80004003 || link.NewWindow(nil, nil) != 0x80004003 || nav.Invoke(nil, nil) != 0x80004003 {
 		t.Fatal("missing event arguments must return E_POINTER")
 	}
+	if publicCollabNavigationComplete(nil, 1) {
+		t.Fatal("nil navigation completed args must return false")
+	}
+}
+
+func TestCopyUTF16FixedNullTerminates(t *testing.T) {
+	var buf [4]uint16
+	copyUTF16Fixed(buf[:], "abcdef")
+	if buf[len(buf)-1] != 0 || syscall.UTF16ToString(buf[:]) != "abc" {
+		t.Fatalf("overlong ASCII not safely NUL-terminated: %v (%q)", buf, syscall.UTF16ToString(buf[:]))
+	}
+	// Each emoji takes 2 UTF-16 code units; a 4-element buffer (3 usable + NUL) must not leave a trailing high surrogate.
+	copyUTF16Fixed(buf[:], "😀😀")
+	if buf[len(buf)-1] != 0 || buf[2] != 0 || syscall.UTF16ToString(buf[:]) != "😀" {
+		t.Fatalf("surrogate pair split at boundary: %x (%q)", buf, syscall.UTF16ToString(buf[:]))
+	}
+	copyUTF16Fixed(buf[:], "ok")
+	if buf[2] != 0 || buf[3] != 0 || syscall.UTF16ToString(buf[:]) != "ok" {
+		t.Fatalf("short string copy failed: %v (%q)", buf, syscall.UTF16ToString(buf[:]))
+	}
 }
 
 func runMemoryTargetHelper(t *testing.T) {

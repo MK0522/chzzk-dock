@@ -27,8 +27,8 @@ func setWebViewMemoryTarget(chromium *edge.Chromium, low bool) {
 	baseVtbl := *(**[3]uintptr)(unsafe.Pointer(base))
 	iid := edge.NewGUID("{6921f954-79b0-437f-a997-c85811897c68}")
 	var view unsafe.Pointer
-	_, _, _ = syscall.SyscallN(baseVtbl[0], uintptr(unsafe.Pointer(base)), uintptr(unsafe.Pointer(iid)), uintptr(unsafe.Pointer(&view)))
-	if view == nil {
+	hr, _, _ := syscall.SyscallN(baseVtbl[0], uintptr(unsafe.Pointer(base)), uintptr(unsafe.Pointer(iid)), uintptr(unsafe.Pointer(&view)))
+	if hr != 0 || view == nil {
 		return
 	}
 	// The library's ICoreWebView2_19 vtable omits inherited methods; the SDK places this method at slot 120.
@@ -322,11 +322,11 @@ func saveToolWindowState(fileName string, state ToolWindowState) {
 		return
 	}
 	dir := AppDataDir()
-	_ = os.MkdirAll(dir, 0755)
+	_ = os.MkdirAll(dir, 0700)
 	path := filepath.Join(dir, fileName)
 	data, err := json.MarshalIndent(state, "", "  ")
 	if err == nil {
-		_ = os.WriteFile(path, data, 0644)
+		_ = os.WriteFile(path, data, 0600)
 	}
 }
 

@@ -301,7 +301,7 @@ func InitDockWindow(port int, version string, showInitially bool) uintptr {
 	state := loadDockWindowState()
 
 	profileDir := filepath.Join(AppDataDir(), "dock_profile")
-	_ = os.MkdirAll(profileDir, 0755)
+	_ = os.MkdirAll(profileDir, 0700)
 
 	hInst, _, _ := procGetModuleHandleW.Call(0)
 	hIcon, err := registerDockWindowClass(hInst, className)

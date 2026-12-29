@@ -214,8 +214,8 @@ func LoadAppIcon() syscall.Handle {
 	cachedIcon := filepath.Join(AppDataDir(), "icon.ico")
 	if len(embeddedIconData) > 0 {
 		if _, err := os.Stat(cachedIcon); err != nil {
-			_ = os.MkdirAll(filepath.Dir(cachedIcon), 0755)
-			_ = os.WriteFile(cachedIcon, embeddedIconData, 0644)
+			_ = os.MkdirAll(filepath.Dir(cachedIcon), 0700)
+			_ = os.WriteFile(cachedIcon, embeddedIconData, 0600)
 		}
 	}
 	if h := loadIconFromFile(cachedIcon); h != 0 {
@@ -281,6 +281,24 @@ func (t *PureWinTrayIcon) showMenu() {
 	}
 }
 
+// copyUTF16Fixed copies s into a fixed-size Win32 WCHAR buffer while always
+// preserving a trailing NUL terminator and avoiding split UTF-16 surrogate pairs.
+func copyUTF16Fixed(dst []uint16, s string) {
+	if len(dst) == 0 {
+		return
+	}
+	clear(dst)
+	utf16, err := syscall.UTF16FromString(s)
+	if err != nil || len(utf16) == 0 {
+		return
+	}
+	limit := len(dst) - 1
+	n := copy(dst[:limit], utf16)
+	if n == limit && n > 0 && dst[n-1] >= 0xD800 && dst[n-1] <= 0xDBFF {
+		dst[n-1] = 0
+	}
+}
+
 func (t *PureWinTrayIcon) sendNotification(title, msg string, dwInfoFlags uint32) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -296,10 +314,8 @@ func (t *PureWinTrayIcon) sendNotification(title, msg string, dwInfoFlags uint32
 	nid.UFlags = NIF_INFO
 	nid.DwInfoFlags = dwInfoFlags
 
-	titleUTF16, _ := syscall.UTF16FromString(title)
-	msgUTF16, _ := syscall.UTF16FromString(msg)
-	copy(nid.SzInfoTitle[:], titleUTF16)
-	copy(nid.SzInfo[:], msgUTF16)
+	copyUTF16Fixed(nid.SzInfoTitle[:], title)
+	copyUTF16Fixed(nid.SzInfo[:], msg)
 
 	procShell_NotifyIconW.Call(uintptr(NIM_MODIFY), uintptr(unsafe.Pointer(&nid)))
 }
@@ -460,8 +476,7 @@ func (t *PureWinTrayIcon) Run() {
 		HIcon:            t.Hicon,
 	}
 
-	tipUTF16, _ := syscall.UTF16FromString(t.Tooltip)
-	copy(nid.SzTip[:], tipUTF16)
+	copyUTF16Fixed(nid.SzTip[:], t.Tooltip)
 
 	t.Nid = &nid
 	added, _, _ := procShell_NotifyIconW.Call(uintptr(NIM_ADD), uintptr(unsafe.Pointer(t.Nid)))

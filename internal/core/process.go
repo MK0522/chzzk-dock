@@ -316,7 +316,7 @@ func FindRunningObsPath() string {
 				size := uint32(len(buf))
 				qRet, _, _ := procQueryFullProcessImageNameW.Call(hProcess, 0, uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&size)))
 				procCloseHandle.Call(hProcess)
-				if qRet != 0 {
+				if qRet != 0 && int(size) <= len(buf) {
 					foundPath = syscall.UTF16ToString(buf[:size])
 					return false
 				}
@@ -348,10 +348,9 @@ func decodeTcpPort(rawPort uint32) int {
 	return int(((rawPort & 0xFF) << 8) | ((rawPort >> 8) & 0xFF))
 }
 
-func findTcpListenerPID(port int, addressFamily uint32) uint32 {
-	const tcpTableOwnerPidListener = 3
+func findTCPPortPID(port int, addressFamily, tableClass uintptr) uint32 {
 	var size uint32
-	procGetOsTcpTable.Call(0, uintptr(unsafe.Pointer(&size)), 1, uintptr(addressFamily), tcpTableOwnerPidListener, 0)
+	procGetOsTcpTable.Call(0, uintptr(unsafe.Pointer(&size)), 1, addressFamily, tableClass, 0)
 	if size < 4 {
 		return 0
 	}
@@ -360,24 +359,29 @@ func findTcpListenerPID(port int, addressFamily uint32) uint32 {
 	r1, _, _ := procGetOsTcpTable.Call(
 		uintptr(unsafe.Pointer(&buf[0])),
 		uintptr(unsafe.Pointer(&size)),
-		1, uintptr(addressFamily), tcpTableOwnerPidListener, 0,
+		1, addressFamily, tableClass, 0,
 	)
 	if r1 != 0 {
 		return 0
 	}
 
+	limit := min(len(buf), int(size))
+	if limit < 4 {
+		return 0
+	}
+
 	numEntries := int(binary.LittleEndian.Uint32(buf[0:4]))
 	rowSize := int(unsafe.Sizeof(OsTcpRow{}))
-	if addressFamily == 23 { // AF_INET6
+	if addressFamily == windows.AF_INET6 {
 		rowSize = int(unsafe.Sizeof(osTcp6Row{}))
 	}
 
 	for i := 0; i < numEntries; i++ {
 		offset := 4 + (i * rowSize)
-		if offset+rowSize > len(buf) {
+		if offset+rowSize > limit {
 			break
 		}
-		if addressFamily == 23 {
+		if addressFamily == windows.AF_INET6 {
 			row := (*osTcp6Row)(unsafe.Pointer(&buf[offset]))
 			if decodeTcpPort(row.LocalPort) == port && row.OwningPid != 0 {
 				return row.OwningPid
@@ -397,8 +401,9 @@ func FindListeningProcessUsingPort(port int) (uint32, string) {
 	if port <= 0 {
 		return 0, ""
 	}
-	for _, af := range []uint32{2 /* AF_INET */, 23 /* AF_INET6 */} {
-		if pid := findTcpListenerPID(port, af); pid != 0 {
+	const tcpTableOwnerPIDListener = 3
+	for _, af := range []uintptr{windows.AF_INET, windows.AF_INET6} {
+		if pid := findTCPPortPID(port, af, tcpTableOwnerPIDListener); pid != 0 {
 			return pid, findProcessNameByPID(pid)
 		}
 	}
@@ -410,35 +415,9 @@ func FindProcessUsingPort(port int) (uint32, string) {
 	if pid, name := FindListeningProcessUsingPort(port); pid != 0 {
 		return pid, name
 	}
-	var size uint32
-	procGetOsTcpTable.Call(0, uintptr(unsafe.Pointer(&size)), 1, 2, 5, 0)
-	if size == 0 {
-		return 0, ""
-	}
-
-	buf := make([]byte, size)
-	r1, _, _ := procGetOsTcpTable.Call(
-		uintptr(unsafe.Pointer(&buf[0])),
-		uintptr(unsafe.Pointer(&size)),
-		1, 2, 5, 0,
-	)
-	if r1 != 0 {
-		return 0, ""
-	}
-
-	numEntries := binary.LittleEndian.Uint32(buf[0:4])
-	rowSize := int(unsafe.Sizeof(OsTcpRow{}))
-
-	for i := 0; i < int(numEntries); i++ {
-		offset := 4 + (i * rowSize)
-		if offset+rowSize > len(buf) {
-			break
-		}
-
-		row := (*OsTcpRow)(unsafe.Pointer(&buf[offset]))
-		if decodeTcpPort(row.LocalPort) == port && row.OwningPid != 0 {
-			return row.OwningPid, findProcessNameByPID(row.OwningPid)
-		}
+	const tcpTableOwnerPIDAll = 5
+	if pid := findTCPPortPID(port, windows.AF_INET, tcpTableOwnerPIDAll); pid != 0 {
+		return pid, findProcessNameByPID(pid)
 	}
 	return 0, ""
 }

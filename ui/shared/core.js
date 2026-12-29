@@ -568,7 +568,7 @@ if (typeof MutationObserver !== 'undefined' && typeof requestAnimationFrame === 
   const floatingOffsets = new WeakMap();
   const floatingWidths = new WeakMap();
   let floatingFrame = null;
-  function fitBroadcastSurface(surface, zoom) {
+  const fitBroadcastSurface = (surface, zoom) => {
     const anchor = document.getElementById(surface.dataset.dockAnchor);
     const scroller = document.getElementById('broadcast-body');
     if (!anchor || !scroller) return;
@@ -604,9 +604,9 @@ if (typeof MutationObserver !== 'undefined' && typeof requestAnimationFrame === 
       surface.style.translate = x + 'px ' + y + 'px';
       floatingOffsets.set(surface, {x,y});
     }
-  }
+  };
 
-  function fitFloatingSurfaces() {
+  const fitFloatingSurfaces = () => {
     floatingFrame = null;
     const zoom = parseFloat(getComputedStyle(document.body).zoom) || 1;
     const selector = '[data-dock-anchor],#channel-popover-menu';
@@ -634,10 +634,10 @@ if (typeof MutationObserver !== 'undefined' && typeof requestAnimationFrame === 
         floatingOffsets.set(surface, {x,y});
       }
     }
-  }
-  function queueFloatingFit() {
+  };
+  const queueFloatingFit = () => {
     if (floatingFrame === null) floatingFrame = requestAnimationFrame(fitFloatingSurfaces);
-  }
+  };
   new MutationObserver(queueFloatingFit).observe(document.body, {subtree:true, childList:true, attributes:true, attributeFilter:['class','style','hidden','open']});
   window.addEventListener('resize', queueFloatingFit);
   document.addEventListener('pointerover', queueFloatingFit);

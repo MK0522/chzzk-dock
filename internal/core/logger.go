@@ -109,7 +109,7 @@ func (m *MemoryLogger) InitSessionLog(logDir string) error {
 	if logDir == "" {
 		logDir = GetLogDir()
 	}
-	if err := os.MkdirAll(logDir, 0755); err != nil {
+	if err := os.MkdirAll(logDir, 0700); err != nil {
 		return err
 	}
 
@@ -129,7 +129,7 @@ func (m *MemoryLogger) InitSessionLog(logDir string) error {
 		}
 	}
 
-	f, err := os.OpenFile(activePath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
+	f, err := os.OpenFile(activePath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0600)
 	if err != nil {
 		return err
 	}
@@ -174,7 +174,7 @@ func (m *MemoryLogger) FinalizeSessionLog() {
 		errName := fmt.Sprintf("error-%s.log", time.Now().Format("20060102-150405"))
 		errPath := uniqueLogPath(logDir, errName)
 		report := m.GetLogsText()
-		if err := os.WriteFile(errPath, []byte(report), 0644); err == nil {
+		if err := os.WriteFile(errPath, []byte(report), 0600); err == nil {
 			pruneRotatedLogs(logDir, "error-", maxRetainedLogFile)
 		}
 	}
@@ -298,7 +298,7 @@ func OpenLogDir() error {
 }
 
 func openLogFolder(dir string) error {
-	if err := os.MkdirAll(dir, 0755); err != nil {
+	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
 	cmd := exec.Command("explorer.exe", dir)

@@ -198,17 +198,17 @@ func getSmbiosRAMDetails() (string, uint16, int, int) {
 
 	const rsmbSig = 0x52534D42 // 'RSMB'
 	size, _, _ := procGetSystemFirmwareTable.Call(rsmbSig, 0, 0, 0)
-	if size == 0 {
+	if size < 8 {
 		return "", 0, 0, 0
 	}
 
 	buf := make([]byte, size)
 	ret, _, _ := procGetSystemFirmwareTable.Call(rsmbSig, 0, uintptr(unsafe.Pointer(&buf[0])), size)
-	if ret == 0 || len(buf) < 8 {
+	if ret < 8 || ret > size {
 		return "", 0, 0, 0
 	}
 
-	tableData := buf[8:] // RawSMBIOSData 헤더(8바이트) 건너뜀
+	tableData := buf[8:ret] // RawSMBIOSData 헤더(8바이트) 건너뜀
 
 	var rawMemType byte
 	var maxConfiguredSpeed uint16

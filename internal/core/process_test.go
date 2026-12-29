@@ -5,6 +5,7 @@ package core
 import (
 	"bufio"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,6 +15,28 @@ import (
 	"testing"
 	"time"
 )
+
+func TestTCPPortOwner(t *testing.T) {
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	port := listener.Addr().(*net.TCPAddr).Port
+	want := uint32(os.Getpid())
+	if pid, _ := FindListeningProcessUsingPort(port); pid != want {
+		t.Fatalf("listener PID = %d, want %d", pid, want)
+	}
+	client, err := net.Dial("tcp4", listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	clientPort := client.LocalAddr().(*net.TCPAddr).Port
+	if pid, _ := FindProcessUsingPort(clientPort); pid != want {
+		t.Fatalf("client PID = %d, want %d", pid, want)
+	}
+}
 
 func TestGetExecutableMajorVersionNonExistent(t *testing.T) {
 	if got := GetExecutableMajorVersion(""); got != 0 {

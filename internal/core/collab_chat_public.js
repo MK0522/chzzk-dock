@@ -3,8 +3,7 @@
   if (window.top !== window || location.protocol !== 'http:' || location.hostname !== '127.0.0.1' ||
       location.pathname !== '/collab-chat/renderer' || !bridge?.postMessage) return;
 
-  if (!window.__dockPublicCollab) {
-    if (!document.body) return;
+  function initPublicCollab() {
     const make = (tag, cls, label) => {
       const el = document.createElement(tag);
       if (cls) el.className = cls;
@@ -434,7 +433,7 @@ button.offline .name{color:#a8adb5}button.offline .dot{background:transparent;bo
     function rgb(color) {
       const raw=String(color);
       if(/^#[a-f0-9]{6}$/i.test(raw))return [1,3,5].map(i=>parseInt(raw.slice(i,i+2),16));
-      const match=/^rgba?\(\s*(\d+(?:\.\d+)?)\s*(?:,\s*|\s+)(\d+(?:\.\d+)?)\s*(?:,\s*|\s+)(\d+(?:\.\d+)?)(?:\s*[,/]\s*[\d.%]+)?\s*\)$/i.exec(raw);
+      const match=/^rgba?\(\s*(\d+(?:\.\d+)?)(?:\s*,\s*|\s+)(\d+(?:\.\d+)?)(?:\s*,\s*|\s+)(\d+(?:\.\d+)?)(?:\s*[,/]\s*[\d.%]+)?\s*\)$/i.exec(raw);
       return match?match.slice(1,4).map(Number):null;
     }
     const dark=[17,21,25], base=[13,16,19], white=[255,255,255];
@@ -776,6 +775,10 @@ button.offline .name{color:#a8adb5}button.offline .dot{background:transparent;bo
       if(document.hidden){requestView();stopDisplay();return;}
       tick();render(true);
     });tick();
+  }
+  if (!window.__dockPublicCollab) {
+    if (!document.body) return;
+    initPublicCollab();
   }
   if(value)window.__dockPublicCollab(value);
 }

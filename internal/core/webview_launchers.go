@@ -36,7 +36,7 @@ func runChatWebview(channelId string, overlay bool, layer OverlayLayer) {
 	LogInfo("[Chat Webview] 치지직 채팅창 구동 요청 (overlay: %v)", overlay)
 
 	profileDir := filepath.Join(AppDataDir(), "webview_profile")
-	_ = os.MkdirAll(profileDir, 0755)
+	_ = os.MkdirAll(profileDir, 0700)
 
 	cfg := ToolWebviewConfig{
 		Title:          "치지직 채팅 - CHZZK OBS Dock",
@@ -83,7 +83,7 @@ func RunRemoteWebview(channelId string) {
 	LogInfo("[Remote Webview] 치지직 리모컨 창 구동 요청 (Channel ID: %s, URL: %s)", channelId, targetUrl)
 
 	profileDir := filepath.Join(AppDataDir(), "webview_profile")
-	_ = os.MkdirAll(profileDir, 0755)
+	_ = os.MkdirAll(profileDir, 0700)
 
 	RunToolWebview(ToolWebviewConfig{
 		Title:          "치지직 리모컨 - CHZZK OBS Dock",
@@ -109,7 +109,7 @@ func RunCustomRemoteWebview(port int) {
 	LogInfo("[Custom Remote Webview] 커스텀 리모컨 창 구동 요청 (URL: %s)", targetUrl)
 
 	profileDir := filepath.Join(AppDataDir(), "webview_profile")
-	_ = os.MkdirAll(profileDir, 0755)
+	_ = os.MkdirAll(profileDir, 0700)
 
 	RunToolWebview(ToolWebviewConfig{
 		Title:         "커스텀 리모컨 - CHZZK OBS Dock",

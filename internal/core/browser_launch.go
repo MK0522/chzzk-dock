@@ -39,7 +39,7 @@ func GetDefaultBrowserName() string {
 	)
 
 	var detected string
-	if ret == 0 && cch > 0 {
+	if ret == 0 && cch > 0 && int(cch) <= len(buf) {
 		detected = syscall.UTF16ToString(buf[:cch])
 	}
 
@@ -54,7 +54,7 @@ func GetDefaultBrowserName() string {
 			uintptr(unsafe.Pointer(&buf[0])),
 			uintptr(unsafe.Pointer(&cch)),
 		)
-		if ret == 0 && cch > 0 {
+		if ret == 0 && cch > 0 && int(cch) <= len(buf) {
 			detected = syscall.UTF16ToString(buf[:cch])
 		}
 	}

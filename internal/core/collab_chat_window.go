@@ -104,6 +104,9 @@ func watchPublicCollabNavigation(chromium *edge.Chromium, begin func(uint64)) (f
 }
 
 func publicCollabNavigationComplete(args *edge.ICoreWebView2NavigationCompletedEventArgs, expected uint64) bool {
+	if args == nil {
+		return false
+	}
 	// The wrapper exposes neither getter; base ABI slots 3 and 5.
 	vtable := *(**[6]edge.ComProc)(unsafe.Pointer(args))
 	ptr := uintptr(unsafe.Pointer(args))
