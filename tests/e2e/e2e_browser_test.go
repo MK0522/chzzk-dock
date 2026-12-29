@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -205,8 +206,6 @@ func startE2EDockServer(t *testing.T, testBin string, port int, version, localAp
 
 const e2eDriverJS = `
 const { spawn } = require('node:child_process');
-const fs = require('node:fs');
-const path = require('node:path');
 const assert = require('node:assert/strict');
 
 const [,, browserBin, userDataDir, mode, baseUrl] = process.argv;
@@ -661,6 +660,22 @@ async function connectPage(cdpPort, targetId) {
       await cdp.evalJS("chzzkApi.saveBroadcast = window.testOldSave; syncBroadcastFromDock({defaultLiveTitle: '다른 독 제목', paidPromotion: true});");
       assert.equal(await cdp.evalJS("document.getElementById('live-title').value"), '요청 후 수정');
       assert.equal(await cdp.evalJS("document.getElementById('toggle-paid-promotion').checked"), true);
+    } else if (mode === 'expect-timeout-without-v2') {
+      await cdp.waitFor("!document.getElementById('modal-updater').classList.contains('hidden')");
+      await cdp.evalJS("document.getElementById('btn-start-update-label').closest('button').click()");
+      await cdp.waitFor("!document.getElementById('update-progress-view').classList.contains('hidden')");
+      const seenPct = await cdp.waitFor("(() => { const pct = parseInt(document.getElementById('update-percent-text').textContent, 10); return pct > 0 ? pct : 0; })()");
+      assert(seenPct > 0, 'expected download percent > 0');
+      let reloaded = false;
+      const offLoad = cdp.on('Page.loadEventFired', () => { reloaded = true; });
+      console.log('DRIVER_READY_FOR_RESTART');
+      await new Promise(r => setTimeout(r, 2500));
+      offLoad();
+      assert.equal(reloaded, false, 'browser must not reload when v2 never starts');
+      assert.equal(await cdp.evalJS("document.getElementById('label-update-status')?.textContent.trim() || ''"), 'v0.6.3-rc3');
+      assert.equal(await cdp.evalJS("isUpdateInProgress"), true, 'updater should still be waiting for v2 restart');
+    } else {
+      throw new Error('Unknown E2E mode: ' + mode);
     }
 
     if (mode === 'main-dock-features') {
@@ -825,28 +840,31 @@ func TestRealBrowserE2EFlows(t *testing.T) {
 		defer relSrv.Close()
 
 		v1 := startE2EDockServer(t, testBin, port, "v0.6.3-rc3", localAppData, tempDir, relSrv.URL+"/releases/latest", stubChzzk.URL)
+		var v2Mu sync.Mutex
 		var v2 *exec.Cmd
 		var aborted atomic.Bool
-		restartStarted := false
+		var restartStarted atomic.Bool
 		restartDone := make(chan struct{})
 		defer func() {
 			aborted.Store(true)
 			if v1.Process != nil {
 				_ = v1.Process.Kill()
 			}
-			if v2 != nil && v2.Process != nil {
-				_ = v2.Process.Kill()
-			}
-			if restartStarted {
+			if restartStarted.Load() {
 				select {
 				case <-restartDone:
 				case <-time.After(3 * time.Second):
 				}
 			}
+			v2Mu.Lock()
+			if v2 != nil && v2.Process != nil {
+				_ = v2.Process.Kill()
+			}
+			v2Mu.Unlock()
 		}()
 
 		runBrowserDriver(t, browserBin, driverPath, mode, fmt.Sprintf("http://127.0.0.1:%d/", port), func() {
-			restartStarted = true
+			restartStarted.Store(true)
 			defer close(restartDone)
 			_ = v1.Wait()
 			if aborted.Load() {
@@ -855,7 +873,10 @@ func TestRealBrowserE2EFlows(t *testing.T) {
 			// 실제 설치 시간을 모사해 서버 오프라인 구간을 500ms 이상 유지
 			time.Sleep(550 * time.Millisecond)
 			if startV2 && !aborted.Load() {
-				v2 = startE2EDockServer(t, testBin, port, "v9.9.9", localAppData, tempDir, relSrv.URL+"/releases/latest", stubChzzk.URL)
+				started := startE2EDockServer(t, testBin, port, "v9.9.9", localAppData, tempDir, relSrv.URL+"/releases/latest", stubChzzk.URL)
+				v2Mu.Lock()
+				v2 = started
+				v2Mu.Unlock()
 			}
 		})
 	}

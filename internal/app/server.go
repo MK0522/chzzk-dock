@@ -111,10 +111,14 @@ type Server struct {
 	cachedAccountRevision uint64
 	webviewLock           sync.Mutex
 	webviewProcess        *exec.Cmd
-	webviewWaitCh         chan struct{}
-	lastLoginCompleted    bool
-	lastLoginError        string
-	newLoginCommand       func(string) *exec.Cmd
+	webviewWaitCh             chan struct{}
+	lastLoginCompleted        bool
+	lastLoginError            string
+	newLoginCommand           func(string) *exec.Cmd
+	sessionRefreshMu          sync.Mutex
+	lastSessionRefreshAttempt time.Time
+	lastSessionRefreshRev     uint64
+	lastSessionRefreshAut     string
 
 	// Broadcast, chat policy, categories & live status
 	broadcastSettingsMu                sync.Mutex
@@ -177,6 +181,7 @@ type Server struct {
 	deckBridge           *streamdeck.DeckBridge
 	trayInstance         *core.PureWinTrayIcon
 	globalMutexHandle    uintptr
+	exitOnce             sync.Once
 }
 
 // NewServer creates a Server with isolated mutable state and default upstream config.

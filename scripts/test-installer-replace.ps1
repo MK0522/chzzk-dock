@@ -6,6 +6,14 @@ param(
 # Non-installing guard tests; this compiles a unique dummy AppId with no
 # installable files, no uninstall record, no icons and no Run section.
 $ErrorActionPreference = 'Stop'
+if (-not (Test-Path -LiteralPath $Iscc)) {
+  $cmd = Get-Command iscc -ErrorAction SilentlyContinue
+  if ($cmd) {
+    $Iscc = $cmd.Source
+  } elseif (Test-Path -LiteralPath 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe') {
+    $Iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+  }
+}
 $Payload = (Resolve-Path -LiteralPath $Payload).ProviderPath
 $include = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot 'installer-replace.iss')).ProviderPath
 $id = [guid]::NewGuid().ToString('N')

@@ -726,6 +726,12 @@ func FinishPortableRollback() {
 		return
 	}
 	defer windows.CloseHandle(parent)
+	closeFH := true
+	defer func() {
+		if closeFH {
+			_ = windows.CloseHandle(fh)
+		}
+	}()
 	if windows.SetHandleInformation(parent, windows.HANDLE_FLAG_INHERIT, 0) != nil {
 		return
 	}
@@ -737,9 +743,9 @@ func FinishPortableRollback() {
 	}
 	target, err := os.Executable()
 	if err != nil || windows.SetHandleInformation(fh, windows.HANDLE_FLAG_INHERIT, 0) != nil {
-		windows.CloseHandle(fh)
 		return
 	}
+	closeFH = false
 	switch cleanupRestoredPortableHelper(target, os.NewFile(uintptr(fh), helper), parent) {
 	case os.ErrInvalid:
 		return

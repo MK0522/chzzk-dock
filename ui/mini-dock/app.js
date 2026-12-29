@@ -17,6 +17,7 @@ let miniConnectFadeTimer = null;
 let hasMiniSyncedOnce = false;
 let lastMiniSyncHadError = false;
 let miniSubscriptionAvailable = true;
+let lastSlowSec = '0';
 
 function applyMiniSubscriptionLock(available) {
   miniSubscriptionAvailable = available !== false;
@@ -98,7 +99,9 @@ function syncMiniChatMode(chat) {
   const elEmoji = document.getElementById('toggle-emoji');
   const elSlow = document.getElementById('select-slow');
   if (elEmoji) elEmoji.checked = !!chat.emojiOnly;
-  if (elSlow) elSlow.value = String(chat.slowSec || 0);
+  const slowVal = String(chat.slowSec || 0);
+  lastSlowSec = slowVal;
+  if (elSlow) elSlow.value = slowVal;
 }
 
 async function fetchAllStatus(isRetry = false, options = {}) {
@@ -206,16 +209,21 @@ async function updateEmojiMode(enabled) {
 
 async function updateSlowMode(sec) {
   beginSettingsChange();
+  const elSlow = document.getElementById('select-slow');
   try {
     const res = await chzzkApi.setSlowMode(sec);
     if (res.ok) {
       const data = await res.json();
-      document.getElementById('select-slow').value = String(data.slowSec);
+      const slowVal = String(data.slowSec);
+      lastSlowSec = slowVal;
+      if (elSlow) elSlow.value = slowVal;
       showToast(data.slowSec > 0 ? `저속 모드 (${data.slowSec}초)` : '저속 모드 OFF');
     } else {
+      if (elSlow) elSlow.value = lastSlowSec;
       showToast('변경 실패 (로그인 확인)', 'error');
     }
   } catch (e) {
+    if (elSlow) elSlow.value = lastSlowSec;
     showToast('통신 오류. 서버 연결을 확인하고 다시 시도하세요.', 'error');
   } finally {
     endSettingsChange();
@@ -231,7 +239,7 @@ async function toggleDonation(target, enabled) {
     return;
   }
   beginSettingsChange();
-  const nameMap = { chat: '채팅 후원', video: '영상 후원', mission: '미션 후원', sub: '구독 알림', subscription: '구독 알림' };
+  const nameMap = { chat: '채팅 후원', video: '영상 후원', mission: '미션 후원', subscription: '구독 알림' };
 
   try {
     const res = await chzzkApi.toggleDonation(targetLower, enabled);

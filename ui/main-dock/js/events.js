@@ -180,7 +180,7 @@
     'input:tag-char-counter': () => updateTagCharCounter(),
 
     'keydown:enter-blur': (el, event) => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); el.blur(); } },
-    'keydown:enter-save-preset': (el, event) => { if (event.key === 'Enter') { event.preventDefault(); saveNewPresetQuick(); } },
+    'keydown:enter-save-preset': (el, event) => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); saveNewPresetQuick(); } },
     'keydown:esc-stop': (el, event) => { if (event.key === 'Escape' && !event.isComposing) event.stopPropagation(); },
 
     'mousedown:prevent': (el, event) => event.preventDefault(),

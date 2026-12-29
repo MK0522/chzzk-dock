@@ -88,48 +88,137 @@ func TestDiagnosticLogSnapshot(t *testing.T) {
 		t.Fatal("empty viewer should have no entries")
 	}
 	logger.entries = append(logger.entries, LogEntry{Message: "oldest"})
-	for i := 0; i < 499; i++ {
+	for i := 0; i < 999; i++ {
 		logger.entries = append(logger.entries, LogEntry{Message: fmt.Sprintf("test-%d", i)})
 	}
 	logger.entries = append(logger.entries, LogEntry{Message: strings.Repeat("large", 300)})
 	got := logger.diagnosticSnapshot()
-	if strings.Count(got, "\n") != 500 || strings.Contains(got, "oldest") || strings.Contains(got, "large") || !strings.Contains(got, "test-0\n") || !strings.Contains(got, "test-498\n") {
-		t.Fatal("expected a bounded tail of 500 lines")
+	if strings.Count(got, "\n") != 1000 || strings.Contains(got, "oldest") || strings.Contains(got, strings.Repeat("large", 300)) || !strings.Contains(got, "[긴 메시지 생략]") || !strings.Contains(got, "test-0\n") || !strings.Contains(got, "test-998\n") {
+		t.Fatal("expected a bounded tail of 1000 lines")
+	}
+}
+
+func TestSessionLog_RolloverSavesErrorAndRestarts(t *testing.T) {
+	dir := t.TempDir()
+	logger := &MemoryLogger{entries: make([]LogEntry, 0, MaxLogEntries)}
+	if err := logger.InitSessionLog(dir); err != nil {
+		t.Fatalf("InitSessionLog failed: %v", err)
+	}
+	logger.Log(LevelError, "boom before rollover")
+	for i := 1; i < MaxLogEntries; i++ {
+		logger.Log(LevelInfo, "line-%d", i)
+	}
+	if errs := countPrefixedLogs(t, dir, "error-"); len(errs) != 0 {
+		t.Fatalf("expected no error log before rollover, got %v", errs)
+	}
+
+	// 1001번째 로그 진입 시 직전 오류 구간을 error-*.log로 저장하고 버퍼·활성 파일을 새로 시작한다.
+	logger.Log(LevelInfo, "after-rollover")
+	errs := countPrefixedLogs(t, dir, "error-")
+	if len(errs) != 1 {
+		t.Fatalf("expected 1 persisted error log after rollover, got %d (%v)", len(errs), errs)
+	}
+	body, err := os.ReadFile(filepath.Join(dir, errs[0]))
+	if err != nil || !strings.Contains(string(body), "boom before rollover") {
+		t.Fatalf("expected rolled error log to contain prior error")
+	}
+	if len(logger.entries) != 2 || logger.hasError {
+		t.Fatalf("expected logger reset to notice + 1 clean entry, got len=%d hasError=%v", len(logger.entries), logger.hasError)
+	}
+	if !strings.Contains(logger.entries[0].Message, errs[0]) {
+		t.Fatalf("expected rollover notice to reference saved file %q, got %q", errs[0], logger.entries[0].Message)
+	}
+	active, err := os.ReadFile(filepath.Join(dir, activeSessionFile))
+	if err != nil || !strings.Contains(string(active), "after-rollover") || !strings.Contains(string(active), errs[0]) || strings.Contains(string(active), "boom before rollover") {
+		t.Fatalf("expected active session log to restart cleanly with saved file notice")
+	}
+	// 오류 없이 종료 시 추가 error-*.log는 생성되지 않아야 한다.
+	logger.FinalizeSessionLog()
+	if errs := countPrefixedLogs(t, dir, "error-"); len(errs) != 1 {
+		t.Fatalf("expected no extra error log on clean finalize, got %v", errs)
+	}
+}
+
+func TestSessionLog_RolloverWithoutErrorDoesNotPersist(t *testing.T) {
+	dir := t.TempDir()
+	logger := &MemoryLogger{entries: make([]LogEntry, 0, MaxLogEntries)}
+	if err := logger.InitSessionLog(dir); err != nil {
+		t.Fatalf("InitSessionLog failed: %v", err)
+	}
+	for i := 0; i < MaxLogEntries; i++ {
+		logger.Log(LevelInfo, "info-%d", i)
+	}
+	logger.Log(LevelInfo, "fresh-start")
+	if errs := countPrefixedLogs(t, dir, "error-"); len(errs) != 0 {
+		t.Fatalf("expected no error log for info-only rollover, got %v", errs)
+	}
+	if len(logger.entries) != 2 || !strings.Contains(logger.entries[0].Message, "새 로그 작성") {
+		t.Fatalf("expected restarted buffer len=2 with notice, got len=%d (%q)", len(logger.entries), logger.entries[0].Message)
+	}
+	logger.FinalizeSessionLog()
+}
+
+func TestSessionLog_FinalizeIdempotent(t *testing.T) {
+	dir := t.TempDir()
+	logger := &MemoryLogger{entries: make([]LogEntry, 0, MaxLogEntries)}
+	if err := logger.InitSessionLog(dir); err != nil {
+		t.Fatalf("InitSessionLog failed: %v", err)
+	}
+	logger.Log(LevelError, "single error")
+	logger.FinalizeSessionLog()
+	logger.FinalizeSessionLog()
+	if errs := countPrefixedLogs(t, dir, "error-"); len(errs) != 1 {
+		t.Fatalf("expected exactly 1 error log from repeated finalize, got %v", errs)
 	}
 }
 
 func TestDiagnosticLogRedaction(t *testing.T) {
 	const secret = "PrivateMock"
+	// Secrets must be masked in place without hiding unrelated context on the same line.
 	for _, input := range []string{
-		"NID_AUT=PrivateMock", "NID_SES=PrivateMock", "Proxy-Authorization: Basic PrivateMock", "Bearer PrivateMock",
-		"Set-Cookie: stuff=PrivateMock", "X-Api-Key: PrivateMock", "channelId=PrivateMock", "channel=PrivateMock",
-		"{\"streamKey\":\"PrivateMock\"}", "스트림 키: PrivateMock", "inviteCode=PrivateMock",
-		"https://host/PrivateMock?next=PrivateMock", "wss://host/overlay/PrivateMock", "/route?access_token=PrivateMock",
-		"C:\\Users\\PrivateMock\\AppData\\stuff", "스트리머 'PrivateMock' (채널 ID: PrivateMock)",
-		"body={\"test\":\"PrivateMock", "raw=PrivateMock", "msg=PrivateMock", "settingNo=PrivateMock",
-		"[AdHUD] 폴링 실패 (cid=123): 에러 PrivateMock", "[AdHUD] 단축키 ad-timeline 조회 실패: 에러 PrivateMock",
-		"[BFF] Broadcast PUT failed (status 400): PrivateMock", "token: 'PrivateMock item'", "Header: PrivateMock",
-		"partyNo=PrivateMock", "memberNo=PrivateMock", "이름 PrivateMock@example.invalid",
-		"sessionId=PrivateMock", "clientSecret=PrivateMock", "X-Auth-Token: PrivateMock", "stream_key=PrivateMock",
+		"NID_AUT=PrivateMock", "NID_SES=PrivateMock", "NID_JST=PrivateMock",
+		"Proxy-Authorization: Basic PrivateMock", "Bearer PrivateMock",
+		"Set-Cookie: stuff=PrivateMock", "X-Api-Key: PrivateMock",
+		`{"streamKey":"PrivateMock"}`, "스트림 키: PrivateMock", "inviteCode=PrivateMock",
+		"wss://host/overlay/PrivateMock", "/route?access_token=PrivateMock",
+		`C:\Users\PrivateMock\AppData\stuff`,
+		"token: 'PrivateMock item'", "sessionId=PrivateMock", "clientSecret=PrivateMock",
+		"X-Auth-Token: PrivateMock", "stream_key=PrivateMock",
 		"overlayUrl: /overlay/PrivateMock", "inviteURL=PrivateMock", "초대 링크: PrivateMock", "tokenId=PrivateMock",
-		"X-ChzzkDock-Request-ID: PrivateMock", "userId=PrivateMock", "channel_name=PrivateMock",
+		"X-ChzzkDock-Request-ID: PrivateMock",
 		"signature=PrivateMock", "authorization=Bearer PrivateMock", "NID_AUT=PrivateMock; NID_SES=PrivateMock",
+		"이름 PrivateMock@example.invalid",
 	} {
-		logger := MemoryLogger{entries: []LogEntry{{Level: LevelError, Message: "[SYS-405] " + input}}}
+		logger := MemoryLogger{entries: []LogEntry{{Level: LevelError, Message: "[SYS-405] " + input + " tail=ok"}}}
 		got := logger.diagnosticSnapshot()
-		if strings.Contains(got, secret) || !strings.Contains(got, "[ERROR] [SYS-405]") || !strings.Contains(logger.entries[0].Message, secret) {
+		if strings.Contains(got, secret) || !strings.Contains(got, "[ERROR] [SYS-405]") || !strings.Contains(got, "tail=ok") || !strings.Contains(logger.entries[0].Message, secret) {
 			t.Errorf("incorrect diagnostic redaction for %q: %s", input, got)
 		}
 	}
-	normal := "[Party] 파티 후원 시작 실패 (status=403)"
-	if got := redactDiagnosticMessage(LogEntry{Message: normal}); got != normal {
-		t.Errorf("missing diagnostic context: %s", got)
+
+	// Non-secret identifiers, loopback URLs, and error diagnostics must remain readable.
+	for _, keep := range []string{
+		"[Auth] /login-wait: 네이버 로그인 연동 성공 -> 스트리머 '차메' (채널 ID: 1234567890abcdef1234567890abcdef)",
+		"[Dock Window] 방송 독 페이지 로드 완료: http://127.0.0.1:8081/<redacted>",
+		"[Auth] 시작 시 세션 자동 갱신 실패: 네이버 세션 갱신 실패 (status=200, hops=2, hasAut=true, reason=session-missing)",
+		"[Party] 파티 후원 시작 실패 (channel=example, partyNo=123, settingNo=456, status=403)",
+	} {
+		if got := redactDiagnosticMessage(LogEntry{Message: keep}); got != keep {
+			t.Errorf("non-secret context unexpectedly modified:\n want: %s\n  got: %s", keep, got)
+		}
+	}
+
+	// Multiline tray notification is formatted onto one line without truncating the second line.
+	trayMsg := "[Tray Notification] CHZZK OBS Dock: 치지직 OBS 독 서버가 시작되었습니다.\n독 URL: http://localhost:8081"
+	gotTray := redactDiagnosticMessage(LogEntry{Message: trayMsg})
+	if !strings.Contains(gotTray, "시작되었습니다. | 독 URL: http://localhost:8081") {
+		t.Errorf("unexpected tray notification format: %s", gotTray)
 	}
 }
 
 func BenchmarkDiagnosticSnapshot(b *testing.B) {
 	var logger MemoryLogger
-	for range 500 {
+	for range 1000 {
 		logger.entries = append(logger.entries, LogEntry{Message: "[Party] 파티 후원 시작 실패 (channel=example, partyNo=123, settingNo=123, status=403)"})
 	}
 	b.ResetTimer()
@@ -139,19 +228,33 @@ func BenchmarkDiagnosticSnapshot(b *testing.B) {
 }
 
 func TestDiagnosticLogChildOutput(t *testing.T) {
-	for _, entry := range []LogEntry{
+	// Unknown subprocess outputs and watchdog warnings remain omitted and consecutive repeats collapse.
+	logger := MemoryLogger{entries: []LogEntry{
 		{Level: LevelWarn, Message: "[Watchdog] PrivateMock"},
 		{Level: LevelError, Message: "[Subprocess] panic: PrivateMock"},
-		{Level: LevelInfo, Message: "[Subprocess] [Webview] PrivateMock"},
+		{Level: LevelInfo, Message: "[Subprocess] unknown line 1"},
+		{Level: LevelInfo, Message: "[Subprocess] unknown line 2"},
+		{Level: LevelInfo, Message: "[Subprocess] [Webview Login] 페이지 로드 완료 (NID_SES=PrivateMock)"},
+		{Level: LevelInfo, Message: "[Subprocess] [Credentials] CredReadW 실패 (errno=1168)"},
+	}}
+	got := logger.diagnosticSnapshot()
+	if strings.Contains(got, "PrivateMock") {
+		t.Fatalf("secret leaked in child output: %s", got)
+	}
+	for _, want := range []string{
+		"[Watchdog] [외부 출력 생략]",
+		"[Subprocess] [외부 출력 생략] (x2)",
+		"[Subprocess] [Webview Login] 페이지 로드 완료 (NID_SES=[가림])",
+		"[Subprocess] [Credentials] CredReadW 실패 (errno=1168)",
 	} {
-		logger := MemoryLogger{entries: []LogEntry{entry}}
-		category, _, _ := strings.Cut(entry.Message, " ")
-		got := logger.diagnosticSnapshot()
-		if strings.Contains(got, "PrivateMock") || !strings.Contains(got, category) || logger.entries[0].Message != entry.Message {
-			t.Fatalf("unexpected child output: %s", got)
+		if !strings.Contains(got, want) {
+			t.Fatalf("expected %q in diagnostic snapshot:\n%s", want, got)
 		}
 	}
-	logger := MemoryLogger{entries: []LogEntry{{Level: LevelInfo, Message: "[Watchdog] OBS Studio 종료"}}}
+	if !strings.Contains(logger.entries[1].Message, "PrivateMock") {
+		t.Fatal("raw in-memory entry must not be mutated")
+	}
+	logger = MemoryLogger{entries: []LogEntry{{Level: LevelInfo, Message: "[Watchdog] OBS Studio 종료"}}}
 	if !strings.Contains(logger.diagnosticSnapshot(), "OBS Studio 종료") {
 		t.Fatal("internal event lost")
 	}

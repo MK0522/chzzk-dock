@@ -69,9 +69,7 @@
       interactMode + ' #send_chat_or_donate { margin-left: 2px !important; flex: none !important; }',
       '#chzzk-dock-bottom-tools { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; flex: none; }',
       '.chzzk-dock-tool-btn { height: 24px; min-width: 24px; padding: 0 5px; border-radius: 6px; border: 0; background: var(--sem-color-surface-neutral-base, rgba(255,255,255,0.08)); color: var(--sem-color-content-neutral-cool-strong, #e2e8f0); font-size: 13px; font-weight: 700; line-height: 1; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }',
-      '.chzzk-dock-tool-btn:hover:not(:disabled) { filter: brightness(1.2); }',
-      '.chzzk-dock-tool-btn:disabled { opacity: 0.35; cursor: default; }',
-      '.chzzk-dock-tool-scale { min-width: 34px; text-align: center; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--sem-color-content-neutral-cool-strong, #cbd5e1); }',
+      '.chzzk-dock-tool-btn:hover { filter: brightness(1.2); }',
       '.chzzk-dock-tool-more { background: transparent; padding: 0 4px; color: var(--color-content-04, #94a3b8); font-size: 15px; }',
       // 1-line compact marquee ranking when collapsed + hide when empty + floating zero-reflow drawer when expanded.
       'html.chzzk-dock-overlay [class*="_container_wl8bq_"][data-chzzk-ranking-empty="true"] { display: none !important; }',

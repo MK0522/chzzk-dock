@@ -134,7 +134,7 @@ func HandleRemoteDiagnostic(w http.ResponseWriter, r *http.Request) {
 
 func logRemote(event string) bool {
 	appLogger.mu.RLock()
-	dir, active := appLogger.logDir, appLogger.activeFile != nil
+	dir, active := appLogger.logDir, appLogger.sessionActive
 	appLogger.mu.RUnlock()
 	if !active || dir == "" {
 		return false

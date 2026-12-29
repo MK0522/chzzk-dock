@@ -172,3 +172,113 @@ async function run() {
   console.log('PASS: pending total blocks calculation; free-first response order works');
 }
 require('node:test')('mini and stats dock synchronization', run);
+
+require('node:test')('mini-dock slow mode revert, ad-hud preview precedence, diagnostic-log scroll/ack', async () => {
+  // 1. mini-dock slow mode reverts on failure
+  const slowSelect = { value: '10' };
+  const miniSrc = fs.readFileSync(path.join(root, 'ui/mini-dock/app.js'), 'utf8');
+  const miniCtx = vm.createContext({
+    document: {
+      addEventListener() {},
+      getElementById(id) {
+        if (id === 'select-slow') return slowSelect;
+        if (id === 'toggle-emoji') return { checked: false };
+        return { classList: { add() {}, remove() {} }, textContent: '', style: {}, className: '' };
+      },
+    },
+    window: { addEventListener() {} },
+    chzzkApi: {
+      setSlowMode: async () => ({ ok: false }),
+      getChatMode: async () => ({ ok: false, status: 500 }),
+      getDonations: async () => ({ ok: false, status: 500 }),
+    },
+    initDockThemeSync() {},
+    clearTimeout() {},
+    setTimeout: () => 0,
+  });
+  vm.runInContext(miniSrc, miniCtx);
+  miniCtx.syncMiniChatMode({ emojiOnly: false, slowSec: 10 });
+  slowSelect.value = '30';
+  await miniCtx.updateSlowMode(30);
+  assert.equal(slowSelect.value, '10', 'slow mode dropdown must revert to last saved value on failure');
+
+  // 2. ad-hud preview ignores /overlay-layers and update() saved opacity
+  const hudSrc = fs.readFileSync(path.join(root, 'ui/ad-hud/app.js'), 'utf8');
+  const fetched = [];
+  const pillStyle = { props: {}, setProperty(k, v) { this.props[k] = v; } };
+  const hudRoot = { dataset: {}, style: { setProperty() {} } };
+  const hudCtx = vm.createContext({
+    location: { search: '?preview=1' },
+    URLSearchParams,
+    document: {
+      documentElement: hudRoot,
+      body: { addEventListener() {} },
+      getElementById(id) {
+        if (id === 'hud-pill') return { classList: { add() {}, remove() {}, contains: () => false }, style: pillStyle, setAttribute() {} };
+        return { textContent: '', hidden: false, classList: { add() {}, remove() {}, toggle() {} }, style: { setProperty() {} }, setAttribute() {} };
+      },
+      querySelector() { return null; },
+    },
+    window: { addEventListener() {}, matchMedia: () => ({ matches: false }), chrome: { webview: { postMessage() {} } } },
+    EventSource: class { addEventListener() {} close() {} },
+    fetch: async url => { fetched.push(url); return { ok: false }; },
+    setTimeout: () => 0,
+    clearTimeout() {},
+    setInterval: () => 0,
+    clearInterval() {},
+    requestAnimationFrame: () => 0,
+    Date,
+  });
+  vm.runInContext(hudSrc, hudCtx);
+  assert.ok(!fetched.includes('/overlay-layers'), 'preview mode must not overwrite unsaved opacity from /overlay-layers');
+  hudCtx.window.chzzkDockOverlay.update(0, 15);
+  assert.equal(pillStyle.props['--hud-bg-alpha'], undefined, 'preview mode must ignore saved opacity in update()');
+
+  // 3. diagnostic-log gates copy/save until shown ACK and defers mid-scroll updates
+  const diagSrc = fs.readFileSync(path.join(root, 'ui/diagnostic-log/app.js'), 'utf8');
+  const sent = [];
+  const output = {
+    textContent: '',
+    scrollHeight: 100,
+    scrollTop: 0,
+    clientHeight: 100,
+    firstChild: { appendData(s) { output.textContent += s; } },
+    addEventListener() {},
+  };
+  const copyBtn = { disabled: true, dataset: { action: 'copy' } };
+  const saveBtn = { disabled: true, dataset: { action: 'save' } };
+  const statusEl = { textContent: '' };
+  const diagCtx = vm.createContext({
+    document: {
+      hidden: false,
+      addEventListener() {},
+      querySelector(sel) {
+        if (sel === 'pre') return output;
+        if (sel === '[role="status"]') return statusEl;
+        if (sel === '.log-actions') return {
+          querySelector(s) { return s.includes('copy') ? copyBtn : saveBtn; },
+          addEventListener() {},
+        };
+        if (sel === '.window-bar') return {
+          querySelector() { return { title: '', setAttribute() {}, querySelectorAll() { return [{ toggleAttribute() {} }, { toggleAttribute() {} }]; } }; },
+          addEventListener() {},
+        };
+        return null;
+      },
+    },
+    window: { chrome: { webview: { postMessage(m) { sent.push(m); } } } },
+    setInterval: () => 0,
+    clearInterval() {},
+    setTimeout: () => 0,
+    clearTimeout() {},
+  });
+  vm.runInContext(diagSrc, diagCtx);
+  diagCtx.window.updateDiagnosticLog('line1\n', '1');
+  assert.equal(copyBtn.disabled, true, 'copy must stay disabled before ACK');
+  diagCtx.window.acknowledgeDiagnosticLogShown('1');
+  assert.equal(copyBtn.disabled, false, 'copy must enable after matching ACK');
+  output.scrollHeight = 500;
+  output.scrollTop = 0;
+  diagCtx.window.updateDiagnosticLog('replaced\n', '2');
+  assert.equal(output.textContent, 'line1\n', 'mid-scroll non-prefix update must be deferred');
+});

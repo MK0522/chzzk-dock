@@ -47,6 +47,8 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Set up Go
         uses: actions/setup-go@v7
@@ -127,6 +129,16 @@ jobs:
           } else {
             throw "ISCC compiler not found"
           }
+
+      - name: Run installer self-replace guard tests
+        shell: pwsh
+        run: |
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
+          if (-not $iscc -and (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) {
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          }
+          if (-not $iscc) { throw "ISCC compiler not found" }
+          .\scripts\test-installer-replace.ps1 -Iscc $iscc -Payload .\chzzk-dock.exe
 
       - name: Verify release artifact versions
         shell: pwsh

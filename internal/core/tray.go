@@ -37,6 +37,7 @@ var (
 	procSendMessageW        = user32.NewProc("SendMessageW")
 	procShell_NotifyIconW   = shell32.NewProc("Shell_NotifyIconW")
 	procGetModuleHandleW    = kernel32.NewProc("GetModuleHandleW")
+	procGetCurrentThreadId  = kernel32.NewProc("GetCurrentThreadId")
 
 	procOpenClipboard    = user32.NewProc("OpenClipboard")
 	procCloseClipboard   = user32.NewProc("CloseClipboard")
@@ -54,6 +55,9 @@ var (
 const (
 	WM_USER         = 0x0400
 	WM_TRAYICON     = WM_USER + 20
+	trayShowDockMsg = 0x8000 + 103
+	trayOpenOverlayMsg = 0x8000 + 104
+	trayStopMsg     = 0x8000 + 105
 	NIM_ADD         = 0x00000000
 	NIM_MODIFY      = 0x00000001
 	NIM_DELETE      = 0x00000002
@@ -401,13 +405,32 @@ func CopyDockUrl(port int) {
 func (t *PureWinTrayIcon) Run() {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
+	tid, _, _ := procGetCurrentThreadId.Call()
+	trayThreadID.Store(uint32(tid))
+	defer trayThreadID.Store(0)
 
 	GlobalTray = t
 	showDockMsg := GetShowDockMessageId()
 
 	wndProcCallback := syscall.NewCallback(func(hwnd syscall.Handle, msg uint32, wparam, lparam uintptr) uintptr {
-		if showDockMsg != 0 && msg == showDockMsg && wparam == 0 && lparam == 0 {
+		if (showDockMsg != 0 && msg == showDockMsg && wparam == 0 && lparam == 0) || msg == trayShowDockMsg {
 			ShowDockWindow()
+			return 0
+		}
+		if msg == trayOpenOverlayMsg {
+			ShowDockOverlaySettings()
+			return 0
+		}
+		if msg == trayStopMsg {
+			t.mu.Lock()
+			if t.Nid != nil {
+				procShell_NotifyIconW.Call(uintptr(NIM_DELETE), uintptr(unsafe.Pointer(t.Nid)))
+				t.Nid = nil
+			}
+			t.Hwnd = 0
+			t.mu.Unlock()
+			procDestroyWindow.Call(uintptr(hwnd))
+			procPostQuitMessage.Call(0)
 			return 0
 		}
 		if msg == deckDockOpenMsg {
@@ -518,7 +541,8 @@ func (t *PureWinTrayIcon) Stop() {
 		t.Nid = nil
 	}
 	if t.Hwnd != 0 {
-		procPostMessageW.Call(uintptr(t.Hwnd), 0x0010 /* WM_CLOSE */, 0, 0)
+		hwnd := t.Hwnd
 		t.Hwnd = 0
+		procPostMessageW.Call(uintptr(hwnd), trayStopMsg, 0, 0)
 	}
 }

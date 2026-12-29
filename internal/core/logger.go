@@ -13,7 +13,8 @@ import (
 )
 
 const (
-	MaxLogEntries      = 10000
+	MaxLogEntries      = 1000
+	diagnosticLogLimit = 1000
 	activeSessionFile  = "session-active.log"
 	maxRetainedLogFile = 3
 	maxActiveLogBytes  = 5 * 1024 * 1024
@@ -47,18 +48,19 @@ type LogEntry struct {
 }
 
 type MemoryLogger struct {
-	mu          sync.RWMutex
-	entries     []LogEntry
-	logRevision uint64
-	hasError    bool
-	logDir      string
-	activeFile  *os.File
-	activeBytes int64
+	mu            sync.RWMutex
+	entries       []LogEntry
+	logRevision   uint64
+	hasError      bool
+	sessionActive bool
+	logDir        string
+	activeFile    *os.File
+	activeBytes   int64
 }
 
 var (
 	appLogger = &MemoryLogger{
-		entries: make([]LogEntry, 0, 500),
+		entries: make([]LogEntry, 0, MaxLogEntries),
 	}
 )
 
@@ -79,13 +81,75 @@ func (m *MemoryLogger) Log(level LogLevel, format string, args ...interface{}) {
 	timeStr := now.Format("2006-01-02 15:04:05")
 	line := fmt.Sprintf("[%s] [%-5s] %s\n", timeStr, level.String(), msg)
 
+	var rolloverEntries []LogEntry
+	var rolloverDir string
+	var needRollover bool
+	var rolloverHasErr bool
+
 	m.mu.Lock()
 	if len(m.entries) >= MaxLogEntries {
-		// 원형 FIFO 유지: 앞쪽 500개 제거 및 백킹 배열 참조 해제(GC 허용)
-		copy(m.entries, m.entries[500:])
-		clear(m.entries[len(m.entries)-500:])
-		m.entries = m.entries[:len(m.entries)-500]
+		needRollover = true
+		rolloverHasErr = m.hasError
+		rolloverDir = m.logDir
+		if rolloverHasErr && rolloverDir != "" {
+			rolloverEntries = append([]LogEntry(nil), m.entries...)
+		}
 	}
+	m.mu.Unlock()
+
+	var savedName string
+	saveFailed := false
+	if needRollover && rolloverHasErr && rolloverDir != "" {
+		savedName = saveErrorReport(rolloverDir, rolloverEntries)
+		saveFailed = savedName == ""
+	}
+
+	var noticeMsg, noticeLine string
+	m.mu.Lock()
+	if len(m.entries) >= MaxLogEntries {
+		clear(m.entries)
+		m.entries = m.entries[:0]
+		if saveFailed {
+			// Keep m.hasError and session-active.log intact so error context is not lost.
+			m.hasError = true
+			noticeMsg = "[Logger] 오류 로그 별도 저장 실패로 기존 세션 파일을 유지합니다."
+		} else {
+			m.hasError = false
+			rolledFile := false
+			if m.logDir != "" && (m.activeFile != nil || m.sessionActive) {
+				if m.activeFile != nil {
+					_ = m.activeFile.Close()
+					m.activeFile = nil
+				}
+				m.activeBytes = 0
+				activePath := filepath.Join(m.logDir, activeSessionFile)
+				if f, err := os.OpenFile(activePath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0600); err == nil {
+					m.activeFile = f
+					rolledFile = true
+					header := fmt.Sprintf("=== CHZZK OBS Dock Session Rolled (%s, %s) ===\n", now.Format("2006-01-02 15:04:05"), currentAppVersion)
+					if n, wErr := f.WriteString(header); wErr == nil {
+						m.activeBytes += int64(n)
+					}
+				}
+			}
+			if savedName != "" {
+				noticeMsg = fmt.Sprintf("[Logger] 이전 %d줄 로그에 오류가 있어 별도 저장됨: %s", len(rolloverEntries), savedName)
+			} else if rolledFile {
+				noticeMsg = fmt.Sprintf("[Logger] 로그 %d줄 초과로 새 로그 작성을 시작합니다 (이전 오류 없음).", MaxLogEntries)
+			}
+		}
+		if noticeMsg != "" {
+			noticeLine = fmt.Sprintf("[%s] [%-5s] %s\n", now.Format("2006-01-02 15:04:05"), LevelInfo.String(), noticeMsg)
+			m.entries = append(m.entries, LogEntry{Timestamp: now, Level: LevelInfo, Message: noticeMsg})
+			m.logRevision++
+			if m.activeFile != nil && m.activeBytes < maxActiveLogBytes {
+				if n, err := m.activeFile.WriteString(noticeLine); err == nil {
+					m.activeBytes += int64(n)
+				}
+			}
+		}
+	}
+
 	m.entries = append(m.entries, entry)
 	m.logRevision++
 	if level == LevelError {
@@ -101,6 +165,9 @@ func (m *MemoryLogger) Log(level LogLevel, format string, args ...interface{}) {
 	}
 	m.mu.Unlock()
 
+	if noticeLine != "" {
+		_, _ = os.Stdout.WriteString(noticeLine)
+	}
 	_, _ = os.Stdout.WriteString(line)
 }
 
@@ -142,6 +209,7 @@ func (m *MemoryLogger) InitSessionLog(logDir string) error {
 	m.activeFile = f
 	m.activeBytes = 0
 	m.hasError = false
+	m.sessionActive = true
 	header := fmt.Sprintf("=== CHZZK OBS Dock Session Start (%s, %s) ===\n", time.Now().Format("2006-01-02 15:04:05"), currentAppVersion)
 	if n, err := f.WriteString(header); err == nil {
 		m.activeBytes += int64(n)
@@ -159,6 +227,13 @@ func (m *MemoryLogger) FinalizeSessionLog() {
 	m.mu.Lock()
 	logDir := m.logDir
 	hasErr := m.hasError
+	var entries []LogEntry
+	if hasErr && logDir != "" {
+		entries = append([]LogEntry(nil), m.entries...)
+	}
+	m.hasError = false
+	m.logDir = ""
+	m.sessionActive = false
 	if m.activeFile != nil {
 		_ = m.activeFile.Close()
 		m.activeFile = nil
@@ -171,14 +246,23 @@ func (m *MemoryLogger) FinalizeSessionLog() {
 	activePath := filepath.Join(logDir, activeSessionFile)
 
 	if hasErr {
-		errName := fmt.Sprintf("error-%s.log", time.Now().Format("20060102-150405"))
-		errPath := uniqueLogPath(logDir, errName)
-		report := m.GetLogsText()
-		if err := os.WriteFile(errPath, []byte(report), 0600); err == nil {
-			pruneRotatedLogs(logDir, "error-", maxRetainedLogFile)
-		}
+		saveErrorReport(logDir, entries)
 	}
 	_ = os.Remove(activePath)
+}
+
+func saveErrorReport(logDir string, entries []LogEntry) string {
+	if logDir == "" || len(entries) == 0 {
+		return ""
+	}
+	errName := fmt.Sprintf("error-%s.log", time.Now().Format("20060102-150405"))
+	errPath := uniqueLogPath(logDir, errName)
+	report := formatLogsReport(entries)
+	if err := os.WriteFile(errPath, []byte(report), 0600); err != nil {
+		return ""
+	}
+	pruneRotatedLogs(logDir, "error-", maxRetainedLogFile)
+	return filepath.Base(errPath)
 }
 
 func uniqueLogPath(dir, filename string) string {
@@ -232,14 +316,9 @@ func SetAppVersion(ver string) {
 	}
 }
 
-// GetLogsText: 하드웨어/OS 사양과 수집된 메모리 로그 전체를 텍스트로 반환
-func (m *MemoryLogger) GetLogsText() string {
+func formatLogsReport(entries []LogEntry) string {
 	// 락 경합을 줄이기 위해 OS/하드웨어 사양은 락 밖에서 수집합니다.
 	specLines := GetSystemSpecLines(currentAppVersion)
-
-	m.mu.RLock()
-	entries := append([]LogEntry(nil), m.entries...)
-	m.mu.RUnlock()
 
 	var sb strings.Builder
 	sb.Grow(len(entries)*96 + 1024)
@@ -318,45 +397,109 @@ func (m *MemoryLogger) diagnosticSnapshot() string {
 // Only copy and redact entries after the logger changes. The first read of a
 // document needs a snapshot even when no entries have been logged.
 func (m *MemoryLogger) diagnosticSnapshotSince(previous uint64, known bool) (uint64, string, bool) {
-	const limit = 500
 	m.mu.RLock()
 	revision := m.logRevision
 	if known && previous == revision {
 		m.mu.RUnlock()
 		return revision, "", false
 	}
-	entries := append([]LogEntry(nil), m.entries[max(0, len(m.entries)-limit):]...)
+	entries := append([]LogEntry(nil), m.entries[max(0, len(m.entries)-diagnosticLogLimit):]...)
 	m.mu.RUnlock()
 
 	var text strings.Builder
-	for _, entry := range entries {
-		fmt.Fprintf(&text, "[%s] [%-5s] %s\n", entry.Timestamp.Format("2006-01-02 15:04:05"), entry.Level, redactDiagnosticMessage(entry))
+	var pendingOmitPrefix string
+	var pendingOmitTime string
+	var pendingOmitLevel LogLevel
+	pendingOmitCount := 0
+	flushOmit := func() {
+		if pendingOmitCount == 0 {
+			return
+		}
+		if pendingOmitCount == 1 {
+			fmt.Fprintf(&text, "[%s] [%-5s] %s\n", pendingOmitTime, pendingOmitLevel, pendingOmitPrefix)
+		} else {
+			fmt.Fprintf(&text, "[%s] [%-5s] %s (x%d)\n", pendingOmitTime, pendingOmitLevel, pendingOmitPrefix, pendingOmitCount)
+		}
+		pendingOmitCount = 0
 	}
+
+	for _, entry := range entries {
+		redacted := redactDiagnosticMessage(entry)
+		if strings.HasSuffix(redacted, " [외부 출력 생략]") {
+			if pendingOmitCount > 0 && pendingOmitPrefix == redacted && pendingOmitLevel == entry.Level {
+				pendingOmitCount++
+				continue
+			}
+			flushOmit()
+			pendingOmitPrefix = redacted
+			pendingOmitTime = entry.Timestamp.Format("2006-01-02 15:04:05")
+			pendingOmitLevel = entry.Level
+			pendingOmitCount = 1
+			continue
+		}
+		flushOmit()
+		fmt.Fprintf(&text, "[%s] [%-5s] %s\n", entry.Timestamp.Format("2006-01-02 15:04:05"), entry.Level, redacted)
+	}
+	flushOmit()
 	return revision, text.String(), true
 }
 
-// 일부 응답은 문자열 중간에서 잘리므로 필드 단위 파싱 대신 해당 지점부터 숨긴다.
-var diagnosticPrivateTail = regexp.MustCompile(
-	`(?i)[\r\n{]|(?:https?|wss?|rtmps?)://|[a-z]:[\\/]|\\\\|[?&][\w.-]+=|스트리머\s*['"]|스트림\s*키|채널\s*ID|초대\s*링크` +
-		`|\b(?:body|raw|msg|headers?|authorization|cookie|nid_aut|nid_ses|bearer|password|signature|(?:client[-_ ]?)?secret)\b` +
-		`|\b(?:[\w-]*token(?:id)?|(?:user|session|request)[-_ ]?id|channel[-_ ]?name|(?:api|stream)[-_ ]?key|invite(?:code|link|url)?|overlay[-_ ]?url)\b` +
-		`|(?:Broadcast PUT failed \(status \d+\)|단축키 ad-timeline 조회 실패|\[AdHUD\] 폴링 실패)[: (]`)
+// 허용된 내부 자식 프로세스 태그만 부분 가림을 거쳐 표시한다.
+var allowedSubprocessTags = []string{
+	"[Webview Login]",
+	"[Webview Error]",
+	"[Webview]",
+	"[Login Webview]",
+	"[Chat Webview]",
+	"[Remote Webview]",
+	"[Custom Remote Webview]",
+	"[Credentials]",
+	"[WebView2]",
+}
 
-var diagnosticIdentifier = regexp.MustCompile(
-	`(?i)\b(?:channel(?:[ _-]?id)?|cid|(?:party|member|setting)no)\s*[:=]\s*[^, )]+|[\w.%+\-]+@[\w.\-]+|\b[a-f0-9]{24,}\b`)
+var (
+	reLineBreaks     = regexp.MustCompile(`[\r\n]+`)
+	reAuthScheme     = regexp.MustCompile(`(?i)\b(Bearer|Basic)\s+[^\s,;)}\]]+`)
+	reSecretJSON     = regexp.MustCompile(`(?i)("(?:stream[-_]?key|api[-_]?key|client[-_]?secret|secret|password|signature|authorization|cookie|nid_aut|nid_ses|nid_jst|access[-_]?token|refresh[-_]?token|token[-_]?id|invite[-_]?(?:code|link|url)|overlay[-_]?url|session[-_]?id|request[-_]?id)"\s*:\s*)"[^"]*"`)
+	reSecretKV       = regexp.MustCompile(`(?i)\b(NID_AUT|NID_SES|NID_JST|(?:proxy-)?authorization|set-cookie|cookie|password|signature|(?:client[-_ ]?)?secret|(?:stream|api)[-_ ]?key|(?:access|refresh)[-_ ]?token|token[-_ ]?id|token|invite[-_ ]?(?:code|link|url)|overlay[-_ ]?url|(?:session|request)[-_ ]?id|x-(?:auth-token|api-key|chzzkdock-request-id))\s*([:=])\s*(?:'[^']*'|"[^"]*"|[^\s,;)}\]]+)`)
+	reSecretLabelKR  = regexp.MustCompile(`(스트림\s*키|초대\s*링크)\s*([:=])\s*[^\s,;)}\]]+`)
+	reEmail          = regexp.MustCompile(`[\w.%+\-]+@[\w.\-]+`)
+	reWinUserPath    = regexp.MustCompile(`(?i)([a-z]:[\\/]+Users[\\/]+)[^\\/\s"']+`)
+	reSensitiveURL   = regexp.MustCompile(`(?i)\b((?:wss?|rtmps?)://[^/\s"']+|https?://[^/\s"']+/overlay)/[^\s"']*`)
+	reURLQuerySecret = regexp.MustCompile(`(?i)([?&](?:access_token|refresh_token|token|key|code|invite|sig|signature|secret)=)[^&#\s"']+`)
+)
+
+func hasAllowedSubprocessTag(rest string) bool {
+	for _, tag := range allowedSubprocessTags {
+		if strings.HasPrefix(rest, tag) {
+			return true
+		}
+	}
+	return false
+}
 
 func redactDiagnosticMessage(entry LogEntry) string {
 	message := entry.Message
-	// 로그인·웹뷰 하위 프로세스의 원문은 형식을 보장할 수 없다.
-	if strings.HasPrefix(message, "[Subprocess] ") || (entry.Level == LevelWarn && strings.HasPrefix(message, "[Watchdog] ")) {
-		category, _, _ := strings.Cut(message, " ")
-		return category + " [외부 출력 생략]"
+	// 알 수 없는 외부 프로세스 출력·패닉 원문만 생략하고, 내부 태그 로그는 부분 가림 후 표시한다.
+	if strings.HasPrefix(message, "[Subprocess] ") {
+		rest := strings.TrimPrefix(message, "[Subprocess] ")
+		if !hasAllowedSubprocessTag(rest) {
+			return "[Subprocess] [외부 출력 생략]"
+		}
+	} else if entry.Level == LevelWarn && strings.HasPrefix(message, "[Watchdog] ") {
+		return "[Watchdog] [외부 출력 생략]"
 	}
 	if len(message) > 1024 {
-		return "[긴 메시지 생략]"
+		message = message[:1024] + "... [긴 메시지 생략]"
 	}
-	if at := diagnosticPrivateTail.FindStringIndex(message); at != nil {
-		message = message[:at[0]] + "[가림]"
-	}
-	return diagnosticIdentifier.ReplaceAllString(message, "[가림]")
+	message = reLineBreaks.ReplaceAllString(message, " | ")
+	message = reSecretJSON.ReplaceAllString(message, `${1}"[가림]"`)
+	message = reAuthScheme.ReplaceAllString(message, `${1} [가림]`)
+	message = reSecretKV.ReplaceAllString(message, `${1}${2}[가림]`)
+	message = reSecretLabelKR.ReplaceAllString(message, `${1}${2} [가림]`)
+	message = reSensitiveURL.ReplaceAllString(message, `${1}/[가림]`)
+	message = reURLQuerySecret.ReplaceAllString(message, `${1}[가림]`)
+	message = reEmail.ReplaceAllString(message, "[가림]")
+	message = reWinUserPath.ReplaceAllString(message, `${1}[가림]`)
+	return message
 }

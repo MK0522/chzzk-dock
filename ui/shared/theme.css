@@ -433,7 +433,6 @@ html[data-theme="light"] [class~="bg-[#161F2E]"],
 html[data-theme="light"] [class~="bg-[#1A2233]"],
 html[data-theme="light"] [class~="bg-[#1B2535]"],
 html[data-theme="light"] [class~="bg-[#1C1C26]"],
-html[data-theme="light"] [class~="bg-[#1E2738]"],
 html[data-theme="light"] [class~="bg-[#1E293B]"],
 html[data-theme="light"] [class~="bg-slate-800"] {
   background-color: #F1F5F9 !important;
@@ -572,16 +571,14 @@ html[data-theme="light"] .text-chzzk-accent,
 html[data-theme="light"] [class*="text-obsAccent"] {
   color: #047857 !important;
 }
-html[data-theme="light"] button[class~="bg-[#00FFA3]"]:not([title*="기본 그린"]),
-html[data-theme="light"] a[class~="bg-[#00FFA3]"] {
+html[data-theme="light"] button[class~="bg-[#00FFA3]"] {
   background: #059669 !important;
   background-color: #059669 !important;
   background-image: none !important;
   border-color: #047857 !important;
   color: #FFFFFF !important;
 }
-html[data-theme="light"] button[class~="bg-[#00FFA3]"]:not([title*="기본 그린"]):hover,
-html[data-theme="light"] a[class~="bg-[#00FFA3]"]:hover,
+html[data-theme="light"] button[class~="bg-[#00FFA3]"]:hover,
 html[data-theme="light"] button[class*="hover:bg-[#00FFA3]"]:hover {
   background: #047857 !important;
   background-color: #047857 !important;

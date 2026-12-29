@@ -168,7 +168,7 @@ func credReadSessionsLocked(targetName string) []SessionToken {
 	}
 
 	var pCred *CREDENTIALW
-	r1, _, _ := procCredReadW.Call(
+	r1, _, callErr := procCredReadW.Call(
 		uintptr(unsafe.Pointer(targetNamePtr)),
 		uintptr(CRED_TYPE_GENERIC),
 		0,
@@ -177,17 +177,23 @@ func credReadSessionsLocked(targetName string) []SessionToken {
 	runtime.KeepAlive(targetNamePtr)
 
 	if r1 == 0 || pCred == nil {
+		// 1168 (ERROR_NOT_FOUND)는 미로그인 정상 상태이므로 실제 오류만 기록합니다.
+		if errno, ok := callErr.(syscall.Errno); ok && errno != 0 && errno != 1168 {
+			LogWarn("[Credentials] CredReadW 실패 (errno=%d)", errno)
+		}
 		return nil
 	}
 	defer procCredFree.Call(uintptr(unsafe.Pointer(pCred)))
 
 	if pCred.CredentialBlobSize == 0 || pCred.CredentialBlob == nil {
+		LogWarn("[Credentials] 자격 증명 데이터가 비어 있습니다 (size=%d)", pCred.CredentialBlobSize)
 		return nil
 	}
 
 	rawBytes := unsafe.Slice(pCred.CredentialBlob, pCred.CredentialBlobSize)
 	trimmed := strings.TrimSpace(string(rawBytes))
 	if len(trimmed) == 0 {
+		LogWarn("[Credentials] 자격 증명 본문이 비어 있습니다")
 		return nil
 	}
 
@@ -223,6 +229,7 @@ func credReadSessionsLocked(targetName string) []SessionToken {
 	// 신규 배열 규격 파싱 ('[' 로 시작)
 	var sessions []SessionToken
 	if err := json.Unmarshal([]byte(trimmed), &sessions); err != nil {
+		LogWarn("[Credentials] 자격 증명 JSON 파싱 실패 (len=%d)", len(trimmed))
 		return nil
 	}
 	return sessions
@@ -515,11 +522,13 @@ func RefreshNaverSessionTokens(nidAut string) (newAut, newSes string, err error)
 		captured:  make(map[string]string),
 	}
 
+	hops := 0
 	client := &http.Client{
 		Jar:       jar,
 		Transport: capTransport,
 		Timeout:   10 * time.Second,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			hops = len(via)
 			if len(via) >= 10 {
 				return fmt.Errorf("세션 갱신 리다이렉트 횟수 초과")
 			}
@@ -577,7 +586,7 @@ func RefreshNaverSessionTokens(nidAut string) (newAut, newSes string, err error)
 	}
 
 	if capturedSes == "" {
-		return "", "", fmt.Errorf("네이버 세션 갱신 실패: NID_SES가 발급되지 않았습니다 (NID_AUT 만료 또는 재로그인 필요)")
+		return "", "", fmt.Errorf("네이버 세션 갱신 실패 (status=%d, hops=%d, hasAut=%t, reason=session-missing)", resp.StatusCode, hops, capturedAut != "")
 	}
 
 	if capturedAut == "" {

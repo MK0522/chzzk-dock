@@ -1,13 +1,17 @@
 var serverConfig = {};
 
+var sessionExpiryPromise = null;
+
 async function handleSessionExpired() {
+  if (sessionExpiryPromise) return sessionExpiryPromise;
+  sessionExpiryPromise = (async () => {
   // 백엔드에 저장된 NID_AUT가 있는지 확인 (백엔드 자동 갱신 중일 수 있으므로 즉시 파기 방지)
   try {
-    const cRes = await apiFetch('/config');
+    const cRes = await apiFetch('/config', { skipSessionCheck: true });
     if (cRes.ok) {
       const cfg = await cRes.json();
       if (cfg && cfg.nid_aut) {
-        const userRes = await apiFetch('/chzzkdock/user-status');
+        const userRes = await apiFetch('/chzzkdock/user-status', { skipSessionCheck: true });
         if (userRes.ok) {
           const uContent = await userRes.json();
           if (uContent && (uContent.loggedIn === true || uContent.channelId)) {
@@ -22,6 +26,9 @@ async function handleSessionExpired() {
   window.resetThumbnailAccountState?.();
   window.chatSettings?.reset();
   if (typeof resetDonationAccountState === 'function') resetDonationAccountState();
+  if (typeof resetPartyAccountState === 'function') resetPartyAccountState();
+  window.remoteLive?.reset();
+  if (typeof resetDropsAccount === 'function') resetDropsAccount();
   currentChannelName = "";
   currentChannelAvatarUrl = "";
   const elChannelName = document.getElementById('header-channel-name');
@@ -48,6 +55,10 @@ async function handleSessionExpired() {
   if (typeof closeAccountSourceUrls === 'function') closeAccountSourceUrls();
   if (typeof closeMyPageModal === 'function') closeMyPageModal();
   if (typeof setBroadcastFormLocked === 'function') setBroadcastFormLocked(true);
+  })().finally(() => {
+    sessionExpiryPromise = null;
+  });
+  return sessionExpiryPromise;
 }
 
 async function loadServerConfig() {
@@ -551,7 +562,8 @@ document.addEventListener('keydown', (e) => {
   }
   if (e.key === 'Escape' && !e.isComposing) {
     if (document.getElementById('overlay-editor')?.matches?.(':modal') ||
-        document.getElementById('party-donation-draft')?.matches?.(':modal')) return;
+        document.getElementById('party-donation-draft')?.matches?.(':modal') ||
+        document.getElementById('party-donation-distribute-modal')?.matches?.(':modal')) return;
     if (closeTopmostOverlayOnEsc()) {
       e.preventDefault();
     }

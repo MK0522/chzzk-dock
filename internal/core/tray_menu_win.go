@@ -343,22 +343,20 @@ func (s *trayPopupState) drawVectorIcon(hdc uintptr, kind string, cx, cy int32, 
 	if pen != 0 {
 		defer procDeleteObject.Call(pen)
 	}
-	brush, _, _ := procCreateSolidBrush.Call(uintptr(color))
-	if brush != 0 {
-		defer procDeleteObject.Call(brush)
-	}
+	oldPen, _, _ := procSelectObject.Call(hdc, pen)
+	defer procSelectObject.Call(hdc, oldPen)
 	nullB, _, _ := procGetStockObject.Call(uintptr(nullBrush))
 
 	switch kind {
 	case "dock":
-		procSelectObject.Call(hdc, pen)
-		procSelectObject.Call(hdc, nullB)
+		oldBrush, _, _ := procSelectObject.Call(hdc, nullB)
+		defer procSelectObject.Call(hdc, oldBrush)
 		procRoundRect.Call(hdc, uintptr(cx-r), uintptr(cy-r+s.dp(1)), uintptr(cx+r), uintptr(cy+r-s.dp(1)), uintptr(s.dp(3)), uintptr(s.dp(3)))
 		procMoveToEx.Call(hdc, uintptr(cx-s.dp(3)), uintptr(cy+r+s.dp(1)), 0)
 		procLineTo.Call(hdc, uintptr(cx+s.dp(3)), uintptr(cy+r+s.dp(1)))
 	case "overlay":
-		procSelectObject.Call(hdc, pen)
-		procSelectObject.Call(hdc, nullB)
+		oldBrush, _, _ := procSelectObject.Call(hdc, nullB)
+		defer procSelectObject.Call(hdc, oldBrush)
 		procMoveToEx.Call(hdc, uintptr(cx), uintptr(cy-r), 0)
 		procLineTo.Call(hdc, uintptr(cx+r), uintptr(cy-s.dp(1)))
 		procLineTo.Call(hdc, uintptr(cx), uintptr(cy+s.dp(3)))
@@ -368,29 +366,33 @@ func (s *trayPopupState) drawVectorIcon(hdc uintptr, kind string, cx, cy int32, 
 		procLineTo.Call(hdc, uintptr(cx), uintptr(cy+r+s.dp(1)))
 		procLineTo.Call(hdc, uintptr(cx+r), uintptr(cy+s.dp(3)))
 	case "copy":
-		procSelectObject.Call(hdc, pen)
-		procSelectObject.Call(hdc, nullB)
+		oldBrush, _, _ := procSelectObject.Call(hdc, nullB)
+		defer procSelectObject.Call(hdc, oldBrush)
 		procRoundRect.Call(hdc, uintptr(cx-s.dp(4)), uintptr(cy-s.dp(3)), uintptr(cx+s.dp(5)), uintptr(cy+s.dp(6)), uintptr(s.dp(2)), uintptr(s.dp(2)))
 		procMoveToEx.Call(hdc, uintptr(cx-s.dp(6)), uintptr(cy+s.dp(2)), 0)
 		procLineTo.Call(hdc, uintptr(cx-s.dp(6)), uintptr(cy-s.dp(5)))
 		procLineTo.Call(hdc, uintptr(cx+s.dp(2)), uintptr(cy-s.dp(5)))
 	case "diag":
-		procSelectObject.Call(hdc, pen)
-		procSelectObject.Call(hdc, nullB)
+		oldBrush, _, _ := procSelectObject.Call(hdc, nullB)
+		defer procSelectObject.Call(hdc, oldBrush)
 		procRoundRect.Call(hdc, uintptr(cx-s.dp(5)), uintptr(cy-r), uintptr(cx+s.dp(5)), uintptr(cy+r), uintptr(s.dp(2)), uintptr(s.dp(2)))
 		procMoveToEx.Call(hdc, uintptr(cx-s.dp(2)), uintptr(cy-s.dp(1)), 0)
 		procLineTo.Call(hdc, uintptr(cx+s.dp(3)), uintptr(cy-s.dp(1)))
 		procMoveToEx.Call(hdc, uintptr(cx-s.dp(2)), uintptr(cy+s.dp(2)), 0)
 		procLineTo.Call(hdc, uintptr(cx+s.dp(2)), uintptr(cy+s.dp(2)))
 	case "exit":
-		procSelectObject.Call(hdc, pen)
-		procSelectObject.Call(hdc, nullB)
+		oldBrush, _, _ := procSelectObject.Call(hdc, nullB)
+		defer procSelectObject.Call(hdc, oldBrush)
 		procEllipse.Call(hdc, uintptr(cx-s.dp(5)), uintptr(cy-s.dp(4)), uintptr(cx+s.dp(5)), uintptr(cy+s.dp(6)))
 		procMoveToEx.Call(hdc, uintptr(cx), uintptr(cy-s.dp(6)), 0)
 		procLineTo.Call(hdc, uintptr(cx), uintptr(cy))
 	default:
-		procSelectObject.Call(hdc, pen)
-		procSelectObject.Call(hdc, brush)
+		brush, _, _ := procCreateSolidBrush.Call(uintptr(color))
+		if brush != 0 {
+			defer procDeleteObject.Call(brush)
+		}
+		oldBrush, _, _ := procSelectObject.Call(hdc, brush)
+		defer procSelectObject.Call(hdc, oldBrush)
 		procEllipse.Call(hdc, uintptr(cx-s.dp(2)), uintptr(cy-s.dp(2)), uintptr(cx+s.dp(2)), uintptr(cy+s.dp(2)))
 	}
 }
@@ -431,11 +433,10 @@ func (s *trayPopupState) paintWindow(hwnd uintptr, width, height int32, rows []t
 	if borderPen != 0 {
 		defer procDeleteObject.Call(borderPen)
 	}
-	nullB, _, _ := procGetStockObject.Call(uintptr(nullBrush))
-	procSelectObject.Call(memDC, borderPen)
-	procSelectObject.Call(memDC, nullB)
-	procRoundRect.Call(memDC, 0, 0, uintptr(width), uintptr(height), uintptr(s.dp(12)), uintptr(s.dp(12)))
-
+	divPen, _, _ := procCreatePen.Call(uintptr(psSolid), 1, uintptr(pal.border))
+	if divPen != 0 {
+		defer procDeleteObject.Call(divPen)
+	}
 	fontTitle := s.createFont(s.dp(12), fwBold)
 	if fontTitle != 0 {
 		defer procDeleteObject.Call(fontTitle)
@@ -448,6 +449,18 @@ func (s *trayPopupState) paintWindow(hwnd uintptr, width, height int32, rows []t
 	if fontSmall != 0 {
 		defer procDeleteObject.Call(fontSmall)
 	}
+
+	nullB, _, _ := procGetStockObject.Call(uintptr(nullBrush))
+	oldPen, _, _ := procSelectObject.Call(memDC, borderPen)
+	oldBrush, _, _ := procSelectObject.Call(memDC, nullB)
+	oldFont, _, _ := procSelectObject.Call(memDC, fontTitle)
+	// Restore initial DC objects BEFORE deferred DeleteObject calls run (LIFO).
+	defer func() {
+		procSelectObject.Call(memDC, oldPen)
+		procSelectObject.Call(memDC, oldBrush)
+		procSelectObject.Call(memDC, oldFont)
+	}()
+	procRoundRect.Call(memDC, 0, 0, uintptr(width), uintptr(height), uintptr(s.dp(12)), uintptr(s.dp(12)))
 
 	procSetBkMode.Call(memDC, uintptr(transparentBk))
 
@@ -468,19 +481,11 @@ func (s *trayPopupState) paintWindow(hwnd uintptr, width, height int32, rows []t
 			verRect := RECT{Left: r.rect.Right - s.dp(84), Top: r.rect.Top, Right: r.rect.Right - s.dp(8), Bottom: r.rect.Bottom}
 			s.drawText(memDC, s.tray.HeaderVersion, verRect, dtRight|dtSingleLine|dtVCenter|dtEndEllipsis)
 
-			divPen, _, _ := procCreatePen.Call(uintptr(psSolid), 1, uintptr(pal.border))
-			if divPen != 0 {
-				defer procDeleteObject.Call(divPen)
-			}
 			procSelectObject.Call(memDC, divPen)
 			procMoveToEx.Call(memDC, uintptr(r.rect.Left+s.dp(4)), uintptr(r.rect.Bottom+s.dp(1)), 0)
 			procLineTo.Call(memDC, uintptr(r.rect.Right-s.dp(4)), uintptr(r.rect.Bottom+s.dp(1)))
 
 		case rowSeparator:
-			divPen, _, _ := procCreatePen.Call(uintptr(psSolid), 1, uintptr(pal.border))
-			if divPen != 0 {
-				defer procDeleteObject.Call(divPen)
-			}
 			cy := (r.rect.Top + r.rect.Bottom) / 2
 			procSelectObject.Call(memDC, divPen)
 			procMoveToEx.Call(memDC, uintptr(r.rect.Left+s.dp(6)), uintptr(cy), 0)
@@ -494,15 +499,17 @@ func (s *trayPopupState) paintWindow(hwnd uintptr, width, height int32, rows []t
 				}
 				hBrush, _, _ := procCreateSolidBrush.Call(uintptr(hbColor))
 				hPen, _, _ := procCreatePen.Call(uintptr(psSolid), 1, uintptr(hbColor))
+				prevBrush, _, _ := procSelectObject.Call(memDC, hBrush)
+				prevPen, _, _ := procSelectObject.Call(memDC, hPen)
+				procRoundRect.Call(memDC, uintptr(r.rect.Left), uintptr(r.rect.Top), uintptr(r.rect.Right), uintptr(r.rect.Bottom), uintptr(s.dp(7)), uintptr(s.dp(7)))
+				procSelectObject.Call(memDC, prevBrush)
+				procSelectObject.Call(memDC, prevPen)
 				if hBrush != 0 {
-					defer procDeleteObject.Call(hBrush)
+					procDeleteObject.Call(hBrush)
 				}
 				if hPen != 0 {
-					defer procDeleteObject.Call(hPen)
+					procDeleteObject.Call(hPen)
 				}
-				procSelectObject.Call(memDC, hBrush)
-				procSelectObject.Call(memDC, hPen)
-				procRoundRect.Call(memDC, uintptr(r.rect.Left), uintptr(r.rect.Top), uintptr(r.rect.Right), uintptr(r.rect.Bottom), uintptr(s.dp(7)), uintptr(s.dp(7)))
 			}
 
 			textLeft := r.rect.Left + s.dp(10)
@@ -718,6 +725,9 @@ func (t *PureWinTrayIcon) showCustomMenu() bool {
 		}
 		r, _, _ := procGetMessageW.Call(uintptr(unsafe.Pointer(&msg)), 0, 0, 0)
 		if int32(r) <= 0 {
+			if int32(r) == 0 {
+				procPostQuitMessage.Call(msg.WParam)
+			}
 			break
 		}
 		procTranslateMessage.Call(uintptr(unsafe.Pointer(&msg)))

@@ -23,6 +23,7 @@ func (s *Server) handleObsBitrateTarget(w http.ResponseWriter, r *http.Request) 
 type obsReadJob[T any] struct {
 	done  chan struct{}
 	value T
+	ok    bool
 }
 
 type obsReadGate[T any] struct {
@@ -39,6 +40,10 @@ func (g *obsReadGate[T]) read(ctx context.Context, key string, probe func() T) (
 		g.mu.Unlock()
 		select {
 		case <-job.done:
+			if !job.ok {
+				var zero T
+				return zero, false
+			}
 			return job.value, true
 		case <-ctx.Done():
 			var zero T
@@ -48,11 +53,14 @@ func (g *obsReadGate[T]) read(ctx context.Context, key string, probe func() T) (
 	job := &obsReadJob[T]{done: make(chan struct{})}
 	g.jobs[key] = job
 	g.mu.Unlock()
+	defer func() {
+		g.mu.Lock()
+		delete(g.jobs, key)
+		close(job.done)
+		g.mu.Unlock()
+	}()
 	job.value = probe()
-	g.mu.Lock()
-	delete(g.jobs, key)
-	close(job.done)
-	g.mu.Unlock()
+	job.ok = true
 	return job.value, true
 }
 

@@ -257,7 +257,7 @@
     update(mode, nextBgOpacity) {
       overlayMode = forcePreviewPass ? 0 : (Number(mode) || 0);
       root.dataset.overlayMode = String(overlayMode);
-      if (typeof nextBgOpacity === 'number') {
+      if (!forcePreviewPass && typeof nextBgOpacity === 'number') {
         applyAppearance(nextBgOpacity, crispAccent);
       }
       if (overlayMode === 1) {
@@ -276,18 +276,20 @@
   };
 
   // Read appearance only; the native window supplies this source's effective mode.
-  fetch('/overlay-layers', { headers: { 'X-Requested-With': 'ChzzkDock' } })
-    .then(r => (r.ok ? r.json() : null))
-    .then(data => {
-      if (!data || !Array.isArray(data.layers)) return;
-      const hud = data.layers.find(l => l.id === 'ad-hud');
-      if (hud) {
-        const op = typeof hud.backgroundOpacity === 'number' ? hud.backgroundOpacity : 80;
-        const crisp = typeof hud.crispAccent === 'boolean' ? hud.crispAccent : true;
-        applyAppearance(op, crisp);
-      }
-    })
-    .catch(() => {});
+  if (!forcePreviewPass) {
+    fetch('/overlay-layers', { headers: { 'X-Requested-With': 'ChzzkDock' } })
+      .then(r => (r.ok ? r.json() : null))
+      .then(data => {
+        if (!data || !Array.isArray(data.layers)) return;
+        const hud = data.layers.find(l => l.id === 'ad-hud');
+        if (hud) {
+          const op = typeof hud.backgroundOpacity === 'number' ? hud.backgroundOpacity : 80;
+          const crisp = typeof hud.crispAccent === 'boolean' ? hud.crispAccent : true;
+          applyAppearance(op, crisp);
+        }
+      })
+      .catch(() => {});
+  }
 
   if (forcePreviewPass) {
     fetch('/chzzkdock/ad-hud/pending-preview', { headers: { 'X-Requested-With': 'ChzzkDock' } })

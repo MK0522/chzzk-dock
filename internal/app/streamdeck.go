@@ -159,20 +159,13 @@ type deckSnapshot struct {
 
 func (d *deckController) run(ctx context.Context, c streamdeck.DeckCommand) any {
 	s := d.srv
-	switch c.Action {
-	case "profile.switch":
-		if !s.dockAccountMu.TryLock() {
-			return deckSnapshot{Error: "busy"}
-		}
-		defer s.dockAccountMu.Unlock()
-	default:
-		if !s.dockAccountMu.TryRLock() {
-			return deckSnapshot{Error: "busy"}
-		}
-		defer s.dockAccountMu.RUnlock()
+	if !s.dockAccountMu.TryRLock() {
+		return deckSnapshot{Error: "busy"}
 	}
 	cid, revision := s.dockAccountSnapshot()
-	if !channelIdRegex.MatchString(cid) || s.dockLoginPending() {
+	loginPending := s.dockLoginPending()
+	s.dockAccountMu.RUnlock()
+	if !channelIdRegex.MatchString(cid) || loginPending {
 		cid = ""
 	}
 	live := d.liveState(revision)
@@ -190,7 +183,7 @@ func (d *deckController) run(ctx context.Context, c streamdeck.DeckCommand) any 
 	if failure == "" {
 		switch c.Action {
 		case "profile.switch":
-			failure = d.switchProfile(ctx, cid, c)
+			failure = d.switchProfile(ctx, cid, revision, c)
 			if failure == "" {
 				cid, revision = s.dockAccountSnapshot()
 				live = d.liveState(revision)

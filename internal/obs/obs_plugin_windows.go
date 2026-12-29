@@ -172,13 +172,7 @@ func OBSPluginFor(root string) *OBSPluginStatus {
 		return &OBSPluginStatus{Warning: "치지직 독 실행 파일 경로를 확인할 수 없습니다."}
 	}
 	p := &OBSPluginStatus{Supported: true, Executable: app}
-	for _, name := range []string{"portable_mode.txt", "portable_mode", "obs_portable_mode.txt", "obs_portable_mode"} {
-		marker := filepath.Join(root, name)
-		if core.LocalWindowsPath(marker) && fileExistsNonDir(marker) {
-			p.Portable = true
-			break
-		}
-	}
+	p.Portable = isPortableOBSRoot(root)
 	var config, launcherName string
 	var module obsModuleState
 	if p.Portable {

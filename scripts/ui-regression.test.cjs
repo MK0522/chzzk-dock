@@ -1720,14 +1720,19 @@ function testPresetComparison() {
     nodes.set(id, createEl(id));
   }
   const toasts = [];
+  const dropsCalls = [];
+  let clearedDrops = 0;
   let formDirty = false;
   const { ctx } = createDockTestEnv({
     nodes,
     globals: {
       activePresetId: null,
+      dropsSelectionRevision: 0,
       renderTags() {},
       updateCategoryFavoriteToggleUI() {},
-      checkCategoryDropsSupport() {},
+      clearDropsSelection() { clearedDrops++; },
+      updateDropsBadgeUI() {},
+      checkCategoryDropsSupport(...args) { dropsCalls.push(args); },
       syncLiveTitleUI() {},
       showToast: (t, type, msg) => toasts.push(msg),
     },
@@ -1750,16 +1755,70 @@ function testPresetComparison() {
   formDirty = true;
   ctx.applyPreset('p1');
   assert.equal(toasts.at(-1), "'기본' 프리셋은 현재 설정과 같습니다.");
+  assert.ok(clearedDrops >= 1);
+  assert.deepEqual(dropsCalls.at(-1), ['롤', 'c1']);
 
   // Preset changes fields AND form is dirty -> points to actual apply button label
   ctx.applyPreset('p2');
   assert.equal(toasts.at(-1), "'저챗' 설정을 불러왔습니다. 내용을 확인한 뒤 하단의 '변경사항 적용'을 누르세요.");
+  assert.deepEqual(dropsCalls.at(-1), ['저스트 채팅', 'c2']);
 
   // Preset changes fields AND reverts back to saved state (formDirty=false)
   formDirty = false;
   ctx.applyPreset('p1');
   assert.equal(toasts.at(-1), "'기본' 설정을 불러왔습니다. 현재 저장된 방송 설정과 같습니다.");
 
+}
+
+async function testAuditBugRegressions() {
+  // 1. party-donation-draft.js custom split review never shows NaN% for last rank
+  const draftSrc = read('ui/main-dock/js/party-donation-draft.js');
+  assert.ok(draftSrc.includes('(rank.rate ?? lastShare(draft)) / 10'), 'custom split review must fall back to lastShare');
+
+  // 2. removeAccountSession(1) preserves active account caches/draft
+  let clearedAccount = false;
+  let renderedList = false;
+  let loadedSettings = false;
+  const { ctx: bCtx } = createDockTestEnv({
+    globals: {
+      cachedSessions: [{ index: 0 }, { index: 1 }],
+      async showConfirmModal() { return true; },
+      async apiFetch() { return { ok: true }; },
+      clearAccountCaches() { clearedAccount = true; },
+      async updateConnectionStatus() { loadedSettings = true; },
+      async loadCurrentSettings() { loadedSettings = true; },
+      renderChannelPopoverList() { renderedList = true; },
+      showToast() {},
+      refreshChangedSessionList() { return false; },
+    },
+  });
+  bCtx.document.readyState = 'loading';
+  vm.runInContext(read('ui/main-dock/js/broadcast.js'), bCtx);
+  bCtx.clearAccountCaches = () => { clearedAccount = true; };
+  bCtx.updateConnectionStatus = async () => { loadedSettings = true; };
+  bCtx.loadCurrentSettings = async () => { loadedSettings = true; };
+  bCtx.renderChannelPopoverList = () => { renderedList = true; };
+  await bCtx.removeAccountSession(1, 'rev-1');
+  assert.equal(clearedAccount, false, 'removing inactive account must not clear active caches');
+  assert.equal(loadedSettings, false, 'removing inactive account must not reload active settings');
+  assert.equal(renderedList, true, 'removing inactive account must refresh popover list');
+
+  // 3. Escape inside #party-donation-distribute-modal does not fall through to closeTopmostOverlayOnEsc
+  const keyListeners = [];
+  const distModal = createEl('party-donation-distribute-modal');
+  distModal.matches = sel => sel === ':modal';
+  const escCtx = vm.createContext({
+    document: {
+      addEventListener(type, fn) { if (type === 'keydown') keyListeners.push(fn); },
+      getElementById(id) { return id === 'party-donation-distribute-modal' ? distModal : null; },
+      querySelector() { return null; },
+      querySelectorAll() { return []; },
+    },
+    window: { addEventListener() {} },
+    closeTopmostOverlayOnEsc() { throw new Error('Escape leaked out of distribute modal'); },
+  });
+  vm.runInContext(read('ui/shared/core.js'), escCtx);
+  keyListeners.forEach(fn => fn({ key: 'Escape', isComposing: false, ctrlKey: false, preventDefault() {} }));
 }
 
 for (const check of [
@@ -1781,4 +1840,5 @@ for (const check of [
   testMainToolbarPopoversMyPageToastAndCleanup,
   testBroadcastEditsDuringSaveAndSync,
   testPartyAndMainScreenFixes,
+  testAuditBugRegressions,
 ]) test(check.name, check);

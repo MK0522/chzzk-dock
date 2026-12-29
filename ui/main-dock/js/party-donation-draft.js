@@ -658,7 +658,7 @@ const syncPartyDonationDraft = (() => {
     drawBand(draft, node('review-band'));
     const labels = draft.split === 'equal' ? (count ? draft.names : draft.members.map(m => m.name))
       .map(name => name + ' ' + equalPercent(draft)) : donationSettings(draft).partyDonationDistributionInfoList
-      .map(rank => rank.rankName + ' ' + rank.rate / 10 + '%');
+      .map(rank => rank.rankName + ' ' + ((rank.rate ?? lastShare(draft)) / 10) + '%');
     node('review-ranks').textContent = labels.join(' · ');
     node('review-split').textContent = tabs.find(tab => tab.dataset.partyMode === draft.split)?.textContent.trim() || '';
     node('review-fee').textContent = draft.fee + '%';

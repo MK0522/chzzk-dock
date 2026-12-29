@@ -111,7 +111,7 @@ func (p *deckProfileCache) list(ctx context.Context, s *Server, cfg core.Config)
 	return profiles
 }
 
-func (d *deckController) switchProfile(ctx context.Context, cid string, cmd streamdeck.DeckCommand) string {
+func (d *deckController) switchProfile(ctx context.Context, cid string, startRev uint64, cmd streamdeck.DeckCommand) string {
 	s := d.srv
 	if cid == "" {
 		return "login_required"
@@ -139,10 +139,20 @@ func (d *deckController) switchProfile(ctx context.Context, cid string, cmd stre
 			d.profiles.mu.Unlock()
 			return "profile_unavailable"
 		}
+		s.dockAccountMu.Lock()
+		defer s.dockAccountMu.Unlock()
+		if s.dockLoginPending() {
+			return "busy"
+		}
+		curCfg := core.LoadConfig()
+		_, curRev := s.dockAccountSnapshot()
+		if curRev != startRev || len(curCfg.Sessions) == 0 || curCfg.Sessions[0] != cfg.Sessions[0] {
+			return "channel_changed"
+		}
 		if p.index == 0 {
 			return ""
 		}
-		if !core.SwitchSession(p.index, &[2]core.SessionToken{cfg.Sessions[0], p.token}) {
+		if !core.SwitchSession(p.index, &[2]core.SessionToken{curCfg.Sessions[0], p.token}) {
 			return "profile_unavailable"
 		}
 		active := core.LoadConfig()

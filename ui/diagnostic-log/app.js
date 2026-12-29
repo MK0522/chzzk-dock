@@ -96,7 +96,7 @@
       report('맨 아래로 이동하면 최신 로그가 표시됩니다.');
       return;
     }
-    report(text ? '최근 500건까지 표시' : '아직 기록된 로그가 없습니다.');
+    report(text ? '최근 1000건까지 표시' : '아직 기록된 로그가 없습니다.');
     if (previous !== text) {
       if (previous && text.startsWith(previous)) output.firstChild.appendData(text.slice(previous.length));
       else output.textContent = text;

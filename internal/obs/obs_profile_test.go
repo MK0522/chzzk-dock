@@ -92,3 +92,21 @@ func TestIsConfiguredObsRecordDirAllowsConfiguredUNCAndRejectsUnknown(t *testing
 		t.Fatal("expected unconfigured UNC path to be rejected")
 	}
 }
+
+func TestIsPortableOBSRootAndConfigDir(t *testing.T) {
+	for _, marker := range []string{"portable_mode.txt", "portable_mode", "obs_portable_mode.txt", "obs_portable_mode"} {
+		t.Run(marker, func(t *testing.T) {
+			root := t.TempDir()
+			if err := os.WriteFile(filepath.Join(root, marker), []byte("1"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if !isPortableOBSRoot(root) {
+				t.Fatalf("expected marker %q to be recognized as portable OBS", marker)
+			}
+			wantConfig := filepath.Join(root, "config", "obs-studio")
+			if got := resolveObsConfigDir(root, t.TempDir()); got != wantConfig {
+				t.Fatalf("resolveObsConfigDir=%q want %q", got, wantConfig)
+			}
+		})
+	}
+}

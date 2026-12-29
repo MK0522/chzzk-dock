@@ -292,6 +292,7 @@ func (w *webviewStderr) Write(p []byte) (int, error) {
 			strings.Contains(line, "[Chat Webview]"),
 			strings.Contains(line, "[Remote Webview]"),
 			strings.Contains(line, "[Custom Remote Webview]"),
+			strings.Contains(line, "[Credentials]"),
 			strings.Contains(line, "[WebView2]"):
 			if isSubprocessErrorLine(line) {
 				core.LogError("[Subprocess] %s", line)

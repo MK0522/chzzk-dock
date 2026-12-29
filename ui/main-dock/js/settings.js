@@ -1774,7 +1774,14 @@
         if (elCatType) elCatType.value = target.category_type || '';
         if (elCatClear) elCatClear.style.display = (target.category_id || target.category_name) ? 'block' : 'none';
         if (typeof updateCategoryFavoriteToggleUI === 'function') updateCategoryFavoriteToggleUI();
-        if (typeof checkCategoryDropsSupport === 'function') checkCategoryDropsSupport(target.category_id || '', target.category_type || '');
+        if (typeof dropsSelectionRevision === 'number') dropsSelectionRevision++;
+        if (typeof clearDropsSelection === 'function') {
+          clearDropsSelection();
+          if (typeof updateDropsBadgeUI === 'function') updateDropsBadgeUI();
+        }
+        if (typeof checkCategoryDropsSupport === 'function' && (target.category_id || target.category_name)) {
+          checkCategoryDropsSupport(target.category_name || '', target.category_id || '');
+        }
         flashElement(elCatSearch);
       }
 

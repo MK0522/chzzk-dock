@@ -115,7 +115,7 @@ func (s *Server) handleChzzkDonationToggle(target string) http.HandlerFunc {
 			updateErr = s.updateDonationActiveOnChzzk(cid, "VIDEO", req.Enabled)
 		case "mission":
 			updateErr = s.updateDonationActiveOnChzzk(cid, "MISSION", req.Enabled)
-		case "subscription", "sub":
+		case "subscription":
 			updateErr = s.updateSubscriptionAlertOnChzzk(cid, req.Enabled)
 		default:
 			respondErr(w, http.StatusBadRequest, "알 수 없는 후원 유형입니다.")
@@ -200,6 +200,10 @@ func (s *Server) readDonationDetailUpdate(w http.ResponseWriter, r *http.Request
 	cid, ok := s.requireDonationChannel(w, r)
 	var body map[string]any
 	if !ok || !bindJSON(w, r, &body) {
+		return "", nil, false
+	}
+	if body == nil {
+		respondErr(w, http.StatusBadRequest, "요청 본문이 올바르지 않습니다.")
 		return "", nil, false
 	}
 	return cid, body, true
@@ -412,8 +416,7 @@ func (s *Server) handleChzzkDonationTestPost(w http.ResponseWriter, r *http.Requ
 	var req struct {
 		Type string `json:"type"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		respondErr(w, http.StatusBadRequest, "잘못된 요청 형식입니다.")
+	if !bindJSON(w, r, &req) {
 		return
 	}
 	endpoint, ok := donationTestEndpointByType[strings.TrimSpace(req.Type)]

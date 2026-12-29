@@ -341,7 +341,7 @@ func (m *AdMonitor) tick(forced bool) bool {
 		m.resetLiveTracking()
 		return false
 	}
-	cid := m.srv.resolveActiveChannelId()
+	cid := m.srv.GetCachedActiveChannelId()
 	if cid == "" {
 		m.resetLiveTracking()
 		return true
@@ -795,7 +795,13 @@ func (m *AdMonitor) executeAutoPostponeLoop(cid string, layer core.OverlayLayer,
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	cur, _, err := m.srv.fetchAdTimelineState(ctx, cid)
 	cancel()
-	if err != nil || !current() || !cur.CanPostpone() {
+	if err != nil {
+		m.mu.Lock()
+		m.autoPostponeRetryAfter = time.Now().Add(60 * time.Second)
+		m.mu.Unlock()
+		return
+	}
+	if !current() || !cur.CanPostpone() {
 		return
 	}
 	// Reject an actual slot change, but don't use the rounded fallback key as

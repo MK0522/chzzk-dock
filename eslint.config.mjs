@@ -9,9 +9,6 @@ export default [
       sourceType: 'module',
       globals: {
         ...globals.browser,
-        chzzkApi: 'readonly',
-        apiFetch: 'readonly',
-        initDockThemeSync: 'readonly',
       },
     },
     rules: {

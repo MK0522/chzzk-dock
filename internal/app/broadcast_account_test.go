@@ -155,3 +155,76 @@ func TestRevenueSummaryRequestedMonth(t *testing.T) {
 		t.Fatal("one-digit numeric month rejected")
 	}
 }
+
+func TestDonationBoardAccountGeneration(t *testing.T) {
+	const originalGeneration = 30
+	const target = "/manage/v1/channels/account-a/live-setting/normal"
+	liveGet := `{"content":{"defaultLiveTitle":"live","watchParty":{"watchPartyNo":55,"donationBoardInfo":{"message":"old"}}}}`
+	for _, tc := range []struct {
+		name       string
+		staleAt    int
+		wantCalls  int
+		wantStatus int
+		wantEvent  bool
+	}{
+		{"stale before GET", -1, 0, http.StatusConflict, false},
+		{"switched during GET", 1, 1, http.StatusConflict, false},
+		{"switched during PUT", 2, 2, http.StatusConflict, false},
+		{"valid PUT emits guarded event", 0, 2, http.StatusOK, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newTestServer(t)
+			originalRevision := fmt.Sprintf("%s:9", s.broadcastSettingsEpoch)
+			s.broadcastSettingsAccountGeneration, s.broadcastSettingsSequence, s.broadcastSettingsRevision = originalGeneration, 9, originalRevision
+			events := make(chan dockEvent, 1)
+			s.dockEventsMu.Lock()
+			s.dockEventSubs[events] = false
+			s.dockEventsMu.Unlock()
+			t.Cleanup(func() {
+				s.dockEventsMu.Lock()
+				delete(s.dockEventSubs, events)
+				s.dockEventsMu.Unlock()
+			})
+			isCurrent := tc.staleAt != -1
+			calls := 0
+			session := broadcastChannelSession{
+				channel: "account-a", generation: originalGeneration,
+				current: func() bool { return isCurrent },
+				request: func(_ context.Context, method, path string, _ io.Reader, _ string) (int, []byte, error) {
+					calls++
+					if path != target {
+						t.Fatalf("unexpected path: %s", path)
+					}
+					if calls == tc.staleAt {
+						isCurrent = false
+					}
+					if method == http.MethodGet {
+						return http.StatusOK, []byte(liveGet), nil
+					}
+					return http.StatusOK, []byte(`{"content":{}}`), nil
+				},
+			}
+			w := httptest.NewRecorder()
+			r := httptest.NewRequest(http.MethodPut, "/chzzkdock/donation-board", strings.NewReader(`{"message":"hello","watchPartyNo":55}`))
+			r.Header.Set("X-ChzzkDock-Channel", "account-a")
+			s.serveDonationBoardPut(w, r, session)
+			if w.Code != tc.wantStatus || calls != tc.wantCalls {
+				t.Fatalf("status/calls=%d/%d want %d/%d", w.Code, calls, tc.wantStatus, tc.wantCalls)
+			}
+			select {
+			case ev := <-events:
+				if !tc.wantEvent || ev.current == nil || !ev.current() {
+					t.Fatalf("unexpected event: %+v", ev)
+				}
+				isCurrent = false
+				if ev.current() {
+					t.Fatal("queued event survived account switch")
+				}
+			default:
+				if tc.wantEvent {
+					t.Fatal("expected broadcast-updated event")
+				}
+			}
+		})
+	}
+}

@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$NotesPath = "docs/RELEASE_NOTES.md"
 )
 
@@ -15,8 +15,14 @@ if (-not (Test-Path $NotesPath)) {
 $OutputEncoding = [System.Text.Encoding]::UTF8
 
 $hasNotes = Test-Path $NotesPath
+$raw = ""
 if ($hasNotes) {
     $raw = Get-Content $NotesPath -Raw -Encoding UTF8
+    if ([string]::IsNullOrWhiteSpace($raw)) {
+        $hasNotes = $false
+    }
+}
+if ($hasNotes) {
     $lines = $raw -split "`r?`n"
     $title = $lines[0].Trim()
     if ($title.StartsWith("# ")) {

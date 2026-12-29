@@ -108,10 +108,6 @@ func (s *Server) serveChzzkBroadcastGet(w http.ResponseWriter, r *http.Request, 
 	_, _ = w.Write(raw.Content)
 }
 
-func (s *Server) broadcastLiveSettingsEvent(sentBody, respData []byte, requestID, revision, channelID string) {
-	s.broadcastLiveSettingsEventForSession(sentBody, respData, requestID, revision, channelID, nil)
-}
-
 func (s *Server) broadcastLiveSettingsEventForSession(sentBody, respData []byte, requestID, revision, channelID string, current func() bool) {
 	merged := make(map[string]any)
 	_ = json.Unmarshal(sentBody, &merged)

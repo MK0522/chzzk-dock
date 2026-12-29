@@ -80,9 +80,13 @@ var (
 	dockClassRegistered        bool
 	dockClassIcon              syscall.Handle
 	pendingOpenOverlaySettings atomic.Bool
+	trayThreadID               atomic.Uint32
 )
 
-const dockOpenOverlayMsg = 0x8000 + 101 // WM_APP + 101: open overlay settings tab inside main dock
+const (
+	dockOpenOverlayMsg = 0x8000 + 101 // WM_APP + 101: open overlay settings tab inside main dock
+	dockDestroyMsg     = 0x8000 + 106 // WM_APP + 106: destroy dock window without re-entering shutdown
+)
 
 // SetDockShutdownCallback: 인스톨러나 시스템 종료 시그널 수신 시 메인 앱을 안전하게 종료하기 위한 콜백 등록
 func SetDockShutdownCallback(cb func()) {
@@ -171,6 +175,11 @@ func dockWndProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintpt
 			return 0
 		}
 
+	case dockDestroyMsg:
+		saveDockWindowState(captureDockWindowState(uintptr(hwnd)))
+		procDestroyWindow.Call(uintptr(hwnd))
+		return 0
+
 	case WM_CLOSE_VAL:
 		// [Ponytail/YAGNI] 인스톨러(Inno Setup) 또는 OS 시스템 종료 요청 시 즉시 완전 종료 수행
 		saveDockWindowState(captureDockWindowState(uintptr(hwnd)))
@@ -222,12 +231,36 @@ func DockWindowVisible() bool {
 	return visible != 0
 }
 
-// ShowDockWindow: 독 윈도우를 화면에 복원 및 표시하고 맨 앞으로 가져옵니다. 미초기화 상태면 즉시 생성합니다.
+func onTrayThread() bool {
+	owner := trayThreadID.Load()
+	if owner == 0 {
+		return true
+	}
+	cur, _, _ := procGetCurrentThreadId.Call()
+	return uint32(cur) == owner
+}
+
+func trayWindowHandle() uintptr {
+	if GlobalTray == nil {
+		return 0
+	}
+	GlobalTray.mu.Lock()
+	defer GlobalTray.mu.Unlock()
+	return uintptr(GlobalTray.Hwnd)
+}
+
+// ShowDockWindow: 독 윈도우를 화면에 복원 및 표시하고 맨 앞으로 가져옵니다. 미초기화 상태면 트레이 UI 스레드에서 생성합니다.
 func ShowDockWindow() {
 	dockHwndMu.Lock()
 	hwnd := dockHwnd
 	dockHwndMu.Unlock()
 	if hwnd == 0 {
+		if !onTrayThread() {
+			if trayHwnd := trayWindowHandle(); trayHwnd != 0 {
+				procPostMessageW.Call(trayHwnd, trayShowDockMsg, 0, 0)
+				return
+			}
+		}
 		if savedDockPort > 0 {
 			InitDockWindow(savedDockPort, savedDockVersion, true)
 		}
@@ -250,6 +283,12 @@ func ShowDockOverlaySettings() {
 	dockHwndMu.Unlock()
 	if hwnd == 0 {
 		pendingOpenOverlaySettings.Store(true)
+		if !onTrayThread() {
+			if trayHwnd := trayWindowHandle(); trayHwnd != 0 {
+				procPostMessageW.Call(trayHwnd, trayOpenOverlayMsg, 0, 0)
+				return
+			}
+		}
 		ShowDockWindow()
 		return
 	}
@@ -493,7 +532,7 @@ func DestroyDockWindow() {
 	dockHwndMu.Unlock()
 	if hwnd != 0 {
 		saveDockWindowState(captureDockWindowState(hwnd))
-		procPostMessageW.Call(hwnd, uintptr(WM_CLOSE_VAL), 0, 0)
+		procPostMessageW.Call(hwnd, dockDestroyMsg, 0, 0)
 	}
 }
 

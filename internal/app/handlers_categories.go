@@ -75,6 +75,7 @@ var categoryAliases = map[string]string{
 	"팰월드":               "팰월드",
 	"palworld":          "팰월드",
 	"스팀":                "스팀",
+	"포지텍스":              "포지택스",
 	"dub":               "더브 나이트 라이브",
 	"dub night live":    "더브 나이트 라이브",
 }

@@ -156,9 +156,6 @@ func ParsePEVersionStrings(buf []byte) map[string]string {
 		}
 		block := b[:wLength]
 		key, pos := readUTF16Z(block, 6)
-		if pos < 0 {
-			return
-		}
 		pos = (pos + 3) &^ 3
 		if inStringTable && wType == 1 {
 			valBytes := wValueLength * 2

@@ -102,22 +102,39 @@ func probeLocalTcpPort(port int) (bool, uint32, string) {
 	return ownerPID != 0, ownerPID, ownerName
 }
 
-// DiagnoseObsWebSocket inspects OBS installation/process, obs-websocket config, and TCP port status.
-func DiagnoseObsWebSocket() ObsWsDiagnosis {
+func isPortableOBSRoot(root string) bool {
+	if root == "" {
+		return false
+	}
+	for _, name := range []string{"portable_mode.txt", "portable_mode", "obs_portable_mode.txt", "obs_portable_mode"} {
+		marker := filepath.Join(root, name)
+		if core.LocalWindowsPath(marker) && fileExistsNonDir(marker) {
+			return true
+		}
+	}
+	return false
+}
+
+func defaultObsDiagEnv() obsDiagEnv {
 	st := core.LoadSettings()
 	pid, _ := core.FindFirstProcessPID("obs64.exe", "obs32.exe")
 	runningPath := ""
 	if pid != 0 {
 		runningPath = core.FindRunningObsPath()
 	}
-	return diagnoseObsWebSocket(obsDiagEnv{
+	return obsDiagEnv{
 		savedScriptsDir: strings.TrimSpace(st.ObsScriptsDir),
 		runningObsPath:  runningPath,
 		runningObsPID:   pid,
 		detectScripts:   core.DetectObsScriptsDir,
 		appDataDir:      os.Getenv("APPDATA"),
 		probePort:       probeLocalTcpPort,
-	})
+	}
+}
+
+// DiagnoseObsWebSocket inspects OBS installation/process, obs-websocket config, and TCP port status.
+func DiagnoseObsWebSocket() ObsWsDiagnosis {
+	return diagnoseObsWebSocket(defaultObsDiagEnv())
 }
 
 func resolveObsRootFromEnv(env obsDiagEnv) string {
@@ -147,8 +164,7 @@ func resolveObsRootFromEnv(env obsDiagEnv) string {
 func resolveObsConfigDir(obsRoot, appDataDir string) string {
 	if obsRoot != "" {
 		portableConfig := filepath.Join(obsRoot, "config", "obs-studio")
-		if fileExistsNonDir(filepath.Join(obsRoot, "portable_mode")) ||
-			fileExistsNonDir(filepath.Join(obsRoot, "portable_mode.txt")) ||
+		if isPortableOBSRoot(obsRoot) ||
 			fileExistsNonDir(filepath.Join(portableConfig, "plugin_config", "obs-websocket", "config.json")) {
 			return portableConfig
 		}

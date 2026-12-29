@@ -152,6 +152,15 @@ func (s *Server) handleChzzkProfileGet(w http.ResponseWriter, r *http.Request) {
 	handleChzzkGet(w, r, s.requireChannelID, s.fetchChannelProfileFromChzzk)
 }
 
+func (s *Server) fetchLiveStatusForDisplay(ctx context.Context, channel string) (*CleanLiveStatus, error) {
+	account, generation := s.dockAccountSnapshot()
+	return s.displayLiveStatusReads.Fetch(ctx, core.LiveStatusReadKey{
+		Channel:    channel,
+		Account:    account,
+		Generation: generation,
+	}, s.fetchLiveStatusWithCtx)
+}
+
 func (s *Server) handleChzzkLiveStatusGet(w http.ResponseWriter, r *http.Request) {
 	cid, ok := s.requireChannelID(w, r)
 	if !ok {
@@ -169,13 +178,24 @@ func (s *Server) handleChzzkLiveStatusGet(w http.ResponseWriter, r *http.Request
 func (s *Server) handleChzzkUserStatusGet(w http.ResponseWriter, r *http.Request) {
 	_, revision := s.dockAccountSnapshot()
 	cfg := core.LoadConfig()
-	if cfg.NidAut == "" || cfg.NidSes == "" {
+	if cfg.NidAut == "" {
 		respondOK(w, map[string]any{
 			"loggedIn": false,
 		})
 		return
 	}
-	cid, cname, avatar, ok := s.fetchSessionUserStatus(cfg.NidAut, cfg.NidSes)
+	var cid, cname, avatar string
+	var ok bool
+	if cfg.NidSes != "" {
+		cid, cname, avatar, ok = s.fetchSessionUserStatus(cfg.NidAut, cfg.NidSes)
+	}
+	if !ok {
+		if s.tryRefreshActiveSession(r.Context(), "user-status", cfg.NidSes, false) {
+			_, revision = s.dockAccountSnapshot()
+			cfg = core.LoadConfig()
+			cid, cname, avatar, ok = s.fetchSessionUserStatus(cfg.NidAut, cfg.NidSes)
+		}
+	}
 	if !ok {
 		respondOK(w, map[string]any{
 			"loggedIn": false,
@@ -215,13 +235,30 @@ func (s *Server) handleChzzkSessionBootstrap(w http.ResponseWriter, r *http.Requ
 		channelName = views[0].ChannelName
 		profileImageURL = views[0].ProfileImageURL
 		subscriptionAvailable = views[0].SubscriptionAvailable
-	} else if cfg.NidAut != "" && cfg.NidSes != "" {
-		cid, cname, avatar, ok := s.fetchSessionUserStatus(cfg.NidAut, cfg.NidSes)
-		if ok {
-			loggedIn = true
-			channelID = cid
-			channelName = cname
-			profileImageURL = avatar
+	} else if cfg.NidAut != "" {
+		if len(views) == 0 && cfg.NidSes != "" {
+			cid, cname, avatar, ok := s.fetchSessionUserStatus(cfg.NidAut, cfg.NidSes)
+			if ok {
+				loggedIn = true
+				channelID = cid
+				channelName = cname
+				profileImageURL = avatar
+			}
+		}
+		if !loggedIn {
+			if s.tryRefreshActiveSession(r.Context(), "bootstrap", cfg.NidSes, false) {
+				_, revision = s.dockAccountSnapshot()
+				cfg = core.LoadConfig()
+				configMap = buildMaskedConfigResponse(cfg)
+				views = s.buildSessionViews(cfg)
+				if len(views) > 0 && !views[0].Expired && views[0].ChannelID != "" {
+					loggedIn = true
+					channelID = views[0].ChannelID
+					channelName = views[0].ChannelName
+					profileImageURL = views[0].ProfileImageURL
+					subscriptionAvailable = views[0].SubscriptionAvailable
+				}
+			}
 		}
 	}
 

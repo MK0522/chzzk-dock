@@ -367,7 +367,6 @@ html[data-theme="light"] .overlay-manager .source-row button.visibility[aria-pre
   flex-direction: column;
   gap: 2px;
 }
-.overlay-manager .add-menu[hidden] { display: none; }
 .overlay-manager .add-menu-title { padding: 3px 8px 4px; font-size: 10.5px; font-weight: 650; color: var(--muted); }
 .overlay-manager .add-menu button {
   display: flex;
@@ -395,7 +394,6 @@ html[data-theme="light"] .overlay-manager .source-row button.visibility[aria-pre
   color: var(--muted);
   font-size: 10px;
 }
-.overlay-manager .add-menu .added-pill[hidden] { display: none; }
 .overlay-manager .tool-spacer { flex: 1; }
 
 .overlay-manager #overlay-editor {
@@ -437,11 +435,8 @@ html[data-theme="light"] .overlay-manager .source-row button.visibility[aria-pre
 .overlay-manager .setting-toggle-row .toggle-switch:has(input:disabled) { cursor: not-allowed; }
 .overlay-manager .toggle-switch:has(input:focus-visible) .toggle-slider { outline: 2px solid var(--accent); outline-offset: 2px; }
 .overlay-manager #editor .capture-help { margin: -6px 0 10px 0; font-size: 11px; line-height: 1.35; color: var(--muted); }
-.overlay-manager #editor .capture-help[hidden] { display: none; }
 .overlay-manager .custom-css { margin-bottom: 10px; border: 1px solid var(--edge); border-radius: 6px; }
-.overlay-manager .custom-css summary { padding: 6px 8px; cursor: pointer; }
 .overlay-manager .custom-css .css-help { padding: 0 8px 6px; font-size: 11px; line-height: 1.4; color: var(--muted); }
-.overlay-manager .custom-css .css-help[hidden] { display: none; }
 .overlay-manager .css-mode-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 2px 8px 6px; }
 .overlay-manager .css-mode-tabs button { padding: 4px 6px; border: 1px solid var(--edge); border-radius: 5px; background: transparent; color: var(--muted); font-size: 11px; font-weight: 600; cursor: pointer; }
 .overlay-manager .css-mode-tabs button[aria-selected="true"] { border-color: var(--accent); color: var(--ink); background: rgb(0 255 163 / 10%); }
@@ -453,9 +448,7 @@ html[data-theme="light"] .overlay-manager .css-mode-tabs button[aria-selected="t
   resize: vertical;
   font: 12px/1.5 ui-monospace, monospace;
 }
-.overlay-manager #editor .custom-css textarea[hidden] { display: none; }
 .overlay-manager .appearance { min-width: 0; margin: 0 0 10px; border: 1px solid var(--edge); border-radius: 6px; }
-.overlay-manager .appearance summary { padding: 6px 8px; cursor: pointer; }
 .overlay-manager .appearance .appearance-body { padding: 4px 8px 6px; }
 .overlay-manager #editor .appearance label { display: flex; justify-content: space-between; margin: 0; }
 .overlay-manager .appearance output { color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -582,7 +575,6 @@ html[data-theme="light"] .overlay-manager .css-mode-tabs button[aria-selected="t
 
 /* Controls for the dedicated collaboration chat source. */
 .overlay-manager .collab-quick { padding: 7px 9px; border-top: 1px solid var(--edge); }
-.overlay-manager .collab-quick [hidden], .overlay-manager .collab-quick[hidden] { display: none; }
 .overlay-manager .collab-quick-head { display: flex; align-items: center; justify-content: space-between; gap: 9px; }
 .overlay-manager .collab-quick-head h3 { margin: 0; color: var(--ink); font-size: 13px; }
 .overlay-manager .collab-quick p { margin: 2px 0 0; color: var(--muted); }
@@ -617,7 +609,6 @@ html[data-theme="light"] .overlay-manager .css-mode-tabs button[aria-selected="t
 
 .overlay-manager .collab-setting { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; margin-top: 6px; }
 .overlay-manager .collab-setting select { min-height: 28px; padding: 3px 5px; border: 1px solid var(--edge); border-radius: 6px; background: var(--input); color: var(--ink); }
-.overlay-manager .collab-check { display: flex; align-items: center; gap: 5px; margin-top: 9px; }
 .overlay-manager #collab-glow-hint { font-size: 11px; }
 .overlay-manager .collab-color { display: inline-flex; flex: none; align-items: center; gap: 3px; }
 .overlay-manager .collab-color input { min-width: 25px; width: 25px; height: 25px; padding: 3px; border: 1px solid var(--edge); border-radius: 6px; background: var(--control); cursor: pointer; }

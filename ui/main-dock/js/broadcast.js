@@ -546,30 +546,31 @@ async function initConnection() {
       const elTitle = document.getElementById('live-title');
       if (elTitle) elTitle.classList.toggle('border-dirty', titleDirty);
       const dotTitle = document.getElementById('dot-dirty-title');
-      if (dotTitle) dotTitle.style.display = titleDirty ? 'inline-block' : 'none';
+      if (dotTitle) dotTitle.style.display = titleDirty ? 'inline-flex' : 'none';
 
       const elCatSearch = document.getElementById('category-search');
       if (elCatSearch) elCatSearch.classList.toggle('border-dirty', (catDirty || dropsDirty));
       const dotCat = document.getElementById('dot-dirty-category');
-      if (dotCat) dotCat.style.display = (catDirty || dropsDirty) ? 'inline-block' : 'none';
+      if (dotCat) dotCat.style.display = (catDirty || dropsDirty) ? 'inline-flex' : 'none';
 
       const elTagBox = document.getElementById('tag-container');
       if (elTagBox) elTagBox.classList.toggle('border-dirty', tagsDirty);
       const dotTags = document.getElementById('dot-dirty-tags');
-      if (dotTags) dotTags.style.display = tagsDirty ? 'inline-block' : 'none';
+      if (dotTags) dotTags.style.display = tagsDirty ? 'inline-flex' : 'none';
 
       const elThumbBtn = document.getElementById('btn-thumbnail');
       if (elThumbBtn) elThumbBtn.classList.toggle('border-dirty', thumbDirty);
       const dotThumb = document.getElementById('dot-dirty-thumbnail');
-      if (dotThumb) dotThumb.style.display = thumbDirty ? 'inline-block' : 'none';
+      if (dotThumb) dotThumb.style.display = thumbDirty ? 'inline-flex' : 'none';
       setThumbnailSummary(!!cur.thumbnail, thumbDirty);
 
       const elWpSelect = document.getElementById('select-watch-party');
       if (elWpSelect) elWpSelect.classList.toggle('border-dirty', wpDirty);
+      const elWpTrigger = document.getElementById('watch-party-trigger');
+      if (elWpTrigger) elWpTrigger.classList.toggle('border-dirty', wpDirty);
       const dotWp = document.getElementById('dot-dirty-watch-party');
-      if (dotWp) dotWp.style.display = wpDirty ? 'inline-block' : 'none';
+      if (dotWp) dotWp.style.display = wpDirty ? 'inline-flex' : 'none';
 
-      const streamDirty = adultDirty || clipDirty || overseasDirty || paidDirty;
       [
         ['btn-opt-replay', replayDirty],
         ['btn-opt-adult', adultDirty],
@@ -580,21 +581,26 @@ async function initConnection() {
         document.getElementById(id)?.classList.toggle('is-dirty', dirty);
       });
 
-      const isDirty = titleDirty || catDirty || tagsDirty || thumbDirty || streamDirty || replayDirty || wpDirty || boardDirty || dropsDirty;
+      const dirtyCount = [
+        titleDirty, catDirty || dropsDirty, tagsDirty, thumbDirty,
+        adultDirty, clipDirty, overseasDirty, paidDirty,
+        replayDirty, wpDirty, boardDirty
+      ].filter(Boolean).length;
+      const isDirty = dirtyCount > 0;
 
-      setSaveButtonDirty(isDirty);
+      setSaveButtonDirty(isDirty, dirtyCount);
       if (typeof updatePresetToolbarLabel === 'function') updatePresetToolbarLabel();
       return isDirty;
     }
 
-    function setSaveButtonDirty(isDirty) {
+    function setSaveButtonDirty(isDirty, dirtyCount = 0) {
       const btn = document.getElementById('btn-save');
       const saveText = document.getElementById('save-text');
       if (!btn) return;
 
       if (isDirty) {
         btn.classList.add('is-dirty');
-        if (saveText) saveText.textContent = '변경사항 적용';
+        if (saveText) saveText.textContent = dirtyCount > 0 ? `변경사항 적용 (${dirtyCount})` : '변경사항 적용';
       } else {
         btn.classList.remove('is-dirty');
         if (saveText) saveText.textContent = '적용';
@@ -1186,11 +1192,8 @@ async function initConnection() {
           body: JSON.stringify({ index, listRevision })
         });
         if (res.ok) {
-          clearAccountCaches();
           cachedSessions = null; // 캐시 무효화
           showToast('계정 연동 해제', 'info', '계정이 삭제되었습니다.');
-          await updateConnectionStatus();
-          await loadCurrentSettings(true);
           renderChannelPopoverList();
         } else if (!refreshChangedSessionList(res)) {
           showToast('삭제 실패', 'error', '계정 삭제에 실패했습니다.');
@@ -1812,7 +1815,10 @@ async function initConnection() {
               return;
             }
             if (dropdown && dropdown.style.display !== 'none') {
-              autoConfirmOrValidateCategory();
+              const q = categoryPickerQuery();
+              autoConfirmOrValidateCategory().then(result => {
+                if (result === 'unavailable' && categoryPickerQuery() === q) showCategorySearchFailure();
+              });
               dropdown.style.display = 'none';
             } else {
               validateCategoryInput();
@@ -1858,7 +1864,10 @@ async function initConnection() {
         if (catWrapper && !catWrapper.contains(e.target)) {
           const drop = document.getElementById('category-dropdown');
           if (drop && drop.style.display !== 'none') {
-            autoConfirmOrValidateCategory();
+            const q = categoryPickerQuery();
+            autoConfirmOrValidateCategory().then(result => {
+              if (result === 'unavailable' && categoryPickerQuery() === q) showCategorySearchFailure();
+            });
             drop.style.display = 'none';
           }
         }
@@ -2848,7 +2857,8 @@ async function initConnection() {
       '명조': '명조: 워더링 웨이브',
       '팰월드': '팰월드',
       'palworld': '팰월드',
-      '스팀': '스팀'
+      '스팀': '스팀',
+      '포지텍스': '포지택스'
     };
 
     // ===== 카테고리 즐겨찾기 관리 (최대 8개, settings.json 연동) =====
@@ -2890,16 +2900,21 @@ async function initConnection() {
       return reportFailure ? results : (results ?? []);
     }
 
-    async function requestCategories(query) {
-      try {
-        const res = await chzzkApi.searchCategories(query, 50);
-        if (!res.ok) return null;
-        const data = await res.json();
-        const items = Array.isArray(data) ? data : data?.content?.results;
-        return Array.isArray(items) ? items : null;
-      } catch {
-        return null;
+    async function requestCategories(query, retries = 1) {
+      for (let attempt = 0; attempt <= retries; attempt++) {
+        try {
+          const res = await chzzkApi.searchCategories(query, 50);
+          if (res.ok) {
+            const data = await res.json();
+            const items = Array.isArray(data) ? data : data?.content?.results;
+            if (Array.isArray(items)) return items;
+          }
+        } catch {}
+        if (attempt < retries) {
+          await new Promise(resolve => setTimeout(resolve, 250));
+        }
       }
+      return null;
     }
 
     function showCategorySearchFailure() {
@@ -3217,8 +3232,7 @@ async function initConnection() {
         }
       } catch (e) {
         if (elSearch.value.trim() !== val || (elId?.value || '') !== initialId) return false;
-        setCategoryErrorState(true);
-        return false;
+        return 'unavailable';
       }
     }
 
@@ -3232,7 +3246,11 @@ async function initConnection() {
       } else if (elId && elId.value && (elSearch.dataset.confirmedValue === val || !elSearch.dataset.confirmedValue)) {
         setCategoryErrorState(false);
       } else {
-        autoConfirmOrValidateCategory();
+        autoConfirmOrValidateCategory().then(result => {
+          if (result === 'unavailable' && categoryPickerQuery() === val) {
+            showCategorySearchFailure();
+          }
+        });
       }
     }
 
@@ -3382,6 +3400,7 @@ async function initConnection() {
       const ok = addTag(val);
       if (ok) {
         inputEl.value = '';
+        updateTagCharCounter();
         if (currentTags.length >= 5) {
           closeTagInput();
         } else {

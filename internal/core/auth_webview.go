@@ -697,10 +697,18 @@ func RunLoginWebview() {
 		} else {
 			autoCheckKeep();
 		}
+		var obs = null;
+		try {
+			obs = new MutationObserver(autoCheckKeep);
+			obs.observe(document.documentElement || document, { childList: true, subtree: true });
+		} catch(e) {}
 		var attempts = 0;
 		var timer = setInterval(function() {
 			autoCheckKeep();
-			if (++attempts > 30) clearInterval(timer);
+			if (++attempts >= 100) {
+				clearInterval(timer);
+				if (obs) obs.disconnect();
+			}
 		}, 100);
 	})();`
 	chromium.Init(keepLoginScript)

@@ -2016,8 +2016,6 @@ function togglePartyRoster() {
   const button = document.getElementById('party-stack');
   const list = document.getElementById('party-roster-list');
   if (!button || !list) return;
-  list.classList.remove('below');
-  list.style.maxHeight = '';
   list.hidden = false;
   button.setAttribute('aria-expanded', 'true');
   document.getElementById('party-stack-action').textContent = '접기';

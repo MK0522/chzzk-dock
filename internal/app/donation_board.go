@@ -2,17 +2,20 @@ package app
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"unicode/utf8"
 )
 
 // Save the board against live server settings, never the dock's other drafts.
 func (s *Server) handleDonationBoardPut(w http.ResponseWriter, r *http.Request) {
-	cid, ok := s.requireChannelID(w, r)
+	session, ok := s.captureBroadcastChannelSession(w, r)
 	if !ok {
 		return
 	}
+	s.serveDonationBoardPut(w, r, session)
+}
+
+func (s *Server) serveDonationBoardPut(w http.ResponseWriter, r *http.Request, session broadcastChannelSession) {
 	var req struct {
 		Message      *string `json:"message"`
 		WatchPartyNo int64   `json:"watchPartyNo"`
@@ -24,14 +27,19 @@ func (s *Server) handleDonationBoardPut(w http.ResponseWriter, r *http.Request) 
 		respondErr(w, http.StatusBadRequest, "전광판 문구와 같이보기를 확인해 주세요.")
 		return
 	}
-	if channel := r.Header.Get("X-ChzzkDock-Channel"); channel != "" && channel != cid {
-		respondErr(w, http.StatusConflict, "계정이 변경되었습니다. 다시 확인해 주세요.")
+	if channel := r.Header.Get("X-ChzzkDock-Channel"); channel != "" && channel != session.channel {
+		respondChannelSessionChanged(w)
 		return
 	}
 	s.broadcastSettingsMu.Lock()
 	defer s.broadcastSettingsMu.Unlock()
-	path := fmt.Sprintf("/manage/v1/channels/%s/live-setting/normal", cid)
-	status, data, err := s.callChzzkCtx(r.Context(), http.MethodGet, path, nil, true)
+	if !session.prepare(s, w) {
+		return
+	}
+	status, data, err, current := session.call(w, r.Context(), http.MethodGet, nil)
+	if !current {
+		return
+	}
 	var live struct {
 		Content map[string]json.RawMessage `json:"content"`
 	}
@@ -69,15 +77,25 @@ func (s *Server) handleDonationBoardPut(w http.ResponseWriter, r *http.Request) 
 		respondErr(w, http.StatusBadGateway, "현재 설정을 처리하지 못했습니다.")
 		return
 	}
-	status, _, err = s.callChzzkCtx(r.Context(), http.MethodPut, path, body, true)
+	status, _, err, current = session.call(w, r.Context(), http.MethodPut, body)
+	if !current {
+		return
+	}
 	if err != nil || status != http.StatusOK {
 		respondErr(w, http.StatusBadGateway, "전광판을 저장하지 못했습니다. 문구를 확인하고 다시 시도해 주세요.")
 		return
 	}
-	s.broadcastSettingsSequence++
-	s.broadcastSettingsRevision = fmt.Sprintf("%s:%d", s.broadcastSettingsEpoch, s.broadcastSettingsSequence)
 	patch, _ := json.Marshal(map[string]any{"channelDonationBoardMessage": *req.Message})
-	s.broadcastLiveSettingsEvent(patch, nil, "", s.broadcastSettingsRevision, cid)
-	w.Header().Set("X-ChzzkDock-Revision", s.broadcastSettingsRevision)
+	s.dockAccountMu.RLock()
+	if !session.current() {
+		s.dockAccountMu.RUnlock()
+		respondChannelSessionChanged(w)
+		return
+	}
+	s.advanceBroadcastSettingsRevision()
+	revision := s.broadcastSettingsRevision
+	s.broadcastLiveSettingsEventForSession(patch, nil, "", revision, session.channel, session.current)
+	s.dockAccountMu.RUnlock()
+	w.Header().Set("X-ChzzkDock-Revision", revision)
 	respondOK(w, map[string]any{"message": *req.Message})
 }

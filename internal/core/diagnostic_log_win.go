@@ -94,7 +94,7 @@ func ShowDiagnosticLogWindow(port int) {
 		setWebViewMemoryTarget(w.browser, false)
 		_ = w.browser.Show()
 		if err := w.view.Navigate(w.target); err != nil {
-			w.close()
+			w.destroy()
 			diagnosticWindowError()
 			return
 		}
@@ -161,7 +161,7 @@ func (w *diagnosticLogWindow) create(port int) bool {
 	}
 	browser.ProcessFailedCallback = func(_ *edge.ICoreWebView2, _ *edge.ICoreWebView2ProcessFailedEventArgs) {
 		LogError("[진단 로그] [%s] WebView2 렌더러 오류", ErrSysWebviewRuntime)
-		procPostMessageW.Call(hwnd, WM_CLOSE_VAL, 0, 0)
+		procPostMessageW.Call(hwnd, diagnosticDestroyMsg, 0, 0)
 	}
 	if !browser.Embed(hwnd) || browser.GetController() == nil {
 		procDestroyWindow.Call(hwnd)
@@ -308,7 +308,29 @@ func (w *diagnosticLogWindow) actionResult(action, outcome string) {
 	w.eval(fmt.Sprintf("window.diagnosticLogActionResult?.(%q,%q)", action, outcome))
 }
 
-const diagnosticSaveMsg = 0x8000 + 102
+func (w *diagnosticLogWindow) destroy() {
+	w.open, w.ready, w.maximized = false, false, false
+	w.theme = ""
+	w.snapshots.offered, w.snapshots.shown = diagnosticLogSnapshot{}, diagnosticLogSnapshot{}
+	w.haveLogRevision = false
+	w.saveSnapshot = diagnosticLogSnapshot{}
+	w.saveBusy = false
+	if w.view != nil {
+		w.view.Release()
+		w.view = nil
+	}
+	w.browser = nil
+	if w.hwnd != 0 {
+		hwnd := w.hwnd
+		w.hwnd = 0
+		procDestroyWindow.Call(hwnd)
+	}
+}
+
+const (
+	diagnosticSaveMsg    = 0x8000 + 102
+	diagnosticDestroyMsg = 0x8000 + 107
+)
 
 func diagnosticWndProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintptr {
 	w := &diagnosticWindow
@@ -330,6 +352,9 @@ func diagnosticWndProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) 
 			setMinTrackSize(lParam, 420, 290)
 			return 0
 		}
+	case diagnosticDestroyMsg:
+		w.destroy()
+		return 0
 	case WM_CLOSE_VAL:
 		w.close()
 		return 0

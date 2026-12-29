@@ -645,6 +645,12 @@ const nativePartyDonation = (() => {
     };
   }
 
+  modal?.addEventListener('cancel', e => {
+    if (confirmOverlay && !confirmOverlay.classList.contains('hidden')) {
+      e.preventDefault();
+      closeDistConfirm();
+    }
+  });
   modalClose?.addEventListener('click', closeDistModal);
   confirmCancel?.addEventListener('click', closeDistConfirm);
   confirmCloseX?.addEventListener('click', closeDistConfirm);

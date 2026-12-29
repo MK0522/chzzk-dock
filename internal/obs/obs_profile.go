@@ -38,28 +38,39 @@ func GetObsBitrateTargets(profileName string) ObsBitrateTargets {
 	return ParseObsBitrateTargetFromDir(dir)
 }
 
+func obsProfileRoots() []string {
+	var roots []string
+	if obsRoot := resolveObsRootFromEnv(defaultObsDiagEnv()); obsRoot != "" {
+		portableProfiles := filepath.Join(obsRoot, "config", "obs-studio", "basic", "profiles")
+		if isPortableOBSRoot(obsRoot) && dirExists(portableProfiles) {
+			roots = append(roots, portableProfiles)
+		}
+	}
+	if appData := os.Getenv("APPDATA"); appData != "" {
+		roots = append(roots, filepath.Join(appData, "obs-studio", "basic", "profiles"))
+	}
+	return roots
+}
+
 func resolveObsProfileDir(profileName string) (string, bool) {
 	name := strings.TrimSpace(profileName)
 	if name == "" || strings.ContainsAny(name, `/\`) || strings.Contains(name, "..") {
 		return "", false
 	}
-	appData := os.Getenv("APPDATA")
-	if appData == "" {
-		return "", false
-	}
-	profilesRoot := filepath.Join(appData, "obs-studio", "basic", "profiles")
-	candidates := []string{
-		filepath.Join(profilesRoot, name),
-		filepath.Join(profilesRoot, strings.ReplaceAll(name, " ", "_")),
-	}
-	for _, cand := range candidates {
-		clean := filepath.Clean(cand)
-		rel, err := filepath.Rel(profilesRoot, clean)
-		if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
-			continue
+	for _, profilesRoot := range obsProfileRoots() {
+		candidates := []string{
+			filepath.Join(profilesRoot, name),
+			filepath.Join(profilesRoot, strings.ReplaceAll(name, " ", "_")),
 		}
-		if info, err := os.Stat(filepath.Join(clean, "basic.ini")); err == nil && !info.IsDir() {
-			return clean, true
+		for _, cand := range candidates {
+			clean := filepath.Clean(cand)
+			rel, err := filepath.Rel(profilesRoot, clean)
+			if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
+				continue
+			}
+			if info, err := os.Stat(filepath.Join(clean, "basic.ini")); err == nil && !info.IsDir() {
+				return clean, true
+			}
 		}
 	}
 	return "", false
@@ -132,38 +143,35 @@ func IsConfiguredObsRecordDir(targetPath string) bool {
 		return false
 	}
 	cleanTarget := strings.TrimRight(filepath.Clean(trimmed), `\`)
-	appData := os.Getenv("APPDATA")
-	if appData == "" {
-		return false
-	}
-	profilesRoot := filepath.Join(appData, "obs-studio", "basic", "profiles")
-	entries, err := os.ReadDir(profilesRoot)
-	if err != nil {
-		return false
-	}
-	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
-		}
-		iniData, err := os.ReadFile(filepath.Join(profilesRoot, entry.Name(), "basic.ini"))
+	for _, profilesRoot := range obsProfileRoots() {
+		entries, err := os.ReadDir(profilesRoot)
 		if err != nil {
 			continue
 		}
-		ini := parseSimpleINI(iniData)
-		candidates := []string{
-			ini["SimpleOutput"]["FilePath"],
-			ini["AdvOut"]["RecFilePath"],
-			ini["AdvOut"]["FFFilePath"],
-		}
-		for _, cand := range candidates {
-			cand = strings.TrimSpace(cand)
-			if cand == "" {
+		for _, entry := range entries {
+			if !entry.IsDir() {
 				continue
 			}
-			cleanCand := strings.TrimRight(filepath.Clean(filepath.FromSlash(cand)), `\`)
-			if strings.EqualFold(cleanTarget, cleanCand) ||
-				strings.HasPrefix(strings.ToLower(cleanTarget), strings.ToLower(cleanCand)+`\`) {
-				return true
+			iniData, err := os.ReadFile(filepath.Join(profilesRoot, entry.Name(), "basic.ini"))
+			if err != nil {
+				continue
+			}
+			ini := parseSimpleINI(iniData)
+			candidates := []string{
+				ini["SimpleOutput"]["FilePath"],
+				ini["AdvOut"]["RecFilePath"],
+				ini["AdvOut"]["FFFilePath"],
+			}
+			for _, cand := range candidates {
+				cand = strings.TrimSpace(cand)
+				if cand == "" {
+					continue
+				}
+				cleanCand := strings.TrimRight(filepath.Clean(filepath.FromSlash(cand)), `\`)
+				if strings.EqualFold(cleanTarget, cleanCand) ||
+					strings.HasPrefix(strings.ToLower(cleanTarget), strings.ToLower(cleanCand)+`\`) {
+					return true
+				}
 			}
 		}
 	}

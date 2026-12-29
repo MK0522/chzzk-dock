@@ -23,7 +23,6 @@ import (
 	"unsafe"
 
 	"chzzk-dock/internal/core"
-	"chzzk-dock/internal/party"
 	"golang.org/x/sys/windows"
 )
 
@@ -166,13 +165,15 @@ func (s *Server) fetchSessionUserStatus(aut, ses string) (channelID, channelName
 }
 
 func (s *Server) exitApp() {
-	s.Close()
-	core.DestroyDockWindow()
-	if s.trayInstance != nil {
-		s.trayInstance.Stop()
-	}
-	core.FinalizeSessionLog()
-	os.Exit(0)
+	s.exitOnce.Do(func() {
+		s.Close()
+		core.DestroyDockWindow()
+		if s.trayInstance != nil {
+			s.trayInstance.Stop()
+		}
+		core.FinalizeSessionLog()
+		os.Exit(0)
+	})
 }
 
 const restartParentEnv = "CHZZK_DOCK_RESTART_PARENT"
@@ -285,15 +286,17 @@ func (s *Server) runTray(silentMode, reopenDock bool, updateReadyBy time.Time) {
 
 	tray.MenuItems = []core.MenuItem{
 		{
-			Label:    "독 팝업창 열기",
-			IconKind: "dock",
+			Label:      "독 팝업창 열기",
+			IconKind:   "dock",
+			TrayThread: true,
 			Callback: func() {
 				core.ShowDockWindow()
 			},
 		},
 		{
-			Label:    "오버레이 설정",
-			IconKind: "overlay",
+			Label:      "오버레이 설정",
+			IconKind:   "overlay",
+			TrayThread: true,
 			Callback: func() {
 				core.ShowDockOverlaySettings()
 			},
@@ -518,6 +521,79 @@ func initWatchdog(silentMode bool) {
 	}
 }
 
+const sessionRefreshCooldown = 30 * time.Second
+
+// tryRefreshActiveSession attempts to renew the active Naver session once using NID_AUT,
+// serialized with a cooldown so concurrent expired requests hit Naver at most once.
+func (s *Server) tryRefreshActiveSession(ctx context.Context, reason, failedSes string, bypassCooldown bool) bool {
+	s.sessionRefreshMu.Lock()
+	defer s.sessionRefreshMu.Unlock()
+
+	s.dockAccountMu.RLock()
+	if s.dockLoginPending() {
+		s.dockAccountMu.RUnlock()
+		return false
+	}
+	cfg := core.LoadConfig()
+	_, startRev := s.dockAccountSnapshot()
+	s.dockAccountMu.RUnlock()
+
+	if strings.TrimSpace(cfg.NidAut) == "" {
+		return false
+	}
+	// Another caller already renewed NID_SES while we waited on sessionRefreshMu.
+	if failedSes != "" && cfg.NidSes != "" && cfg.NidSes != failedSes {
+		return true
+	}
+
+	if !bypassCooldown &&
+		s.lastSessionRefreshRev == startRev &&
+		s.lastSessionRefreshAut == cfg.NidAut &&
+		time.Since(s.lastSessionRefreshAttempt) < sessionRefreshCooldown {
+		return false
+	}
+
+	s.lastSessionRefreshAttempt = time.Now()
+	s.lastSessionRefreshRev = startRev
+	s.lastSessionRefreshAut = cfg.NidAut
+
+	newAut, newSes, err := core.RefreshNaverSessionTokens(cfg.NidAut)
+	if err != nil {
+		core.LogWarn("[Auth] 세션 자동 갱신 실패 (%s): %v", reason, err)
+		return false
+	}
+	var cid string
+	if fetched, _, _, _, _, ok := s.verifySessionUserStatusCtx(ctx, newAut, newSes); ok {
+		cid = fetched
+	}
+
+	s.dockAccountMu.Lock()
+	defer s.dockAccountMu.Unlock()
+	if s.dockLoginPending() {
+		return false
+	}
+	curCfg := core.LoadConfig()
+	_, curRev := s.dockAccountSnapshot()
+	if curRev != startRev || curCfg.NidAut != cfg.NidAut || curCfg.NidSes != cfg.NidSes {
+		core.LogInfo("[Auth] 세션 갱신 중 계정 상태가 변경되어 결과를 반영하지 않습니다 (%s).", reason)
+		return false
+	}
+	if !core.ReplaceSessionTokens(cfg.NidAut, cfg.NidSes, newAut, newSes, true) {
+		core.LogWarn("[Auth] 갱신된 세션 제자리 저장 실패 (%s)", reason)
+		return false
+	}
+	core.LogInfo("[Auth] 네이버 세션 자동 갱신 완료 (%s)", reason)
+	if cid != "" {
+		s.SetCachedActiveChannelId(cid)
+	}
+	// Record the post-refresh revision so concurrent callers respect the cooldown.
+	_, latestRev := s.dockAccountSnapshot()
+	s.lastSessionRefreshRev = latestRev
+	s.lastSessionRefreshAut = newAut
+	s.lastSessionRefreshAttempt = time.Now()
+	return true
+}
+
 func (s *Server) triggerStartupSessionCheck() {
 	go func() {
 		// 잠금 안에서는 현재 활성 세션과 계정 리비전만 읽고 즉시 해제해 외부 네트워크 지연이 로컬 API를 막지 않도록 한다.
@@ -534,63 +610,45 @@ func (s *Server) triggerStartupSessionCheck() {
 			return
 		}
 
-		var cid, newAut, newSes string
+		var reason string
 		needRefresh := strings.TrimSpace(cfg.NidSes) == ""
 		if needRefresh {
-			core.LogInfo("[Auth] NID_SES 미존재 감지 -> 시작 시 자동 세션 갱신 시도")
+			reason = "startup:missing-session"
+			core.LogInfo("[Auth] 시작 시 활성 세션 쿠키 미존재 감지 -> 자동 갱신 시도")
 		} else {
-			st, err := core.FetchNaverUserStatus(context.Background(), "", cfg.NidAut, cfg.NidSes)
+			st, err := core.FetchNaverUserStatus(context.Background(), s.naverGameAPIBaseURL, cfg.NidAut, cfg.NidSes)
 			if err != nil {
 				// 네트워크 일시 오류일 수 있으므로 무시
 				return
 			}
 			switch {
 			case st.StatusCode == http.StatusUnauthorized:
+				reason = "startup:http-401"
 				core.LogInfo("[Auth] 시작 시 세션 만료 감지 (HTTP 401) -> 자동 갱신 수행")
 				needRefresh = true
 			case st.StatusCode == http.StatusOK && st.LoggedIn:
-				cid = st.UserIdHash
+				s.dockAccountMu.Lock()
+				if !s.dockLoginPending() {
+					curCfg := core.LoadConfig()
+					_, curRev := s.dockAccountSnapshot()
+					if curRev == startRev && curCfg.NidAut == cfg.NidAut && curCfg.NidSes == cfg.NidSes && st.UserIdHash != "" {
+						s.SetCachedActiveChannelId(st.UserIdHash)
+					}
+				}
+				s.dockAccountMu.Unlock()
+				return
 			case st.StatusCode == http.StatusOK && !st.LoggedIn:
+				reason = "startup:logged-out"
 				core.LogInfo("[Auth] 시작 시 세션 미인증 상태 감지 (loggedIn=false) -> 자동 갱신 수행")
 				needRefresh = true
 			default:
+				core.LogWarn("[Auth] 시작 시 세션 확인 비정상 응답 (status=%d)", st.StatusCode)
 				return
 			}
 		}
 
 		if needRefresh {
-			var err error
-			newAut, newSes, err = core.RefreshNaverSessionTokens(cfg.NidAut)
-			if err != nil {
-				core.LogWarn("[Auth] 시작 시 세션 자동 갱신 실패: %v", err)
-				return
-			}
-			if fetched, _, _, ok := s.fetchSessionUserStatus(newAut, newSes); ok {
-				cid = fetched
-			}
-		}
-
-		// 결과 반영 시에만 짧게 다시 잠가 도중 로그인·로그아웃·계정 전환이 없었는지 확인한다.
-		s.dockAccountMu.Lock()
-		defer s.dockAccountMu.Unlock()
-		if s.dockLoginPending() {
-			return
-		}
-		curCfg := core.LoadConfig()
-		_, curRev := s.dockAccountSnapshot()
-		if curRev != startRev || curCfg.NidAut != cfg.NidAut || curCfg.NidSes != cfg.NidSes {
-			core.LogInfo("[Auth] 시작 시 세션 점검 중 계정 상태가 변경되어 결과를 반영하지 않습니다.")
-			return
-		}
-		if needRefresh {
-			if !core.ReplaceSessionTokens(cfg.NidAut, cfg.NidSes, newAut, newSes, true) {
-				core.LogWarn("[Auth] 시작 시 갱신된 세션 제자리 저장 실패")
-				return
-			}
-			core.LogInfo("[Auth] 네이버 세션 쿠키 자동 갱신 완료 (NID_SES 발급 성공)")
-		}
-		if cid != "" {
-			s.SetCachedActiveChannelId(cid)
+			s.tryRefreshActiveSession(context.Background(), reason, cfg.NidSes, true)
 		}
 	}()
 }
@@ -713,7 +771,6 @@ func Run(resources fs.FS) {
 		showMessageBox("CHZZK OBS Dock (포터블)", "실행 파일 옆 Data 폴더에 쓸 수 없습니다. 압축을 쓰기 가능한 위치에 풀고 다시 실행해 주세요.")
 		os.Exit(1)
 	}
-	party.Configure(core.AppDataDir, core.LogInfo, core.LogWarn)
 	if len(os.Args) > 1 && (os.Args[1] == obs.OBSPluginInstallFlag || os.Args[1] == obs.OBSPluginUpgradeFlag) {
 		if len(os.Args) != 2 {
 			os.Exit(11)
