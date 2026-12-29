@@ -64,6 +64,7 @@ func TestE2ERealDockServerHelper(t *testing.T) {
 
 	if relAPI := os.Getenv("CHZZK_E2E_RELEASE_API"); relAPI != "" {
 		updater.GithubReleasesAPI = relAPI
+		updater.CheckElevated = func() bool { return false }
 		http.DefaultTransport = e2eReleaseTransport{strings.TrimSuffix(relAPI, "/releases/latest"), http.DefaultTransport}
 	}
 	stubAPI := os.Getenv("CHZZK_E2E_STUB_API")

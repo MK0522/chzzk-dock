@@ -146,6 +146,9 @@ func selectUpdateRoute(exe string, lookup installLookup, capable, elevated bool)
 	return updateRoute{target: exe, replace: true}, nil
 }
 
+// CheckElevated reports whether the current process is elevated; E2E tests may override it.
+var CheckElevated = func() bool { return windows.GetCurrentProcessToken().IsElevated() }
+
 func currentUpdateRoute(capable bool) (updateRoute, error) {
 	exe, e := os.Executable()
 	if e != nil {
@@ -162,7 +165,7 @@ func currentUpdateRoute(capable bool) (updateRoute, error) {
 		return updateRoute{}, err
 	}
 	defer f.Close()
-	elevated := windows.GetCurrentProcessToken().IsElevated()
+	elevated := CheckElevated()
 	if core.IsPortable() {
 		if elevated {
 			return updateRoute{}, errors.New("포터블을 일반 사용자 권한으로 실행한 뒤 업데이트해 주세요.")
