@@ -1,9 +1,9 @@
-﻿; ==============================================================================
+; ==============================================================================
 ;  CHZZK OBS Dock - Inno Setup Installer Script
 ; ==============================================================================
 
 #define MyAppName "CHZZK OBS Dock"
-#define MyAppVersion "0.8.6"
+#define MyAppVersion "0.8.7-rc1"
 #define MyAppPublisher "CHZZK OBS Dock"
 #define MyAppURL "https://github.com/MK0522/chzzk-dock"
 #define MyAppExeName "chzzk-dock.exe"
@@ -63,3 +63,4 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall; Check: not CheckForMutexes('Local\ChzzkDock')
 
 #include "..\scripts\installer-replace.iss"
+

@@ -3,6 +3,9 @@
 <a href="https://github.com/MK0522/chzzk-dock/releases/latest/download/chzzk-dock-setup.exe"><img src="https://img.shields.io/badge/다운로드-설치형-006B47?style=for-the-badge&labelColor=20242B" height="84" alt="다운로드 설치형"></a>
 <a href="https://github.com/MK0522/chzzk-dock/releases/latest/download/chzzk-dock-portable-win-x64.zip"><img src="https://img.shields.io/badge/다운로드-포터블-1D4ED8?style=for-the-badge&labelColor=20242B" height="84" alt="다운로드 포터블"></a>
 
+- 설치형: `chzzk-dock-setup.exe`
+- 포터블: `chzzk-dock-portable-win-x64.zip` — 처음 실행하면 EXE 옆에 `Data` 폴더가 생성되며 설정은 해당 폴더에, 로그인 정보는 Windows 자격 증명 관리자에 저장됩니다.
+
 OBS에서 치지직 방송 정보를 바꾸고 채팅과 후원을 관리하세요.
 
 | CHZZK OBS Dock | Twitch Info Dock (비교용) |
