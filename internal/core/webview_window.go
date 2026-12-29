@@ -333,9 +333,13 @@ func saveToolWindowState(fileName string, state ToolWindowState) {
 func redactURLForLog(raw string) string {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || u.Scheme == "" || u.Host == "" {
-		return "<redacted-url>"
+		return "<invalid-url>"
 	}
-	return u.Scheme + "://" + u.Host + "/<redacted>"
+	path := u.Path
+	if strings.Contains(strings.ToLower(path), "/overlay/") {
+		path = "/overlay/[가림]"
+	}
+	return u.Scheme + "://" + u.Host + path
 }
 
 func isNaverOriginHost(hostname string) bool {

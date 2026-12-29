@@ -469,25 +469,20 @@ var (
 	reURLQuerySecret = regexp.MustCompile(`(?i)([?&](?:access_token|refresh_token|token|key|code|invite|sig|signature|secret)=)[^&#\s"']+`)
 )
 
-func hasAllowedSubprocessTag(rest string) bool {
-	for _, tag := range allowedSubprocessTags {
-		if strings.HasPrefix(rest, tag) {
-			return true
-		}
-	}
-	return false
-}
-
 func redactDiagnosticMessage(entry LogEntry) string {
 	message := entry.Message
 	// 알 수 없는 외부 프로세스 출력·패닉 원문만 생략하고, 내부 태그 로그는 부분 가림 후 표시한다.
-	if strings.HasPrefix(message, "[Subprocess] ") {
-		rest := strings.TrimPrefix(message, "[Subprocess] ")
-		if !hasAllowedSubprocessTag(rest) {
+	if rest, ok := strings.CutPrefix(message, "[Subprocess] "); ok {
+		allowed := false
+		for _, tag := range allowedSubprocessTags {
+			if strings.HasPrefix(rest, tag) {
+				allowed = true
+				break
+			}
+		}
+		if !allowed {
 			return "[Subprocess] [외부 출력 생략]"
 		}
-	} else if entry.Level == LevelWarn && strings.HasPrefix(message, "[Watchdog] ") {
-		return "[Watchdog] [외부 출력 생략]"
 	}
 	if len(message) > 1024 {
 		message = message[:1024] + "... [긴 메시지 생략]"

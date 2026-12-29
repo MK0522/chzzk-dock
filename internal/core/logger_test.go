@@ -228,9 +228,9 @@ func BenchmarkDiagnosticSnapshot(b *testing.B) {
 }
 
 func TestDiagnosticLogChildOutput(t *testing.T) {
-	// Unknown subprocess outputs and watchdog warnings remain omitted and consecutive repeats collapse.
+	// Unknown subprocess outputs remain omitted and consecutive repeats collapse.
 	logger := MemoryLogger{entries: []LogEntry{
-		{Level: LevelWarn, Message: "[Watchdog] PrivateMock"},
+		{Level: LevelWarn, Message: "[Watchdog] OpenProcess failed: mode=--login-window parentPID=123"},
 		{Level: LevelError, Message: "[Subprocess] panic: PrivateMock"},
 		{Level: LevelInfo, Message: "[Subprocess] unknown line 1"},
 		{Level: LevelInfo, Message: "[Subprocess] unknown line 2"},
@@ -242,7 +242,7 @@ func TestDiagnosticLogChildOutput(t *testing.T) {
 		t.Fatalf("secret leaked in child output: %s", got)
 	}
 	for _, want := range []string{
-		"[Watchdog] [외부 출력 생략]",
+		"[Watchdog] OpenProcess failed: mode=--login-window parentPID=123",
 		"[Subprocess] [외부 출력 생략] (x2)",
 		"[Subprocess] [Webview Login] 페이지 로드 완료 (NID_SES=[가림])",
 		"[Subprocess] [Credentials] CredReadW 실패 (errno=1168)",

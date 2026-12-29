@@ -11,10 +11,11 @@ func TestRedactURLForLog(t *testing.T) {
 		raw  string
 		want string
 	}{
-		{"https://chzzk.naver.com/live/secret-token?auth=123", "https://chzzk.naver.com/<redacted>"},
-		{"http://127.0.0.1:8081/index.html?foo=bar", "http://127.0.0.1:8081/<redacted>"},
-		{"about:blank", "<redacted-url>"},
-		{"", "<redacted-url>"},
+		{"https://chzzk.naver.com/live/1234/chat?auth=123", "https://chzzk.naver.com/live/1234/chat"},
+		{"https://chzzk.naver.com/overlay/secret-key?auth=123", "https://chzzk.naver.com/overlay/[가림]"},
+		{"http://127.0.0.1:8081/index.html?foo=bar", "http://127.0.0.1:8081/index.html"},
+		{"about:blank", "<invalid-url>"},
+		{"", "<invalid-url>"},
 	}
 	for _, tc := range cases {
 		if got := redactURLForLog(tc.raw); got != tc.want {
