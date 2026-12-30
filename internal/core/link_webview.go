@@ -51,7 +51,7 @@ func routeWebLink(raw string, useExternal bool, external, isolated func(string) 
 func openInterceptedWebLink(raw string) {
 	// Tool/login windows live in other processes whose general settings cache may be stale.
 	data, _ := os.ReadFile(SettingsFilePath())
-	useExternal := externalBrowserForLink(data, GetExternalBrowserGuard())
+	useExternal := externalBrowserForLink(data, LoadSettings().IsExternalBrowserGuard())
 	err := routeWebLink(raw, useExternal, func(target string) error {
 		OpenBrowser(target)
 		return nil

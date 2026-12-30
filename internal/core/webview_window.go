@@ -205,7 +205,7 @@ func setMinTrackSize(param uintptr, width, height int32) {
 
 // GetSharedBrowserArgs: dock_profile / webview_profile을 사용하는 일반 창들의 브라우저 인자를 통일하여 0x8007139F 충돌을 방지합니다.
 func GetSharedBrowserArgs() []string {
-	if !GetEnableGPU() {
+	if !LoadSettings().IsEnableGPU() {
 		return []string{"--disable-gpu"}
 	}
 	return nil
@@ -219,7 +219,7 @@ func GetOverlayBrowserArgs() []string {
 		"--disable-backgrounding-occluded-windows",
 		"--disable-renderer-backgrounding",
 	}
-	if !GetEnableGPU() {
+	if !LoadSettings().IsEnableGPU() {
 		args = append(args, "--disable-gpu")
 	}
 	return args

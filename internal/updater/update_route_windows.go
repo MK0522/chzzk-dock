@@ -56,10 +56,6 @@ type setupAsset struct {
 	URL    string `json:"browser_download_url"`
 }
 
-func selectSetupAsset(assets []setupAsset) (setupAsset, bool) {
-	return selectNamedUpdateAsset(assets, setupAssetName)
-}
-
 func selectNamedUpdateAsset(assets []setupAsset, name string) (setupAsset, bool) {
 	var found setupAsset
 	for _, a := range assets {

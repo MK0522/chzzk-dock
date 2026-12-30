@@ -91,10 +91,10 @@ func TestOfficialSetupAssetEnablesReplacement(t *testing.T) {
 			t.Fatalf("bad capability: %+v", x)
 		}
 	}
-	if _, ok := selectSetupAsset([]setupAsset{a, a}); ok {
+	if _, ok := selectNamedUpdateAsset([]setupAsset{a, a}, setupAssetName); ok {
 		t.Fatal("duplicate asset")
 	}
-	if _, ok := selectSetupAsset([]setupAsset{{Name: "chzzk-dock-setup-old.exe"}}); ok {
+	if _, ok := selectNamedUpdateAsset([]setupAsset{{Name: "chzzk-dock-setup-old.exe"}}, setupAssetName); ok {
 		t.Fatal("substring installer")
 	}
 }
@@ -196,6 +196,9 @@ func TestReplaceInstallerArguments(t *testing.T) {
 	}
 	if a, e := replaceArgs(updateRoute{target: dst}, 12, d, n, ""); e != nil || !slices.Equal(a, []string{"/SILENT", "/SP-", "/CURRENTUSER"}) {
 		t.Fatal(a, e)
+	}
+	if a, e := replaceArgs(updateRoute{force: true}, 12, d, n, "1.2.3"); e != nil || len(a) != 0 {
+		t.Fatalf("force args=%v err=%v", a, e)
 	}
 }
 func setupEvent(t *testing.T, name *uint16) windows.Handle {

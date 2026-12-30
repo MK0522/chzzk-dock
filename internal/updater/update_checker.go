@@ -393,7 +393,7 @@ func lookupUpdate(currentVersion string, channel core.UpdateChannel, force bool)
 	if portable {
 		asset, assetErr = selectPortableUpdateAsset(targetRelease.Assets, latestVer)
 	} else {
-		asset, _ = selectSetupAsset(targetRelease.Assets)
+		asset, _ = selectNamedUpdateAsset(targetRelease.Assets, setupAssetName)
 	}
 	info := UpdateInfo{
 		Portable:       portable,

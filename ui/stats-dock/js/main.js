@@ -155,6 +155,7 @@ export function createStatsDock(env = globalThis) {
     if (state !== 'connected' && obsConnState === 'connected') {
       updateStreamState(null);
       updateRecordState(null);
+      storage.clearFreeDisk();
       publishObsTelemetry({ connected: false });
     }
     obsConnState = state;

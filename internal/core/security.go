@@ -145,7 +145,7 @@ func CheckSecurity(w http.ResponseWriter, r *http.Request) bool {
 		hostName = h
 	}
 	hostName = strings.ToLower(strings.TrimSpace(strings.Trim(hostName, "[]")))
-	if hostName == "" || (hostName != "localhost" && hostName != "127.0.0.1" && hostName != "::1") {
+	if hostName == "" || !isLoopbackHost(hostName) {
 		writeForbiddenJSON(w, "Forbidden Host (DNS Rebinding Protected)")
 		return false
 	}

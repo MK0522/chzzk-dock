@@ -187,15 +187,6 @@ func (s *AppSettings) SetSkipUpdateVersion(val string) {
 	s.SkipUpdateVersion = val
 }
 
-func GetEnableGPU() bool {
-	return LoadSettings().IsEnableGPU()
-}
-
-func GetExternalBrowserGuard() bool {
-	s := LoadSettings()
-	return s.IsExternalBrowserGuard()
-}
-
 var (
 	settingsMu         sync.Mutex
 	cachedSettings     AppSettings

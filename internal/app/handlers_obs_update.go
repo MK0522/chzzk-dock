@@ -97,10 +97,6 @@ func obsPluginStatus(root string) map[string]any {
 	}
 }
 
-func respondOBSPluginStatus(w http.ResponseWriter, root string) {
-	respondOK(w, obsPluginStatus(root))
-}
-
 func (s *Server) handleOBSPluginStatus(w http.ResponseWriter, r *http.Request) {
 	draft, saved := s.obsDraftRoot(), core.LoadSettings().ObsScriptsDir
 	key := strconv.FormatUint(s.obsStatusGeneration.Load(), 10) + "\x00" + draft + "\x00" + saved
@@ -135,7 +131,7 @@ func (s *Server) handleOBSAutoStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.obsStatusGeneration.Add(1)
-	respondOBSPluginStatus(w, req.Dir)
+	respondOK(w, obsPluginStatus(req.Dir))
 }
 
 func (s *Server) handleLinkOBSPlugin(w http.ResponseWriter, r *http.Request) {
@@ -179,7 +175,7 @@ func (s *Server) handleLinkOBSPlugin(w http.ResponseWriter, r *http.Request) {
 	}
 	s.selectedOBSPluginDir.Store(nil)
 	s.obsStatusGeneration.Add(1)
-	respondOBSPluginStatus(w, req.Dir)
+	respondOK(w, obsPluginStatus(req.Dir))
 }
 
 func (s *Server) handleBrowseObsFolder(w http.ResponseWriter, r *http.Request) {

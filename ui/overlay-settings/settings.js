@@ -1653,13 +1653,18 @@
       const next = editing ? layers.map(item => item.id === editing ? layer : item) : [...layers, layer];
       await flushPreview();
       await save(next, editing && values.excludeFromCapture !== editingLayerExclude ? editing : '');
+      let snapFailed = false;
       if (isAdHud && (hudPositionChanged || !before || (before.hudPosition || 'top-center') !== selectedHudPos)) {
-        await request('/action', 'POST', { id: 'ad-hud', action: 'adHudSnap', hudPosition: selectedHudPos });
+        try {
+          await request('/action', 'POST', { id: 'ad-hud', action: 'adHudSnap', hudPosition: selectedHudPos });
+        } catch (_) {
+          snapFailed = true;
+        }
       }
       previewSession = null;
       select(layer.id);
       if (dialog.open) dialog.close();
-      announce('레이어를 저장했습니다.');
+      announce(snapFailed ? '레이어는 저장했지만 화면 위치는 바로 옮기지 못했어요. 다시 저장하거나 창을 열어 보세요.' : '레이어를 저장했습니다.', snapFailed);
     }, message => {
       if (!dialog.open) return announce(message, true);
       editorStatus.textContent = message;
