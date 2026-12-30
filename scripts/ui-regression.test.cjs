@@ -875,6 +875,41 @@ async function testCategoryDropdownDropsAndFocusPersistence() {
   (winListeners.blur || []).forEach(fn => fn());
   assert.equal(focusedEl, null, 'window blur with closed dropdown must clear stale focus on category-search');
 
+  // Both alias searches must use the saved toggle and keep rich lookups separate in flight.
+  nodes.set('toggle-category-stats', makeCatEl('toggle-category-stats'));
+  const categoryLookups = [];
+  ctx.apiFetch = (url, options) => {
+    if (!url.startsWith('/chzzkdock/categories/search?')) return mockCatApiFetch(url, options);
+    return new Promise(resolve => categoryLookups.push({
+      url: new URL(url, 'http://localhost'),
+      respond: items => resolve({ ok: true, json: async () => items }),
+    }));
+  };
+  catSearch.value = '롤';
+  nodes.get('category-id').value = '';
+  const hiddenSearch = ctx.refreshCategoryPicker();
+  const sameMode = ctx.fetchCategoriesApi('롤', true, false);
+  assert.equal(categoryLookups.length, 2, 'same query and statistics mode coalesce');
+  assert.deepEqual(categoryLookups.map(req => req.url.searchParams.get('keyword')), ['롤', '리그 오브 레전드']);
+  assert(categoryLookups.every(req => req.url.searchParams.get('stats') === '0'));
+  ctx.applySavedDockControls({ show_category_stats: true });
+  assert.equal(categoryLookups.length, 4, 'enabling statistics must refresh even with a pending hidden search');
+  assert(categoryLookups.slice(2).every(req => !req.url.searchParams.has('stats')));
+  categoryLookups[2].respond([{ categoryId: 'other', categoryValue: 'Other', categoryType: 'GAME', openLiveCount: 1 }]);
+  categoryLookups[3].respond([{ categoryId: 'League_of_Legends', categoryValue: '리그 오브 레전드', categoryType: 'GAME', openLiveCount: 3, concurrentUserCount: 12, posterImageUrl: 'https://img/lol.png', dropsCampaignNo: 2097 }]);
+  await flush();
+  const richRows = dropdown.innerHTML;
+  assert(richRows.includes('시청') && richRows.includes('방송') && richRows.includes('data-drops="2097"') && richRows.includes('https://img/lol.png'));
+  assert(richRows.indexOf('data-id="League_of_Legends"') < richRows.indexOf('data-id="other"'), 'alias and favorites ordering unchanged');
+  categoryLookups[0].respond([{ categoryId: 'stale', categoryValue: 'Old' }]);
+  categoryLookups[1].respond([]);
+  await Promise.all([hiddenSearch, sameMode]);
+  assert.equal(dropdown.innerHTML, richRows, 'a late hidden result cannot overwrite visible statistics');
+  const defaultLookup = ctx.fetchCategoriesApi('기본');
+  assert(!categoryLookups[4].url.searchParams.has('stats'), 'other consumers retain rich results by default');
+  categoryLookups[4].respond([]);
+  await defaultLookup;
+
 }
 
 function testBetaNoticePersistence() {

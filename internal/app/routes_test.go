@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -49,6 +50,83 @@ func TestDockUIStateAndTransientConfirmation(t *testing.T) {
 	}
 	if snapshot.Sequence != 1 || snapshot.Source != "one" || snapshot.State["settingsTab"] != "shortcuts" || snapshot.Confirm != nil {
 		t.Fatalf("confirmation must not replace the restorable snapshot: %+v", snapshot)
+	}
+}
+
+func TestCategorySearchOptionalStats(t *testing.T) {
+	const poster = "https://img.example/category.png"
+	for _, mode := range []string{"", "&stats=1", "&stats=0"} {
+		t.Run("mode"+mode, func(t *testing.T) {
+			core.ClearApiCache()
+			t.Cleanup(core.ClearApiCache)
+			var search, popular, details atomic.Int32
+			mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodGet || r.Header.Get("Cookie") != "" {
+					t.Error("search must remain an unauthenticated read")
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
+				switch {
+				case r.URL.Path == "/manage/v1/auto-complete/categories":
+					search.Add(1)
+					io.WriteString(w, `{"content":{"results":[{"categoryId":"popular","categoryType":"GAME","categoryValue":"Popular","posterImageUrl":"https://img.example/category.png","dropsCampaignNos":[7]},{"categoryId":"unlisted","categoryType":"GAME","categoryValue":"Unlisted"},{"categoryId":"other1","categoryType":"GAME"},{"categoryId":"other2","categoryType":"GAME"},{"categoryId":"other3","categoryType":"GAME"},{"categoryId":"other4","categoryType":"GAME"},{"categoryId":"other5","categoryType":"GAME"}]}}`)
+				case r.URL.Path == "/service/v1/categories/live":
+					popular.Add(1)
+					io.WriteString(w, `{"content":{"data":[{"categoryId":"popular","categoryType":"GAME","posterImageUrl":"https://img.example/category.png","openLiveCount":2,"concurrentUserCount":15}]}}`)
+				case strings.HasPrefix(r.URL.Path, "/service/v1/categories/GAME/") && strings.HasSuffix(r.URL.Path, "/info"):
+					details.Add(1)
+					io.WriteString(w, `{"content":{"openLiveCount":5,"concurrentUserCount":25}}`)
+				default:
+					t.Error("unexpected request kind")
+					w.WriteHeader(http.StatusNotFound)
+				}
+			}))
+			defer mock.Close()
+			s := newTestServer(t, func(cfg *ServerConfig) {
+				cfg.ChzzkAPIBaseURL = mock.URL
+				cfg.NaverGameAPIBaseURL = mock.URL
+				cfg.HTTPClient = mock.Client()
+			})
+			lookup := func(query string, includeStats bool) {
+				t.Helper()
+				w := httptest.NewRecorder()
+				s.handleChzzkCategoriesSearchGet(w, httptest.NewRequest(http.MethodGet, "/chzzkdock/categories/search?keyword=test"+query, nil))
+				var rows []map[string]any
+				if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &rows) != nil || len(rows) != 7 {
+					t.Fatal("unexpected result shape")
+				}
+				if rows[0]["categoryId"] != "popular" || rows[0]["posterImageUrl"] != poster || rows[0]["openLiveCount"] != float64(2) || rows[0]["concurrentUserCount"] != float64(15) || rows[0]["dropsCampaignNos"].([]any)[0] != float64(7) {
+					t.Fatal("cached stats, poster, order and drops must remain intact")
+				}
+				for _, row := range rows[1:] {
+					if includeStats && (row["openLiveCount"] != float64(5) || row["concurrentUserCount"] != float64(25)) {
+						t.Fatal("stats must be filled for uncached results")
+					}
+					if !includeStats && (row["openLiveCount"] != nil || row["concurrentUserCount"] != nil) {
+						t.Fatal("uncached stats must not be enriched")
+					}
+				}
+				cached, found := core.GetCachedApiResponse(http.MethodGet, chzzkRecommendedCategoriesURL)
+				var rec struct{ Categories []CleanCategory }
+				if !found || json.Unmarshal(cached.Body, &rec) != nil || len(rec.Categories) != 1 || rec.Categories[0].PosterImageURL != poster {
+					t.Fatal("popular cache must still supply the drops poster fallback")
+				}
+			}
+			lookup(mode, mode != "&stats=0")
+			wantDetails := int32(6)
+			if mode == "&stats=0" {
+				wantDetails = 0
+			}
+			if search.Load() != 1 || popular.Load() != 1 || details.Load() != wantDetails {
+				t.Fatalf("unexpected request counts: search=%d popular=%d details=%d", search.Load(), popular.Load(), details.Load())
+			}
+			if mode == "&stats=0" {
+				lookup("", true)
+				if search.Load() != 2 || popular.Load() != 1 || details.Load() != 6 {
+					t.Fatal("enabling stats must fetch missing details without refetching recommendations")
+				}
+			}
+		})
 	}
 }
 

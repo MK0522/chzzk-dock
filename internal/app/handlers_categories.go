@@ -245,7 +245,7 @@ func (s *Server) loadRecommendedCategories(ctx context.Context) ([]byte, error) 
 	return b, nil
 }
 
-// 카테고리 검색 결과에 별칭과 시청자·방송 수를 보강한다.
+// 카테고리 검색 결과에 별칭과 시청자·방송 수를 보강한다. stats=0이면 캐시 밖 상세 통계를 조회하지 않는다.
 func (s *Server) handleChzzkCategoriesSearchGet(w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(r.URL.Query().Get("keyword"))
 	if q == "" {
@@ -279,6 +279,7 @@ func (s *Server) handleChzzkCategoriesSearchGet(w http.ResponseWriter, r *http.R
 		return
 	}
 
+	includeStats := r.URL.Query().Get("stats") != "0"
 	// Ensure top-50 cache is warm so popular matches get stats with zero extra /info calls.
 	_, _ = s.loadRecommendedCategories(r.Context())
 
@@ -297,7 +298,7 @@ func (s *Server) handleChzzkCategoriesSearchGet(w http.ResponseWriter, r *http.R
 		if stat, ok := s.getCachedCategoryStat(catID); ok {
 			item["openLiveCount"] = stat.OpenLiveCount
 			item["concurrentUserCount"] = stat.ConcurrentUserCount
-		} else if len(missing) < 6 && catType != "" {
+		} else if includeStats && len(missing) < 6 && catType != "" {
 			missing = append(missing, missingCat{idx: i, catType: catType, catID: catID})
 		}
 	}

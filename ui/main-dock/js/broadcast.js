@@ -2972,22 +2972,22 @@ async function initConnection() {
 
     const categoryRequests = new Map();
 
-    async function fetchCategoriesApi(keyword, reportFailure = false) {
+    async function fetchCategoriesApi(keyword, reportFailure = false, includeStats = true) {
       const query = keyword?.trim();
       if (!query) return [];
-      const key = JSON.stringify([dropsAccountRevision, userChannelId, query]);
+      const key = JSON.stringify([dropsAccountRevision, userChannelId, query, includeStats]);
       if (!categoryRequests.has(key)) {
-        const request = requestCategories(query).finally(() => categoryRequests.delete(key));
+        const request = requestCategories(query, includeStats).finally(() => categoryRequests.delete(key));
         categoryRequests.set(key, request);
       }
       const results = await categoryRequests.get(key);
       return reportFailure ? results : (results ?? []);
     }
 
-    async function requestCategories(query, retries = 1) {
+    async function requestCategories(query, includeStats, retries = 1) {
       for (let attempt = 0; attempt <= retries; attempt++) {
         try {
-          const res = await chzzkApi.searchCategories(query, 50);
+          const res = await chzzkApi.searchCategories(query, 50, includeStats);
           if (res.ok) {
             const data = await res.json();
             const items = Array.isArray(data) ? data : data?.content?.results;
@@ -3051,9 +3051,10 @@ async function initConnection() {
           fetchChannelDropsCampaigns().catch(() => {});
         }
         // 별칭 매핑이 있는 경우, 별칭 검색과 원본 검색을 병렬로 동시 요청
-        const reqs = [fetchCategoriesApi(qTrim, true)];
+        const includeStats = categoryStatsEnabled();
+        const reqs = [fetchCategoriesApi(qTrim, true, includeStats)];
         if (mappedAlias && mappedAlias.toLowerCase() !== qLower) {
-          reqs.push(fetchCategoriesApi(mappedAlias, true));
+          reqs.push(fetchCategoriesApi(mappedAlias, true, includeStats));
         }
 
         const responses = await Promise.all(reqs);

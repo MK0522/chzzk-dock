@@ -122,7 +122,7 @@ const chzzkApi = {
   getWatchParties: () => apiFetch('/chzzkdock/watch-parties'),
   getRecommendedCategories: () => apiFetch('/chzzkdock/categories/recommended'),
   getCategoryStats: (items) => apiFetch(`/chzzkdock/categories/stats?items=${encodeURIComponent(items)}`),
-  searchCategories: (keyword, size = 50) => apiFetch(`/chzzkdock/categories/search?keyword=${encodeURIComponent(keyword)}&size=${encodeURIComponent(size)}`),
+  searchCategories: (keyword, size = 50, includeStats = true) => apiFetch(`/chzzkdock/categories/search?keyword=${encodeURIComponent(keyword)}&size=${encodeURIComponent(size)}${includeStats === false ? "&stats=0" : ""}`),
   getAdTimeline: channelId => apiFetch('/chzzkdock/ad-timeline', { headers: donationHeaders(channelId), cache: 'no-store' }),
   getMyPage: (channelId) => apiFetch('/chzzkdock/mypage', { headers: donationHeaders(channelId), cache: 'no-store' }),
 
