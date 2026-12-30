@@ -17,7 +17,7 @@ if(NOT panel_digest STREQUAL "519895569d7567b8677804f4031d96ff99fee5d1164600c48d
 endif()
 
 # Bump only for a changed native OBS plugin; app-only releases keep this version.
-set(OBS_PLUGIN_VERSION "1")
+set(OBS_PLUGIN_VERSION "2")
 if(NOT OBS_PLUGIN_VERSION MATCHES "^[1-9][0-9]*$" OR OBS_PLUGIN_VERSION GREATER 65535)
   message(FATAL_ERROR "OBS_PLUGIN_VERSION must be an integer from 1 to 65535.")
 endif()
