@@ -85,15 +85,20 @@
     }
 
     var currentThemeMode = 'dark';
+    let savedTheme = 'dark';
+    let savedWatchdog = 0;
+    const pendingSettings = new Set();
 
     function setThemeMode(mode, save = true) {
       const normalized = (mode === 'light') ? 'light' : 'dark';
+      if (save && pendingSettings.has('theme_mode')) return;
+      if (!save) savedTheme = normalized;
       currentThemeMode = normalized;
       if (document.documentElement) {
         document.documentElement.setAttribute('data-theme', normalized);
       }
       try {
-        localStorage.setItem('chzzk_theme_mode', normalized);
+        if (!save) localStorage.setItem('chzzk_theme_mode', normalized);
       } catch (_) {}
 
       document.querySelectorAll('[data-theme-choice]').forEach(button => {
@@ -237,12 +242,16 @@
       }
     }
 
+    function parseDockPort(value) {
+      return /^[0-9]{4,5}$/.test(value) ? Number(value) : NaN;
+    }
+
     async function checkCustomPort() {
       const input = document.getElementById('input-custom-port');
       const resultEl = document.getElementById('port-check-result');
       if (!input || !resultEl) return;
 
-      const port = parseInt(input.value, 10);
+      const port = parseDockPort(input.value);
       if (isNaN(port) || port < 1024 || port > 65535) {
         resultEl.className = 'text-[10px] leading-tight text-rose-400 font-medium';
         resultEl.textContent = '❌ 포트 번호는 1024 ~ 65535 사이의 숫자여야 합니다.';
@@ -260,6 +269,8 @@
         });
         const data = await res.json();
 
+        if (parseDockPort(input.value) !== port) return;
+        if (!res.ok || typeof data.available !== 'boolean') throw new Error(data.message || '점유 여부를 확인하지 못했어요.');
         if (data.available) {
           resultEl.className = 'text-[10px] leading-tight text-emerald-400 font-medium';
           resultEl.textContent = `✅ ${data.message || `포트 ${port}번은 사용 가능합니다.`}`;
@@ -310,7 +321,7 @@
       const input = document.getElementById('input-custom-port');
       if (!input) return;
 
-      const port = parseInt(input.value, 10);
+      const port = parseDockPort(input.value);
       if (isNaN(port) || port < 1024 || port > 65535) {
         showToast('포트 번호 오류', 'warn', '포트 번호는 1024 ~ 65535 사이여야 합니다.');
         return;
@@ -439,6 +450,8 @@
     function applyDockSettings(data) {
       if (!data) return;
 
+      const readError = document.getElementById('settings-read-error');
+      if (readError) readError.hidden = !data.settings_read_failed;
       currentActivePort = data.active_port || data.http_port || 8081;
       currentConfiguredPort = data.configured_port || data.http_port || 8081;
       const badge = document.getElementById('badge-port-status');
@@ -575,6 +588,7 @@
       const seconds = data.watchdog_timeout_sec ?? data.timeout_sec;
       const select = document.getElementById('select-watchdog-timeout');
       if (select && typeof seconds === 'number') {
+        savedWatchdog = seconds;
         const value = String(seconds);
         select.value = Array.from(select.options).some(option => option.value === value) ? value : 'custom';
         if (select.value === 'custom') {
@@ -588,9 +602,12 @@
     async function saveAppSettingField(field, value, successMsg = '') {
       const toggle = savedToggleIds[field] && document.getElementById(savedToggleIds[field]);
       const select = field === 'update_channel' ? document.getElementById(updateChannelControlId) : null;
-      const control = toggle || select;
-      const expectedType = toggle ? 'boolean' : 'string';
-      if (control?.disabled) return false;
+      const watchdog = field === 'watchdog_timeout_sec';
+      const theme = field === 'theme_mode';
+      const control = toggle || select || (watchdog && document.getElementById('select-watchdog-timeout'));
+      const expectedType = watchdog ? 'number' : toggle ? 'boolean' : 'string';
+      if (control?.disabled || pendingSettings.has(field)) return false;
+      if (theme || watchdog) pendingSettings.add(field);
       if (control) control.disabled = true;
       try {
         let saved = value;
@@ -606,15 +623,16 @@
             return false;
           }
           if (data?.code !== 200) throw new Error('설정 저장 응답을 확인하지 못했습니다.');
-          if (control && typeof data.settings?.[field] === expectedType) saved = data.settings[field];
+          if ((control || theme) && typeof data.settings?.[field] === expectedType) saved = data.settings[field];
         } catch (err) {
-          if (!control) throw err;
+          if (!control && !theme) throw err;
           // 응답만 유실됐을 수 있어 이 항목의 저장값만 다시 확인한다.
           const res = await apiFetch('/app-settings', { cache: 'no-store' });
           const data = res.ok && await res.json();
-          if (data?.code !== 200 || typeof data[field] !== expectedType) throw err;
+          if (data?.settings_read_failed || data?.code !== 200 || typeof data[field] !== expectedType) throw err;
           saved = data[field];
         }
+        if (theme) savedTheme = saved;
         if (control) applySavedDockControls({ [field]: saved });
         if (saved !== value) {
           showToast('설정 저장 실패', 'error', '변경 사항이 저장되지 않았습니다.');
@@ -626,6 +644,9 @@
         showToast('통신 오류', 'error', control ? '저장 여부를 확인하지 못했습니다. 설정을 다시 열어 확인해 주세요.' : err.message);
         return false;
       } finally {
+        pendingSettings.delete(field);
+        if (theme) setThemeMode(savedTheme, false);
+        if (watchdog) applySavedDockControls({ watchdog_timeout_sec: savedWatchdog });
         if (toggle) toggle.checked = toggle.defaultChecked;
         if (select) select.value = select.dataset.savedValue || 'stable';
         if (control) control.disabled = false;
@@ -696,14 +717,17 @@
       return curTags.some((t, idx) => t !== pTags[idx]);
     }
 
+    let presetRequest = 0;
     async function loadBroadcastPresets() {
+      const request = ++presetRequest;
       try {
         const res = await apiFetch('/broadcast-presets');
         if (res.ok) {
           const data = await res.json();
-          if (data.code === 200 && Array.isArray(data.presets)) {
+          if (request === presetRequest && data.code === 200 && Array.isArray(data.presets)) {
             broadcastPresets = data.presets;
             updatePresetToolbarLabel();
+            return true;
           }
         }
       } catch (err) {
@@ -1341,6 +1365,16 @@
       const box = document.getElementById('thumb-crop-box');
       if (!stage || !box || box._hasInteractions) return;
       box._hasInteractions = true;
+      box.addEventListener('keydown', e => {
+        const delta = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+        if (!currentCropImage || !delta || e.ctrlKey || e.altKey || e.metaKey) return;
+        e.preventDefault();
+        const step = e.shiftKey ? 10 : 1;
+        cropPanX += delta[0] * step;
+        cropPanY += delta[1] * step;
+        clampCropPan();
+        applyCropTransform();
+      });
 
       stage.addEventListener('mousedown', (e) => {
         if (e.target.closest('#thumb-crop-box')) return;
@@ -1467,14 +1501,29 @@
       }
     }
 
+    let presetReturnFocus;
+    function keepPresetFocus(event) {
+      if (event.key !== 'Tab') return;
+      const controls = [...event.currentTarget.querySelectorAll('button:enabled, input:enabled, [tabindex="0"]')]
+        .filter(el => el.getClientRects().length);
+      const first = controls[0], last = controls.at(-1);
+      if (first && event.target === (event.shiftKey ? first : last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      }
+    }
+
     async function openPresetLoadModal() {
       const modal = document.getElementById('modal-preset-load');
       const slotEl = document.getElementById('load-modal-slot-count');
       if (!modal) return;
 
-      try {
-        await loadBroadcastPresets();
-      } catch (_) {}
+      const opener = document.activeElement;
+      if (!await loadBroadcastPresets()) {
+        showToast('프리셋 조회 실패', 'error', '목록을 다시 열어 주세요.');
+        return;
+      }
+      presetReturnFocus = opener;
 
       if (slotEl) {
         slotEl.textContent = `${broadcastPresets.length}개`;
@@ -1483,11 +1532,16 @@
 
       renderPresetLoadList();
       modal.classList.remove('hidden');
+      modal.addEventListener('keydown', keepPresetFocus);
+      document.getElementById('input-save-new-name')?.focus();
     }
 
     function closePresetLoadModal() {
       const modal = document.getElementById('modal-preset-load');
-      if (modal) modal.classList.add('hidden');
+      modal?.classList.add('hidden');
+      modal?.removeEventListener('keydown', keepPresetFocus);
+      if (presetReturnFocus?.isConnected) presetReturnFocus.focus();
+      presetReturnFocus = null;
     }
 
     function renderPresetLoadList() {
@@ -1663,17 +1717,19 @@
         const res = await apiFetch('/save-broadcast-presets', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ presets: nextPresets })
+          body: JSON.stringify({ base: broadcastPresets, presets: nextPresets })
         });
         if (res.ok) {
-          broadcastPresets = nextPresets;
+          const saved = await res.json();
+          broadcastPresets = saved.presets;
+          document.getElementById('load-modal-slot-count').textContent = broadcastPresets.length + '개';
           if (nextActiveId !== undefined) activePresetId = nextActiveId;
           if (typeof onSuccess === 'function') onSuccess();
           updatePresetToolbarLabel();
           renderPresetLoadList();
           return true;
         }
-        const data = parseServerError ? await res.json().catch(() => ({})) : {};
+        const data = parseServerError || res.status === 409 ? await res.json().catch(() => ({})) : {};
         showToast(errorTitle, 'error', data.message || errorFallback);
       } catch (err) {
         showToast(errorTitle, 'error', err.message);
@@ -1911,6 +1967,7 @@
         notice.classList.toggle('hidden', !notice.textContent);
       }
       document.getElementById('btn-check-update')?.classList.toggle('hidden', info.has_update);
+      document.getElementById('btn-force-update')?.classList.toggle('hidden', info.has_update || !info.can_force_install);
       document.getElementById('btn-run-update')?.classList.toggle('hidden', !info.has_update);
       const label = document.getElementById('label-run-update');
       if (label && info.has_update) label.textContent = info.latest_version + ' 업데이트';
@@ -1918,7 +1975,7 @@
 
     async function checkForUpdate(manual = false, channelChanged = false) {
       if (channelChanged) {
-        if (!isUpdateInProgress && cachedUpdateInfo?.has_update) {
+        if (!isUpdateInProgress && (cachedUpdateInfo?.has_update || cachedUpdateInfo?.can_force_install)) {
           closeUpdateModal();
           renderUpdateActions({ current_version: cachedUpdateInfo.current_version, has_update: false });
         }
@@ -1936,6 +1993,20 @@
       }
 
       try {
+        if (!isUpdateInProgress) {
+          const status = await apiFetch('/update-status', { timeout: 2000, skipSessionCheck: true }).catch(() => null);
+          const data = status?.ok ? await status.json().catch(() => null) : null;
+          const p = data?.progress;
+          if (p?.active && p.target_version && !isUpdateInProgress) {
+            renderUpdateActions({ current_version: data.version, latest_version: p.target_version,
+              update_channel: p.update_channel, can_force_install: p.force, has_update: !p.force });
+            isUpdateInProgress = true;
+            openUpdateModal(true);
+            renderDownloadProgress(p);
+            updatePollTimer = setInterval(pollUpdateStatusOnce, 500);
+            return;
+          }
+        }
         const res = await apiFetch(`/check-update?force=${manual ? 'true' : 'false'}`);
         if (recheckUpdateChannel) return;
         if (!res.ok) {
@@ -2088,7 +2159,7 @@
         return;
       }
       openUpdateModal(true);
-      executeInstall();
+      executeInstall(cachedUpdateInfo?.can_force_install === true);
     }
 
     function completeUpdateAndReload(targetVersion) {
@@ -2195,6 +2266,12 @@
           return;
         }
 
+        if (p.done && p.force) {
+          resetUpdaterState();
+          closeUpdateModal();
+          showToast('일반 설치 창을 열었어요.', 'info', '설치 창에서 계속 진행해 주세요.');
+          return;
+        }
         if (p.done === true) return handleUpdateRestartWait();
         if (p.active === true && Number.isFinite(p.percent) && p.percent >= 0 && p.percent <= 100) {
           updateRestartWaitStart = 0;
@@ -2218,7 +2295,9 @@
       }
     }
 
-    async function executeInstall() {
+    async function executeInstall(force = false) {
+      if (isUpdateInProgress) return openUpdateModal(true);
+      if (!cachedUpdateInfo?.latest_version || !cachedUpdateInfo?.update_channel) return;
       resetUpdaterState();
       resetUpdateProgressUI();
       if (cachedUpdateInfo) cachedUpdateInfo.last_error = '';
@@ -2228,19 +2307,22 @@
       setUpdateProgressUI({ status: '최신 버전 확인 중…' });
 
       try {
+        const headers = {
+          'X-Update-Version': cachedUpdateInfo.latest_version,
+          'X-Update-Channel': cachedUpdateInfo.update_channel
+        };
+        if (force) headers['X-Update-Force'] = '1';
         const res = await apiFetch('/execute-update', {
           method: 'POST',
-          headers: {
-            'X-Update-Version': cachedUpdateInfo.latest_version,
-            'X-Update-Channel': cachedUpdateInfo.update_channel
-          }
+          headers
         });
         const execData = await res.json().catch(() => ({}));
-        if (res.status === 409 && execData.info?.has_update) {
+        if (res.status === 409 && (execData.info?.has_update || (force && execData.info?.can_force_install))) {
           resetUpdaterState();
           resetUpdateProgressUI();
           renderUpdateActions(execData.info);
-          openUpdateModal(false);
+          if (force) closeUpdateModal();
+          else openUpdateModal(false);
           showToast('업데이트 대상 변경', 'warn', execData.message);
           return;
         }
@@ -2249,7 +2331,7 @@
         }
 
         renderUpdateActions(execData.info);
-        if (!execData.info.has_update) {
+        if (!execData.info.has_update && !(force && execData.info.can_force_install)) {
           resetUpdaterState();
           closeUpdateModal();
           if (execData.info.unavailable_reason) {
@@ -2356,13 +2438,13 @@
       const intro = document.getElementById('obs-connect-intro');
       if (!intro.hidden && intro.dataset.action !== obsConnectIntroMode(currentObsStatus)) intro.hidden = true;
       if (obsLegacyWarningPath && obsLegacyWarningPath !== path) obsLegacyWarningPath = '';
-      const legacyWarning = supported && !linked && obsLegacyWarningPath === path;
+      const legacyWarning = supported && obsLegacyWarningPath === path;
       document.getElementById('obs-legacy-warning').hidden = !legacyWarning;
       document.getElementById('obs-legacy-retry').disabled = obsPluginBusy;
       document.getElementById('obs-legacy-later').disabled = obsPluginBusy;
-      btn.hidden = !supported || (linked && !upgrading) || legacyWarning;
+      btn.hidden = !supported || (linked && !upgrading && !currentObsStatus.draft) || legacyWarning;
       btn.disabled = btn.hidden || obsPluginBusy;
-      btn.textContent = changing ? '연결 변경' : upgrading ? 'OBS 플러그인 업데이트' : supported && !plugin.installed ? 'OBS 플러그인 설치' : '연결';
+      btn.textContent = linked && !upgrading && currentObsStatus.draft ? '선택한 폴더 저장' : changing ? '연결 변경' : upgrading ? 'OBS 플러그인 업데이트' : supported && !plugin.installed ? 'OBS 플러그인 설치' : '연결';
       document.getElementById('obs-link-paths').hidden = !changing;
       document.getElementById('obs-link-current').textContent = changing ? plugin.linked_executable : '';
       document.getElementById('obs-link-next').textContent = changing ? plugin.executable : '';
@@ -2371,11 +2453,11 @@
         browse.textContent = path ? '폴더 변경' : '폴더 선택';
       }
       status.hidden = !linked;
-      status.textContent = linked ? '연결 설정 완료' : '';
+      status.textContent = linked ? (currentObsStatus.draft ? '폴더 저장 전' : '연결 설정 완료') : '';
       status.dataset.state = linked ? 'installed' : 'missing';
       const autoStart = document.getElementById('toggle-obs-auto-start');
       autoStart.checked = linked && plugin.auto_start === true;
-      autoStart.disabled = !linked || obsPluginBusy;
+      autoStart.disabled = !linked || obsPluginBusy || !!currentObsStatus.draft;
       let title = 'OBS와 함께 독 시작';
       let description = 'OBS를 켜면 치지직 독이 자동으로 열려요.';
       if (cancelled) {
@@ -2389,9 +2471,11 @@
         description = error ? '' : 'OBS를 찾지 못했어요.';
       } else if (!supported) {
         title = 'OBS 연결 확인 필요';
-        description = (error || plugin?.warning) ? '' : obsManualHelp;
+        description = obsManualHelp;
       } else if (!plugin.installed && !upgrading) {
         description = '처음 연결할 때 OBS 플러그인을 설치해요. 설치 후 자동 시작을 켜거나 끌 수 있어요.';
+      } else if (currentObsStatus.draft) {
+        description = '선택한 폴더를 아직 저장하지 않았어요. 연결 또는 저장을 완료해 주세요.';
       } else if (linked && !plugin.auto_start) {
         description = '자동 시작이 꺼져 있어요. 앱을 직접 열면 OBS 독이 연결돼요.';
       } else if (linked && currentObsStatus.justLinked) {
@@ -2479,7 +2563,7 @@
         if (!path || !canLinkObsPlugin(plugin)) return;
 
         const upgrade = plugin.upgrade_required === true;
-        if (plugin.linked && !upgrade) return;
+        if (plugin.linked && !upgrade && !currentObsStatus.draft) return;
         const install = !plugin.installed && !upgrade;
         const request = { custom_dir: path, install, upgrade, portable: plugin.portable };
         if (!install && !upgrade) request.expected_linked_executable = plugin.linked_executable || '';
@@ -2608,15 +2692,19 @@
     }
 
     async function saveCategoryFavorites(list) {
-      categoryFavoritesList = (list || []).slice(0, MAX_CATEGORY_FAVORITES);
-      updateCategoryFavoriteToggleUI();
+      const favorites = list.slice(0, MAX_CATEGORY_FAVORITES);
       try {
-        await apiFetch('/save-category-favorites', {
+        const res = await apiFetch('/save-category-favorites', {
           method: 'POST',
-          body: JSON.stringify({ favorites: categoryFavoritesList })
+          body: JSON.stringify({ favorites })
         });
-      } catch (err) {
-        console.error('카테고리 즐겨찾기 저장 실패:', err);
+        if (!res.ok) throw new Error('즐겨찾기 저장 실패');
+        categoryFavoritesList = favorites;
+        updateCategoryFavoriteToggleUI();
+        return true;
+      } catch {
+        showToast('즐겨찾기 저장 실패', 'error', '기존 목록을 유지했습니다. 다시 시도해 주세요.');
+        return false;
       }
     }
 
@@ -2664,7 +2752,7 @@
 
       if (isRemoving) {
         favs.splice(existingIdx, 1);
-        await saveCategoryFavorites(favs);
+        if (!await saveCategoryFavorites(favs)) return;
         showToast(`[${catVal}] 즐겨찾기 해제`, 'info');
       } else {
         favs.push({
@@ -2673,7 +2761,7 @@
           category_type: catType,
           poster_image_url: poster
         });
-        await saveCategoryFavorites(favs);
+        if (!await saveCategoryFavorites(favs)) return;
         showToast(`[${catVal}] 즐겨찾기 등록 완료`, 'success');
       }
 
@@ -3131,6 +3219,14 @@ function bindGlobalShortcut(row, endpoint) {
   const status = row.closest('.shortcut-section').querySelector('.shortcut-status');
   const name = row.querySelector('strong').textContent;
   let label = '';
+  let unregistered = null;
+  const retry = domEl('button', { type: 'button', className: 'quiet-button', text: '등록 실패 · 재시도', on: { click: () => { if (unregistered) save(unregistered); } } });
+  retry.setAttribute('aria-label', name + ' 단축키 등록 실패, 다시 등록');
+  row.querySelector('.shortcut-value').append(retry);
+  function reflectShortcut(data) {
+    label = data.label || '';
+    unregistered = data.key && data.registered === false ? { key: data.key, modifiers: data.modifiers, label } : null;
+  }
   let pending = true;
   let capturing = false;
   const modifierKeys = { Control: 2, Alt: 1, Shift: 4, Meta: 8 };
@@ -3153,6 +3249,8 @@ function bindGlobalShortcut(row, endpoint) {
     } else {
       keys.textContent = '미지정';
     }
+    retry.hidden = capturing || !unregistered;
+    retry.disabled = pending;
     keys.hidden = capturing;
     capture.hidden = !capturing;
     edit.textContent = capturing ? '취소' : label ? '변경' : '지정';
@@ -3178,8 +3276,8 @@ function bindGlobalShortcut(row, endpoint) {
       const response = await apiFetch(endpoint, { method: 'PUT', body: JSON.stringify(shortcut) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || data.error || '단축키를 저장하지 못했습니다.');
-      label = data.label || '';
-      status.textContent = data.key ? '단축키를 저장했습니다.' : '바인딩을 제거했습니다.';
+      reflectShortcut(data);
+      status.textContent = unregistered ? '단축키를 등록하지 못했습니다. 다른 키로 변경하거나 다시 시도해 주세요.' : data.key ? '단축키를 저장했습니다.' : '바인딩을 제거했습니다.';
       pending = false;
       stopCapture(true);
     } catch (error) {
@@ -3258,7 +3356,7 @@ function bindGlobalShortcut(row, endpoint) {
   render();
   apiFetch(endpoint).then(async response => {
     if (!response.ok) throw new Error('단축키를 불러오지 못했습니다.');
-    label = (await response.json()).label || '';
+    reflectShortcut(await response.json());
   }).catch(error => { status.textContent = error.message; })
     .finally(() => { pending = false; render(); });
 }

@@ -52,7 +52,7 @@ button.offline .name{color:#a8adb5}button.offline .dot{background:transparent;bo
 .name{overflow:hidden;text-overflow:ellipsis}.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--tint);flex:none}
 .heading{flex:none;justify-content:flex-start;background:color-mix(in srgb,var(--tint) 10%,#17191c);color:#f4f5fa;padding:6px 10px;font-size:13px;font-weight:700;min-height:34px;border-radius:0}
 .heading small{margin-left:auto;color:var(--tint);white-space:nowrap}.pin{flex:0 0 40%;border-bottom:1px solid #41454b}
-.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:2px}.grid .pane:only-child,.grid .pane:nth-child(3):last-child{grid-column:1/-1}
+.panel:not(.readonly) .grid{grid-auto-rows:minmax(154px,1fr);overflow-y:auto;pointer-events:auto;scrollbar-width:thin}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:2px}.grid .pane:only-child,.grid .pane:nth-child(3):last-child{grid-column:1/-1}
 @media(max-width:335px){.grid{grid-template-columns:1fr}.bar{gap:3px;padding:0 4px}.bar>button{padding:4px 6px}.bar small{font-size:10px}.filters button{font-size:11px}}
 .feed{scrollbar-color:#45484e transparent}
 .panel .who{padding:0;background:none;opacity:var(--text-alpha,1)}
@@ -226,7 +226,7 @@ button.offline .name{color:#a8adb5}button.offline .dot{background:transparent;bo
     }
     function refreshChannelButton(r){
       const button=channelButtons.get(r.id);if(!button)return;
-      const labels={offline:'방송 오프라인',retrying:'다시 연결 중',unavailable:'채팅 열 수 없음'};
+      const labels={offline:'방송 오프라인',retrying:'다시 연결 중',unavailable:'수신 중지 · 채팅 창을 다시 열어 주세요'};
       const state=labels[r.source], hint=button.dataset.hint||r.name;
       button.classList.toggle('offline',r.source==='offline'||r.source==='unavailable');
       const title=state?hint+' · '+state:hint;
@@ -352,7 +352,10 @@ button.offline .name{color:#a8adb5}button.offline .dot{background:transparent;bo
       panes=next;
     }
     function refreshCount(){
-      count.textContent=([...rooms.values()].filter(r=>r.source==='ready').length)+'/'+rooms.size+' 수신';
+      const all=[...rooms.values()];
+      const stopped=all.filter(r=>r.source==='unavailable');
+      count.textContent=all.some(r=>r.source==='retrying')?'다시 연결 중':stopped.length===all.length&&all.length?'수신 중지':all.filter(r=>r.source==='ready').length+'/'+rooms.size+' 수신';
+      count.title=stopped.length?stopped.map(label).join(', ')+' 수신 중지 · 채팅 창을 다시 열어 주세요':'';
     }
     function render(scroll=false){
       if(document.hidden){requestView();return;}
@@ -461,7 +464,7 @@ button.offline .name{color:#a8adb5}button.offline .dot{background:transparent;bo
       m.out.style.setProperty('--tint',r.tint);
       m.out.style.setProperty('--box-color',cssRGB(r.box));
       textEdge(m.msg,'--ink',rgb(textColor)||[237,242,244],r.surface);
-      m.who.style.setProperty('--nickname-background',m.background);
+      setNickname(m,m.color);
       const badge=r.mine?'내 채널':r.name;
       if(m.badge.textContent!==badge)m.badge.textContent=badge;
     }
@@ -474,7 +477,13 @@ button.offline .name{color:#a8adb5}button.offline .dot{background:transparent;bo
       const ink=opaqueInk(color)||defaultNicknameInk;
       const gradient=/^#[a-f0-9]{6}$/i.test(m.end||'');
       m.who.classList.toggle('gradient',gradient);
-      m.who.classList.toggle('chip',m.background!=='transparent'&&!gradient);
+      let background=m.background;
+      if(!gradient&&background==='transparent'&&m.room.custom){
+        const channels=rgb(ink);
+        if(contrast(channels,m.room.surface)<4.5)background=contrast(channels,[0,0,0])>=4.5?'#000000':'#ffffff';
+      }
+      m.who.style.setProperty('--nickname-background',background);
+      m.who.classList.toggle('chip',background!=='transparent'&&!gradient);
       m.who.style.backgroundImage=gradient?`linear-gradient(to right,${ink},${m.end})`:'';
       m.who.style.color=gradient?'transparent':ink;
     }
@@ -565,7 +574,8 @@ button.offline .name{color:#a8adb5}button.offline .dot{background:transparent;bo
         m.icons=make('span','profile-badges');m.out.append(m.badge,m.icons,m.who,m.msg);rowOwner.set(m.out,m);m.restyle=true;m.dirty=true;
       }
       if(m.restyle){styleRow(m);m.restyle=false;}
-      if(m.dirty){renderBadges(m.icons,m.badges);m.who.textContent=m.nick;renderMessage(m.msg,m.text,m.emojis);setNickname(m,m.color);m.dirty=false}
+      else if(m.dirty)setNickname(m,m.color);
+      if(m.dirty){renderBadges(m.icons,m.badges);m.who.textContent=m.nick;renderMessage(m.msg,m.text,m.emojis);m.dirty=false}
     }
     function drawPane(p,atBottom=!p.endId&&(readOnly()||atLatest(p.feed))){
       if(document.hidden||board.hidden){dirtyPanes.add(p);return}
@@ -745,7 +755,7 @@ button.offline .name{color:#a8adb5}button.offline .dot{background:transparent;bo
         const custom=/^#[a-f0-9]{6}$/i.test(c.color), nextTint=custom?c.color:colors[i%colors.length], nextName=String(c.name||'채널').slice(0,60), mine=!!c.mine;
         const restyle=r.tint!==nextTint||r.name!==nextName||r.mine!==mine||r.custom!==custom||prevAlpha!==boxAlpha;
         r.mine=mine;r.name=nextName;r.tint=nextTint;r.custom=custom;
-        r.box=mix(dark,rgb(nextTint),custom ? .78 : .28);r.surface=mix(base,r.box,boxAlpha);
+        r.box=mix(dark,rgb(nextTint),custom ? .78 : .28);r.surface=mix(readOnly()?base:[23,25,28],r.box,boxAlpha);
         r.order=i;
         if(restyle&&r.pane)for(const id of r.pane.painted){
           const m=messages.get(id);if(m?.room!==r||!m.out)continue;

@@ -93,68 +93,43 @@ type MONITORINFO struct {
 	DwFlags   uint32
 }
 
-// EnsureWindowVisible: 창 좌표가 실제 활성 모니터 작업 영역 내에 온전히 노출되도록 보정
-// (Ponytail: YAGNI 준수, 음수 좌표 지원 및 허공 갇힘/가려짐 방지)
-func EnsureWindowVisible(x, y, width, height int) (int, int) {
-	// 1. 처음 실행(0, 0)인 경우 -> 주 모니터 중앙 배치
-	if x == 0 && y == 0 {
-		sw, _, _ := procGetSystemMetrics.Call(SM_CXSCREEN)
-		sh, _, _ := procGetSystemMetrics.Call(SM_CYSCREEN)
-		return (int(sw) - width) / 2, (int(sh) - height) / 2
+func fitWindowToWorkArea(x, y, width, height int, work RECT, center bool) (int, int, int, int) {
+	left, top, right, bottom := int(work.Left), int(work.Top), int(work.Right), int(work.Bottom)
+	width, height = min(width, right-left), min(height, bottom-top)
+	if center {
+		x, y = left+(right-left-width)/2, top+(bottom-top-height)/2
 	}
-
-	// 2. 창 상단 제목 표시줄(마우스로 드래그 가능한 영역)이 활성 모니터에 걸치는지 검사
-	titleRect := RECT{
-		Left:   int32(x + 50),
-		Top:    int32(y),
-		Right:  int32(x + width - 50),
-		Bottom: int32(y + 40),
-	}
-
-	// MONITOR_DEFAULTTONULL (0): 모니터가 아예 없는 빈 허공이면 0 반환
-	hMon, _, _ := procMonitorFromRect.Call(uintptr(unsafe.Pointer(&titleRect)), 0)
-
-	// 3. 모니터가 연결 해제되었거나 완전히 허공에 갇힌 경우 -> 주 모니터 중앙으로 안전 복구
-	if hMon == 0 {
-		sw, _, _ := procGetSystemMetrics.Call(SM_CXSCREEN)
-		sh, _, _ := procGetSystemMetrics.Call(SM_CYSCREEN)
-		if sw > 0 && sh > 0 {
-			return (int(sw) - width) / 2, (int(sh) - height) / 2
-		}
-		return 150, 150
-	}
-
-	// 4. 활성 모니터의 실제 작업 영역(작업표시줄 제외)을 기준으로 화면 이탈/가려짐 클램핑
-	var mi MONITORINFO
-	mi.CbSize = uint32(unsafe.Sizeof(mi))
-	procGetMonitorInfoW.Call(hMon, uintptr(unsafe.Pointer(&mi)))
-
-	work := mi.RcWork
-	if int32(x) < work.Left {
-		x = int(work.Left)
-	}
-	if int32(y) < work.Top {
-		y = int(work.Top)
-	}
-	if int32(x+width) > work.Right && int32(x) > work.Left {
-		x = int(work.Right) - width
-	}
-	if int32(y+height) > work.Bottom && int32(y) > work.Top {
-		y = int(work.Bottom) - height
-	}
-
-	return x, y
+	return max(left, min(x, right-width)), max(top, min(y, bottom-height)), width, height
 }
 
-// ForceForegroundWindow: 지정된 윈도우 창을 화면 최상단으로 강제 포커스/활성화
-func ForceForegroundWindow(hwnd uintptr, isTopmost bool) {
+func visibleWindowBounds(x, y, width, height int) (int, int, int, int) {
+	title := RECT{int32(x + 50), int32(y), int32(x + width - 50), int32(y + 40)}
+	monitor, _, _ := procMonitorFromRect.Call(uintptr(unsafe.Pointer(&title)), 0)
+	center := monitor == 0 || x == 0 && y == 0
+	if center {
+		primary := RECT{0, 0, 1, 1}
+		monitor, _, _ = procMonitorFromRect.Call(uintptr(unsafe.Pointer(&primary)), 1)
+	}
+	var mi MONITORINFO
+	mi.CbSize = uint32(unsafe.Sizeof(mi))
+	if ok, _, _ := procGetMonitorInfoW.Call(monitor, uintptr(unsafe.Pointer(&mi))); ok == 0 {
+		return 0, 0, width, height
+	}
+	return fitWindowToWorkArea(x, y, width, height, mi.RcWork, center)
+}
+
+func activateWindow(hwnd uintptr) {
 	if hwnd == 0 {
 		return
 	}
 	procShowWindow.Call(hwnd, 9 /* SW_RESTORE */)
 	procSetForegroundWindow.Call(hwnd)
 	procBringWindowToTop.Call(hwnd)
+}
 
+// ForceForegroundWindow: 지정된 윈도우 창을 화면 최상단으로 강제 포커스/활성화
+func ForceForegroundWindow(hwnd uintptr, isTopmost bool) {
+	activateWindow(hwnd)
 	SetWindowTopmost(hwnd, isTopmost)
 }
 
@@ -405,7 +380,7 @@ func findWindowByClass(className string) uintptr {
 func bringWindowByClass(className string) bool {
 	hwnd := findWindowByClass(className)
 	if hwnd != 0 {
-		ForceForegroundWindow(hwnd, false)
+		activateWindow(hwnd)
 		return true
 	}
 	return false

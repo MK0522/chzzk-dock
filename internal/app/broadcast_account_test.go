@@ -11,6 +11,88 @@ import (
 	"testing"
 )
 
+func TestDisplayedChannelRequired(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { t.Error("unexpected upstream request", r.URL.Path) }))
+	defer upstream.Close()
+	s := newTestServer(t, func(cfg *ServerConfig) { cfg.ChzzkAPIBaseURL = upstream.URL })
+	setupIsolatedConfig(t, s, "channel-b")
+	for _, handler := range []http.HandlerFunc{s.handleChzzkStreamingUrlsGet, s.handleChzzkStreamKeyPut, s.handleChzzkDonationTestPost, s.handleChzzkRemotePartyLeavePost} {
+		for _, channel := range []string{"", "channel-a"} {
+			r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"partyNo":123}`))
+			r.Header.Set("X-ChzzkDock-Channel", channel)
+			w := httptest.NewRecorder()
+			handler(w, r)
+			if w.Code != http.StatusConflict {
+				t.Fatalf("channel %q: got %d", channel, w.Code)
+			}
+		}
+	}
+}
+
+func TestBroadcastStudioMerge(t *testing.T) {
+	for _, tc := range []struct {
+		title string
+		code  int
+	}{{"old", 200}, {"studio", 409}} {
+		s := newTestServer(t)
+		writes := 0
+		session := broadcastChannelSession{channel: "channel-a", current: func() bool { return true },
+			request: func(_ context.Context, method, path string, body io.Reader, _ string) (int, []byte, error) {
+				if method == http.MethodGet {
+					return 200, []byte(fmt.Sprintf(`{"content":{"defaultLiveTitle":%q,"adult":true,"paidPromotion":true,"category":{"categoryId":"game","categoryType":"GAME"}}}`, tc.title)), nil
+				}
+				writes++
+				var sent map[string]any
+				if err := json.NewDecoder(body).Decode(&sent); err != nil || sent["adult"] != true || sent["paidPromotion"] != true || sent["defaultLiveTitle"] != "new" || sent["liveCategory"] != "game" || sent["changes"] != nil {
+					t.Fatalf("unexpected update %v: %v", sent, err)
+				}
+				return 200, []byte(`{"content":{}}`), nil
+			}}
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest(http.MethodPut, "/", strings.NewReader(`{"expected":{"defaultLiveTitle":"old"},"changes":{"defaultLiveTitle":"new"}}`))
+		s.serveChzzkBroadcastPut(w, r, session)
+		if w.Code != tc.code || (writes == 1) != (tc.code == 200) {
+			t.Fatalf("got %d, writes=%d", w.Code, writes)
+		}
+	}
+}
+
+func TestSubscriptionFailurePreservesOtherDonationSettings(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/donations/setting") {
+			_, _ = io.WriteString(w, `{"content":{"chatDonationActive":true,"videoDonationActive":false,"missionDonationActive":true}}`)
+			return
+		}
+		w.WriteHeader(502)
+	}))
+	defer upstream.Close()
+	s := newTestServer(t, func(cfg *ServerConfig) { cfg.ChzzkAPIBaseURL = upstream.URL })
+	setupIsolatedConfig(t, s, "channel-a")
+	settings, err := s.fetchDonationsFromChzzk("channel-a")
+	if err != nil || !settings.SubscriptionUnavailable || !settings.Chat || settings.Video || !settings.Mission {
+		t.Fatalf("got %+v, %v", settings, err)
+	}
+}
+
+func TestDonationReadFailureAfterSave(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPut {
+			w.WriteHeader(200)
+			return
+		}
+		w.WriteHeader(502)
+	}))
+	defer upstream.Close()
+	s := newTestServer(t, func(cfg *ServerConfig) { cfg.ChzzkAPIBaseURL = upstream.URL })
+	setupIsolatedConfig(t, s, "channel-a")
+	w := httptest.NewRecorder()
+	s.handleChzzkDonationToggle("chat")(w, httptest.NewRequest(http.MethodPut, "/", strings.NewReader(`{"enabled":true}`)))
+	var result map[string]bool
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &result) != nil || !result["refreshFailed"] || !result["chat"] {
+		t.Fatalf("got %d %s", w.Code, w.Body)
+	}
+}
+
 func TestBroadcastAccountGeneration(t *testing.T) {
 	const originalGeneration = 20
 	const target = "/manage/v1/channels/account-a/live-setting/normal"

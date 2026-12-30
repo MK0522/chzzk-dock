@@ -411,8 +411,20 @@ func (t *PureWinTrayIcon) Run() {
 
 	GlobalTray = t
 	showDockMsg := GetShowDockMessageId()
+	taskbarName, _ := syscall.UTF16PtrFromString("TaskbarCreated")
+	taskbarCreated, _, _ := procRegisterWindowMessageW.Call(uintptr(unsafe.Pointer(taskbarName)))
 
 	wndProcCallback := syscall.NewCallback(func(hwnd syscall.Handle, msg uint32, wparam, lparam uintptr) uintptr {
+		if taskbarCreated != 0 && msg == uint32(taskbarCreated) {
+			t.mu.Lock()
+			if t.Nid != nil {
+				icon := *t.Nid
+				icon.UFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP
+				procShell_NotifyIconW.Call(uintptr(NIM_ADD), uintptr(unsafe.Pointer(&icon)))
+			}
+			t.mu.Unlock()
+			return 0
+		}
 		if (showDockMsg != 0 && msg == showDockMsg && wparam == 0 && lparam == 0) || msg == trayShowDockMsg {
 			ShowDockWindow()
 			return 0

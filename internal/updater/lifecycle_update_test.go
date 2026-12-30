@@ -145,13 +145,21 @@ func TestLegacyCleanupDirectoryGuard(t *testing.T) {
 	devDummyFile := filepath.Join(devUIDir, "index.html")
 	_ = os.WriteFile(devDummyFile, []byte("<html></html>"), 0644)
 
-	cleanupLegacyArtifactsInDir("v0.6.3-rc1", devRoot)
+	cleanupLegacyArtifactsInDir("v0.6.3-rc1", devRoot, false)
 
 	if _, err := os.Stat(devDummyFile); err != nil {
 		t.Fatalf("expected dev directory ui/index.html to be preserved, but got error: %v", err)
 	}
 	if gotVer := core.LoadSettings().LastCleanedVersion; gotVer != "" {
 		t.Fatalf("expected LastCleanedVersion NOT to be updated when run from dev directory, got %q", gotVer)
+	}
+
+	cleanupLegacyArtifactsInDir("v0.6.2", devRoot, true)
+	if core.LoadSettings().LastCleanedVersion != "v0.6.2" {
+		t.Fatal("custom installation cleanup did not finish")
+	}
+	if _, err := os.Stat(devDummyFile); err != nil {
+		t.Fatal("custom installation lost unrelated files")
 	}
 
 	// 2. 동일한 버전("v0.6.3-rc1")으로 실제 배포 폴더명("CHZZK OBS Dock")에서 실행 시:
@@ -163,7 +171,7 @@ func TestLegacyCleanupDirectoryGuard(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(prodRoot, "chzzk_dock_launcher.lua"), []byte("old-lua"), 0644)
 	_ = os.WriteFile(filepath.Join(prodRoot, "chzzk-obs-dock.exe"), []byte("old-exe"), 0644)
 
-	cleanupLegacyArtifactsInDir("v0.6.3-rc1", prodRoot)
+	cleanupLegacyArtifactsInDir("v0.6.3-rc1", prodRoot, false)
 	if _, err := os.Stat(prodUIDir); !os.IsNotExist(err) {
 		t.Fatalf("expected legacy ui directory in 'CHZZK OBS Dock' to be removed on same version after dev run")
 	}
@@ -223,7 +231,7 @@ func TestLegacyCleanupRetryOnFailureAndCacheExclusion(t *testing.T) {
 
 	// 1. 필수 삭제 대상(chzzk-obs-dock.exe)이 잠겨 있어 삭제 실패하는 상황 연출
 	hLockedReq := openExclusiveLockFile(t, lockedLegacyExe)
-	cleanupLegacyArtifactsInDir("v0.6.3-rc2", prodRoot)
+	cleanupLegacyArtifactsInDir("v0.6.3-rc2", prodRoot, false)
 
 	// 필수 대상 삭제에 실패했으므로 LastCleanedVersion이 기록되지 않아야 함
 	if got := core.LoadSettings().LastCleanedVersion; got != "" {
@@ -239,7 +247,7 @@ func TestLegacyCleanupRetryOnFailureAndCacheExclusion(t *testing.T) {
 	defer syscall.CloseHandle(hLockedCache)
 
 	// 재시도 호출: 필수 삭제 대상은 삭제 성공하고, 활성 캐시 잠금 실패는 완료 판정에서 제외되어야 함
-	cleanupLegacyArtifactsInDir("v0.6.3-rc2", prodRoot)
+	cleanupLegacyArtifactsInDir("v0.6.3-rc2", prodRoot, false)
 
 	if _, err := os.Stat(lockedLegacyExe); !os.IsNotExist(err) {
 		t.Fatalf("expected required legacy exe to be removed on retry")

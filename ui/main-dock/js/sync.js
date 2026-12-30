@@ -31,6 +31,7 @@
   let lastState = null;
   let lastSerialized = '';
   let sending = Promise.resolve();
+  let queuedState = null;
   let localInteraction = false;
   let pendingScroll = null;
   let scrollSending = false;
@@ -121,8 +122,17 @@
     if (changed && allowSchedule) schedule();
   }
   const post = message => {
-    sending = sending.catch(() => {}).then(() => apiFetch('/dock-ui', {method:'POST', body:JSON.stringify({source, ...message})}));
-    return sending;
+    // Only collapse unsent snapshots for the same channel. Undo is an ordered action.
+    const mergeable = message.state && !Object.values(message.state.draft?.changes || {}).some(change => 'undo' in change);
+    if (mergeable && queuedState && queuedState.state.channel === message.state.channel) {
+      queuedState.state = message.state;
+      return;
+    }
+    queuedState = mergeable ? message : null;
+    sending = sending.then(() => {
+      if (queuedState === message) queuedState = null;
+      return apiFetch('/dock-ui', {method:'POST', body:JSON.stringify({source, ...message})});
+    }).catch(error => console.warn('독 상태 동기화 실패', error));
   };
 
   function sendScrollFrame(now) {
@@ -151,10 +161,11 @@
       if (remoteScrolls.get(area) !== target) return;
       const position = target.ratio * Math.max(0,area.scrollHeight-area.clientHeight);
       const delta = position-area.scrollTop;
-      const done = Math.abs(delta) < 1 || matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const done = Math.abs(delta) <= 1 || matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const previous = area.scrollTop;
       area.scrollTop = done ? position : area.scrollTop + delta * .4;
       rememberScroll(area);
-      if (done) {
+      if (done || previous === area.scrollTop) {
         const completedRatio = target.ratio;
         requestAnimationFrame(() => { if (remoteScrolls.get(area) !== target) return; if (target.ratio === completedRatio) remoteScrolls.delete(area); else step(); });
       }
@@ -399,7 +410,10 @@
   }, true);
   document.addEventListener('wheel', () => remoteScrolls.clear(), {passive:true,capture:true});
   document.addEventListener('pointerdown', () => remoteScrolls.clear(), true);
-  document.addEventListener('keydown', event => { if (event.key === 'Escape') userChanged(); });
+  document.addEventListener('keydown', event => {
+    if (['ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' '].includes(event.key)) remoteScrolls.clear();
+    if (event.key === 'Escape') userChanged();
+  }, true);
   observer = new MutationObserver(records => onViewChanges(records));
   observer.observe(document.body, {subtree:true, childList:true, attributes:true, attributeFilter:['class','hidden','open','id','type','readonly']});
   // Some synchronized values are represented by a single attribute, not a class.

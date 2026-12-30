@@ -8,6 +8,8 @@ const nativePartyDonation = (() => {
   let pending = null;
   let review = null;
   const reviewArea = document.getElementById('party-donation-live-review');
+  const lastResult = document.getElementById('party-last-result');
+  lastResult?.addEventListener('click', openDistModal);
 
   const modal = document.getElementById('party-donation-distribute-modal');
   const modalTitle = document.getElementById('party-dist-title');
@@ -90,6 +92,7 @@ const nativePartyDonation = (() => {
     const s = scope;
     const trigger = document.getElementById('party-draft-trigger');
     const actions = document.getElementById('party-donation-actions');
+    if (lastResult) lastResult.hidden = true;
     if (!current(s)) {
       area.hidden = true;
       closeDistModal();
@@ -118,6 +121,7 @@ const nativePartyDonation = (() => {
 
     const hasBannerError = !!s.error || (value?.startLocked && state === 'OFF') || (value?.finishLocked && running);
     area.hidden = !running && !distNeeded && !s.busy && !hasBannerError;
+    if (lastResult) lastResult.hidden = state !== 'DISTRIBUTION_CONFIRMED' || !!s.busy;
     area.classList.toggle('is-live', running && !s.busy && !s.error && !value?.finishLocked);
 
     const total = value?.totalDonationAmount;
@@ -279,6 +283,15 @@ const nativePartyDonation = (() => {
     chip.className = 'party-dist-chip' + (pickedId === id ? ' is-picked' : '');
     chip.draggable = !r.busy && !r.scope.busy;
     chip.tabIndex = 0;
+    chip.setAttribute('role', 'button');
+    chip.setAttribute('aria-label', name + (inSlotRank === null ? ' 빈 순위에 배정' : ' ' + inSlotRank + '등 선택'));
+    chip.dataset.candidateId = String(id);
+    chip.addEventListener('keydown', e => {
+      if (e.target !== chip || !['Enter', ' '].includes(e.key)) return;
+      e.preventDefault();
+      chip.click();
+      modalBody.querySelector('[data-candidate-id="' + id + '"]')?.focus();
+    });
 
     if (solo) {
       const imgUrl = typeof safeHttpUrl === 'function' ? safeHttpUrl(cand.channelImageUrl || '') : '';
@@ -494,6 +507,18 @@ const nativePartyDonation = (() => {
       if (assignedCand) {
         dropZone.appendChild(renderChip(r, quote, assignedCand, slot.rank));
       } else {
+        if (pickedId !== null) {
+          dropZone.tabIndex = 0;
+          dropZone.setAttribute('role', 'button');
+          dropZone.setAttribute('aria-label', slot.rank + '등 배정');
+          dropZone.addEventListener('keydown', e => {
+            if (!['Enter', ' '].includes(e.key)) return;
+            e.preventDefault();
+            const id = pickedId;
+            card.click();
+            modalBody.querySelector('[data-candidate-id="' + id + '"]')?.focus();
+          });
+        }
         dropZone.appendChild(domEl('span', {
           className: 'party-dist-slot-placeholder',
           text: pickedId !== null ? '여기를 눌러 배정' : (solo ? '참여자를 끌어다 놓거나 클릭' : '팀을 끌어다 놓거나 클릭')
@@ -540,6 +565,7 @@ const nativePartyDonation = (() => {
     closeDistConfirm();
     renderModal();
     if (!modal.open) modal.showModal();
+    if (review.state === 'DISTRIBUTION_CONFIRMED' && !review.result) void getResult(review);
     if (review.state === 'DISTRIBUTION_REQUIRED' && !review.quote && !review.busy && !review.scope.status.confirmLocked) {
       void getQuote(review);
     }

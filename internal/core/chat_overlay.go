@@ -39,6 +39,9 @@ const (
 	overlayReloadMessage          = 0x8000 + 90
 	overlayWarmMessage            = 0x8000 + 91
 	overlayBatchAppearanceMessage = 0x8000 + 92
+	overlayCaptureStatusMessage   = 0x8000 + 93
+	captureAppliedVisible         = 1
+	captureAppliedExcluded        = 2
 	overlayWarmTimer              = 0x4345
 	overlayWarmDuration           = 45 * time.Second
 	overlayLayered                = 0x00080000
@@ -117,6 +120,7 @@ type chatOverlayWindow struct {
 	stateFileName             string
 	surfaceReady              bool
 	excludeFromCapture        bool
+	captureApplied            uintptr
 	isAdHud                   bool
 	hudActive                 bool
 	hudPreviewOnly            bool
@@ -171,6 +175,7 @@ func (o *chatOverlayWindow) initialize(chromium *edge.Chromium, layer OverlayLay
 }
 
 func (o *chatOverlayWindow) applyCaptureExclusion() {
+	o.captureApplied = 0
 	if o.hwnd == 0 {
 		return
 	}
@@ -184,6 +189,11 @@ func (o *chatOverlayWindow) applyCaptureExclusion() {
 	}
 	if ok, _, err := setOverlayDisplayAffinity.Call(o.hwnd, affinity); ok == 0 {
 		LogWarn("[Chat Overlay] SetWindowDisplayAffinity(%d) failed: %v", affinity, err)
+		return
+	}
+	o.captureApplied = captureAppliedVisible
+	if o.excludeFromCapture {
+		o.captureApplied = captureAppliedExcluded
 	}
 }
 
@@ -412,6 +422,8 @@ func (o *chatOverlayWindow) handleMessage(hwnd uintptr, msg uint32, wParam, lPar
 			}
 		}
 		return true, 0
+	case overlayCaptureStatusMessage:
+		return true, o.captureApplied
 	case overlayCaptureMessage:
 		o.excludeFromCapture = wParam != 0
 		o.applyCaptureExclusion()

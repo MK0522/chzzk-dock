@@ -12,6 +12,7 @@
 #endif
 
 [Setup]
+ArchitecturesAllowed=x64compatible
 ; 고유 AppId
 AppId={{C8B3E4D1-0A8F-4D3B-9A2E-4F8A3B1C5D7E}
 AppName={#MyAppName}

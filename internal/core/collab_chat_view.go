@@ -13,7 +13,6 @@ type collabView struct {
 	page                      string
 	rev, seq, newest, pauseAt uint64
 	paused, hidden            bool
-	pending                   int
 	layout, filter            string
 	roster                    []string
 	groups                    map[string]int
@@ -432,14 +431,7 @@ func (v *collabView) request(b *publicCollabBuffer, raw string) *collabViewPacke
 	}
 	v.rev, v.seq, v.hidden, v.newest = q.Rev, 0, q.Hidden, b.lastID
 	if q.Paused && (!v.paused || v.pauseAt != min(q.PauseAt, b.lastID)) {
-		v.paused, v.pauseAt, v.pending = true, min(q.PauseAt, b.lastID), 0
-		if v.pauseAt < b.lastID {
-			for id := range b.byID {
-				if id > v.pauseAt {
-					v.pending++
-				}
-			}
-		}
+		v.paused, v.pauseAt = true, min(q.PauseAt, b.lastID)
 		// Normal pause is exactly at the latest seen ID, so nothing needs marking.
 		for i := range v.panes {
 			t := v.panes[i].tree
@@ -460,7 +452,7 @@ func (v *collabView) request(b *publicCollabBuffer, raw string) *collabViewPacke
 			}
 			p.tree.markPause(0, false)
 		}
-		v.paused, v.pending = false, 0
+		v.paused = false
 	}
 	if q.Fixed {
 		for i := range v.panes {
@@ -512,14 +504,6 @@ func (v *collabView) update(b *publicCollabBuffer, d publicCollabDelta) *collabV
 	}
 	if d.Reset { // A reset of this revision is rare; rebuild the index from source of truth.
 		v.rebuild(b, v.roster, v.layout, v.filter)
-		v.pending = 0
-		if v.paused {
-			for id := range b.byID {
-				if id > v.pauseAt {
-					v.pending++
-				}
-			}
-		}
 		v.newest = b.lastID
 		if v.hidden {
 			return nil
@@ -535,7 +519,7 @@ func (v *collabView) update(b *publicCollabBuffer, d publicCollabDelta) *collabV
 	}
 	dirty := make(map[int]bool)
 	changed := make(map[uint64]bool, len(d.Rows))
-	oldPending, oldNewest := v.pending, v.newest
+	oldPending, oldNewest := v.pendingCount(), v.newest
 	for _, id := range d.Remove {
 		if n := v.nodes[id]; n != nil {
 			p := &v.panes[n.pane]
@@ -548,14 +532,8 @@ func (v *collabView) update(b *publicCollabBuffer, d publicCollabDelta) *collabV
 				dirty[n.pane] = true
 			}
 		}
-		if v.paused && id > v.pauseAt && id <= oldNewest {
-			v.pending--
-		}
 	}
 	for _, row := range d.Rows {
-		if v.paused && row.ID > v.pauseAt && row.ID > oldNewest {
-			v.pending++
-		}
 		v.put(row)
 		if n := v.nodes[row.ID]; n != nil && (!v.paused || !n.held) {
 			dirty[n.pane] = true
@@ -570,14 +548,14 @@ func (v *collabView) update(b *publicCollabBuffer, d publicCollabDelta) *collabV
 	for i := range dirty {
 		v.paint(b, i, false, changed, pkt)
 	}
-	if len(pkt.Panes) == 0 && len(pkt.Rows) == 0 && oldPending == v.pending && oldNewest == v.newest {
+	if len(pkt.Panes) == 0 && len(pkt.Rows) == 0 && oldPending == v.pendingCount() && oldNewest == v.newest {
 		return nil
 	}
 	return v.finish(pkt)
 }
 func (v *collabView) finish(pkt *collabViewPacket) *collabViewPacket {
 	v.seq++
-	pkt.Seq, pkt.Rev, pkt.Newest, pkt.Pending = v.seq, v.rev, v.newest, v.pending
+	pkt.Seq, pkt.Rev, pkt.Newest, pkt.Pending = v.seq, v.rev, v.newest, v.pendingCount()
 	return pkt
 }
 func (v *collabView) paint(b *publicCollabBuffer, i int, reset bool, changed map[uint64]bool, pkt *collabViewPacket) {
@@ -634,4 +612,15 @@ func (v *collabView) paint(b *publicCollabBuffer, i int, reset bool, changed map
 			Background: bg, Shown: shown, Fresh: !shown && !e.History})
 	}
 	p.ids, p.older, p.newer, p.anchored, p.firstUnread = ids, older, newer, anchored, 0
+}
+
+// Pane indexes already exclude filtered channels and track held rows.
+func (v *collabView) pendingCount() int {
+	var total int
+	if v.paused {
+		for i := range v.panes {
+			total += v.panes[i].tree.pending()
+		}
+	}
+	return total
 }

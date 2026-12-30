@@ -29,9 +29,11 @@ func (s *Server) fetchDonationsFromChzzk(channelId string) (*CleanDonations, err
 			MissionDonationActive bool `json:"missionDonationActive"`
 		} `json:"content"`
 	}
-	_ = json.Unmarshal(dataDon, &rawDon)
+	if err := json.Unmarshal(dataDon, &rawDon); err != nil {
+		return nil, fmt.Errorf("후원 설정 응답 오류: %w", err)
+	}
 
-	// 구독 알림 조회 권한이 없는 채널은 기본값 false를 유지한다.
+	subUnavailable := true
 	subActive := false
 	pathSub := fmt.Sprintf("/manage/v1/channels/%s/donations/subscription-alert-setting", channelId)
 	statusSub, dataSub, errSub := s.callChzzk("GET", pathSub, nil, true)
@@ -43,14 +45,16 @@ func (s *Server) fetchDonationsFromChzzk(channelId string) (*CleanDonations, err
 		}
 		if err := json.Unmarshal(dataSub, &rawSub); err == nil && rawSub.Content.AlertActive != nil {
 			subActive = *rawSub.Content.AlertActive
+			subUnavailable = false
 		}
 	}
 
 	return &CleanDonations{
-		Chat:         rawDon.Content.ChatDonationActive,
-		Video:        rawDon.Content.VideoDonationActive,
-		Mission:      rawDon.Content.MissionDonationActive,
-		Subscription: subActive,
+		Chat:                    rawDon.Content.ChatDonationActive,
+		Video:                   rawDon.Content.VideoDonationActive,
+		Mission:                 rawDon.Content.MissionDonationActive,
+		Subscription:            subActive,
+		SubscriptionUnavailable: subUnavailable,
 	}, nil
 }
 
@@ -130,7 +134,7 @@ func (s *Server) handleChzzkDonationToggle(target string) http.HandlerFunc {
 		don, err := s.fetchDonationsFromChzzk(cid)
 		if err != nil {
 			core.LogWarn("[BFF] 최신 후원 설정 동기화 실패: %v", err)
-			respondErr(w, http.StatusBadGateway, "최신 후원 설정 동기화에 실패했습니다.")
+			respondOK(w, map[string]any{"refreshFailed": true, target: req.Enabled})
 			return
 		}
 		respondOK(w, don)
@@ -409,8 +413,8 @@ var donationTestEndpointByType = map[string]string{
 }
 
 func (s *Server) handleChzzkDonationTestPost(w http.ResponseWriter, r *http.Request) {
-	cid, ok := s.requireChannelID(w, r)
-	if !ok {
+	cid, request, current := s.captureDisplayedChannel(w, r)
+	if request == nil {
 		return
 	}
 	var req struct {
@@ -425,7 +429,13 @@ func (s *Server) handleChzzkDonationTestPost(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	path := fmt.Sprintf("/manage/v1/channels/%s/chats/%s", cid, endpoint)
-	status, _, err := s.callChzzk("POST", path, nil, true)
+	if !requireCurrentChannelSession(w, current) {
+		return
+	}
+	status, _, err := request(r.Context(), http.MethodPost, path, nil, "")
+	if !requireCurrentChannelSession(w, current) {
+		return
+	}
 	if err != nil || status < 200 || status >= 300 {
 		respondErr(w, http.StatusBadGateway, fmt.Sprintf("테스트 알림 발송 실패 (status: %d)", status))
 		return

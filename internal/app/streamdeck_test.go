@@ -1,9 +1,9 @@
 package app
 
 import (
-	"chzzk-dock/internal/streamdeck"
 	"bytes"
 	"chzzk-dock/internal/core"
+	"chzzk-dock/internal/streamdeck"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -50,6 +50,18 @@ func TestDeckCaptureOne(t *testing.T) {
 	}
 }
 
+func TestDeckAdExpiresAfterFailedRefresh(t *testing.T) {
+	d := &deckController{}
+	d.storeAd("a", 1, &AdTimelineState{IsLive: true})
+	if d.adSnapshot("a", 1).isLive == nil {
+		t.Fatal("missing current state")
+	}
+	d.ad.updated = time.Now().Add(-time.Minute)
+	if d.adSnapshot("a", 1).canPostpone != nil {
+		t.Fatal("stale postpone state")
+	}
+}
+
 func TestDeckEditorPreservesConcurrentSettings(t *testing.T) {
 	t.Setenv("LOCALAPPDATA", t.TempDir())
 	s := newTestServer(t)
@@ -60,7 +72,11 @@ func TestDeckEditorPreservesConcurrentSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	update := func(query string) {
-		r := httptest.NewRequest("PUT", "http://127.0.0.1/overlay-layers?preserveRuntime=1"+query, bytes.NewBufferString(`[{"id":"chzzk","name":"renamed","excludeFromCapture":false}]`))
+		view, err := core.ReadOverlayStatus(0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := httptest.NewRequest("PUT", "http://127.0.0.1/overlay-layers?preserveRuntime=1&revision="+s.overlayRevisionToken(view.Revision)+query, bytes.NewBufferString(`[{"id":"chzzk","name":"renamed","excludeFromCapture":false}]`))
 		r.Header.Set("X-Requested-With", "ChzzkDock")
 		r.AddCookie(&http.Cookie{Name: core.DockSessionCookieName, Value: core.GetDockSessionToken()})
 		w := httptest.NewRecorder()
@@ -68,6 +84,12 @@ func TestDeckEditorPreservesConcurrentSettings(t *testing.T) {
 		if w.Code != 200 {
 			t.Fatalf("PUT status %d", w.Code)
 		}
+	}
+	stale := httptest.NewRequest("PUT", "/overlay-layers?preserveRuntime=1&revision=old", bytes.NewBufferString("[]"))
+	rejected := httptest.NewRecorder()
+	s.handleOverlayLayers(rejected, stale)
+	if rejected.Code != http.StatusConflict {
+		t.Fatalf("stale editor got %d", rejected.Code)
 	}
 	update("")
 	layers, err := core.LoadOverlayLayers()
@@ -284,7 +306,9 @@ func TestDeckSavedProfileSwitchRefreshesAndRejectsStaleRevision(t *testing.T) {
 	s.SetCachedActiveChannelId(a)
 	d := &deckController{srv: s}
 	call := func(cmd streamdeck.DeckCommand) deckSnapshot { return d.run(context.Background(), cmd).(deckSnapshot) }
-	get := func() deckSnapshot { return call(streamdeck.DeckCommand{Action: "state", Groups: []string{"profiles"}}) }
+	get := func() deckSnapshot {
+		return call(streamdeck.DeckCommand{Action: "state", Groups: []string{"profiles"}})
+	}
 	alpha := get()
 	if !alpha.OK || len(alpha.Profiles) != 2 || alpha.Profiles[0].Name != "Alpha" || alpha.ProfileID != alpha.Profiles[0].ID || alpha.AccountRevision == "" {
 		t.Fatalf("wrong profile listing: %+v", alpha)
@@ -392,7 +416,9 @@ func TestDeckAvatarURL(t *testing.T) {
 func TestDeckMainWindowClosed(t *testing.T) {
 	t.Setenv("LOCALAPPDATA", t.TempDir())
 	ctrl := &deckController{srv: newTestServer(t)}
-	snap := func(cmd streamdeck.DeckCommand) deckSnapshot { return ctrl.run(context.Background(), cmd).(deckSnapshot) }
+	snap := func(cmd streamdeck.DeckCommand) deckSnapshot {
+		return ctrl.run(context.Background(), cmd).(deckSnapshot)
+	}
 	pin := true
 	s := snap(streamdeck.DeckCommand{Action: "dock.pin", Enabled: &pin})
 	if s.OK || s.Error != "window_closed" {

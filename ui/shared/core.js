@@ -4,6 +4,7 @@ var sessionExpiryPromise = null;
 
 async function handleSessionExpired() {
   if (sessionExpiryPromise) return sessionExpiryPromise;
+  const expiredChannel = typeof userChannelId === 'string' ? userChannelId : '';
   sessionExpiryPromise = (async () => {
   // 백엔드에 저장된 NID_AUT가 있는지 확인 (백엔드 자동 갱신 중일 수 있으므로 즉시 파기 방지)
   try {
@@ -22,6 +23,7 @@ async function handleSessionExpired() {
     }
   } catch (e) {}
 
+  if (typeof userChannelId === 'string' && userChannelId !== expiredChannel) return;
   userChannelId = "";
   window.resetThumbnailAccountState?.();
   window.chatSettings?.reset();
@@ -40,6 +42,7 @@ async function handleSessionExpired() {
 
   if (elChannelName) elChannelName.style.display = 'none';
   if (elLoginBox) elLoginBox.style.display = 'inline-flex';
+  if (typeof showSavedAccountPicker === 'function') showSavedAccountPicker();
   if (headerAvatarImg) { headerAvatarImg.src = ''; headerAvatarImg.classList.add('hidden'); }
   if (headerLiveSvg) headerLiveSvg.classList.remove('hidden');
   if (headerLiveIcon) {

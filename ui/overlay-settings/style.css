@@ -251,6 +251,7 @@ html[data-theme="light"] .overlay-manager .source-type-badge[data-type="browser"
   gap: 4px;
   flex-shrink: 0;
 }
+.overlay-manager .source-state [role="alert"] { color: var(--error); font-weight: 700; }
 .overlay-manager .source-state {
   grid-column: 1 / -1;
   display: flex;
@@ -357,7 +358,8 @@ html[data-theme="light"] .overlay-manager .source-row button.visibility[aria-pre
   left: 6px;
   bottom: calc(100% + 4px);
   z-index: 30;
-  min-width: 224px;
+  box-sizing: border-box;
+  width: min(224px, calc(100% - 12px));
   padding: 5px;
   background: var(--menu);
   border: 1px solid var(--menu-edge);
@@ -370,6 +372,8 @@ html[data-theme="light"] .overlay-manager .source-row button.visibility[aria-pre
 .overlay-manager .add-menu-title { padding: 3px 8px 4px; font-size: 10.5px; font-weight: 650; color: var(--muted); }
 .overlay-manager .add-menu button {
   display: flex;
+  flex-wrap: wrap;
+  white-space: normal;
   align-items: center;
   justify-content: space-between;
   gap: 8px;

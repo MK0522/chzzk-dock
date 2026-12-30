@@ -1,15 +1,16 @@
 package app
 
 import (
-	"chzzk-dock/internal/party"
 	"bytes"
 	"chzzk-dock/internal/core"
+	"chzzk-dock/internal/party"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"reflect"
 	"strconv"
 	"strings"
 )
@@ -108,9 +109,12 @@ func (s *Server) serveChzzkBroadcastGet(w http.ResponseWriter, r *http.Request, 
 	_, _ = w.Write(raw.Content)
 }
 
-func (s *Server) broadcastLiveSettingsEventForSession(sentBody, respData []byte, requestID, revision, channelID string, current func() bool) {
+func (s *Server) broadcastLiveSettingsEventForSession(sentBody, respData []byte, requestID, revision, channelID string, current func() bool) map[string]any {
 	merged := make(map[string]any)
 	_ = json.Unmarshal(sentBody, &merged)
+	if merged == nil {
+		merged = make(map[string]any)
+	}
 	var res struct {
 		Content map[string]any `json:"content"`
 	}
@@ -127,6 +131,10 @@ func (s *Server) broadcastLiveSettingsEventForSession(sentBody, respData []byte,
 	if b, err := json.Marshal(merged); err == nil {
 		s.sendDockEvent(dockEvent{name: "broadcast-updated", data: string(b), current: current})
 	}
+	delete(merged, "_dockRequestId")
+	delete(merged, "_dockRevision")
+	delete(merged, "_dockChannelId")
+	return merged
 }
 
 func (s *Server) handleChzzkBroadcastPut(w http.ResponseWriter, r *http.Request) {
@@ -135,6 +143,85 @@ func (s *Server) handleChzzkBroadcastPut(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	s.serveChzzkBroadcastPut(w, r, session)
+}
+
+// Convert the nested GET response to the upstream PUT representation.
+func broadcastPutFields(content map[string]any) map[string]any {
+	if category, ok := content["category"].(map[string]any); ok {
+		content["liveCategory"] = category["categoryId"]
+		content["categoryType"] = category["categoryType"]
+	}
+	if watch, ok := content["watchParty"].(map[string]any); ok {
+		content["watchPartyNo"] = watch["watchPartyNo"]
+		if board, ok := watch["donationBoardInfo"].(map[string]any); ok {
+			if message, ok := board["channelDonationBoardMessage"]; ok {
+				content["channelDonationBoardMessage"] = message
+			}
+		}
+	}
+	fields := make(map[string]any)
+	for _, key := range []string{
+		"defaultLiveTitle", "categoryType", "liveCategory", "tags", "adult", "clipActive", "replayPublishType",
+		"paidPromotion", "krOnlyViewing", "cvExposure", "timeMachineActive", "aiCaptionActive", "streamerShopCatalogTagActive",
+		"defaultThumbnailImageUrl", "dropsCampaignNo", "paidProductId", "broadcastLanguage", "watchPartyNo", "channelDonationBoardMessage",
+	} {
+		if value, ok := content[key]; ok {
+			fields[key] = value
+		}
+	}
+	return fields
+}
+
+type broadcastPatch struct {
+	Expected map[string]any `json:"expected"`
+	Changes  map[string]any `json:"changes"`
+}
+
+func mergeBroadcastChanges(w http.ResponseWriter, r *http.Request, session broadcastChannelSession, patch broadcastPatch) ([]byte, bool) {
+	if patch.Changes == nil || patch.Expected == nil {
+		respondErr(w, http.StatusBadRequest, "방송 설정 변경 항목을 확인해 주세요.")
+		return nil, false
+	}
+	status, data, err, current := session.call(w, r.Context(), http.MethodGet, nil)
+	if !current {
+		return nil, false
+	}
+	var live struct {
+		Content map[string]any `json:"content"`
+	}
+	if err != nil || status != http.StatusOK || json.Unmarshal(data, &live) != nil {
+		respondErr(w, http.StatusBadGateway, "최신 방송 설정을 읽지 못해 저장하지 않았습니다.")
+		return nil, false
+	}
+	if _, ok := live.Content["defaultLiveTitle"].(string); !ok {
+		respondErr(w, http.StatusBadGateway, "최신 방송 설정을 확인할 수 없습니다.")
+		return nil, false
+	}
+	fields := broadcastPutFields(live.Content)
+	if _, changingParty := patch.Changes["watchPartyNo"]; changingParty {
+		if _, hasMessage := patch.Changes["channelDonationBoardMessage"]; !hasMessage {
+			delete(fields, "channelDonationBoardMessage")
+		}
+	}
+	for key, before := range patch.Expected {
+		if _, changed := patch.Changes[key]; !changed && !reflect.DeepEqual(fields[key], before) {
+			respondErr(w, http.StatusConflict, "스튜디오에서 관련 설정을 변경했습니다. 확인 후 다시 적용해 주세요.")
+			return nil, false
+		}
+	}
+	for key, value := range patch.Changes {
+		if key == "channelDonationBoardMessage" && fields[key] == "" {
+			fields[key] = nil
+		}
+		before, ok := patch.Expected[key]
+		if !ok || (!reflect.DeepEqual(fields[key], before) && !reflect.DeepEqual(fields[key], value)) {
+			respondErr(w, http.StatusConflict, "스튜디오에서 같은 설정을 변경했습니다. 입력값을 유지했어요. 확인 후 다시 적용해 주세요.")
+			return nil, false
+		}
+		fields[key] = value
+	}
+	merged, _ := json.Marshal(fields)
+	return merged, true
 }
 
 func (s *Server) serveChzzkBroadcastPut(w http.ResponseWriter, r *http.Request, session broadcastChannelSession) {
@@ -158,6 +245,19 @@ func (s *Server) serveChzzkBroadcastPut(w http.ResponseWriter, r *http.Request, 
 		respondErr(w, http.StatusBadRequest, "요청 바디 읽기 실패")
 		return
 	}
+	var patch *broadcastPatch
+	if json.Unmarshal(body, &patch) != nil || patch == nil {
+		respondErr(w, http.StatusBadRequest, "방송 설정 요청을 확인해 주세요.")
+		return
+	}
+	// Older docks still send a complete PUT.
+	if patch.Changes != nil || patch.Expected != nil {
+		var ok bool
+		body, ok = mergeBroadcastChanges(w, r, session, *patch)
+		if !ok {
+			return
+		}
+	}
 	status, data, err, current := session.call(w, r.Context(), http.MethodPut, body)
 	if !current {
 		return
@@ -165,7 +265,7 @@ func (s *Server) serveChzzkBroadcastPut(w http.ResponseWriter, r *http.Request, 
 	if err != nil || status != http.StatusOK {
 		// [드롭스 Fallback 자동 복구] 치지직이 드롭스 관련 에러를 반환한 경우,
 		// dropsCampaignNo를 null로 변경하여 즉시 1회 자동 재시도
-		if strings.Contains(string(data), "드롭스") {
+		if strings.Contains(string(data), "드롭스") && (patch.Changes == nil || patch.Changes["dropsCampaignNo"] != nil) {
 			var retryPayload map[string]any
 			if jErr := json.Unmarshal(body, &retryPayload); jErr == nil {
 				retryPayload["dropsCampaignNo"] = nil
@@ -213,15 +313,14 @@ func (s *Server) finishBroadcastSettingsPut(w http.ResponseWriter, r *http.Reque
 	}
 	s.advanceBroadcastSettingsRevision()
 	revision := s.broadcastSettingsRevision
-	s.broadcastLiveSettingsEventForSession(body, data, r.Header.Get("X-ChzzkDock-Request-ID"), revision, session.channel, session.current)
+	saved := s.broadcastLiveSettingsEventForSession(body, data, r.Header.Get("X-ChzzkDock-Request-ID"), revision, session.channel, session.current)
 	s.dockAccountMu.RUnlock()
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("X-ChzzkDock-Revision", revision)
 	if fallback != "" {
 		w.Header().Set("X-ChzzkDock-Fallback", fallback)
 	}
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(data)
+	respondOK(w, map[string]any{"content": saved})
 }
 
 func (s *Server) handleChzzkWatchPartiesGet(w http.ResponseWriter, r *http.Request) {

@@ -12,6 +12,19 @@ import (
 	"chzzk-dock/internal/core"
 )
 
+func TestSessionCheckFailureIsNotExpiry(t *testing.T) {
+	for _, code := range []int{http.StatusUnauthorized, http.StatusServiceUnavailable} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(code) }))
+		s := newTestServer(t)
+		s.naverGameAPIBaseURL = server.URL
+		views := s.buildSessionViews(core.Config{Sessions: []core.SessionToken{{NidAut: "test", NidSes: "test"}}})
+		server.Close()
+		if views[0].Expired != (code == http.StatusUnauthorized) || views[0].Expired == views[0].CheckFailed {
+			t.Fatalf("status %d: %+v", code, views[0])
+		}
+	}
+}
+
 func TestTryRefreshActiveSessionCooldownAndConcurrent(t *testing.T) {
 	s := newTestServer(t)
 	t.Setenv("LOCALAPPDATA", t.TempDir())

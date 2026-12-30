@@ -102,7 +102,7 @@ export function createStatsDock(env = globalThis) {
   applyOutputDetailVisibility();
 
   function updateStreamState(active) {
-    const nextActive = Boolean(active);
+    const nextActive = active == null ? null : Boolean(active);
     if (lastRenderedStreamBadgeActive === nextActive) return;
     const badge = doc.getElementById('badge-stream-status');
     if (!badge) return;
@@ -112,12 +112,12 @@ export function createStatsDock(env = globalThis) {
     dot.setAttribute('aria-hidden', 'true');
     if (nextActive) dot.className = 'dot-pulse';
     const text = doc.createElement('span');
-    text.textContent = nextActive ? '방송 중' : '방송';
+    text.textContent = nextActive === null ? '방송 미확인' : nextActive ? '방송 중' : '방송';
     badge.replaceChildren(dot, text);
   }
 
   function updateRecordState(active) {
-    const nextActive = Boolean(active);
+    const nextActive = active == null ? null : Boolean(active);
     if (lastRenderedRecordBadgeActive === nextActive) return;
     const badge = doc.getElementById('badge-record-status');
     if (!badge) return;
@@ -127,7 +127,7 @@ export function createStatsDock(env = globalThis) {
     dot.setAttribute('aria-hidden', 'true');
     if (nextActive) dot.className = 'dot-pulse';
     const text = doc.createElement('span');
-    text.textContent = nextActive ? '녹화 중' : '녹화';
+    text.textContent = nextActive === null ? '녹화 미확인' : nextActive ? '녹화 중' : '녹화';
     badge.replaceChildren(dot, text);
   }
 
@@ -152,6 +152,11 @@ export function createStatsDock(env = globalThis) {
   });
 
   function setStatsConnectionUI(state, attempt = 0) {
+    if (state !== 'connected' && obsConnState === 'connected') {
+      updateStreamState(null);
+      updateRecordState(null);
+      publishObsTelemetry({ connected: false });
+    }
     obsConnState = state;
     const connEl = doc.getElementById('stats-connection');
     const mainEl = doc.getElementById('stats-main');
@@ -211,12 +216,9 @@ export function createStatsDock(env = globalThis) {
           connEl.removeAttribute('title');
         }
       }
-      updateStreamState(false);
-      updateRecordState(false);
       storage.clearFreeDisk();
       if (mainEl) mainEl.classList.add('opacity-65');
       diagnosis.fetchObsWsDiagnosis(false);
-      publishObsTelemetry({ connected: false });
     }
   }
 

@@ -40,6 +40,7 @@ func (s *Server) deckBroadcastStatus(ctx context.Context, channel string) *bool 
 }
 
 type deckAdCache struct {
+	updated     time.Time
 	channel     string
 	revision    uint64
 	isLive      *bool
@@ -72,13 +73,13 @@ func (d *deckController) storeAd(cid string, revision uint64, st *AdTimelineStat
 		v := *st.RemainedPostponeCount
 		remained = &v
 	}
-	d.ad = deckAdCache{channel: cid, revision: revision, isLive: &isLive, canPostpone: &can, remained: remained}
+	d.ad = deckAdCache{channel: cid, revision: revision, updated: time.Now(), isLive: &isLive, canPostpone: &can, remained: remained}
 }
 
 func (d *deckController) adSnapshot(cid string, revision uint64) deckAdCache {
 	d.adMu.Lock()
 	defer d.adMu.Unlock()
-	if cid == "" || d.ad.channel != cid || d.ad.revision != revision {
+	if cid == "" || d.ad.channel != cid || d.ad.revision != revision || time.Since(d.ad.updated) > 30*time.Second {
 		d.ad = deckAdCache{}
 		return deckAdCache{}
 	}

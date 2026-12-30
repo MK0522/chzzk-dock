@@ -69,6 +69,9 @@ const REMOTE_FILTER_SAMPLES = {
 };
 
 var remoteVolumeTimers = {};
+const pendingVolumeWrites = new Map();
+const pendingSkips = new Set();
+let missionLoadState = '';
 
 // ===== 공통 물방울 슬라이딩 알약 탭 헬퍼 =====
 function moveLiquidPill(groupOrId, activeBtn, animate = true) {
@@ -572,7 +575,7 @@ function syncPauseAlertButtonUI() {
     state.textContent = unknown ? '알림 상태 미확인' : isRemoteAlertPaused ? '● 알림 정지 중' : '● 알림 켜짐';
     state.classList.toggle('paused', unknown || isRemoteAlertPaused);
   }
-  if (skip) skip.disabled = pauseSaving || !remoteCanSendCommands;
+  if (skip) skip.disabled = pauseSaving || !remoteCanSendCommands || pendingSkips.has(userChannelId);
   if (btnEl) {
     btnEl.disabled = pauseSaving;
     btnEl.setAttribute('aria-pressed', String(isRemoteAlertPaused === true));
@@ -654,11 +657,18 @@ function sendVolumeCommandDebounced(targetType, volumeVal) {
   if (text) text.textContent = value + '%';
   clearTimeout(remoteVolumeTimers[targetType]);
   const timer = remoteVolumeTimers[targetType] = setTimeout(async () => {
+    const key = channel + ':' + targetType;
+    const pending = pendingVolumeWrites.get(key);
+    if (pending) await pending;
+    if (channel !== userChannelId || remoteVolumeTimers[targetType] !== timer) return;
+    let write;
     try {
-      if (channel !== userChannelId || slider?.disabled) return;
-      const res = await chzzkApi.setRemoteVolume(targetType, value, channel);
+      if (slider?.disabled) return;
+      write = chzzkApi.setRemoteVolume(targetType, value, channel).catch(() => null);
+      pendingVolumeWrites.set(key, write);
+      const res = await write;
       if (channel !== userChannelId || remoteVolumeTimers[targetType] !== timer) return;
-      if (!res.ok) throw new Error('볼륨 설정을 저장하지 못했습니다.');
+      if (!res?.ok) throw new Error('볼륨 설정을 저장하지 못했습니다.');
       showToast('볼륨 저장 완료', 'info', label + ': ' + value + '%');
     } catch (e) {
       if (channel === userChannelId && remoteVolumeTimers[targetType] === timer) {
@@ -667,6 +677,7 @@ function sendVolumeCommandDebounced(targetType, volumeVal) {
         loadRemoteState();
       }
     } finally {
+      if (pendingVolumeWrites.get(key) === write) pendingVolumeWrites.delete(key);
       if (remoteVolumeTimers[targetType] === timer) delete remoteVolumeTimers[targetType];
     }
   }, 350);
@@ -708,17 +719,27 @@ async function postponeMidrollAd() {
 async function skipTTS() {
   if (pauseSaving || !remoteCanSendCommands) return window.reportRemoteIssue?.('CONTROL_BLOCKED');
   if (typeof checkLoginGuard === 'function' && !checkLoginGuard('TTS 넘기기')) return;
+  const channel = userChannelId;
+  if (!channel || pendingSkips.has(channel)) return;
+  pendingSkips.add(channel);
+  syncPauseAlertButtonUI();
   try {
-    const res = await chzzkApi.sendRemoteCommand('SKIP', '', null, userChannelId);
+    const res = await chzzkApi.sendRemoteCommand('SKIP', '', null, channel);
+    if (channel !== userChannelId) return;
     if (res.ok) {
       showToast('TTS 넘기기 요청', 'success');
     } else {
       const err = await res.json().catch(() => ({}));
+      if (channel !== userChannelId) return;
       showToast('TTS 넘기기 실패', 'error', err.message || '네이버 스튜디오 명령 전달 실패');
     }
   } catch (e) {
+    if (channel !== userChannelId) return;
     window.reportRemoteIssue?.('ACTION_FAILED');
     showToast('TTS 넘기기 실패', 'error', '리모컨에 연결할 수 없습니다.');
+  } finally {
+    pendingSkips.delete(channel);
+    if (channel === userChannelId) syncPauseAlertButtonUI();
   }
 }
 
@@ -1139,7 +1160,7 @@ function switchRemoteTab(tab) {
     cachedNewsFeeds = [];
     window.remoteLive?.resetHistory?.();
     document.getElementById('remote-feed-list')?.replaceChildren();
-    if (tab === 'mission') renderMissionList([]);
+    missionLoadState = '';
   }
   activeRemoteTab = tab;
   if (tab !== 'all') closeRemoteFilterEditor(false);
@@ -1256,6 +1277,12 @@ async function fetchNewsFeed(silent = false, fresh = false) {
     });
     return;
   }
+  const missionStatus = state => {
+    if (tabAtRequest !== 'mission' || cachedNewsFeeds.length || activeRemoteTab !== tabAtRequest) return;
+    missionLoadState = state;
+    renderMissionList([]);
+  };
+  if (!silent) missionStatus('loading');
   isFetchingNewsFeed = true;
   try {
     const res = await chzzkApi.getRemoteFeeds(typeFilters, 20, channelAtRequest, fresh ? '' : window.remoteLive?.viewToken);
@@ -1264,17 +1291,20 @@ async function fetchNewsFeed(silent = false, fresh = false) {
       const data = await res.json();
       if (seq !== newsFeedReqSeq || userChannelId !== channelAtRequest) return;
       if (activeRemoteTab !== tabAtRequest) return;
+      if (!Array.isArray(data?.feeds)) throw new Error('피드 응답 형식 오류');
       applyRemoteHistory(typeFilters, data, true);
     } else if (!silent) {
       const err = await res.json().catch(() => ({}));
       if (seq !== newsFeedReqSeq || userChannelId !== channelAtRequest) return;
       if (activeRemoteTab !== 'mission' && !cachedNewsFeeds.length) remoteEmpty('내역을 불러오지 못했습니다.', '다시 시도', () => fetchNewsFeed());
+      missionStatus('failed');
       showToast('피드 조회 실패', 'error', err.message || '피드 데이터를 불러오지 못했습니다.');
     }
   } catch (e) {
     if (seq !== newsFeedReqSeq || userChannelId !== channelAtRequest) return;
     window.reportRemoteIssue?.('FEED_FAILED');
     if (!silent && activeRemoteTab !== 'mission' && !cachedNewsFeeds.length) remoteEmpty('내역을 불러오지 못했습니다.', '다시 시도', () => fetchNewsFeed());
+    if (!silent) missionStatus('failed');
     if (!silent) showToast('피드 통신 오류', 'error', '리모컨 내역을 불러오지 못했습니다.');
   } finally {
     if (seq === newsFeedReqSeq) {
@@ -1298,6 +1328,7 @@ function applyRemoteHistory(typeFilters, data, recheckAds = false) {
   const adRows = rows => rows.filter(item => item?.newsFeedType?.includes('AD'));
   const lastAds = JSON.stringify(adRows(cachedNewsFeeds));
   const apply = !window.remoteLive || window.remoteLive.acceptHistory(typeFilters, data);
+  if (apply && activeRemoteTab === 'mission') missionLoadState = '';
   if (apply) cachedNewsFeeds = window.remoteLive ? window.remoteLive.merge(data.feeds) : data.feeds;
   if (document.hidden) {
     if (apply) remoteHistoryNeedsPaint = true;
@@ -1566,6 +1597,17 @@ function renderMissionList(items) {
   const activeCountBadge = document.getElementById('remote-mission-active-count');
   const completedCountBadge = document.getElementById('remote-mission-completed-count');
   if (!activeContainer || !completedContainer) return;
+
+  if (!items?.length && missionLoadState) {
+    const failed = missionLoadState === 'failed';
+    const box = domEl('div', { className: 'remote-empty', text: failed ? '미션을 불러오지 못했습니다.' : '미션을 불러오는 중입니다.' });
+    if (failed) box.append(domEl('button', { type: 'button', text: '다시 시도', on: { click: () => fetchNewsFeed() } }));
+    activeContainer.replaceChildren(box);
+    completedContainer.replaceChildren();
+    if (activeCountBadge) activeCountBadge.textContent = '—';
+    if (completedCountBadge) completedCountBadge.textContent = '—';
+    return;
+  }
 
   const missionItems = (items || [])
     .filter(i => i.newsFeedType?.includes('MISSION'))
@@ -2381,7 +2423,10 @@ async function joinPartyByInviteLink(inputId) {
 async function leavePartySubmit() {
   if (typeof checkLoginGuard === 'function' && !checkLoginGuard('파티 나가기')) return;
   const partyNo = currentPartyInfo?.partyNo;
-  if (!partyNo) return;
+  const channel = userChannelId;
+  const generation = partyPollGeneration;
+  const current = () => generation === partyPollGeneration && channel === userChannelId && partyNo === currentPartyInfo?.partyNo;
+  if (!partyNo || !channel) return;
   const ok = await showConfirmModal({
     title: '파티 퇴장',
     message: '정말 현재 파티에서 퇴장하시겠습니까?',
@@ -2390,10 +2435,11 @@ async function leavePartySubmit() {
     danger: true,
     icon: '🏃'
   });
-  if (!ok) return;
+  if (!ok || !current()) return;
 
   try {
-    const res = await chzzkApi.leaveParty(partyNo);
+    const res = await chzzkApi.leaveParty(partyNo, channel);
+    if (!current()) return;
     if (res.ok) {
       showToast('🚪 파티 퇴장 완료', 'info');
       currentPartyInfo = null;
@@ -3149,14 +3195,21 @@ async function fetchDonationSwitches(silent = false) {
     return;
   }
   donationFailure(errors, 'load');
+  donationFailure(errors, 'refresh');
   for (const [type, { target }] of Object.entries(DONATION_TYPES)) {
     const el = donationToggle(type);
+    if (type === 'sub' && d.subscriptionUnavailable) {
+      el.disabled = true;
+      donationFailure(errors, 'subscription', '구독 알림 확인 실패', '구독 알림 상태를 다시 확인해 주세요.', () => fetchDonationSwitches(true));
+      continue;
+    }
+    if (type === 'sub') donationFailure(errors, 'subscription');
     el.checked = d[target];
     el.disabled = false;
     if (type !== 'sub') currentDonationState[type + 'DonationActive'] = d[target];
   }
   updateDonationDetailButtonsState();
-  if (!silent) showToast('후원 설정 갱신 완료', 'success');
+  if (!silent && !d.subscriptionUnavailable) showToast('후원 설정 갱신 완료', 'success');
 }
 
 async function updateDonationSetting(type, silent = false, retryValue) {
@@ -3190,11 +3243,16 @@ async function updateDonationSetting(type, silent = false, retryValue) {
     if (!res.ok) throw new Error('후원 설정 저장 실패');
     const don = await res.json();
     if (!valid()) return false;
-    const active = don[config.target];
+    const unconfirmed = don.refreshFailed || (type === 'sub' && don.subscriptionUnavailable);
+    const active = unconfirmed ? enabled : don[config.target];
     if (typeof active !== 'boolean') throw new Error('후원 상태 확인 실패');
     el.checked = active;
     if (type !== 'sub') currentDonationState[type + 'DonationActive'] = active;
     donationFailure(errors, type);
+    if (unconfirmed) {
+      donationFailure(errors, 'refresh', '저장 완료 · 상태 확인 실패', '다시 시도하면 저장 없이 최신 상태만 조회합니다.', () => fetchDonationSwitches(true));
+      return true;
+    }
     if (!silent) showToast(config.name + (active ? ' 켜짐' : ' 꺼짐'), 'success');
     return true;
   } catch {
@@ -3375,7 +3433,7 @@ async function fetchStreamingInfo() {
   if (pendingStreamKey) await pendingStreamKey;
   if (!sourceUrlCurrent(session)) return;
   try {
-    const res = await chzzkApi.getStreamingUrls();
+    const res = await chzzkApi.getStreamingUrls(session.channel);
     const data = res.ok ? await res.json() : null;
     if (!sourceUrlCurrent(session)) return;
     if (!data || typeof data.streamKey !== 'string') throw new Error('missing source data');
@@ -3423,7 +3481,7 @@ async function replaceStreamKey(session) {
   button.disabled = true;
   setSourceValue(input, '', '재발급 중…');
   try {
-    const res = await chzzkApi.reissueStreamKey();
+    const res = await chzzkApi.reissueStreamKey(session.channel);
     const data = res.ok ? await res.json() : null;
     if (!sourceUrlCurrent(session)) return;
     if (typeof data?.streamKey !== 'string' || !data.streamKey.trim()) throw new Error('missing key');
@@ -3455,7 +3513,7 @@ async function sendDonationTestAlert(type, btn) {
   clearSourceFeedback(btn);
   btn.disabled = true;
   try {
-    const res = await chzzkApi.sendDonationTest(type);
+    const res = await chzzkApi.sendDonationTest(type, session.channel);
     if (!sourceUrlCurrent(session)) return;
     if (!res.ok) throw new Error('test failed');
     markSourceDone(btn);

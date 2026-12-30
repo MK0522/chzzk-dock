@@ -164,7 +164,7 @@ func (tool ToolWindow) DeckWindow() (status string, pinned *bool) {
 }
 
 func (tool ToolWindow) RequestDeckPin(enabled bool) (uintptr, string) {
-	if tool != ChatWindow && tool != CustomRemoteWindow {
+	if tool != ChatWindow && tool != CustomRemoteWindow && tool != CollabChatReaderWindow {
 		return 0, "unsupported"
 	}
 	hwnd := findWindowByClass(string(tool))
@@ -345,16 +345,23 @@ const dockRemoteScript = `(()=>{
  const isOpen=()=>panel.classList.contains('open');
  const sync=()=>window.chrome.webview.postMessage(isOpen()?'remote-panel:open':'remote-panel:closed');
  new MutationObserver(sync).observe(panel,{attributes:true,attributeFilter:['class']});
- let timer;
+ let cancelPending;
  window.__dockRemote=(open)=>{
-   clearTimeout(timer);
-   const deadline=Date.now()+1800;
+   cancelPending?.();
    function apply(){
-     if(open&&!window.userChannelId&&Date.now()<deadline){timer=setTimeout(apply,100);return}
+     cancelPending?.();
      if(isOpen()!==open && (!open || window.userChannelId))toggleRemotePanel();
      sync();
    }
-   apply();
+   if(open&&!window.userChannelId){
+     const timer=setTimeout(()=>{cancelPending();sync()},6000);
+     cancelPending=()=>{
+       clearTimeout(timer);
+       window.removeEventListener('dock-channel-ready',apply);
+       cancelPending=null;
+     };
+     window.addEventListener('dock-channel-ready',apply);
+   }else apply();
  };
  sync();
 })()`

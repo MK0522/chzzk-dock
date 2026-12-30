@@ -89,6 +89,7 @@ type updateRoute struct {
 	replace  bool
 	machine  bool
 	portable bool
+	force    bool
 }
 type installLookup func(registry.Key, uint32) (string, bool, error)
 
@@ -256,6 +257,9 @@ func validSession(s string) bool {
 	return len(b) == 16 && e == nil && strings.ToLower(s) == s
 }
 func replaceArgs(r updateRoute, pid int, digest, nonce, version string) ([]string, error) {
+	if r.force {
+		return nil, nil
+	}
 	if !r.replace {
 		scope := "/CURRENTUSER"
 		if r.machine {

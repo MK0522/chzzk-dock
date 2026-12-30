@@ -131,6 +131,7 @@
     'click:skip-tts': () => skipTTS(),
     'click:start-party': () => startPartySubmit(),
     'click:start-update': () => startUpdateDownload(),
+    'click:force-update': () => executeInstall(true),
     'click:start-login': () => startWebviewLogin(),
     'click:start-login-close-menu': () => { startWebviewLogin(); toggleChannelMenu(); },
     'click:remote-tab-all': () => switchRemoteTab('all'),

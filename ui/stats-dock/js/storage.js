@@ -64,27 +64,40 @@ export function createStorageController({ doc, api, perfNow, setTimeoutFn, clear
     const labelFree = doc.getElementById('label-disk-free');
     if (!known) {
       labelPct.textContent = '—';
-      labelFree.textContent = '—';
+      labelFree.textContent = currentFreeDiskBytes == null ? '—' : formatFreeDisk(currentFreeDiskBytes);
       doc.getElementById('val-disk-time').textContent = '';
       return;
     }
 
     currentFreeDiskBytes = totalBytes - usedBytes;
+    labelPct.textContent = usedPct.toFixed(1) + '% 사용 중';
+    labelFree.textContent = formatFreeDisk(currentFreeDiskBytes);
+  }
+
+  function formatFreeDisk(free) {
     const MB = 1024 * 1024;
     const GB = MB * 1024;
-    const free = currentFreeDiskBytes;
     const freeStr = free >= GB ? (free / GB).toFixed(1) + ' GB' :
       (free >= MB ? Math.round(free / MB) : +(free / MB).toFixed(2)) + ' MB';
-    labelPct.textContent = usedPct.toFixed(1) + '% 사용 중';
-    labelFree.textContent = freeStr + ' 여유';
+    return freeStr + ' 여유';
   }
 
   // 같은 드라이브라도 전체 용량을 아직 받지 못했으면 다시 조회한다.
   function fetchTotalDiskSpace(path) {
     if (!path) return;
-    const drive = path.charAt(0).toUpperCase();
+    const drive = /^[a-z]:[\\/]/i.test(path) ? path.charAt(0).toUpperCase() : '';
     const driveEl = doc.getElementById('label-disk-drive');
-    if (driveEl && /^[A-Z]$/.test(drive)) driveEl.textContent = `${drive}:`;
+    if (!drive) {
+      if (driveEl) driveEl.textContent = '공유';
+      if (lastFetchedDrive) currentFreeDiskBytes = null;
+      lastFetchedDrive = '';
+      diskRequest = null;
+      cachedTotalDiskBytes = 0;
+      doc.getElementById('label-disk-total').title = '';
+      renderDiskSpace(null, null);
+      return;
+    }
+    if (driveEl) driveEl.textContent = `${drive}:`;
     if (drive === lastFetchedDrive && (cachedTotalDiskBytes > 0 || diskRequest)) return;
     const driveChanged = drive !== lastFetchedDrive;
     lastFetchedDrive = drive;
@@ -182,7 +195,9 @@ export function createStorageController({ doc, api, perfNow, setTimeoutFn, clear
     if (!Number.isFinite(availableDiskSpaceMb) || availableDiskSpaceMb < 0) return;
     const freeBytes = availableDiskSpaceMb * 1024 * 1024;
     currentFreeDiskBytes = freeBytes;
-    if (cachedTotalDiskBytes > 0) {
+    if (!lastFetchedDrive && currentRecordDir) {
+      doc.getElementById('label-disk-free').textContent = formatFreeDisk(freeBytes);
+    } else if (cachedTotalDiskBytes > 0) {
       renderDiskSpace(Math.max(0, cachedTotalDiskBytes - freeBytes), cachedTotalDiskBytes);
     } else if (currentRecordDir && !diskRequest && perfNow() >= diskRetryAfter) {
       fetchTotalDiskSpace(currentRecordDir);

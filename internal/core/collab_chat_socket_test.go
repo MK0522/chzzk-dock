@@ -165,9 +165,9 @@ func TestViewerChatTimingMetadataFallback(t *testing.T) {
 }
 
 func TestViewerChatStopsBeforeRequestingToken(t *testing.T) {
-	for _, metadata := range []string{
-		`{"status":"OPEN","chatChannelId":"room","adult":true}`,
-		`{"status":"OPEN","chatChannelId":"room"}`,
+	for metadata, want := range map[string]error{
+		`{"status":"OPEN","chatChannelId":"room","adult":true}`: errViewerChatUnavailable,
+		`{"status":"OPEN","chatChannelId":"room"}`:              errViewerChatProtocol,
 	} {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if strings.HasPrefix(r.URL.Path, "/token") {
@@ -183,8 +183,8 @@ func TestViewerChatStopsBeforeRequestingToken(t *testing.T) {
 		}}
 		err := v.stream(context.Background(), viewerTestChannel, func([]publicCollabRow) { t.Error("restricted channel emitted messages") })
 		srv.Close()
-		if !errors.Is(err, errViewerChatUnavailable) {
-			t.Fatalf("expected unavailable, got %v", err)
+		if !errors.Is(err, want) {
+			t.Fatalf("expected %v, got %v", want, err)
 		}
 	}
 }
@@ -346,7 +346,8 @@ func TestViewerChatDeadlinesRequireValidFrames(t *testing.T) {
 		{"no acknowledgement despite heartbeat", false, `{"cmd":0}`, errViewerChatTransient},
 		{"unrecognized frames cannot keep connection alive", true, `{"cmd":123456}`, errViewerChatTransient},
 		{"repeated history cannot keep connection alive", true, `{"cmd":15101,"bdy":{"messageList":[]}}`, errViewerChatTransient},
-		{"malformed live frame ends connection", true, `{"cmd":93101,"bdy":{}}`, errViewerChatUnavailable},
+		{"malformed live frame ends connection", true, `{"cmd":93101,"bdy":{}}`, errViewerChatProtocol},
+		{"missing history list keeps prior rows", true, `{"cmd":15101,"bdy":{}}`, errViewerChatProtocol},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			v := newViewerDeadlineFixture(t, func(ws *websocket.Conn) {
@@ -445,12 +446,12 @@ func TestViewerChatFailureClassification(t *testing.T) {
 	}{
 		{"401", 401, "", "", nil, errViewerChatUnavailable, 1},
 		{"403", 403, "", "", nil, errViewerChatUnavailable, 1},
-		{"302", 302, "", "", nil, errViewerChatUnavailable, 1},
-		{"404", 404, "", "", nil, errViewerChatUnavailable, 1},
+		{"302", 302, "", "", nil, errViewerChatProtocol, 1},
+		{"404", 404, "", "", nil, errViewerChatProtocol, 1},
 		{"429", 429, "", "", nil, errViewerChatTransient, 1},
 		{"503", 503, "", "", nil, errViewerChatTransient, 1},
 		{"broken transport", 0, "", "", io.ErrUnexpectedEOF, errViewerChatTransient, 1},
-		{"malformed layout", 200, "{", "", nil, errViewerChatUnavailable, 1},
+		{"malformed layout", 200, "{", "", nil, errViewerChatProtocol, 1},
 		{"ordinary envelope token 403", 200, ordinary, `{"code":403}`, nil, errViewerChatUnavailable, 2},
 		{"ordinary envelope token 503", 200, ordinary, `{"code":503}`, nil, errViewerChatTransient, 2},
 	} {
@@ -537,7 +538,7 @@ func TestViewerChatCloseAndContextClassification(t *testing.T) {
 	}{
 		{websocket.CloseNormalClosure, errViewerChatTransient},
 		{websocket.ClosePolicyViolation, errViewerChatUnavailable},
-		{websocket.CloseProtocolError, errViewerChatUnavailable},
+		{websocket.CloseProtocolError, errViewerChatProtocol},
 		{websocket.CloseAbnormalClosure, errViewerChatTransient},
 		{websocket.CloseServiceRestart, errViewerChatTransient},
 	} {
@@ -609,7 +610,7 @@ func TestViewerChatRoomResolution(t *testing.T) {
 		{"missing room", `{"code":200,"content":{"status":"OPEN","adult":false}}`, open, "current-room", nil},
 		{"missing adult", `{"code":200,"content":{"status":"OPEN","chatChannelId":"other"}}`, open, "current-room", nil},
 		{"detail denies", `{"code":200,"content":{}}`, `{"code":200,"content":{"status":"OPEN","adult":true,"chatChannelId":"other"}}`, "", errViewerChatUnavailable},
-		{"detail incomplete", `{"code":200,"content":{}}`, `{"code":200,"content":{"status":"OPEN","chatChannelId":"other"}}`, "", errViewerChatUnavailable},
+		{"detail incomplete", `{"code":200,"content":{}}`, `{"code":200,"content":{"status":"OPEN","chatChannelId":"other"}}`, "", errViewerChatProtocol},
 		{"close", `{"code":200,"content":{"status":"CLOSE"}}`, "", "", errViewerChatOffline},
 		{"closed", `{"code":200,"content":{"status":"CLOSED","adult":false}}`, "", "", errViewerChatOffline},
 		{"unknown", `{"code":200,"content":{"status":"SUSPENDED"}}`, "", "", errViewerChatUnavailable},

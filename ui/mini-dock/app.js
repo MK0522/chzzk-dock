@@ -267,7 +267,10 @@ async function openChatWebview() {
   try {
     const res = await chzzkApi.openChatWebview();
     if (res.ok) return;
-    if ([401, 403, 409].includes(res.status)) {
+    if (res.status === 409) {
+      const data = await res.json().catch(() => null);
+      showToast(data?.message || '채팅 창 상태를 확인한 뒤 다시 시도해 주세요.', 'warn');
+    } else if ([401, 403].includes(res.status)) {
       showToast('메인 독에서 로그인과 채널을 확인해 주세요.', 'warn');
     } else {
       showToast('채팅창을 열지 못했습니다.', 'error');

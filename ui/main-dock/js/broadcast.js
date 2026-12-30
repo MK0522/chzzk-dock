@@ -16,7 +16,7 @@ async function fetchSessionBootstrap() {
   }
 
   if (Array.isArray(data.sessions)) {
-    cachedSessions = data.sessions;
+    cachedSessions = sessionListWithLastNames(data.sessions);
   }
 
   return applyBootstrapState(data);
@@ -76,6 +76,7 @@ function applyBootstrapState(content) {
 
     setAuthConnectedUI();
     setBroadcastFormLocked(false);
+    window.dispatchEvent(new Event('dock-channel-ready'));
     return userChannelId;
   } else {
     userChannelId = "";
@@ -83,6 +84,7 @@ function applyBootstrapState(content) {
     window.closeMyPageModal?.();
     if (elChannelName) elChannelName.style.display = 'none';
     if (elLoginBox) elLoginBox.style.display = 'inline-flex';
+    showSavedAccountPicker();
     handleSessionExpired();
     return "";
   }
@@ -97,6 +99,7 @@ async function updateConnectionStatus() {
       const elLoginBox = document.getElementById('header-login-required-btn');
       if (elChannelName) elChannelName.style.display = 'none';
       if (elLoginBox) elLoginBox.style.display = 'inline-flex';
+      showSavedAccountPicker();
       setBroadcastFormLocked(true);
     }
     return userChannelId;
@@ -119,6 +122,10 @@ async function initConnection() {
       console.warn(`[CHZZK Dock] 연결 시도 ${attempt} 예외:`, e);
     }
 
+    if (cachedSessions?.[0]?.expired) {
+      showToast('로그인이 만료됐어요.', 'warn', '저장 계정 선택에서 다른 계정을 선택하거나 다시 로그인해 주세요.');
+      return;
+    }
     if (attempt < INIT_MAX_RETRIES) {
       await new Promise(r => setTimeout(r, INIT_RETRY_DELAY_MS));
     }
@@ -720,7 +727,11 @@ async function initConnection() {
     let currentViewerCount = 0;
     let showViewerCountState = false;
 
+    let lastLiveCheck = '';
+    let liveStatusDelayed = false;
     function resetLiveStatus() {
+      lastLiveCheck = '';
+      liveStatusDelayed = false;
       clearTimeout(liveCheckTimeout);
       pendingLiveStatus = null;
       isCurrentlyLive = false;
@@ -737,19 +748,17 @@ async function initConnection() {
 
       const request = pendingLiveStatus = { channel: userChannelId };
       try {
-        let isLive = false;
-        let viewerCount = 0;
-
         const res = await chzzkApi.getLiveStatus();
-        if (res.ok) {
-          const content = await res.json();
-          if (content && (content.isLive || content.status === 'OPEN')) {
-            isLive = true;
-            viewerCount = typeof content.concurrentUserCount === 'number' ? content.concurrentUserCount : 0;
-          }
-        }
-
+        if (!res.ok) throw new Error('방송 상태 조회 실패');
+        const content = await res.json();
         if (request !== pendingLiveStatus || request.channel !== userChannelId) return;
+        if (typeof content?.isLive !== 'boolean' && !['OPEN', 'CLOSE', 'CLOSED'].includes(content?.status)) {
+          throw new Error('방송 상태 확인 불가');
+        }
+        const isLive = content.isLive || content.status === 'OPEN';
+        const viewerCount = isLive ? content.concurrentUserCount ?? 0 : 0;
+        liveStatusDelayed = false;
+        lastLiveCheck = new Date().toLocaleTimeString('ko-KR');
         isCurrentlyLive = isLive;
         currentViewerCount = viewerCount;
         updateLiveStatusUI(isLive, viewerCount);
@@ -757,6 +766,9 @@ async function initConnection() {
           void refreshPartyStatus(false, false, true);
         }
       } catch (e) {
+        if (request !== pendingLiveStatus || request.channel !== userChannelId) return;
+        liveStatusDelayed = true;
+        updateLiveStatusUI(isCurrentlyLive, currentViewerCount);
         console.warn('[CHZZK Dock] 라이브 상태 확인 오류:', e);
       } finally {
         if (request === pendingLiveStatus) {
@@ -778,6 +790,7 @@ async function initConnection() {
       const elViewerVal = document.getElementById('viewer-count-val');
       if (!iconBtn) return;
 
+      if (liveBadge) liveBadge.textContent = 'LIVE';
       if (openLive) {
         iconBtn.classList.add('is-live');
         iconBtn.style.border = '2px solid #FF4D6A';
@@ -826,11 +839,20 @@ async function initConnection() {
         }
       }
 
+      if (liveStatusDelayed) {
+        if (liveBadge) {
+          liveBadge.textContent = '지연';
+          liveBadge.classList.remove('hidden');
+          liveBadge.classList.add('inline-flex');
+        }
+        iconBtn.title = lastLiveCheck ? '방송 조회 지연 · 마지막 확인 ' + lastLiveCheck : '방송 상태 확인 중';
+      }
       if (elChannelText && currentChannelName) {
         elChannelText.textContent = currentChannelName;
       }
       if (elChannelName) {
         elChannelName.style.display = currentChannelName ? 'inline-flex' : 'none';
+        if (!currentChannelName) showSavedAccountPicker();
       }
 
       const popover = document.getElementById('channel-popover-menu');
@@ -850,6 +872,11 @@ async function initConnection() {
       const elapsedEl = document.getElementById('stream-elapsed-badge');
       if (!elapsedEl) return;
       const isStreaming = !!obsStreamTelemetry.streaming;
+      if (obsStreamTelemetry.streaming === null) {
+        elapsedEl.classList.remove('hidden');
+        elapsedEl.textContent = 'OBS 미확인';
+        return;
+      }
       elapsedEl.classList.toggle('hidden', !isStreaming);
       elapsedEl.textContent = isStreaming ? (obsStreamTelemetry.time || '00:00:00') : '00:00:00';
     }
@@ -863,6 +890,10 @@ async function initConnection() {
           telemetryChannel.onmessage = (e) => {
             const sample = e?.data;
             // 끊김 알림은 마지막 수신 시각을 갱신하거나 자체 조회를 늦추지 않는다.
+            if (sample?.connected === false && obsStreamTelemetry.lastBroadcastAt) {
+              updateStreamElapsedBadge({ streaming: null, lastBroadcastAt: 0 });
+              return;
+            }
             if (sample?.connected !== true || typeof sample.streaming !== 'boolean') return;
             if (sample.streaming && !sample.time) return;
             updateStreamElapsedBadge({
@@ -917,7 +948,7 @@ async function initConnection() {
           };
           mainWs.onclose = () => {
             if (Date.now() - obsStreamTelemetry.lastBroadcastAt >= 3500) {
-              updateStreamElapsedBadge({ streaming: false, time: '00:00:00' });
+              if (obsStreamTelemetry.streaming) updateStreamElapsedBadge({ streaming: null });
             }
             mainPollTimer = setTimeout(connectFallbackObs, 5000);
           };
@@ -974,6 +1005,24 @@ async function initConnection() {
 
     let cachedSessions = null;
 
+    function sessionListWithLastNames(sessions) {
+      return sessions.map(item => {
+        const last = cachedSessions?.[item.index];
+        if (!item.check_failed || !last?.channel_id || last.list_revision !== item.list_revision) return item;
+        return { ...item, channel_name: last.channel_name, channel_id: last.channel_id, profile_image_url: last.profile_image_url };
+      });
+    }
+
+    function showSavedAccountPicker() {
+      if (!cachedSessions?.length || userChannelId) return;
+      const button = document.getElementById('header-channel-name');
+      const text = document.getElementById('header-channel-text');
+      if (!button || !text) return;
+      text.textContent = '저장 계정 선택';
+      button.style.display = 'inline-flex';
+      document.getElementById('header-login-required-btn').style.display = 'none';
+    }
+
     function renderSessionItems(sessions) {
       const listContainer = document.getElementById('channel-list-items');
       if (!listContainer) return;
@@ -983,6 +1032,10 @@ async function initConnection() {
         );
         return;
       }
+      const focused = document.activeElement;
+      const card = focused?.closest?.('.channel-session-card');
+      const action = card ? Array.from(card.querySelectorAll('button')).indexOf(focused) : -1;
+      const previous = card?.dataset.session;
       listContainer.replaceChildren(...sessions.map(s => {
         const isActive = s.active;
         const isExp = s.expired;
@@ -1012,13 +1065,17 @@ async function initConnection() {
         const followerText = (typeof s.follower_count === 'number')
           ? `팔로워 ${s.follower_count.toLocaleString()}`
           : '';
-        const channelName = s.channel_name || '치지직 채널';
+        const channelName = s.check_failed && s.channel_id ? '다시 확인 · ' + s.channel_name : s.channel_name || '치지직 채널';
 
         return domEl('div', {
           className: `channel-session-card ${isActive ? 'is-current' : ''} flex items-center justify-between p-1.5 rounded-lg border transition-colors group cursor-pointer`,
-          on: { click: () => handleSessionCardClick(s.index, isExp, isActive, s.list_revision) }
+          dataset: { session: s.list_revision + ':' + s.index }
         },
-          domEl('div', { className: 'flex items-center gap-2 min-w-0 pr-1 flex-1' },
+          domEl('button', {
+            type: 'button', className: 'flex items-center gap-2 min-w-0 pr-1 flex-1',
+            on: { click: () => s.check_failed ? renderChannelPopoverList(true) :
+              handleSessionCardClick(s.index, isExp, isActive, s.list_revision) }
+          },
             avatarEl,
             domEl('div', { className: 'min-w-0 flex-1' },
               domEl('div', { className: 'flex items-center gap-1' },
@@ -1052,6 +1109,10 @@ async function initConnection() {
           )
         );
       }));
+      if (previous && action >= 0) {
+        const next = Array.from(listContainer.children).find(el => el.dataset.session === previous);
+        next?.querySelectorAll('button')[action]?.focus({ preventScroll: true });
+      }
     }
 
     async function renderChannelPopoverList(silent = false) {
@@ -1076,7 +1137,7 @@ async function initConnection() {
         const res = await apiFetch('/sessions');
         if (!res.ok) throw new Error('세션 목록 조회 실패');
         const data = await res.json();
-        cachedSessions = data.sessions || [];
+        cachedSessions = sessionListWithLastNames(data.sessions || []);
         renderSessionItems(cachedSessions);
       } catch (e) {
         if (!silent && !cachedSessions) {
@@ -1091,6 +1152,7 @@ async function initConnection() {
     }
 
     function clearAccountCaches() {
+      window.__resolveConfirmModal?.(false);
       broadcastAccountGeneration++;
       window.resetThumbnailAccountState?.();
       if (typeof updateSelectedCategory === 'function') updateSelectedCategory(true);
@@ -1146,6 +1208,7 @@ async function initConnection() {
     async function handleSessionCardClick(index, isExpired, isActive, listRevision) {
       if (isActive && !isExpired) {
         toggleChannelMenu();
+        if (!userChannelId) await initConnection();
         return;
       }
       if (isExpired) {
@@ -1987,7 +2050,9 @@ async function initConnection() {
 
       const installBtnLabel = document.getElementById('btn-start-update-label');
       if (installBtnLabel) {
-        if (cachedUpdateInfo.portable) {
+        if (cachedUpdateInfo.can_force_install) {
+          installBtnLabel.textContent = '일반 설치기 다시 열기';
+        } else if (cachedUpdateInfo.portable) {
           installBtnLabel.textContent = hasFailedError ? '다시 시도' : '업데이트 후 다시 시작';
         } else if (cachedUpdateInfo.already_downloaded) {
           installBtnLabel.textContent = '지금 설치';
@@ -2074,9 +2139,12 @@ async function initConnection() {
         if (data.status === 'started' || data.status === 'already_open') {
           showToast('네이버 로그인 창이 열렸습니다. 로그인해 주세요.', 'info');
 
-          // [이벤트 기반] 단일 대기
-          const waitRes = await apiFetch('/login-wait');
-          const waitData = await waitRes.json();
+          let waitData;
+          do {
+            const waitRes = await apiFetch('/login-wait');
+            if (!waitRes.ok) throw new Error('로그인 상태 확인 실패');
+            waitData = await waitRes.json();
+          } while (waitData.status === 'pending');
 
           // 세션 완료 여부 다중 체크 (status === 'completed' 또는 쿠키 직접 보유)
 
@@ -2360,6 +2428,8 @@ async function initConnection() {
       const succeededParts = [];
       const failedParts = [];
       const submissionStart = captureCurrentBroadcastState();
+      const baseline = savedBroadcastBaseline;
+      const raw = currentLiveSetting.rawContent || {};
       const submittedTags = [...(currentTags || [])];
       const channelAtSave = userChannelId;
       const accountGeneration = broadcastAccountGeneration;
@@ -2486,28 +2556,35 @@ async function initConnection() {
           catType = activeWatchParty.category.categoryType || catType;
         }
 
-        const base = currentLiveSetting.rawContent || {};
-        const payloadLive = {
-          defaultLiveTitle: title,
-          categoryType: catId ? catType : null,
-          liveCategory: catId ? catId : null,
-          tags: submittedTags,
-          adult: isWpAdult ? true : targetAdult,
-          clipActive: isWpClipFalse ? false : targetClip,
-          replayPublishType: isWpReplayFalse ? 'NONE' : targetReplay,
-          paidPromotion: targetPaid,
-          krOnlyViewing: isWp ? !!activeWatchParty.krOnlyViewing : targetKrOnly,
-          cvExposure: base.cvExposure !== undefined ? base.cvExposure : true,
-          timeMachineActive: isWpClipFalse ? false : (base.timeMachineActive !== undefined ? base.timeMachineActive : true),
-          aiCaptionActive: !!base.aiCaptionActive,
-          streamerShopCatalogTagActive: !!base.streamerShopCatalogTagActive,
-          defaultThumbnailImageUrl: submissionStart.thumbnail || null,
-          dropsCampaignNo: targetDropsCampaignNo,
-          paidProductId: base.paidProductId || null,
-          broadcastLanguage: base.broadcastLanguage || null,
-          watchPartyNo: isWp ? Number(targetWpNo) : null,
-          channelDonationBoardMessage: (isWp && activeWatchParty && activeWatchParty.donationBoardInfo) ? submissionStart.boardMessage : void 0
+        // Send only edited fields and the values the editor started with.
+        const changes = {}, expected = {};
+        const change = (key, value, before = raw[key] ?? null) => {
+          changes[key] = value;
+          expected[key] = before;
         };
+        const partyChanged = baseline.watchPartyNo !== targetWpNo;
+        if (title !== baseline.title) change('defaultLiveTitle', title);
+        if (catId !== baseline.categoryId || (catId && catType !== baseline.categoryType) || (partyChanged && isWp)) {
+          change('liveCategory', catId || null, baseline.categoryId || null);
+          change('categoryType', catId ? catType : null, baseline.categoryType || null);
+        }
+        if (baseline.tags !== submissionStart.tags) change('tags', submittedTags);
+        if (targetAdult !== baseline.adult || (partyChanged && isWpAdult)) change('adult', isWpAdult || targetAdult);
+        if (targetClip !== baseline.clipActive || (partyChanged && isWpClipFalse)) change('clipActive', !isWpClipFalse && targetClip);
+        if (partyChanged && isWpClipFalse) change('timeMachineActive', false);
+        if (targetReplay !== baseline.replayPublishType || (partyChanged && isWpReplayFalse)) change('replayPublishType', isWpReplayFalse ? 'NONE' : targetReplay);
+        if (targetPaid !== baseline.paidPromotion) change('paidPromotion', targetPaid);
+        if (targetOverseas !== baseline.overseas || (partyChanged && isWp)) change('krOnlyViewing', isWp ? !!activeWatchParty.krOnlyViewing : targetKrOnly);
+        if (submissionStart.thumbnail !== baseline.thumbnail) change('defaultThumbnailImageUrl', submissionStart.thumbnail || null);
+        if (targetDropsCampaignNo !== (baseline.dropsCampaignNo || null)) {
+          expected.liveCategory = baseline.categoryId || null;
+          change('dropsCampaignNo', targetDropsCampaignNo);
+        }
+        if (partyChanged) change('watchPartyNo', isWp ? Number(targetWpNo) : null, Number(baseline.watchPartyNo) || null);
+        if (isWp && activeWatchParty?.donationBoardInfo && (partyChanged || submissionStart.boardMessage !== baseline.boardMessage)) {
+          expected.watchPartyNo = Number(baseline.watchPartyNo) || null;
+          change('channelDonationBoardMessage', submissionStart.boardMessage, baseline.boardMessage || null);
+        }
 
         const submittedState = { ...submissionStart };
         submittedState.title = title;
@@ -2526,7 +2603,7 @@ async function initConnection() {
         if (!currentSave()) return;
         save.id = requestId;
         save.state = submittedState;
-        const resLive = await chzzkApi.saveBroadcast(payloadLive, requestId, sentRevision, channelAtSave);
+        const resLive = await chzzkApi.saveBroadcast({ changes, expected }, requestId, sentRevision, channelAtSave);
         if (!currentSave()) return;
 
         if (resLive.ok) {
@@ -2539,13 +2616,13 @@ async function initConnection() {
             responseContent = response.content || {};
           } catch (e) {}
           if (!currentSave()) return;
-          const savedContent = {
-            ...payloadLive,
-            category: catId ? { categoryType: catType, categoryId: catId, categoryValue: catSearchVal || catId } : null,
-            ...responseContent
-          };
+          const savedContent = { ...changes, ...responseContent };
+          if (savedContent.category === undefined && savedContent.liveCategory === catId && catId) {
+            savedContent.category = { categoryType: catType, categoryId: catId, categoryValue: catSearchVal || catId };
+          }
           if (resLive.headers?.get('X-ChzzkDock-Fallback') === 'drops_disabled') {
             savedContent.dropsCampaignNo = null;
+            failedParts.push('드롭스 (캠페인을 다시 확인해 주세요)');
           }
           if (!save.seenEvent) syncBroadcastFromDock(savedContent, submittedState);
           liveSuccess = true;
@@ -2569,7 +2646,14 @@ async function initConnection() {
                 const data = await latest.json();
                 if (currentSave() && broadcastRevision === revisionBeforeRefresh) {
                   broadcastRevision = latest.headers?.get('X-ChzzkDock-Revision') || broadcastRevision;
-                  syncBroadcastFromDock(data.content || data);
+                  const latestContent = data.content || data;
+                  syncBroadcastFromDock({
+                    ...latestContent,
+                    watchPartyNo: latestContent.watchParty?.watchPartyNo ?? latestContent.watchPartyNo ?? null,
+                    channelDonationBoardMessage: latestContent.watchParty?.donationBoardInfo?.channelDonationBoardMessage ?? latestContent.channelDonationBoardMessage ?? '',
+                    dropsCampaignNo: latestContent.dropsCampaignNo ?? null,
+                    defaultThumbnailImageUrl: latestContent.defaultThumbnailImageUrl ?? null
+                  });
                 }
               }
             } catch (e) {}

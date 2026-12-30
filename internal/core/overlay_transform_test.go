@@ -150,3 +150,13 @@ func TestHudSnapCoords(t *testing.T) {
 		t.Fatalf("top-right got (%d,%d), want (1644,66)", xR, yR)
 	}
 }
+
+func TestOverlayCaptureStatusDoesNotEchoRequestedSetting(t *testing.T) {
+	window := chatOverlayWindow{captureApplied: captureAppliedExcluded}
+	// No window can accept this new capture request. A prior success must not leak.
+	window.handleMessage(0, overlayCaptureMessage, 1, 0)
+	handled, status := window.handleMessage(0, overlayCaptureStatusMessage, 0, 0)
+	if !window.excludeFromCapture || !handled || status != 0 {
+		t.Fatalf("requested exclusion with no native window reported status %d", status)
+	}
+}

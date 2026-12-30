@@ -3,7 +3,9 @@ package app
 import (
 	"chzzk-dock/internal/core"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"golang.org/x/sys/windows"
 	"io"
 	"maps"
 	"mime/multipart"
@@ -16,12 +18,17 @@ import (
 // --- [방송 설정 & 프리셋 핸들러] ---
 
 func (s *Server) handleGetBroadcastPresets(w http.ResponseWriter, r *http.Request) {
-	presets := core.GetBroadcastPresets()
+	presets, err := core.GetBroadcastPresets()
+	if err != nil {
+		respondErr(w, http.StatusInternalServerError, "프리셋을 불러오지 못했습니다.")
+		return
+	}
 	respondOK(w, map[string]any{"code": 200, "presets": presets})
 }
 
 func (s *Server) handleSaveBroadcastPresets(w http.ResponseWriter, r *http.Request) {
 	var req struct {
+		Base    []core.BroadcastPreset `json:"base"`
 		Presets []core.BroadcastPreset `json:"presets"`
 	}
 	if !bindJSON(w, r, &req) {
@@ -49,12 +56,17 @@ func (s *Server) handleSaveBroadcastPresets(w http.ResponseWriter, r *http.Reque
 			}
 		}
 	}
-	if err := core.SaveBroadcastPresets(req.Presets); err != nil {
+	saved, err := core.SaveBroadcastPresets(req.Base, req.Presets)
+	if err == core.ErrPresetsChanged {
+		respondErr(w, http.StatusConflict, err.Error())
+		return
+	}
+	if err != nil {
 		core.LogError("[Settings] Failed to save presets: %v", err)
 		respondErr(w, http.StatusInternalServerError, "프리셋 저장에 실패했습니다.")
 		return
 	}
-	respondOK(w, map[string]any{"code": 200, "presets": req.Presets, "message": "프리셋이 성공적으로 저장되었습니다."})
+	respondOK(w, map[string]any{"code": 200, "presets": saved, "message": "프리셋이 성공적으로 저장되었습니다."})
 }
 
 func (s *Server) handleGetCategoryFavorites(w http.ResponseWriter, r *http.Request) {
@@ -201,6 +213,10 @@ func (s *Server) handleCheckPort(w http.ResponseWriter, r *http.Request) {
 	}
 	available, pid, procName, err := core.CheckPortAvailable(req.Port)
 	if !available {
+		if pid == 0 && !errors.Is(err, windows.WSAEADDRINUSE) {
+			respondErr(w, http.StatusInternalServerError, "포트를 열 수 없어 점유 여부를 확인하지 못했어요.")
+			return
+		}
 		displayName := procName
 		if displayName == "" {
 			displayName = "알 수 없는 프로그램"
@@ -300,8 +316,9 @@ func appSettingsControls(st core.AppSettings) map[string]any {
 
 // settings.json의 모든 일반 설정 및 런타임 상태(포트, 기본 브라우저)를 단일 JSON 객체로 반환
 func (s *Server) handleAppSettingsGet(w http.ResponseWriter, r *http.Request) {
-	st := core.LoadSettings()
+	st, readErr := core.LoadSettingsWithError()
 	data := appSettingsControls(st)
+	data["settings_read_failed"] = readErr != nil
 	maps.Copy(data, map[string]any{
 		"code":                          200,
 		"http_port":                     st.HttpPort,

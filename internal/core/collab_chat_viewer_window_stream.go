@@ -73,13 +73,21 @@ func streamParentViewer(ctx context.Context, scope CollabViewerScope, channel st
 	}
 	addr := "http://127.0.0.1:" + strconv.Itoa(port) + CollabViewerStreamPath
 	c := viewerLocalResume{}
+	disconnected := false
 	for delay := 250 * time.Millisecond; ; delay = min(4*time.Second, delay*2) {
-		err := readViewerPackets(ctx, addr, scope, channel, &c, emit)
+		err := readViewerPackets(ctx, addr, scope, channel, &c, func(rows []publicCollabRow, offline, retrying bool, history viewerHistoryState) {
+			disconnected = false
+			emit(rows, offline, retrying, history)
+		})
 		if err == errViewerSubscriptionExpired || err == errViewerChatUnavailable || err == errViewerTerminalUnavailable {
 			return err
 		}
 		// A broken loopback connection is not a moderation decision or an upstream end.
 		// Rejoin the same cursor without clearing the current window.
+		if !disconnected && ctx.Err() == nil {
+			disconnected = true
+			emit(nil, false, true, "")
+		}
 		if !waitViewer(ctx, delay) {
 			return ctx.Err()
 		}

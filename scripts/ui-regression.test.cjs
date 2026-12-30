@@ -724,7 +724,9 @@ async function testCategoryDropdownDropsAndFocusPersistence() {
 
   const savedPatches = [];
   const noop = () => {};
+  let favoriteSaveOK = true;
   const mockCatApiFetch = async (url, reqOpts = {}) => {
+    if (url === '/save-category-favorites') return { ok: favoriteSaveOK, status: favoriteSaveOK ? 200 : 500 };
     if (url === '/app-settings' && reqOpts.method === 'PUT') {
       savedPatches.push(JSON.parse(reqOpts.body));
       return { ok: true, status: 200, json: async () => ({ code: 200 }) };
@@ -834,6 +836,11 @@ async function testCategoryDropdownDropsAndFocusPersistence() {
   await vm.runInContext(`toggleCategoryFavorite({ categoryId: 'dokkaebi', categoryValue: '도깨비의세계', categoryType: 'GAME', posterImageUrl: 'https://img/dokkaebi.png' })`, ctx);
   assert.equal(confirmCalls, 2, 'second toggle must prompt confirmation modal');
   assert.equal(vm.runInContext(`categoryFavoritesList.length`, ctx), 2, 'approved confirmation must add favorite');
+
+  favoriteSaveOK = false;
+  await vm.runInContext(`toggleCategoryFavorite({ categoryId: 'dokkaebi', categoryValue: '도깨비의세계', categoryType: 'GAME' })`, ctx);
+  assert.equal(vm.runInContext(`categoryFavoritesList.length`, ctx), 2, 'failed removal must retain favorite');
+  favoriteSaveOK = true;
 
   // Clicking #modal-custom-confirm must NOT close #category-dropdown
   const modalConfirmTarget = { closest: (sel) => sel === '#modal-custom-confirm' ? {} : null };
@@ -1231,11 +1238,11 @@ async function testMainToolbarPopoversMyPageToastAndCleanup() {
 }
 
 async function testBroadcastEditsDuringSaveAndSync() {
-  let resolveSave, sentRequestId, sentRevision, saveCalls = 0;
+  let resolveSave, sentRequestId, sentRevision, sentPayload, saveCalls = 0;
   const { ctx, document } = createDockTestEnv({
     setTimeout: () => 0,
     globals: { checkLoginGuard: () => true, requestAnimationFrame: () => 0 },
-    chzzkApi: { saveBroadcast: (payload, requestId, revision) => new Promise(resolve => { saveCalls++; sentRequestId = requestId; sentRevision = revision; resolveSave = resolve; }) },
+    chzzkApi: { saveBroadcast: (payload, requestId, revision) => new Promise(resolve => { saveCalls++; sentPayload = payload; sentRequestId = requestId; sentRevision = revision; resolveSave = resolve; }) },
   });
   document.readyState = 'loading';
   vm.runInContext(read('ui/shared/core.js'), ctx);
@@ -1252,6 +1259,7 @@ async function testBroadcastEditsDuringSaveAndSync() {
   const pending = ctx.saveAll();
   await flush();
   assert(resolveSave, 'save request must be pending');
+  assert.deepEqual(Object.keys(sentPayload.changes), ['defaultLiveTitle'], 'title edit must not send stale adult or promotion flags');
   document.getElementById('live-title').value = '원래 제목';
   ctx.syncBroadcastFromDock({ defaultLiveTitle: '보낸 제목', _dockRequestId: sentRequestId });
   assert.equal(document.getElementById('live-title').value, '원래 제목', 'own event must not overwrite a reversion made during save');
@@ -1483,6 +1491,18 @@ async function testPartyAndMainScreenFixes() {
   assert.equal(chip.children.length, 5, '4 avatars + 1 extra badge for 6 members');
   assert.equal(chip.children[4].textContent, '+2');
 
+  ctx.chzzkApi.getLiveStatus = async () => ({ok: true, json: async () => ({isLive: true, concurrentUserCount: 84})});
+  await ctx.checkLiveStatus();
+  await flush();
+  ctx.chzzkApi.getLiveStatus = async () => ({ok: false, status: 502});
+  await ctx.checkLiveStatus();
+  assert.equal(vm.runInContext('isCurrentlyLive && currentViewerCount', ctx), 84);
+  assert.equal(document.getElementById('header-live-badge').textContent, '지연');
+  ctx.chzzkApi.getLiveStatus = async () => ({ok: true, json: async () => ({isLive: false})});
+  await ctx.checkLiveStatus();
+  await flush();
+  assert.equal(vm.runInContext('isCurrentlyLive', ctx), false);
+
   // Stale getParty response after account switch must be ignored
   let resolveSlowParty;
   getPartyFn = () => new Promise(r => { resolveSlowParty = r; });
@@ -1547,6 +1567,14 @@ async function testPartyAndMainScreenFixes() {
   await ctx.saveAll();
   assert.equal(donationToggleCalls, 1, 'RS watch-party saveAll must auto-enable chat donation');
   assert.equal(lastToastTitle, '일부 설정만 적용됨', 'RS partial save must report partial apply warning');
+
+  wpSel.value = '';
+  vm.runInContext('isDropsSupported = isDropsActive = true; currentDropsCampaignNo = 42;', ctx);
+  saveBroadcastFn = async () => ({ok: true, headers: {get: key => key === 'X-ChzzkDock-Fallback' ? 'drops_disabled' : 'epoch:3'}, json: async () => ({})});
+  lastToastTitle = '';
+  await ctx.saveAll();
+  assert.equal(lastToastTitle, '일부 설정만 적용됨', 'drops fallback must not report full success');
+  assert.equal(vm.runInContext('isDropsActive', ctx), false);
 
 }
 
@@ -1619,6 +1647,22 @@ async function testRemoteParity() {
   assert.equal(reads,2,'coalesced state refresh after feed event');
   assert.equal(el('btn-remote-skip').disabled,false);
   assert.equal(el('remote-tts-volume').disabled,false,'explicit true');
+  await Promise.all([ctx.skipTTS(),ctx.skipTTS()]);
+  assert.equal(calls.length,1,'in-flight TTS skip must not be duplicated');
+  calls.length=0;
+  const writes=[];
+  let release;
+  ctx.chzzkApi.setRemoteVolume=async(type,volume)=>{
+    writes.push(volume);
+    if(volume===15) await new Promise(resolve=>{release=resolve});
+    return ok({});
+  };
+  const send=volume=>{ctx.sendVolumeCommandDebounced('TTS',volume);return tasks.at(-1).fn()};
+  const jobs=[send(15),send(45),send(80)];
+  assert.deepEqual(writes,[15]);
+  release();
+  await Promise.all(jobs);
+  assert.deepEqual(writes,[15,80]);
   const feed=el('remote-feed-list');
   const sub={newsFeedType:'SUBSCRIPTION_ALERT',newsFeedNo:89,extraJson:'{"subscriptionText":"hello"}'};
   ctx.renderRemoteFeed([sub]);
@@ -1634,6 +1678,14 @@ async function testRemoteParity() {
     assert(btn[0].textContent.includes(f.isPlaying?'중지':'재생'));
     assert.equal(btn[1].disabled,!!(f.isPlaying||f.isPlayed));
   }
+  ctx.chzzkApi.getRemoteFeeds = async()=>({ok:false,status:503,json:async()=>({})});
+  ctx.switchRemoteTab('mission');
+  await flush();
+  assert.equal(active.children[0].textContent,'미션을 불러오지 못했습니다.');
+  assert.equal(el('remote-mission-active-count').textContent,'—');
+  ctx.chzzkApi.getRemoteFeeds = async()=>ok({feeds:[]});
+  await click(buttons(active)[0]);
+  assert(active.innerHTML.includes('현재 진행 중인 미션이 없습니다'));
 }
 
 function testCollabEmoteFallback() {
@@ -1842,3 +1894,36 @@ for (const check of [
   testPartyAndMainScreenFixes,
   testAuditBugRegressions,
 ]) test(check.name, check);
+
+
+test('dock sync coalesces unsent snapshots, keeps undo and stops stalled scrolling', async () => {
+  const source = read('ui/main-dock/js/sync.js');
+  const requests = [], frames = [];
+  let release;
+  const area = {scrollHeight:200,clientHeight:100,get scrollTop(){return 99},set scrollTop(value){}};
+  const ctx = {
+    source:'fixture',userChannelId:'fixture',remoteScrolls:new Map(),el:()=>area,rememberScroll:()=>{},
+    requestAnimationFrame:fn=>frames.push(fn), matchMedia:()=>({matches:false}),
+    apiFetch:async(path,{body})=>{
+      requests.push(JSON.parse(body).state.value);
+      if(requests.length===1) await new Promise(resolve=>{release=resolve});
+    }
+  };
+  vm.runInNewContext([
+    source.slice(source.indexOf('let sending ='),source.indexOf('let localInteraction')),
+    source.slice(source.indexOf('const post ='),source.indexOf('function sendScrollFrame')),
+    source.slice(source.indexOf('function applyScroll'),source.indexOf('function capture()')),
+    'globalThis.post = post;'
+  ].join('\n'),ctx);
+  const send=(value,undo)=>ctx.post({state:{channel:'fixture',value,draft:{changes:{title:undo?{undo}: {value}}}}});
+  send('a');
+  await flush();
+  send('ab'); send('abc'); send('abcd'); send('', 'abcd'); send('z');
+  release();
+  await flush();
+  assert.deepEqual(requests,['a','abcd','','z']);
+  ctx.applyScroll({channel:'fixture',id:'scroll',ratio:1});
+  for(let i=0;i<6 && frames.length;i++) frames.shift()();
+  assert.equal(frames.length,0);
+  assert.equal(ctx.remoteScrolls.size,0);
+});

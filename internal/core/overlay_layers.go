@@ -353,7 +353,15 @@ func OverlayCaptureApplied(id string) *bool {
 	var affinity uint32
 	ok, _, _ := getOverlayDisplayAffinity.Call(hwnd, uintptr(unsafe.Pointer(&affinity)))
 	if ok == 0 {
-		return nil
+		// Fully opaque editing windows may lack WS_EX_LAYERED. Query the
+		// window thread's last successful SetWindowDisplayAffinity instead.
+		var applied uintptr
+		sent, _, _ := sendOverlayMessage.Call(hwnd, overlayCaptureStatusMessage, 0, 0, 0x0002, 80, uintptr(unsafe.Pointer(&applied)))
+		if sent == 0 || (applied != captureAppliedVisible && applied != captureAppliedExcluded) {
+			return nil
+		}
+		excluded := applied == captureAppliedExcluded
+		return &excluded
 	}
 	excluded := affinity == wdaExcludeFromCapture
 	return &excluded
@@ -652,11 +660,6 @@ func OverlayAdHudPreviewOpen() bool { return overlayWindow("ad-hud-preview") != 
 
 func CloseAdHudPreview() { CloseOverlayLayer("ad-hud-preview") }
 
-func OverlayLayerStateExists(id string) bool {
-	_, err := os.Stat(filepath.Join(AppDataDir(), overlayLayerStateFile(id)))
-	return err == nil
-}
-
 func hudSnapCoords(work RECT, width int32, posCode int) (int32, int32) {
 	const margin = int32(16)
 	x := work.Left + (work.Right-work.Left-width)/2
@@ -681,14 +684,24 @@ func SnapOverlayHud(position string) error {
 		procPostMessageW.Call(hwnd, overlayHudSnapMessage, uintptr(code), 0)
 		return nil
 	}
-	primaryRect := RECT{Left: 0, Top: 0, Right: 1, Bottom: 1}
-	monitor, _, _ := procMonitorFromRect.Call(uintptr(unsafe.Pointer(&primaryRect)), 1 /* MONITOR_DEFAULTTOPRIMARY */)
-	work, device, ok := overlayMonitorWork(monitor)
-	if !ok {
-		return nil
-	}
 	state := loadToolWindowState(overlayLayerStateFile("ad-hud"), 360, 88, minOverlayWidth, minOverlayHeight)
+	var match overlayMonitorMatch
+	if home := state.OverlayHome; home != nil && home.Device != "" {
+		match.device = home.Device
+		enumOverlayMonitors.Call(0, 0, matchOverlayMonitor, uintptr(unsafe.Pointer(&match)))
+	}
+	work, device := match.work, match.device
+	if !match.found {
+		primaryRect := RECT{Right: 1, Bottom: 1}
+		monitor, _, _ := procMonitorFromRect.Call(uintptr(unsafe.Pointer(&primaryRect)), 1 /* MONITOR_DEFAULTTOPRIMARY */)
+		var ok bool
+		work, device, ok = overlayMonitorWork(monitor)
+		if !ok {
+			return errors.New("알림을 표시할 모니터를 확인하지 못했습니다.")
+		}
+	}
 	x, y := hudSnapCoords(work, int32(state.Width), code)
+	x, y = overlayPositionInWorkArea(RECT{Right: int32(state.Width), Bottom: int32(state.Height)}, work, x, y)
 	state.X = int(x)
 	state.Y = int(y)
 	if device != "" {

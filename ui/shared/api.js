@@ -109,9 +109,10 @@ const chzzkApi = {
       method, headers: donationHeaders(channelId), cache: 'no-store', body: JSON.stringify(payload)
     });
   },
-  reissueStreamKey: () => apiFetch('/chzzkdock/streamkey', { method: 'PUT' }),
-  getStreamingUrls: () => apiFetch('/chzzkdock/streaming-urls'),
-  sendDonationTest: (type) => apiFetch('/chzzkdock/donations/test', {
+  reissueStreamKey: channelId => apiFetch('/chzzkdock/streamkey', { method: 'PUT', headers: donationHeaders(channelId) }),
+  getStreamingUrls: channelId => apiFetch('/chzzkdock/streaming-urls', { headers: donationHeaders(channelId), cache: 'no-store' }),
+  sendDonationTest: (type, channelId) => apiFetch('/chzzkdock/donations/test', {
+    headers: donationHeaders(channelId),
     method: 'POST',
     body: JSON.stringify({ type })
   }),
@@ -190,7 +191,8 @@ const chzzkApi = {
     method: 'POST',
     body: JSON.stringify({ token })
   }),
-  leaveParty: (partyNo) => apiFetch('/chzzkdock/remote/party/leave', {
+  leaveParty: (partyNo, channelId) => apiFetch('/chzzkdock/remote/party/leave', {
+    headers: donationHeaders(channelId),
     method: 'POST',
     body: JSON.stringify({ partyNo })
   }),

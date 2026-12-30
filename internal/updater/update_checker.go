@@ -27,24 +27,28 @@ var (
 // UpdateInfo: 최신 릴리즈 정보 DTO
 type UpdateInfo struct {
 	Channel           core.UpdateChannel `json:"update_channel,omitempty"`
-	Portable          bool          `json:"portable,omitempty"`
-	UnavailableReason string        `json:"unavailable_reason,omitempty"`
-	replaceCapable    bool          // Derived solely from the release asset; never supplied by the UI.
-	HasUpdate         bool          `json:"has_update"`
-	ShouldPrompt      bool          `json:"should_prompt"`
-	CurrentVersion    string        `json:"current_version"`
-	LatestVersion     string        `json:"latest_version"`
-	ReleaseTitle      string        `json:"release_title"`
-	ReleaseNotes      string        `json:"release_notes"`
-	ReleaseURL        string        `json:"release_url"`
-	DownloadURL       string        `json:"download_url"`
-	AssetSize         int64         `json:"asset_size"`
-	AssetDigest       string        `json:"asset_digest,omitempty"`
-	AlreadyDownloaded bool          `json:"already_downloaded"`
+	Portable          bool               `json:"portable,omitempty"`
+	UnavailableReason string             `json:"unavailable_reason,omitempty"`
+	CanForceInstall   bool               `json:"can_force_install,omitempty"`
+	replaceCapable    bool               // Derived solely from the release asset; never supplied by the UI.
+	HasUpdate         bool               `json:"has_update"`
+	ShouldPrompt      bool               `json:"should_prompt"`
+	CurrentVersion    string             `json:"current_version"`
+	LatestVersion     string             `json:"latest_version"`
+	ReleaseTitle      string             `json:"release_title"`
+	ReleaseNotes      string             `json:"release_notes"`
+	ReleaseURL        string             `json:"release_url"`
+	DownloadURL       string             `json:"download_url"`
+	AssetSize         int64              `json:"asset_size"`
+	AssetDigest       string             `json:"asset_digest,omitempty"`
+	AlreadyDownloaded bool               `json:"already_downloaded"`
 }
 
 // UpdateProgress: 다운로드 및 실행 진행 상황
 type UpdateProgress struct {
+	Force    bool   `json:"force"`
+	Version  string `json:"target_version"`
+	Channel  string `json:"update_channel"`
 	Active   bool   `json:"active"`
 	Percent  int    `json:"percent"`
 	Received int64  `json:"received"`
@@ -209,7 +213,7 @@ func CleanupLegacyArtifactsIfNeeded(currentVersion string) {
 	}
 	route, err := currentUpdateRoute(false)
 	if err == nil && !route.replace {
-		cleanupLegacyArtifactsInDir(currentVersion, filepath.Dir(route.target))
+		cleanupLegacyArtifactsInDir(currentVersion, filepath.Dir(route.target), true)
 	}
 }
 
@@ -225,7 +229,7 @@ func removeRequiredPath(path string) bool {
 	return true
 }
 
-func cleanupLegacyArtifactsInDir(currentVersion string, exeDir string) {
+func cleanupLegacyArtifactsInDir(currentVersion, exeDir string, registered bool) {
 	currentVersion = strings.TrimSpace(currentVersion)
 	if currentVersion == "" {
 		return
@@ -269,13 +273,13 @@ func cleanupLegacyArtifactsInDir(currentVersion string, exeDir string) {
 
 	// 개발 폴더(예: chzzk-dock)에서 실행된 경우 배포 폴더 정리를 생략하고 완료 마커(LastCleanedVersion)도 갱신하지 않음
 	isProdInstallDir := exeDir != "" && strings.EqualFold(filepath.Base(exeDir), "CHZZK OBS Dock")
-	if !isProdInstallDir {
+	if isProdInstallDir {
+		checkRemove(filepath.Join(exeDir, "ui"))
+		checkRemove(filepath.Join(exeDir, "chzzk_dock_launcher.lua"))
+		checkRemove(filepath.Join(exeDir, "chzzk-obs-dock.exe"))
+	} else if !registered {
 		return
 	}
-
-	checkRemove(filepath.Join(exeDir, "ui"))
-	checkRemove(filepath.Join(exeDir, "chzzk_dock_launcher.lua"))
-	checkRemove(filepath.Join(exeDir, "chzzk-obs-dock.exe"))
 
 	if !allRequiredRemoved {
 		return
@@ -350,6 +354,9 @@ func availableUpdate(info UpdateInfo, route func(bool) (updateRoute, error)) *Up
 		info.UnavailableReason = "설치 파일이나 검증 정보를 확인할 수 없습니다. 나중에 다시 확인해 주세요."
 	} else if _, err := route(info.replaceCapable); err != nil {
 		info.UnavailableReason = err.Error()
+		if !info.Portable {
+			info.CanForceInstall = true
+		}
 	}
 	if info.UnavailableReason != "" {
 		info.HasUpdate, info.ShouldPrompt = false, false
@@ -451,6 +458,10 @@ func isUpdatePackageReady(update UpdateInfo) bool {
 	return true
 }
 
+func (p *UpdateProgress) setDownload(received, total int64, percent int, speed int64) {
+	p.Active, p.Received, p.Total, p.Percent, p.SpeedBps = true, received, total, percent, speed
+}
+
 func GetUpdateProgress() UpdateProgress {
 	progressMu.RLock()
 	defer progressMu.RUnlock()
@@ -463,6 +474,17 @@ func ExecuteUpdate(info UpdateInfo, onShutdown func()) error {
 		return fmt.Errorf("현재 앱 유형의 업데이트가 아닙니다")
 	}
 	return executeUpdate(info, onShutdown, currentUpdateRoute)
+}
+
+// ExecuteForceInstall downloads and SHA256-verifies the official installer, then opens it
+// normally without automatic route detection or in-place replacement flags.
+func ExecuteForceInstall(info UpdateInfo) error {
+	if info.Portable || core.IsPortable() {
+		return fmt.Errorf("포터블 버전은 일반 설치 창으로 열 수 없습니다.")
+	}
+	return executeUpdate(info, nil, func(bool) (updateRoute, error) {
+		return updateRoute{force: true}, nil
+	})
 }
 
 func executeUpdate(info UpdateInfo, onShutdown func(), route func(bool) (updateRoute, error)) error {
@@ -497,7 +519,7 @@ func executeUpdate(info UpdateInfo, onShutdown func(), route func(bool) (updateR
 		progressMu.Unlock()
 		return fmt.Errorf("이미 업데이트 다운로드가 진행 중입니다")
 	}
-	currentProgress = UpdateProgress{Active: true, Total: info.AssetSize}
+	currentProgress = UpdateProgress{Active: true, Total: info.AssetSize, Force: chosen.force, Version: version, Channel: string(info.Channel)}
 	progressMu.Unlock()
 
 	path := info.packagePath()
@@ -539,6 +561,10 @@ func executeUpdate(info UpdateInfo, onShutdown func(), route func(bool) (updateR
 		currentProgress.Active = false
 		progressMu.Unlock()
 
+		if chosen.force {
+			core.LogInfo("[Updater] 일반 설치 창을 열었습니다.")
+			return
+		}
 		core.LogInfo("[Updater] 업데이트가 준비됐습니다. 현재 프로세스 종료 준비...")
 		if onShutdown != nil {
 			onShutdown()
@@ -593,7 +619,7 @@ func downloadUpdatePackage(info UpdateInfo, path string) error {
 	for attempt := range maxAttempts {
 		if attempt > 0 {
 			progressMu.Lock()
-			currentProgress = UpdateProgress{Active: true, Total: info.AssetSize}
+			currentProgress.setDownload(0, info.AssetSize, 0, 0)
 			progressMu.Unlock()
 			time.Sleep(time.Second)
 		}
@@ -682,7 +708,7 @@ func downloadUpdatePackageOnce(client *http.Client, info UpdateInfo, path string
 	}
 	tmp = ""
 	progressMu.Lock()
-	currentProgress = UpdateProgress{Active: true, Percent: 100, Received: received, Total: received}
+	currentProgress.setDownload(received, received, 100, 0)
 	progressMu.Unlock()
 	core.LogInfo("[Updater] 업데이트 다운로드 및 해시 검증 완료 (%d bytes) -> %s (경과: %v)", received, path, time.Since(start).Round(time.Millisecond))
 	return nil
@@ -704,7 +730,7 @@ func (m *downloadMeter) Write(p []byte) (int, error) {
 		}
 		speed := int64(float64(m.received-m.lastReceived) / elapsed.Seconds())
 		progressMu.Lock()
-		currentProgress = UpdateProgress{Active: true, Received: m.received, Total: m.total, Percent: percent, SpeedBps: speed}
+		currentProgress.setDownload(m.received, m.total, percent, speed)
 		progressMu.Unlock()
 		m.lastTick, m.lastReceived = now, m.received
 	}

@@ -136,6 +136,12 @@ async function run() {
   stats.context.renderStats({availableDiskSpace:400});
   assert.equal(stats.el('label-disk-pct').textContent,'60.0% 사용 중');
   stats.context.fetchTotalDiskSpace('C:/record');await flush();assert.equal(diskCalls,2);
+  stats.context.updateRecordDirectoryUI('\\\\nas\\record');
+  stats.context.renderStats({availableDiskSpace:3145728});
+  await flush();
+  assert.equal(diskCalls,2);
+  assert.equal(stats.el('label-disk-pct').textContent,'—');
+  assert.equal(stats.el('label-disk-free').textContent,'3072.0 GB 여유');
   console.log('PASS: same-drive failure can retry, success is cached, usage is correct');
   let resetCalls = 0, resetFails = true;
   const reset = await statsHarness({ getDiskTotal: async () => {

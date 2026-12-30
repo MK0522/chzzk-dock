@@ -80,7 +80,7 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 				procPostMessageW.Call(existingHwnd, dockToolRaiseMsg, 0, 0)
 			} else {
 				procShowWindow.Call(existingHwnd, 9 /* SW_RESTORE */)
-				ForceForegroundWindow(existingHwnd, false)
+				activateWindow(existingHwnd)
 			}
 		}
 		if mutexHandle != 0 {
@@ -430,7 +430,7 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 	procRegisterClassW.Call(uintptr(unsafe.Pointer(&wc)))
 
 	// 화면 이탈 방지 및 다중 모니터 작업 영역 기반 안전 복원 (음수 좌표 지원)
-	state.X, state.Y = EnsureWindowVisible(state.X, state.Y, state.Width, state.Height)
+	state.X, state.Y, state.Width, state.Height = visibleWindowBounds(state.X, state.Y, state.Width, state.Height)
 
 	var exStyle uintptr = WS_EX_APPWINDOW_VAL
 	if isTopmost {

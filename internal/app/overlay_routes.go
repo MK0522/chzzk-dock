@@ -57,11 +57,30 @@ func handleShortcutRoute(w http.ResponseWriter, r *http.Request, isAdPostpone bo
 		respondErr(w, http.StatusInternalServerError, "단축키 설정을 불러오지 못했습니다.")
 		return
 	}
-	respondOK(w, shortcut)
+	registered := core.OverlayHotkeyAvailable()
+	if isAdPostpone {
+		registered = core.AdPostponeHotkeyAvailable()
+	}
+	respondOK(w, struct {
+		core.OverlayShortcut
+		Registered bool `json:"registered"`
+	}{shortcut, registered})
 }
 
 func (s *Server) overlayRevisionToken(revision uint64) string {
 	return s.serverInstanceID + "-" + strconv.FormatUint(revision, 10)
+}
+
+// The configured policy is not evidence of successful OS application.
+// A nil result for an open window means Windows could not verify exclusion.
+func overlayCaptureStatus(running map[string]bool) map[string]*bool {
+	result := make(map[string]*bool)
+	for id, open := range running {
+		if open {
+			result[id] = core.OverlayCaptureApplied(id)
+		}
+	}
+	return result
 }
 
 func (s *Server) readOverlayLayers(w http.ResponseWriter, r *http.Request) {
@@ -80,7 +99,7 @@ func (s *Server) readOverlayLayers(w http.ResponseWriter, r *http.Request) {
 		running[id] = core.OverlayLayerOpen(id)
 	}
 	result := map[string]any{
-		"revision": s.overlayRevisionToken(view.Revision), "running": running,
+		"revision": s.overlayRevisionToken(view.Revision), "running": running, "captureApplied": overlayCaptureStatus(running),
 		"mode": core.CurrentOverlayMode(), "hotkey": core.OverlayHotkeyAvailable(),
 		"excludeFromCapture": view.ExcludeFromCapture, "captureExcludeSupported": core.SupportsExcludeFromCapture(),
 	}
@@ -112,6 +131,13 @@ func (s *Server) handleOverlayLayers(w http.ResponseWriter, r *http.Request) {
 	}
 	var restartedOpen map[string]bool
 	if r.Method == http.MethodPut {
+		if expected := r.URL.Query().Get("revision"); expected != "" || r.URL.Query().Get("preserveRuntime") == "1" {
+			view, err := core.ReadOverlayStatus(0)
+			if err != nil || s.overlayRevisionToken(view.Revision) != expected {
+				respondErr(w, http.StatusConflict, "다른 창에서 소스 목록이 변경됐어요. 최신 목록을 확인한 뒤 다시 저장해 주세요.")
+				return
+			}
+		}
 		var next []core.OverlayLayer
 		if !bindJSONLimit(w, r, 2<<20, &next) {
 			return
@@ -187,6 +213,7 @@ func (s *Server) handleOverlayLayers(w http.ResponseWriter, r *http.Request) {
 		"revision":                s.overlayRevisionToken(view.Revision),
 		"layers":                  layers,
 		"running":                 running,
+		"captureApplied":          overlayCaptureStatus(running),
 		"mode":                    core.CurrentOverlayMode(),
 		"hotkey":                  core.OverlayHotkeyAvailable(),
 		"excludeFromCapture":      globalExclude,
@@ -355,12 +382,7 @@ func (s *Server) handleOverlayAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if action.Action == "adHudPreview" {
-		if action.HudPosition != "" && !core.OverlayLayerOpen("ad-hud") && !core.OverlayAdHudPreviewOpen() && !core.OverlayLayerStateExists("ad-hud") {
-			if err := core.SnapOverlayHud(action.HudPosition); err != nil {
-				respondOverlayWriteErr(w, "알림 위치 저장", err, "알림 위치를 저장하지 못했습니다.")
-				return
-			}
-		}
+		// Preview must never create or overwrite the saved HUD position.
 		bgOpacity := -1
 		if action.BackgroundOpacity != nil {
 			bgOpacity = *action.BackgroundOpacity

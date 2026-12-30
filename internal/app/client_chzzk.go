@@ -1,9 +1,9 @@
 package app
 
 import (
-	"chzzk-dock/internal/party"
 	"bytes"
 	"chzzk-dock/internal/core"
+	"chzzk-dock/internal/party"
 	"context"
 	"encoding/json"
 	"errors"
@@ -22,10 +22,11 @@ type CleanChatMode struct {
 }
 
 type CleanDonations struct {
-	Chat         bool `json:"chat"`
-	Video        bool `json:"video"`
-	Mission      bool `json:"mission"`
-	Subscription bool `json:"subscription"`
+	Chat                    bool `json:"chat"`
+	Video                   bool `json:"video"`
+	Mission                 bool `json:"mission"`
+	Subscription            bool `json:"subscription"`
+	SubscriptionUnavailable bool `json:"subscriptionUnavailable,omitempty"`
 }
 
 type CleanChannelProfile struct {
@@ -187,6 +188,15 @@ func (s *Server) activeChannelSession(w http.ResponseWriter, r *http.Request) (s
 		return "", nil, nil
 	}
 	return cid, request, func() bool { return requireCurrentChannelSession(w, current) }
+}
+
+// Require the channel displayed when the user opened a sensitive action.
+func (s *Server) captureDisplayedChannel(w http.ResponseWriter, r *http.Request) (string, party.PartyRequest, func() bool) {
+	if r.Header.Get("X-ChzzkDock-Channel") == "" || s.dockLoginPending() {
+		respondChannelSessionChanged(w)
+		return "", nil, nil
+	}
+	return s.captureActiveChannelSession(w, r)
 }
 
 // captureActiveChannelSession returns a side-effect-free guard, safe to use for queued events.

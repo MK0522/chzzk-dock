@@ -78,7 +78,11 @@ func TestViewerRecoveryRetryBudgetAndHardRevoke(t *testing.T) {
 		err   error
 		want  string
 		tries int32
-	}{{"unknown", errors.New("unclassified upstream"), viewerTerminalUnavailable, 1}, {"restricted", errViewerChatUnavailable, viewerTerminalRestricted, 1}} {
+	}{
+		{"malformed", errViewerChatProtocol, viewerTerminalUnavailable, 1},
+		{"unknown", errors.New("unclassified upstream"), viewerTerminalUnavailable, 1},
+		{"restricted", errViewerChatUnavailable, viewerTerminalRestricted, 1},
+	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newHubFixture(t)
 			f.h.backoff = []time.Duration{0, 0, 0}

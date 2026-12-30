@@ -132,11 +132,10 @@ func (w *diagnosticLogWindow) create(port int) bool {
 		}
 		diagnosticClassRegistered = true
 	}
-	const width, height = 780, 560
-	x, y := EnsureWindowVisible(0, 0, width, height)
+	x, y, width, height := visibleWindowBounds(0, 0, 780, 560)
 	hwnd, _, _ := procCreateWindowExW.Call(
 		WS_EX_APPWINDOW_VAL, uintptr(unsafe.Pointer(class)), uintptr(unsafe.Pointer(title)),
-		WS_OVERLAPPEDWINDOW_VAL, uintptr(x), uintptr(y), width, height, 0, 0, hInst, 0,
+		WS_OVERLAPPEDWINDOW_VAL, uintptr(x), uintptr(y), uintptr(width), uintptr(height), 0, 0, hInst, 0,
 	)
 	if hwnd == 0 {
 		return false

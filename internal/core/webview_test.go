@@ -162,3 +162,19 @@ func TestInterceptedWebLinkFreshPreference(t *testing.T) {
 		}
 	}
 }
+
+func TestFitWindowToWorkArea(t *testing.T) {
+	for _, tc := range []struct {
+		work   RECT
+		center bool
+		want   [4]int
+	}{
+		{RECT{0, 0, 1366, 728}, true, [4]int{443, 0, 480, 728}},
+		{RECT{-1280, 40, 0, 720}, false, [4]int{-480, 40, 480, 680}},
+	} {
+		x, y, w, h := fitWindowToWorkArea(0, -41, 480, 850, tc.work, tc.center)
+		if got := [4]int{x, y, w, h}; got != tc.want {
+			t.Fatalf("work area %+v: got %v, want %v", tc.work, got, tc.want)
+		}
+	}
+}

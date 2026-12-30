@@ -106,7 +106,9 @@ func (s *Server) handleOBSPluginStatus(w http.ResponseWriter, r *http.Request) {
 	key := strconv.FormatUint(s.obsStatusGeneration.Load(), 10) + "\x00" + draft + "\x00" + saved
 	if status, ok := s.obsStatusReads.read(r.Context(), key, func() map[string]any {
 		if draft != "" {
-			return obsPluginStatus(draft)
+			status := obsPluginStatus(draft)
+			status["draft"] = draft != resolveOBSRoot(saved)
+			return status
 		}
 		return obsPluginStatus(resolveOBSRoot(saved))
 	}); ok {
@@ -205,7 +207,9 @@ func (s *Server) handleBrowseObsFolder(w http.ResponseWriter, r *http.Request) {
 	s.selectedOBSPluginDir.Store(&resolved)
 	s.obsStatusGeneration.Add(1)
 	s.obsPluginMu.Unlock()
-	respondOBSPluginStatus(w, resolved)
+	status := obsPluginStatus(resolved)
+	status["draft"] = resolved != s.currentOBSRoot()
+	respondOK(w, status)
 }
 
 func (s *Server) handleCheckUpdate(w http.ResponseWriter, r *http.Request) {
@@ -229,12 +233,18 @@ func (s *Server) handleUpdateStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleExecuteUpdate(w http.ResponseWriter, r *http.Request) {
+	forceInstall := r.Header.Get("X-Update-Force") == "1"
 	info, err := updater.CheckForUpdate(s.appVersion, true)
 	if err != nil || info == nil {
 		respondErr(w, http.StatusBadGateway, "최신 버전을 확인하지 못했습니다. 다시 시도하세요.")
 		return
 	}
-	if !info.HasUpdate {
+	if forceInstall {
+		if !info.CanForceInstall {
+			respondErr(w, http.StatusBadRequest, "지금은 일반 설치 창으로 열 수 없어요. 최신 설치 파일을 직접 받아 설치해 주세요.")
+			return
+		}
+	} else if !info.HasUpdate {
 		respondOK(w, map[string]any{"code": 200, "info": info})
 		return
 	}
@@ -242,7 +252,12 @@ func (s *Server) handleExecuteUpdate(w http.ResponseWriter, r *http.Request) {
 		sendJSON(w, map[string]any{"code": 409, "info": info, "message": "업데이트 대상이 변경되었습니다. 새 버전을 확인한 뒤 다시 선택해 주세요."}, http.StatusConflict)
 		return
 	}
-	if err := updater.ExecuteUpdate(*info, s.updateShutdownFn); err != nil {
+	if forceInstall {
+		err = updater.ExecuteForceInstall(*info)
+	} else {
+		err = updater.ExecuteUpdate(*info, s.updateShutdownFn)
+	}
+	if err != nil {
 		core.LogError("[Updater] 업데이트 실행 실패: %v", err)
 		respondErr(w, http.StatusBadRequest, err.Error())
 		return

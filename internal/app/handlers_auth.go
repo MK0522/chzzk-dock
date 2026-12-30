@@ -44,6 +44,7 @@ type SessionView struct {
 	ProfileImageURL       string `json:"profile_image_url"`
 	FollowerCount         *int   `json:"follower_count,omitempty"`
 	SubscriptionAvailable *bool  `json:"subscription_available,omitempty"`
+	CheckFailed           bool   `json:"check_failed,omitempty"`
 	Expired               bool   `json:"expired"`
 }
 
@@ -55,10 +56,14 @@ func (s *Server) buildSessionViews(cfg core.Config) []SessionView {
 		go func(idx int, tok core.SessionToken) {
 			defer wg.Done()
 			v := SessionView{Index: idx, Active: (idx == 0)}
-			cid, cname, avatar, ok := s.fetchSessionUserStatus(tok.NidAut, tok.NidSes)
+			cid, cname, avatar, code, _, ok := s.verifySessionUserStatus(tok.NidAut, tok.NidSes)
 			if !ok {
-				v.Expired = true
+				v.Expired = code == core.ErrAuthSessionExpired || code == core.ErrApiUnauthorized
+				v.CheckFailed = !v.Expired
 				v.ChannelName = "세션 만료됨"
+				if v.CheckFailed {
+					v.ChannelName = "확인 실패 · 다시 확인"
+				}
 			} else {
 				v.ChannelID = cid
 				v.ChannelName = cname
@@ -434,7 +439,8 @@ func (s *Server) handleLoginWait(w http.ResponseWriter, r *http.Request) {
 			core.LogInfo("[Auth] /login-wait: 클라이언트 연결 종료로 대기 중단")
 			return
 		case <-timer.C:
-			core.LogWarn("[Auth] /login-wait: 180초 대기 타임아웃")
+			respondOK(w, map[string]any{"status": "pending"})
+			return
 		}
 	}
 	core.InvalidateConfigCache()

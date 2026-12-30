@@ -3540,6 +3540,7 @@ html[data-theme="light"] #party-panel .party-remove-button:enabled:hover { color
 #party-step-active, .party-card, #party-name-editor { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .party-card { padding: 10px; border-radius: 12px; border: 1px solid var(--ui-line); background: var(--party-card); }
 .party-card-heading { display: flex; align-items: center; justify-content: space-between; gap: 5px; }
+#party-last-result { font-size: 11px; text-decoration: underline; color: var(--party-accent); cursor: pointer; }
 .party-count-help { position: relative; display: inline-flex; }
 #party-draft-count[tabindex="0"] { cursor: help; text-decoration: underline; text-underline-offset: 3px; }
 #party-draft-count-tip {
@@ -4632,6 +4633,11 @@ body .remote-preference small {
   font-size: 11px !important;
   color: var(--dock-muted) !important;
   opacity: 1;
+}
+
+#settings-panel input:focus-visible + .toggle-slider {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
 }
 
 body :is(#settings-panel, #party-panel) .toggle-switch {

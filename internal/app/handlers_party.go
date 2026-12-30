@@ -1,8 +1,8 @@
 package app
 
 import (
-	"chzzk-dock/internal/party"
 	"chzzk-dock/internal/core"
+	"chzzk-dock/internal/party"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -497,8 +497,8 @@ func (s *Server) handleChzzkRemotePartyJoinPost(w http.ResponseWriter, r *http.R
 }
 
 func (s *Server) handleChzzkRemotePartyLeavePost(w http.ResponseWriter, r *http.Request) {
-	cid, ok := s.requireChannelID(w, r)
-	if !ok {
+	cid, request, current := s.captureDisplayedChannel(w, r)
+	if request == nil {
 		return
 	}
 	var req struct {
@@ -513,7 +513,15 @@ func (s *Server) handleChzzkRemotePartyLeavePost(w http.ResponseWriter, r *http.
 	}
 
 	path := fmt.Sprintf("/manage/v1/channels/%s/parties/%d/member/leave", cid, req.PartyNo)
-	if _, ok := s.callChzzkCheckedCtx(r.Context(), w, "POST", path, []byte("{}"), "파티 퇴장 실패"); !ok {
+	if !requireCurrentChannelSession(w, current) {
+		return
+	}
+	status, data, err := request(r.Context(), http.MethodPost, path, strings.NewReader("{}"), "application/json")
+	if !requireCurrentChannelSession(w, current) {
+		return
+	}
+	if err != nil || status < 200 || status >= 300 {
+		respondErr(w, http.StatusBadGateway, extractChzzkMessage(data, "파티 퇴장 실패"))
 		return
 	}
 	respondOK(w, map[string]any{"status": "ok"})

@@ -350,7 +350,7 @@ func InitDockWindow(port int, version string, showInitially bool) uintptr {
 	}
 
 	// 화면 이탈 방지 및 다중 모니터 작업 영역 기반 안전 복원 (음수 좌표 지원)
-	state.X, state.Y = EnsureWindowVisible(state.X, state.Y, state.Width, state.Height)
+	state.X, state.Y, state.Width, state.Height = visibleWindowBounds(state.X, state.Y, state.Width, state.Height)
 
 	// 표준 윈도우 스타일 (캡션, 최소화/최대화/닫기 버튼, 테두리 크기조절 가능)
 	dwStyle := uintptr(0x00CF0000 | 0x02000000 | 0x04000000) // WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN | WS_CLIPSIBLINGS
@@ -450,13 +450,9 @@ func InitDockWindow(port int, version string, showInitially bool) uintptr {
 
 	if !chromium.Embed(hwnd) || embedFailed {
 		LogWarn("[Dock Window] [%s] WebView2 임베딩 실패 (에러: %v)", ErrSysWebviewRuntime, embedErr)
-		if GlobalTray != nil {
-			errMsg := fmt.Sprintf("독 창 웹뷰 초기화 실패 (에러: %v). 잠시 후 다시 시도해 주세요.", embedErr)
-			if embedErr == nil {
-				errMsg = "독 창 웹뷰 초기화 실패 (WebView2 런타임 오류). 잠시 후 다시 시도해 주세요."
-			}
-			GlobalTray.ShowErrorNotification("CHZZK OBS Dock", errMsg)
-		}
+		message, _ := syscall.UTF16PtrFromString("독 창을 열지 못했습니다. Microsoft Edge WebView2 런타임을 설치하거나 복구한 뒤 트레이에서 독을 다시 열어 주세요.")
+		title, _ := syscall.UTF16PtrFromString("CHZZK OBS Dock")
+		procMessageBoxW.Call(0, uintptr(unsafe.Pointer(message)), uintptr(unsafe.Pointer(title)), 0x10)
 		procDestroyWindow.Call(hwnd)
 		dockHwndMu.Lock()
 		dockHwnd = 0

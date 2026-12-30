@@ -315,7 +315,72 @@ async function connectPage(cdpPort, targetId) {
     await cdp.send('Page.navigate', { url: baseUrl });
     await initialLoad;
 
-    if (mode === 'update-channel-peer') {
+    if (mode === 'settings-recovery') {
+      await cdp.waitFor("typeof renderUpdateActions === 'function' && !isCheckingUpdate");
+      const run = async () => {
+        const byId = id => document.getElementById(id);
+        const original = apiFetch;
+        const flags = [];
+        const accounts = [{index:0,active:true,expired:true,list_revision:'1'}, {index:1,channel_id:'test',channel_name:'Test',list_revision:'1'}];
+        userChannelId = '';
+        currentChannelName = '';
+        cachedSessions = accounts;
+        updateLiveStatusUI(false);
+        const picker = byId('header-channel-name').style.display === 'inline-flex' && byId('header-channel-text').textContent === '저장 계정 선택';
+        byId('channel-popover-menu').classList.remove('hidden');
+        renderSessionItems(accounts);
+        const second = () => byId('channel-list-items').children[1].querySelector('button');
+        second().focus();
+        renderSessionItems(accounts);
+        const focusSaved = document.activeElement === second() && second().textContent.includes('Test');
+        byId('channel-popover-menu').classList.add('hidden');
+        let progress = {active:true, percent:50, target_version:'v9.9.10', update_channel:'stable', force:true};
+        apiFetch = async (url, opts) => {
+          if (url === '/execute-update') flags.push(opts.headers['X-Update-Force']);
+          if (url === '/update-status') return Response.json({progress, version:'v9.9.9'});
+          if (['/execute-update', '/app-settings','/check-port'].includes(url)) return Response.json({}, {status:502});
+          return original(url,opts);
+        };
+        await checkForUpdate();
+        const pct = byId('update-percent-text').textContent;
+        progress = {done:true, force:true};
+        await pollUpdateStatusOnce();
+        const closed = byId('modal-updater').classList.contains('hidden') && !isUpdateInProgress;
+        await executeInstall(true);
+        const label = byId('btn-start-update-label').textContent;
+        byId('btn-start-update-label').closest('button').click();
+        await new Promise(resolve => setTimeout(resolve, 50));
+        closeUpdateModal();
+        setThemeMode('dark',false);
+        setThemeMode('light');
+        applySavedDockControls({watchdog_timeout_sec:60});
+        await onWatchdogTimeoutChange('-1');
+        byId('input-custom-port').value = '8081x';
+        await checkCustomPort();
+        const invalid = byId('port-check-result').textContent.includes('숫자');
+        byId('input-custom-port').value = '8081';
+        await checkCustomPort();
+        const failed = byId('port-check-result').textContent.includes('실패');
+        currentObsStatus = {path:'test',plugin:{supported:true,installed:true,linked:true,upgrade_required:true}};
+        renderOBSLegacyWarning('test',['test']);
+        const warning = !byId('obs-legacy-warning').hidden;
+        currentObsStatus = {path:'other',draft:true,plugin:{supported:true,installed:true,linked:true}};
+        updateObsPluginUI();
+        const draft = !byId('btn-obs-script-action').hidden;
+        currentObsStatus = {path:'other',plugin:{supported:false,warning:'test'}};
+        updateObsPluginUI();
+        const manual = byId('obs-script-next-step').textContent.includes('브라우저 독');
+        apiFetch = original;
+        return {picker,focusSaved,pct,closed,label,flags,theme:currentThemeMode,timeout:[byId('select-watchdog-timeout').value,byId('input-custom-watchdog').value],invalid,failed,warning,draft,manual};
+      };
+      assert.deepEqual(await cdp.evalJS('('+run+')()'), {picker:true,focusSaved:true,pct:'50%',closed:true,label:'일반 설치기 다시 열기',flags:['1','1'],theme:'dark',timeout:['custom','60'],invalid:true,failed:true,warning:true,draft:true,manual:true});
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width: 260, height: 700, deviceScaleFactor: 1, mobile: false });
+      await cdp.evalJS("toggleUrlsPanel('layers')");
+      await cdp.waitFor("document.getElementById('add')?.offsetWidth > 0");
+      await cdp.evalJS("document.getElementById('add').click();document.getElementById('add-chzzk-pill').hidden=false");
+      await new Promise(resolve => setTimeout(resolve, 400));
+      assert.equal(await cdp.evalJS("(()=>{const m=document.getElementById('overlay-add-menu');return m.offsetWidth>0 && m.scrollWidth<=m.clientWidth && m.getBoundingClientRect().right<=innerWidth})()"),true);
+    } else if (mode === 'update-channel-peer') {
       const prompt = "!document.getElementById('modal-updater').classList.contains('hidden') && document.getElementById('update-latest-ver').textContent";
       await cdp.waitFor("(" + prompt + ") === 'v9.9.9'");
       const { targetId } = await cdp.send('Target.createTarget', {url: 'about:blank'});
@@ -483,6 +548,9 @@ async function connectPage(cdpPort, targetId) {
       await cdp.waitFor("!document.getElementById('modal-thumbnail').classList.contains('hidden') && document.getElementById('thumb-crop-img').complete");
       const thumbRect = await cdp.evalJS("(() => { const r = document.getElementById('thumb-crop-box').getBoundingClientRect(); return { width: r.width, height: r.height }; })()");
       assert(thumbRect.width > 0 && Math.abs((thumbRect.width / thumbRect.height) - (16 / 9)) <= 0.15, 'thumbnail crop should start at 16:9');
+      const cropStart = await cdp.evalJS("onCropZoomSliderChange(2); document.getElementById('thumb-crop-box').focus(); cropPanX");
+      await cdp.send('Input.dispatchKeyEvent', { type:'keyDown', key:'ArrowRight', code:'ArrowRight', windowsVirtualKeyCode:39 });
+      assert.equal(await cdp.evalJS("cropPanX"), cropStart + 1, 'keyboard pan must move image by one pixel');
       await cdp.evalJS("document.querySelector('#modal-thumbnail .thumbnail-editor-header button').click()");
       await cdp.waitFor("document.getElementById('modal-thumbnail').classList.contains('hidden') && !document.getElementById('broadcast-card-main').classList.contains('hidden')");
 
@@ -565,8 +633,13 @@ async function connectPage(cdpPort, targetId) {
       await cdp.evalJS("document.getElementById('category-dropdown').style.display='none'");
       await cdp.send('Emulation.setDeviceMetricsOverride', { width: 426, height: 700, deviceScaleFactor: 1, mobile: false });
 
-      await cdp.evalJS("openPresetLoadModal()");
+      await cdp.evalJS("document.getElementById('btn-preset-manage').focus(); openPresetLoadModal()");
       await cdp.waitFor("!document.getElementById('modal-preset-load').classList.contains('hidden')");
+      assert.equal(await cdp.evalJS("document.activeElement.id"), 'input-save-new-name');
+      for (let i = 0; i < 5; i++) {
+        await cdp.send('Input.dispatchKeyEvent', { type:'keyDown', key:'Tab', code:'Tab', windowsVirtualKeyCode:9 });
+        assert(await cdp.evalJS("document.getElementById('modal-preset-load').contains(document.activeElement)"), 'Tab must stay inside presets');
+      }
       await cdp.send('Emulation.setDeviceMetricsOverride', {width:320,height:300,deviceScaleFactor:1,mobile:false});
       await cdp.evalJS("setFontScale(1.5,false)");
       const modalBounds = await cdp.evalJS("(() => {const r=document.querySelector('#modal-preset-load > div').getBoundingClientRect();return {top:r.top,left:r.left,right:r.right,bottom:r.bottom,w:innerWidth,h:innerHeight};})()");
@@ -575,7 +648,8 @@ async function connectPage(cdpPort, targetId) {
       const boardPosition = await cdp.evalJS("(() => {const b=document.getElementById('btn-open-donation-board'),t=document.getElementById('thumbnail-toolbar-wrap'),r=b.getBoundingClientRect();return {sameGroup:b.parentElement===t.parentElement,underSelect:r.top>=document.getElementById('select-watch-party').getBoundingClientRect().bottom,left:r.left,right:r.right,width:innerWidth};})()");
       assert(boardPosition.sameGroup && boardPosition.underSelect && boardPosition.left >= 0 && boardPosition.right <= boardPosition.width, 'board action must share the thumbnail group and fit below the selector: '+JSON.stringify(boardPosition));
       await cdp.evalJS("document.getElementById('btn-open-donation-board').style.display='none'");
-      await cdp.evalJS("closePresetLoadModal(); const badge=document.getElementById('badge-drops-toggle'); badge.classList.remove('hidden'); badge.scrollIntoView({block:'center'}); const tip=document.getElementById('drops-reward-tooltip'); tip.classList.remove('!hidden'); tip.style.display='flex'; document.getElementById('drops-tooltip-rewards').textContent='드롭스 보상 정보 '.repeat(100); tip.dispatchEvent(new PointerEvent('pointerover',{bubbles:true}))");
+      assert.equal(await cdp.evalJS("closePresetLoadModal(); document.activeElement.id"), 'btn-preset-manage');
+      await cdp.evalJS("const badge=document.getElementById('badge-drops-toggle'); badge.classList.remove('hidden'); badge.scrollIntoView({block:'center'}); const tip=document.getElementById('drops-reward-tooltip'); tip.classList.remove('!hidden'); tip.style.display='flex'; document.getElementById('drops-tooltip-rewards').textContent='드롭스 보상 정보 '.repeat(100); tip.dispatchEvent(new PointerEvent('pointerover',{bubbles:true}))");
       await cdp.waitFor("(() => {const tip=document.getElementById('drops-reward-tooltip'),r=tip.getBoundingClientRect();return tip.style.getPropertyValue('--dock-popover-width') && r.width>0 && r.top>=0 && r.left>=0 && r.right<=innerWidth && r.bottom<=innerHeight;})()");
       const dropsBounds = await cdp.evalJS("(() => {const r=document.getElementById('drops-reward-tooltip').getBoundingClientRect();return {top:r.top,left:r.left,right:r.right,bottom:r.bottom,w:innerWidth,h:innerHeight};})()");
       assert(dropsBounds.top >= 0 && dropsBounds.left >= 0 && dropsBounds.right <= dropsBounds.w && dropsBounds.bottom <= dropsBounds.h, 'drops popover must fit a small dock: '+JSON.stringify(dropsBounds));
@@ -921,7 +995,7 @@ func TestRealBrowserE2EFlows(t *testing.T) {
 		runBrowserDriver(t, browserBin, driverPath, "update-corrupt-error", fmt.Sprintf("http://127.0.0.1:%d/", port), nil)
 	})
 
-	for _, mode := range []string{"obs-linked", "obs-install", "obs-error"} {
+	for _, mode := range []string{"obs-linked", "obs-install", "obs-error", "settings-recovery"} {
 		t.Run(mode, func(t *testing.T) {
 			port := reserveLocalPort(t)
 			srv := startE2EDockServer(t, testBin, port, "v9.9.9", t.TempDir(), t.TempDir(), "", stubChzzk.URL)
@@ -1176,7 +1250,8 @@ function launch() {
 
     // 6. Click 3 chips to assign 1등, 2등, 3등
     for (let i = 0; i < 3; i++) {
-      await evalJS("document.querySelector('.party-dist-pool .party-dist-chip').click()");
+      if (i === 0) await evalJS("document.querySelector('.party-dist-pool .party-dist-chip').dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true}))");
+      else await evalJS("document.querySelector('.party-dist-pool .party-dist-chip').click()");
       await new Promise(r => setTimeout(r, 40));
     }
     await waitFor("document.querySelectorAll('.party-dist-slot-drop.is-filled').length === 3 && !document.querySelector('.party-dist-footer .party-primary-button').disabled");
@@ -1202,6 +1277,11 @@ function launch() {
     assert.equal(afterClose.copyReissue, true, 'copy button must share .party-reissue-button dark-mode tone');
     assert.equal(afterClose.actionsHidden, false, '파티 후원 설정 must be visible again after confirmation');
     assert.equal(afterClose.triggerDisabled, false, '파티 후원 설정 must be enabled to start a new donation');
+
+    await waitFor("document.getElementById('party-last-result').offsetWidth > 0");
+    await evalJS("document.getElementById('party-last-result').click()");
+    await waitFor("document.getElementById('party-donation-distribute-modal').open && document.querySelectorAll('.party-dist-receipt-row').length === 3 && document.querySelectorAll('#party-dist-footer button').length === 1");
+    await evalJS("document.querySelector('#party-dist-footer button').click()");
 
     // 10. Open draft modal -> verify toggle style, invalid outer box, lock badge, and Step 4 without start-confirm
     await evalJS("document.getElementById('party-draft-trigger').click()");

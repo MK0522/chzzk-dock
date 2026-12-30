@@ -4,9 +4,11 @@ package core
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sync"
 
 	"golang.org/x/sys/windows"
@@ -199,6 +201,7 @@ var (
 	cachedSettings     AppSettings
 	cachedSettingsPath string
 	settingsLoaded     = false
+	settingsReadErr    error
 )
 
 func AppDataDir() string {
@@ -266,18 +269,24 @@ func readAppSettings(path string) (AppSettings, error) {
 }
 
 func LoadSettings() AppSettings {
+	st, _ := LoadSettingsWithError()
+	return st
+}
+
+func LoadSettingsWithError() (AppSettings, error) {
 	settingsMu.Lock()
 	defer settingsMu.Unlock()
 
 	path := SettingsFilePath()
 	if !settingsLoaded || cachedSettingsPath != path {
 		s, err := readAppSettings(path)
+		settingsReadErr = err
 		if err != nil {
 			s = defaultAppSettings()
 		}
 		cachedSettings, cachedSettingsPath, settingsLoaded = s, path, true
 	}
-	return cachedSettings
+	return cachedSettings, settingsReadErr
 }
 
 // UpdateSettings serializes load/patch/replace, including other Dock processes.
@@ -299,6 +308,7 @@ func UpdateSettings(edit func(*AppSettings) error) (AppSettings, error) {
 			return AppSettings{}, err
 		}
 		cachedSettings, cachedSettingsPath, settingsLoaded = s, path, true
+		settingsReadErr = nil
 		return s, nil
 	})
 }
@@ -380,17 +390,43 @@ func GetNotifyOnShutdown() bool {
 	return LoadSettings().IsNotifyOnShutdown()
 }
 
-func GetBroadcastPresets() []BroadcastPreset {
-	st := LoadSettings()
+func GetBroadcastPresets() ([]BroadcastPreset, error) {
+	st, err := WithLockedSettings(func(_ string, s AppSettings) (AppSettings, error) { return s, nil })
 	if st.BroadcastPresets == nil {
-		return []BroadcastPreset{}
+		return []BroadcastPreset{}, err
 	}
-	return st.BroadcastPresets
+	return st.BroadcastPresets, err
 }
 
-func SaveBroadcastPresets(presets []BroadcastPreset) error {
-	_, err := UpdateSettings(func(s *AppSettings) error { s.BroadcastPresets = presets; return nil })
-	return err
+var ErrPresetsChanged = errors.New("다른 창에서 프리셋을 변경했습니다. 목록을 다시 열고 확인해 주세요.")
+
+func SaveBroadcastPresets(base, next []BroadcastPreset) ([]BroadcastPreset, error) {
+	saved, err := UpdateSettings(func(s *AppSettings) error {
+		current := s.BroadcastPresets
+		if current == nil {
+			current = []BroadcastPreset{}
+		}
+		if base == nil {
+			return ErrPresetsChanged
+		}
+		if reflect.DeepEqual(base, current) {
+			s.BroadcastPresets = next
+			return nil
+		}
+		// A concurrent addition is independent. Edits and deletions require fresh confirmation.
+		if len(next) != len(base)+1 || !reflect.DeepEqual(base, next[:len(base)]) {
+			return ErrPresetsChanged
+		}
+		added := next[len(base)]
+		for _, p := range current {
+			if p.ID == added.ID || p.Name == added.Name {
+				return ErrPresetsChanged
+			}
+		}
+		s.BroadcastPresets = append(current, added)
+		return nil
+	})
+	return saved.BroadcastPresets, err
 }
 
 func GetCategoryFavorites() []CategoryFavorite {

@@ -511,3 +511,25 @@ func TestCollabExcludedPageAndCapacity(t *testing.T) {
 		t.Fatal(p.Waiting, p.Displaced, p.Pages)
 	}
 }
+
+func TestCollabPendingCountsVisibleRooms(t *testing.T) {
+	var b publicCollabBuffer
+	x, y := strings.Repeat("a", 32), strings.Repeat("b", 32)
+	now := time.Now()
+	cfg, _ := json.Marshal(map[string]any{"enabled": true, "channels": []map[string]any{{"id": x, "mine": true}, {"id": y}}})
+	b.configure(now, "qa", cfg)
+	show := func(rev uint64, filter string) int {
+		req, _ := json.Marshal(collabViewRequest{Page: b.pageToken, Rev: rev, Layout: "A", Filter: filter, Paused: true})
+		pkt := b.view.request(&b, string(req))
+		if pkt == nil {
+			t.Fatal("view request rejected")
+		}
+		return pkt.Pending
+	}
+	show(1, x)
+	d := b.acceptViewer(now, []publicCollabRow{{Channel: y, Nick: "y", Text: "hello"}})
+	b.view.update(&b, d)
+	if b.view.pendingCount() != 0 || show(2, y) != 1 || show(3, x) != 0 {
+		t.Fatal("pending count ignored active channel filter")
+	}
+}

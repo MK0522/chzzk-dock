@@ -1,8 +1,8 @@
 package app
 
 import (
-	"chzzk-dock/internal/party"
 	"chzzk-dock/internal/core"
+	"chzzk-dock/internal/party"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -29,12 +29,7 @@ type CleanStreamingInfo struct {
 	CleanStreamingUrls        // 임베딩
 }
 
-func (s *Server) fetchStreamingRawFromChzzk(channelId string) (*CleanStreamingInfo, error) {
-	path := fmt.Sprintf("/manage/v1/channels/%s/streaming-info", channelId)
-	status, data, err := s.callChzzk("GET", path, nil, true)
-	if err != nil || status != http.StatusOK {
-		return nil, fmt.Errorf("스트리밍 정보 조회 실패 (status: %d)", status)
-	}
+func decodeStreamingInfo(data []byte) (*CleanStreamingInfo, error) {
 	var raw struct {
 		Content struct {
 			StreamKey                       string `json:"streamKey"`
@@ -84,37 +79,41 @@ func (s *Server) fetchStreamingRawFromChzzk(channelId string) (*CleanStreamingIn
 }
 
 func (s *Server) handleChzzkStreamingUrlsGet(w http.ResponseWriter, r *http.Request) {
-	handleChzzkGet(w, r, s.requireChannelID, s.fetchStreamingRawFromChzzk)
+	cid, request, current := s.captureDisplayedChannel(w, r)
+	if request == nil {
+		return
+	}
+	status, data, err := request(r.Context(), http.MethodGet, fmt.Sprintf("/manage/v1/channels/%s/streaming-info", cid), nil, "")
+	if !requireCurrentChannelSession(w, current) {
+		return
+	}
+	info, parseErr := decodeStreamingInfo(data)
+	if err != nil || status != http.StatusOK || parseErr != nil {
+		respondErr(w, http.StatusBadGateway, "스트리밍 정보 조회 실패")
+		return
+	}
+	respondOK(w, info)
 }
 
-func (s *Server) reissueStreamKeyOnChzzk(channelId string) (string, error) {
-	path := fmt.Sprintf("/manage/v1/channels/%s/streams/change-key", channelId)
-	status, data, err := s.callChzzk("PUT", path, nil, true)
-	if err != nil || status != http.StatusOK {
-		return "", fmt.Errorf("스트림 키 재발급 실패 (status: %d)", status)
+func (s *Server) handleChzzkStreamKeyPut(w http.ResponseWriter, r *http.Request) {
+	cid, request, current := s.captureDisplayedChannel(w, r)
+	if request == nil {
+		return
+	}
+	status, data, err := request(r.Context(), http.MethodPut, fmt.Sprintf("/manage/v1/channels/%s/streams/change-key", cid), nil, "")
+	if !requireCurrentChannelSession(w, current) {
+		return
 	}
 	var raw struct {
 		Content struct {
 			StreamKey string `json:"streamKey"`
 		} `json:"content"`
 	}
-	if err := json.Unmarshal(data, &raw); err != nil {
-		return "", err
-	}
-	return raw.Content.StreamKey, nil
-}
-
-func (s *Server) handleChzzkStreamKeyPut(w http.ResponseWriter, r *http.Request) {
-	cid, ok := s.requireChannelID(w, r)
-	if !ok {
+	if err != nil || status != http.StatusOK || json.Unmarshal(data, &raw) != nil || raw.Content.StreamKey == "" {
+		respondErr(w, http.StatusBadGateway, "스트림 키 재발급 실패")
 		return
 	}
-	newKey, err := s.reissueStreamKeyOnChzzk(cid)
-	if err != nil {
-		respondErr(w, http.StatusBadGateway, err.Error())
-		return
-	}
-	respondOK(w, map[string]string{"streamKey": newKey})
+	respondOK(w, map[string]string{"streamKey": raw.Content.StreamKey})
 }
 
 func (s *Server) fetchChannelProfileFromChzzk(channelId string) (*CleanChannelProfile, error) {

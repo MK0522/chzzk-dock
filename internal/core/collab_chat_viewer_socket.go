@@ -55,7 +55,8 @@ type viewerStreamUpdate struct {
 }
 
 var (
-	// Unavailable is definitive for this guest session: no network retry.
+	// Both errors stop the stream. Only an access rejection clears existing rows.
+	errViewerChatProtocol    = errors.New("invalid public viewer chat response")
 	errViewerChatUnavailable = errors.New("public viewer chat unavailable")
 	errViewerChatTransient   = errors.New("public viewer chat temporarily unavailable")
 	errViewerChatOffline     = errors.New("public viewer chat channel offline")
@@ -100,10 +101,10 @@ func viewerHTTPError(ctx context.Context, status int) error {
 	case http.StatusRequestTimeout, http.StatusInternalServerError,
 		http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
 		return errViewerChatTransient
-	default:
-		// Explicit rejection, authentication/age/access gates, unsupported
-		// endpoints and unexpected redirects never trigger a guest retry.
+	case http.StatusUnauthorized, http.StatusForbidden:
 		return errViewerChatUnavailable
+	default:
+		return errViewerChatProtocol
 	}
 }
 
@@ -128,9 +129,10 @@ func viewerTransportError(ctx context.Context, err error) error {
 		case websocket.CloseNormalClosure, websocket.CloseGoingAway, websocket.CloseAbnormalClosure, websocket.CloseInternalServerErr,
 			websocket.CloseServiceRestart, websocket.CloseTryAgainLater:
 			return errViewerChatTransient
-		default:
-			// Policy violations and protocol rejections remain final.
+		case websocket.ClosePolicyViolation:
 			return errViewerChatUnavailable
+		default:
+			return errViewerChatProtocol
 		}
 	}
 	var verification *tls.CertificateVerificationError
@@ -140,7 +142,7 @@ func viewerTransportError(ctx context.Context, err error) error {
 	var record tls.RecordHeaderError
 	if errors.As(err, &verification) || errors.As(err, &authority) || errors.As(err, &hostname) ||
 		errors.As(err, &certificate) || errors.As(err, &record) {
-		return errViewerChatUnavailable
+		return errViewerChatProtocol
 	}
 	var opErr *net.OpError
 	var dnsErr *net.DNSError
@@ -151,13 +153,13 @@ func viewerTransportError(ctx context.Context, err error) error {
 		return errViewerChatTransient
 	}
 	// Malformed frames, TLS trust errors and unknown errors fail closed.
-	return errViewerChatUnavailable
+	return errViewerChatProtocol
 }
 
 func (v publicViewerChat) get(ctx context.Context, addr string, dst any) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, addr, nil)
 	if err != nil {
-		return errViewerChatUnavailable
+		return errViewerChatProtocol
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
@@ -178,7 +180,7 @@ func (v publicViewerChat) get(ctx context.Context, addr string, dst any) error {
 		return err
 	}
 	if len(raw) > max || json.Unmarshal(raw, dst) != nil {
-		return errViewerChatUnavailable
+		return errViewerChatProtocol
 	}
 	return nil
 }
@@ -224,7 +226,7 @@ func (v publicViewerChat) resolveRoomWithTiming(parent context.Context, channel 
 			} else if status != http.StatusOK {
 				err = viewerHTTPError(ctx, status)
 			} else if len(raw) > 1<<20 || json.Unmarshal(raw, &live) != nil {
-				err = errViewerChatUnavailable
+				err = errViewerChatProtocol
 			}
 		}
 		if err == nil {
@@ -262,7 +264,7 @@ func (v publicViewerChat) resolveRoomWithTiming(parent context.Context, channel 
 		}
 		timing.end("incomplete")
 	}
-	return "", errViewerChatUnavailable
+	return "", errViewerChatProtocol
 }
 
 // stream receives one channel in guest READ mode, without browser cookies.
@@ -292,7 +294,7 @@ func (v publicViewerChat) streamWithUpdates(ctx context.Context, channel string,
 		defer func() { timing.finish(streamErr) }()
 	}
 	if !collabChannelID.MatchString(channel) || publish == nil {
-		return errViewerChatUnavailable
+		return errViewerChatProtocol
 	}
 	room, err := v.resolveRoomWithTiming(ctx, channel, timing)
 	if err != nil {
@@ -311,7 +313,7 @@ func (v publicViewerChat) streamWithUpdates(ctx context.Context, channel string,
 		return viewerHTTPError(ctx, token.Code)
 	}
 	if token.Content.AccessToken == "" {
-		return errViewerChatUnavailable
+		return errViewerChatProtocol
 	}
 	timing.end("ok")
 	timing.begin("ws_upgrade")
@@ -406,8 +408,11 @@ func (v publicViewerChat) streamWithUpdates(ctx context.Context, channel string,
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if frame.Cmd == nil || frame.RetCode != 0 || (frame.CID != "" && frame.CID != room) {
+		if frame.RetCode != 0 {
 			return errViewerChatUnavailable
+		}
+		if frame.Cmd == nil || (frame.CID != "" && frame.CID != room) {
+			return errViewerChatProtocol
 		}
 		switch *frame.Cmd {
 		case 0:
@@ -420,7 +425,7 @@ func (v publicViewerChat) streamWithUpdates(ctx context.Context, channel string,
 		case 10100:
 			var body struct{ SID string }
 			if connected || json.Unmarshal(frame.Body, &body) != nil || body.SID == "" {
-				return errViewerChatUnavailable
+				return errViewerChatProtocol
 			}
 			connected = true
 			timing.end("ok")
@@ -441,7 +446,7 @@ func (v publicViewerChat) streamWithUpdates(ctx context.Context, channel string,
 			})
 		case 15101, 93101:
 			if !connected {
-				return errViewerChatUnavailable
+				return errViewerChatProtocol
 			}
 			old := *frame.Cmd == 15101
 			if old {
@@ -457,7 +462,7 @@ func (v publicViewerChat) streamWithUpdates(ctx context.Context, channel string,
 			}
 			rows, err := decodePublicViewerRows(channel, room, frame.Body, old)
 			if err != nil {
-				return errViewerChatUnavailable
+				return err
 			}
 			deadline = now.Add(limits.idle)
 			var historyState viewerHistoryState
@@ -722,12 +727,12 @@ func decodePublicViewerRows(channel, room string, raw json.RawMessage, history b
 	if history {
 		var body struct{ MessageList json.RawMessage }
 		if json.Unmarshal(raw, &body) != nil || len(body.MessageList) == 0 {
-			return nil, errViewerChatUnavailable
+			return nil, errViewerChatProtocol
 		}
 		raw = body.MessageList
 	}
 	if json.Unmarshal(raw, &messages) != nil || messages == nil || len(messages) > 300 {
-		return nil, errViewerChatUnavailable
+		return nil, errViewerChatProtocol
 	}
 	out := make([]publicCollabRow, 0, len(messages))
 	for _, m := range messages {

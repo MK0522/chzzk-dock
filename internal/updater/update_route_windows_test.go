@@ -1,9 +1,9 @@
 package updater
 
 import (
-	"chzzk-dock/internal/core"
 	"archive/zip"
 	"bytes"
+	"chzzk-dock/internal/core"
 	"context"
 	"crypto/sha256"
 	"debug/pe"
@@ -33,6 +33,18 @@ func mockRegisteredRoute(bool) (updateRoute, error) {
 	return updateRoute{target: p}, e
 }
 
+func TestManualSetupProgress(t *testing.T) {
+	p := UpdateProgress{Force: true, Version: "v2.0.0", Channel: "stable"}
+	p.setDownload(50, 100, 50, 20)
+	if !p.Active || !p.Force || p.Version != "v2.0.0" || p.Channel != "stable" || p.Percent != 50 {
+		t.Fatal(p)
+	}
+	args, err := replaceArgs(updateRoute{force: true}, 0, "", "", "")
+	if err != nil || len(args) != 0 {
+		t.Fatalf("interactive installer args: %v %v", args, err)
+	}
+}
+
 func TestUpdateOfferRequiresUsableInstaller(t *testing.T) {
 	info := UpdateInfo{HasUpdate: true, ShouldPrompt: true, DownloadURL: "https://example.invalid/setup", AssetDigest: strings.Repeat("a", 64)}
 	moved := func(capable bool) (updateRoute, error) {
@@ -41,18 +53,23 @@ func TestUpdateOfferRequiresUsableInstaller(t *testing.T) {
 		}
 		return updateRoute{replace: true}, nil
 	}
-	if got := availableUpdate(info, moved); got.HasUpdate || got.ShouldPrompt || got.UnavailableReason != errReplaceUnavailable.Error() {
+	if got := availableUpdate(info, moved); got.HasUpdate || got.ShouldPrompt || !got.CanForceInstall || got.UnavailableReason != errReplaceUnavailable.Error() {
 		t.Fatalf("unsupported replacement offered: %+v", got)
 	}
-	if got := availableUpdate(info, mockRegisteredRoute); !got.HasUpdate || !got.ShouldPrompt {
+	portableInfo := info
+	portableInfo.Portable = true
+	if got := availableUpdate(portableInfo, moved); got.HasUpdate || got.ShouldPrompt || got.CanForceInstall {
+		t.Fatalf("portable should not allow force installer: %+v", got)
+	}
+	if got := availableUpdate(info, mockRegisteredRoute); !got.HasUpdate || !got.ShouldPrompt || got.CanForceInstall {
 		t.Fatalf("registered installation blocked: %+v", got)
 	}
 	info.replaceCapable = true
-	if got := availableUpdate(info, moved); !got.HasUpdate || !got.ShouldPrompt {
+	if got := availableUpdate(info, moved); !got.HasUpdate || !got.ShouldPrompt || got.CanForceInstall {
 		t.Fatalf("supported replacement blocked: %+v", got)
 	}
 	info.AssetDigest = ""
-	if got := availableUpdate(info, mockRegisteredRoute); got.HasUpdate || got.ShouldPrompt || got.UnavailableReason == "" {
+	if got := availableUpdate(info, mockRegisteredRoute); got.HasUpdate || got.ShouldPrompt || got.CanForceInstall || got.UnavailableReason == "" {
 		t.Fatalf("unverified installer offered: %+v", got)
 	}
 }

@@ -652,6 +652,8 @@
   let globalMode = 0;
   let modeSaveGeneration = 0;
   let running = {};
+  let captureApplied = {};
+  let hudPositionChanged = false;
   let globalCaptureExclude = true;
   let captureExcludeSupported = true;
   let editing = null;
@@ -676,6 +678,7 @@
       method, body: data === undefined ? undefined : JSON.stringify(data),
     });
     const result = await response.json();
+    if (method === 'PUT' && response.status === 409) await refresh();
     if (!response.ok) throw new Error(result.message || result.error || '요청이 실패했습니다.');
     return result;
   }
@@ -796,7 +799,7 @@
         capBtn.setAttribute('aria-pressed', String(effectiveExcluded));
         capBtn.disabled = globalCaptureExclude;
         capBtn.title = globalCaptureExclude
-          ? '캡처에서 전체 숨김 중 · 상단에서 개별 설정으로 전환하세요.'
+          ? '전체 숨김 설정 · 상단에서 개별 설정으로 전환하세요.'
           : (effectiveExcluded ? '캡처 제외 설정 (클릭해 해제)' : '캡처 제외 해제 (클릭해 설정)');
         capBtn.setAttribute('aria-label', layer.name + ' ' + capBtn.title);
         capBtn.innerHTML = effectiveExcluded
@@ -822,8 +825,16 @@
       const screenState = document.createElement('span');
       screenState.textContent = isVisible ? '화면 표시' : '창 숨김';
       const captureState = document.createElement('span');
+      const applied = captureApplied[layer.id];
       captureState.textContent = !captureExcludeSupported ? '캡처 제외 미지원'
-        : (effectiveExcluded ? '캡처 제외' : '캡처 제외 해제');
+        : !isVisible ? (effectiveExcluded ? '캡처 제외 설정' : '캡처 허용 설정')
+        : applied == null ? '캡처 확인 불가'
+        : applied !== effectiveExcluded ? (effectiveExcluded ? '캡처 제외 실패' : '제외 해제 실패')
+        : applied ? '캡처 제외' : '캡처 제외 해제';
+      if (captureExcludeSupported && isVisible && applied !== effectiveExcluded) {
+        captureState.setAttribute('role', 'alert');
+        captureState.title = layer.name + ' · ' + captureState.textContent + ' · 화면 표시 스위치로 이 창을 끌 수 있습니다.';
+      }
       const modeScope = document.createElement('span');
       modeScope.className = 'source-mode-scope';
       state.append(screenState, captureState, modeScope);
@@ -1131,10 +1142,11 @@
   function syncGlobalCaptureUI() {
     if (!globalCaptureToggle) return;
     const hideAll = captureExcludeSupported && globalCaptureExclude;
+    const unverified = layers.filter(layer => running[layer.id] && captureApplied[layer.id] !== (globalCaptureExclude || (layer.excludeFromCapture ?? true)));
     globalCaptureToggle.setAttribute('aria-pressed', String(hideAll));
     globalCaptureToggle.disabled = !captureExcludeSupported;
     if (globalCaptureLabel) {
-      globalCaptureLabel.textContent = !captureExcludeSupported ? '캡처 제외 미지원' : (hideAll ? '전체 숨김' : '개별 설정');
+      globalCaptureLabel.textContent = !captureExcludeSupported ? '캡처 제외 미지원' : unverified.length ? '캡처 확인 필요' : (hideAll ? '전체 숨김' : '개별 설정');
     }
     if (globalCaptureIcon) {
       globalCaptureIcon.innerHTML = hideAll
@@ -1143,9 +1155,11 @@
     }
     globalCaptureToggle.title = !captureExcludeSupported
       ? 'Windows 10 2004 이상에서만 지원됩니다.'
+      : unverified.length ? '캡처 설정을 확인할 수 없는 창 · ' + unverified.map(layer => layer.name).join(', ')
       : (globalCaptureExclude
         ? '화면 캡처 숨김: 전체 숨김 중 (클릭해 개별 설정으로 전환)'
         : '화면 캡처 숨김: 개별 설정 중 (클릭해 전체 숨김으로 전환)');
+    globalCaptureToggle.setAttribute('aria-label', globalCaptureToggle.title);
   }
 
   function update(data) {
@@ -1154,18 +1168,21 @@
     const nextRunning = data.running ?? {};
     const runtimeChanged = Object.keys(nextRunning).length !== Object.keys(running).length
       || Object.keys(nextRunning).some(id => nextRunning[id] !== running[id]);
+    const nextApplied = data.captureApplied ?? {};
     const nextGlobal = data.excludeFromCapture ?? true;
     const nextSupported = data.captureExcludeSupported ?? true;
-    const captureChanged = nextGlobal !== globalCaptureExclude || nextSupported !== captureExcludeSupported;
+    const captureChanged = nextGlobal !== globalCaptureExclude || nextSupported !== captureExcludeSupported
+      || Object.keys(nextRunning).some(id => nextApplied[id] !== captureApplied[id]);
     if (newLayers) {
       layers = data.layers;
       layersRevision = data.revision || '';
     }
     running = nextRunning;
+    captureApplied = nextApplied;
     globalCaptureExclude = nextGlobal;
     captureExcludeSupported = nextSupported;
     if (first || data.mode !== globalMode) highlightMode(data.mode);
-    if (first || captureChanged) syncGlobalCaptureUI();
+    if (first || captureChanged || newLayers || runtimeChanged) syncGlobalCaptureUI();
     if (newLayers || runtimeChanged || captureChanged) render();
   }
 
@@ -1186,7 +1203,9 @@
   }
 
   async function save(next, captureId = '') {
-    update(await request('?preserveRuntime=1&captureId=' + encodeURIComponent(captureId), 'PUT', next));
+    if (!layersRevision) throw new Error('소스 목록을 먼저 불러와 주세요.');
+    const query = new URLSearchParams({ preserveRuntime: '1', captureId, revision: layersRevision });
+    update(await request('?' + query, 'PUT', next));
   }
 
   async function perform(action, reportError = message => announce(message, true)) {
@@ -1237,8 +1256,7 @@
     btn.addEventListener('click', () => {
       const pos = btn.dataset.hudPos;
       setHudPositionUI(pos);
-      request('/action', 'POST', { id: 'ad-hud', action: 'adHudSnap', hudPosition: selectedHudPos })
-        .catch(error => { editorStatus.textContent = error.message; editorStatus.hidden = false; });
+      hudPositionChanged = true;
     });
   }
 
@@ -1273,7 +1291,6 @@
         id: 'ad-hud',
         action: 'adHudPreview',
         previewState: btn.dataset.hudPreview,
-        hudPosition: selectedHudPos,
         backgroundOpacity: Number(hudBgOpacityInput?.value ?? 80),
         hudDurationSec: Number(hudDurationInput?.value ?? 7),
         crispAccent: Boolean(hudCrispInput?.checked ?? true),
@@ -1409,6 +1426,7 @@
     editor.elements.url.value = (isChzzk || isAdHud || isCollab) ? '' : (layer?.url ?? '');
     editor.elements.url.placeholder = 'https://example.com/widget';
     if (isAdHud) {
+      hudPositionChanged = false;
       setHudPositionUI(layer?.hudPosition ?? 'top-center');
       if (hudDurationInput) {
         hudDurationInput.value = String(layer?.hudDurationSec ?? 7);
@@ -1449,7 +1467,7 @@
         excludeInput.checked = true;
         excludeInput.disabled = true;
         if (layerCaptureHelp) {
-          layerCaptureHelp.textContent = '캡처에서 전체 숨김 중';
+          layerCaptureHelp.textContent = '캡처에서 전체 숨김 설정 중';
           layerCaptureHelp.hidden = false;
         }
       } else {
@@ -1635,6 +1653,9 @@
       const next = editing ? layers.map(item => item.id === editing ? layer : item) : [...layers, layer];
       await flushPreview();
       await save(next, editing && values.excludeFromCapture !== editingLayerExclude ? editing : '');
+      if (isAdHud && (hudPositionChanged || !before || (before.hudPosition || 'top-center') !== selectedHudPos)) {
+        await request('/action', 'POST', { id: 'ad-hud', action: 'adHudSnap', hudPosition: selectedHudPos });
+      }
       previewSession = null;
       select(layer.id);
       if (dialog.open) dialog.close();
@@ -1669,7 +1690,12 @@
   setInterval(() => {
     if (!document.hidden && !busy && !overlayPollBusy && !draggedId && (!urlsPanel || urlsPanel.classList.contains('open')) && manager.getClientRects().length) {
       overlayPollBusy = true;
-      refresh(true).catch(() => {}).finally(() => { overlayPollBusy = false; });
+      refresh(true).catch(() => {
+        if (busy || !Object.keys(captureApplied).length) return;
+        captureApplied = {};
+        syncGlobalCaptureUI();
+        render();
+      }).finally(() => { overlayPollBusy = false; });
     }
   }, 1200);
   setInterval(() => {
