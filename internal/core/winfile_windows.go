@@ -20,36 +20,67 @@ func WindowsExtendedPath(path string) *uint16 {
 	return p
 }
 
-// LocalWindowsPath returns true only for absolute local-volume paths with no junctions or symlinks.
-func LocalWindowsPath(path string) bool {
-	if !filepath.IsAbs(path) || len(filepath.VolumeName(path)) != 2 || filepath.Clean(path) != path || strings.ContainsAny(path[2:], ":\r\n\"") {
+var (
+	ErrInvalidLocalPath = errors.New("invalid local path")
+	ErrNonLocalDrive    = errors.New("non-local drive")
+	ErrReparsePath      = errors.New("reparse path")
+)
+
+// isCloudReparsePoint returns true for Windows cloud sync folders (e.g., OneDrive) while rejecting symlinks/junctions.
+func isCloudReparsePoint(path string) bool {
+	p, err := windows.UTF16PtrFromString(path)
+	if err != nil {
 		return false
+	}
+	var fd windows.Win32finddata
+	h, err := windows.FindFirstFile(p, &fd)
+	if err != nil {
+		return false
+	}
+	_ = windows.FindClose(h)
+	// Microsoft winnt.h: IO_REPARSE_TAG_CLOUD (0x9000001A) .. IO_REPARSE_TAG_CLOUD_F (0x9000F01A)
+	return (fd.Reserved0 & 0xFFFF0FFF) == 0x9000001A
+}
+
+// CheckLocalWindowsPath validates that path is an absolute local-volume path with no junctions or symlinks.
+// Cloud sync reparse points (such as OneDrive folders) are allowed.
+func CheckLocalWindowsPath(path string) error {
+	if !filepath.IsAbs(path) || len(filepath.VolumeName(path)) != 2 || filepath.Clean(path) != path || strings.ContainsAny(path[2:], ":\r\n\"") {
+		return ErrInvalidLocalPath
 	}
 	root, err := windows.UTF16PtrFromString(path[:3])
 	if err != nil {
-		return false
+		return ErrInvalidLocalPath
 	}
 	switch windows.GetDriveType(root) {
 	case windows.DRIVE_FIXED, windows.DRIVE_REMOVABLE:
 	default:
-		return false
+		return ErrNonLocalDrive
 	}
 	dir := path[:3]
 	for _, part := range strings.Split(path[3:], "\\") {
 		dir = filepath.Join(dir, part)
 		p, err := windows.UTF16PtrFromString(dir)
 		if err != nil {
-			return false
+			return ErrInvalidLocalPath
 		}
 		attrs, err := windows.GetFileAttributes(p)
 		if os.IsNotExist(err) {
-			return true
+			return nil
 		}
-		if err != nil || attrs&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-			return false
+		if err != nil {
+			return err
+		}
+		if attrs&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 && !isCloudReparsePoint(dir) {
+			return ErrReparsePath
 		}
 	}
-	return true
+	return nil
+}
+
+// LocalWindowsPath returns true only for absolute local-volume paths with no junctions or symlinks.
+func LocalWindowsPath(path string) bool {
+	return CheckLocalWindowsPath(path) == nil
 }
 
 // LockFilePath pins a file or directory (and every parent) against reparse-point swaps.
@@ -60,26 +91,30 @@ func LockFilePath(target string, directory bool) (string, func(), error) {
 			windows.CloseHandle(h)
 		}
 	}
-	if !LocalWindowsPath(target) {
-		return "", closeAll, errors.New("invalid installer path")
+	if err := CheckLocalWindowsPath(target); err != nil {
+		return "", closeAll, err
 	}
 	var canonical string
 	for path := target; ; path = filepath.Dir(path) {
+		access := uint32(windows.FILE_READ_ATTRIBUTES)
 		share := uint32(windows.FILE_SHARE_READ | windows.FILE_SHARE_WRITE)
 		flags := uint32(windows.FILE_FLAG_BACKUP_SEMANTICS | windows.FILE_FLAG_OPEN_REPARSE_POINT)
-		if path == target && !directory {
-			share = windows.FILE_SHARE_READ
+		if path == target {
+			access = windows.GENERIC_READ
+			if !directory {
+				share = windows.FILE_SHARE_READ
+			}
 		}
-		h, err := windows.CreateFile(WindowsExtendedPath(path), windows.GENERIC_READ, share, nil, windows.OPEN_EXISTING, flags, 0)
+		h, err := windows.CreateFile(WindowsExtendedPath(path), access, share, nil, windows.OPEN_EXISTING, flags, 0)
 		if err != nil {
 			closeAll()
 			return "", func() {}, err
 		}
 		handles = append(handles, h)
 		var info windows.ByHandleFileInformation
-		if windows.GetFileInformationByHandle(h, &info) != nil || info.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+		if windows.GetFileInformationByHandle(h, &info) != nil || (info.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 && !isCloudReparsePoint(path)) {
 			closeAll()
-			return "", func() {}, errors.New("reparse path")
+			return "", func() {}, ErrReparsePath
 		}
 		if path == target {
 			if (info.FileAttributes&windows.FILE_ATTRIBUTE_DIRECTORY != 0) != directory {

@@ -27,8 +27,27 @@ const uninstallRecord = `SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{C8
 var errReplaceNoShutdown = errors.New("현재 앱을 정상 종료할 수 없어 실행 파일 업데이트를 진행하지 않았어요.")
 var errReplaceNotReady = errors.New("설치기가 교체 대상을 확인하지 못했어요. 현재 파일과 실행 상태를 유지합니다.")
 
-var errUpdateLocation = errors.New("실행 파일과 등록된 설치 위치를 안전하게 확인하지 못했어요. 현재 버전을 유지합니다.")
-var errReplaceUnavailable = errors.New("이 릴리스는 옮긴 EXE의 제자리 업데이트를 지원하지 않아요. 현재 파일을 유지합니다.")
+var (
+	errUpdateLocation         = errors.New("실행 파일과 설치 위치를 확인하지 못했어요. 최신 설치 파일을 직접 받아 다시 설치해 주세요.")
+	errUpdateDuplicateInstall = errors.New("설치 기록이 두 군데에 겹쳐 있어요. 제어판에서 기존 버전을 지운 뒤 다시 설치해 주세요.")
+	errUpdateReparsePath      = errors.New("OneDrive나 연결 폴더에서는 자동 업데이트할 수 없어요. 일반 폴더로 옮겨서 실행해 주세요.")
+	errUpdateNonLocalDrive    = errors.New("네트워크 드라이브에서는 자동 업데이트할 수 없어요. 내 PC의 일반 폴더로 옮겨서 실행해 주세요.")
+	errUpdateRegistryRead     = errors.New("설치 기록을 읽지 못했어요. 최신 설치 파일을 직접 받아 다시 설치해 주세요.")
+	errUpdateExeAccess        = errors.New("실행 파일을 확인하지 못했어요. 앱을 껐다 다시 켜거나 최신 설치 파일로 다시 설치해 주세요.")
+	errReplaceUnavailable     = errors.New("이 릴리스는 옮긴 EXE의 제자리 업데이트를 지원하지 않아요. 현재 파일을 유지합니다.")
+)
+
+func classifyLocationError(reason string, err error) error {
+	core.LogWarn("[Updater] 업데이트 경로 확인 실패 (reason=%s, err=%v)", reason, err)
+	switch {
+	case errors.Is(err, core.ErrReparsePath):
+		return errUpdateReparsePath
+	case errors.Is(err, core.ErrNonLocalDrive):
+		return errUpdateNonLocalDrive
+	default:
+		return errUpdateLocation
+	}
+}
 
 type setupAsset struct {
 	Name   string `json:"name"`
@@ -89,53 +108,82 @@ func readInstallation(hive registry.Key, view uint32) (string, bool, error) {
 			continue
 		}
 		if err != nil || typ != registry.SZ || v == "" {
-			return "", false, errUpdateLocation
+			return "", false, fmt.Errorf("registry value %s invalid: %w", name, errUpdateRegistryRead)
 		}
 		v = strings.TrimRight(v, `\`)
-		if !core.LocalWindowsPath(v) || filepath.Dir(v) == v || (path != "" && !strings.EqualFold(path, v)) {
-			return "", false, errUpdateLocation
+		if pathErr := core.CheckLocalWindowsPath(v); pathErr != nil {
+			return "", false, pathErr
+		}
+		if filepath.Dir(v) == v || (path != "" && !strings.EqualFold(path, v)) {
+			return "", false, fmt.Errorf("registry path mismatch: %w", errUpdateRegistryRead)
 		}
 		path = v
 	}
 	if path == "" {
-		return "", false, errUpdateLocation
+		return "", false, errUpdateRegistryRead
 	}
 	return path, true, nil
 }
 
 func selectUpdateRoute(exe string, lookup installLookup, capable, elevated bool) (updateRoute, error) {
-	if !core.LocalWindowsPath(exe) || !strings.EqualFold(filepath.Ext(exe), ".exe") {
-		return updateRoute{}, errUpdateLocation
+	if err := core.CheckLocalWindowsPath(exe); err != nil {
+		return updateRoute{}, classifyLocationError("exe_path", err)
 	}
-	var owner *installation
+	if !strings.EqualFold(filepath.Ext(exe), ".exe") {
+		return updateRoute{}, classifyLocationError("exe_ext", errors.New("not an exe"))
+	}
+	var installs []installation
 	for _, hive := range []registry.Key{registry.CURRENT_USER, registry.LOCAL_MACHINE} {
 		for _, view := range []uint32{registry.WOW64_32KEY, registry.WOW64_64KEY} {
 			path, ok, e := lookup(hive, view)
 			if e != nil {
-				return updateRoute{}, errUpdateLocation
+				if errors.Is(e, core.ErrReparsePath) || errors.Is(e, core.ErrNonLocalDrive) {
+					return updateRoute{}, classifyLocationError("registry_path", e)
+				}
+				core.LogWarn("[Updater] 업데이트 경로 확인 실패 (reason=registry_read_failed, err=%v)", e)
+				return updateRoute{}, errUpdateRegistryRead
 			}
 			if !ok {
 				continue
 			}
-			machine := hive == registry.LOCAL_MACHINE
-			// Refuse conflicting scopes/views: never guess what Inno would select.
-			if owner != nil && (owner.machine != machine || !strings.EqualFold(owner.root, path)) {
-				return updateRoute{}, errUpdateLocation
-			}
-			owner = &installation{path, machine}
+			installs = append(installs, installation{path, hive == registry.LOCAL_MACHINE})
 		}
 	}
-	if owner != nil && strings.EqualFold(filepath.Join(owner.root, "chzzk-dock.exe"), exe) {
-		// Preserve the registered scope; only normal installation can request /ALLUSERS.
+	// Prefer the installation entry that matches the currently running executable.
+	var matched *installation
+	for i := range installs {
+		inst := installs[i]
+		candidate := filepath.Join(inst.root, "chzzk-dock.exe")
+		if !strings.EqualFold(candidate, exe) {
+			continue
+		}
 		a, e := os.Stat(exe)
 		if e != nil {
-			return updateRoute{}, errUpdateLocation
+			core.LogWarn("[Updater] 업데이트 경로 확인 실패 (reason=stat_exe_failed, err=%v)", e)
+			return updateRoute{}, errUpdateExeAccess
 		}
-		b, e := os.Stat(filepath.Join(owner.root, "chzzk-dock.exe"))
+		b, e := os.Stat(candidate)
 		if e != nil || !os.SameFile(a, b) {
-			return updateRoute{}, errUpdateLocation
+			core.LogWarn("[Updater] 업데이트 경로 확인 실패 (reason=stat_mismatch, err=%v)", e)
+			return updateRoute{}, errUpdateExeAccess
 		}
-		return updateRoute{target: exe, machine: owner.machine}, nil
+		if matched != nil && matched.machine != inst.machine {
+			core.LogWarn("[Updater] 업데이트 경로 확인 실패 (reason=registry_scope_conflict_same_exe, path=%s)", inst.root)
+			return updateRoute{}, errUpdateDuplicateInstall
+		}
+		matched = &installs[i]
+	}
+	if matched != nil {
+		return updateRoute{target: exe, machine: matched.machine}, nil
+	}
+	if len(installs) > 1 {
+		first := installs[0]
+		for _, inst := range installs[1:] {
+			if first.machine != inst.machine || !strings.EqualFold(first.root, inst.root) {
+				core.LogWarn("[Updater] 업데이트 경로 확인 실패 (reason=registry_scope_conflict, machine_prev=%v, machine_cur=%v)", first.machine, inst.machine)
+				return updateRoute{}, errUpdateDuplicateInstall
+			}
+		}
 	}
 	if !capable {
 		return updateRoute{}, errReplaceUnavailable
@@ -152,12 +200,17 @@ var CheckElevated = func() bool { return windows.GetCurrentProcessToken().IsElev
 func currentUpdateRoute(capable bool) (updateRoute, error) {
 	exe, e := os.Executable()
 	if e != nil {
-		return updateRoute{}, errUpdateLocation
+		core.LogWarn("[Updater] 업데이트 경로 확인 실패 (reason=os_executable_failed, err=%v)", e)
+		return updateRoute{}, errUpdateExeAccess
 	}
 	// Canonical path and single-link file identity must agree before routing.
 	canonical, release, e := core.LockFilePath(exe, false)
 	if e != nil {
-		return updateRoute{}, errUpdateLocation
+		if errors.Is(e, core.ErrReparsePath) || errors.Is(e, core.ErrNonLocalDrive) {
+			return updateRoute{}, classifyLocationError("lock_exe_path", e)
+		}
+		core.LogWarn("[Updater] 업데이트 경로 확인 실패 (reason=lock_exe_failed, err=%v)", e)
+		return updateRoute{}, errUpdateExeAccess
 	}
 	defer release()
 	f, err := openSingleLinkEXE(canonical)
@@ -178,12 +231,14 @@ func currentUpdateRoute(capable bool) (updateRoute, error) {
 func openSingleLinkEXE(path string) (*os.File, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return nil, errUpdateLocation
+		core.LogWarn("[Updater] 업데이트 경로 확인 실패 (reason=open_exe_failed, err=%v)", err)
+		return nil, errUpdateExeAccess
 	}
 	var fi windows.ByHandleFileInformation
 	if err := windows.GetFileInformationByHandle(windows.Handle(f.Fd()), &fi); err != nil || fi.NumberOfLinks != 1 {
 		f.Close()
-		return nil, errUpdateLocation
+		core.LogWarn("[Updater] 업데이트 경로 확인 실패 (reason=hardlink_count, links=%d, err=%v)", fi.NumberOfLinks, err)
+		return nil, errUpdateExeAccess
 	}
 	return f, nil
 }

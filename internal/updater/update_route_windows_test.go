@@ -94,27 +94,58 @@ func TestSelectUpdateRoute(t *testing.T) {
 	denied := func(registry.Key, uint32) (string, bool, error) { return "", false, os.ErrPermission }
 	multiple := func(registry.Key, uint32) (string, bool, error) { return dir, true, nil }
 	machine := func(h registry.Key, _ uint32) (string, bool, error) { return dir, h == registry.LOCAL_MACHINE, nil }
-	views := func(_ registry.Key, v uint32) (string, bool, error) {
+	views := func(h registry.Key, v uint32) (string, bool, error) {
+		if h != registry.CURRENT_USER {
+			return "", false, nil
+		}
 		if v == registry.WOW64_32KEY {
 			return dir, true, nil
 		}
 		return filepath.Join(dir, "other"), true, nil
 	}
+	otherDir := t.TempDir()
+	otherTarget := filepath.Join(otherDir, "chzzk-dock.exe")
+	if err := os.WriteFile(otherTarget, []byte("fixture"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	dualDiffDirs := func(h registry.Key, _ uint32) (string, bool, error) {
+		if h == registry.CURRENT_USER {
+			return dir, true, nil
+		}
+		return otherDir, true, nil
+	}
+	reparse := func(registry.Key, uint32) (string, bool, error) { return "", false, core.ErrReparsePath }
+	nonLocal := func(registry.Key, uint32) (string, bool, error) { return "", false, core.ErrNonLocalDrive }
 	for _, c := range []struct {
 		name, path                       string
 		lookup                           installLookup
 		capable, elevated, replace, fail bool
+		wantErr                          error
 	}{
-		{"registered legacy", target, lookup, false, false, false, false}, {"ordinary", target, lookup, true, false, false, false},
-		{"moved", moved, lookup, true, false, true, false}, {"no record", moved, noReg, true, false, true, false},
-		{"legacy moved", moved, lookup, false, false, false, true}, {"elevated copy", moved, lookup, true, true, false, true},
-		{"unknown", moved, denied, true, false, false, true}, {"duplicate scopes", target, multiple, true, false, false, true},
-		{"ambiguous views", target, views, true, false, false, true}, {"machine install", target, machine, true, false, false, false}, {"relative", "bad.exe", noReg, true, false, false, true},
+		{"registered legacy", target, lookup, false, false, false, false, nil},
+		{"ordinary", target, lookup, true, false, false, false, nil},
+		{"moved", moved, lookup, true, false, true, false, nil},
+		{"no record", moved, noReg, true, false, true, false, nil},
+		{"legacy moved", moved, lookup, false, false, false, true, errReplaceUnavailable},
+		{"elevated copy", moved, lookup, true, true, false, true, nil},
+		{"unknown", moved, denied, true, false, false, true, errUpdateRegistryRead},
+		{"duplicate scopes", target, multiple, true, false, false, true, errUpdateDuplicateInstall},
+		{"ambiguous views", target, views, true, false, false, false, nil},
+		{"dual diff dirs cur", target, dualDiffDirs, true, false, false, false, nil},
+		{"dual diff dirs machine", otherTarget, dualDiffDirs, true, false, false, false, nil},
+		{"conflict moved exe", moved, views, true, false, false, true, errUpdateDuplicateInstall},
+		{"registry reparse", target, reparse, true, false, false, true, errUpdateReparsePath},
+		{"registry non-local", target, nonLocal, true, false, false, true, errUpdateNonLocalDrive},
+		{"machine install", target, machine, true, false, false, false, nil},
+		{"relative", "bad.exe", noReg, true, false, false, true, errUpdateLocation},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			r, e := selectUpdateRoute(c.path, c.lookup, c.capable, c.elevated)
 			if (e != nil) != c.fail || r.replace != c.replace || e == nil && r.target != c.path {
 				t.Fatalf("route=%+v err=%v", r, e)
+			}
+			if c.wantErr != nil && !errors.Is(e, c.wantErr) {
+				t.Fatalf("want err %v, got %v", c.wantErr, e)
 			}
 		})
 	}
