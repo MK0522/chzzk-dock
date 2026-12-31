@@ -53,6 +53,7 @@ const (
 	DWMWA_USE_IMMERSIVE_DARK_MODE_OLD = 19
 	DWMWA_USE_IMMERSIVE_DARK_MODE     = 20
 	WM_CLOSE_VAL                      = 0x0010
+	dockThemeMsg                      = 0x8000 + 117
 	WS_OVERLAPPEDWINDOW_VAL           = 0x00CF0000 | 0x02000000 | 0x04000000
 	WS_EX_APPWINDOW_VAL               = 0x00040000
 	WS_EX_TOPMOST_VAL                 = 0x00000008
@@ -172,6 +173,46 @@ func setWindowDarkMode(hwnd uintptr, dark bool) {
 			unsafe.Sizeof(darkMode),
 		)
 	}
+}
+
+// PostWindowTheme sends a visual-only change to the expected Dock process.
+func PostWindowTheme(className string, pid uint32, dark bool) {
+	if className == "" || pid == 0 {
+		return
+	}
+	hwnd := findWindowByClass(className)
+	if hwnd == 0 {
+		return
+	}
+	var owner uint32
+	user32.NewProc("GetWindowThreadProcessId").Call(hwnd, uintptr(unsafe.Pointer(&owner)))
+	if owner != pid {
+		return
+	}
+	var value uintptr
+	if dark {
+		value = 1
+	}
+	procPostMessageW.Call(hwnd, dockThemeMsg, value, 0)
+}
+
+// officialChatThemeScript delegates to CHZZK's own theme provider.
+// Only the exact normal popup path can change the profile's theme key.
+func officialChatThemeScript(targetURL string, dark bool) string {
+	u, err := url.Parse(targetURL)
+	if err != nil || u.Scheme != "https" || u.Host != "chzzk.naver.com" || u.User != nil || u.Opaque != "" {
+		return ""
+	}
+	parts := strings.Split(u.EscapedPath(), "/")
+	if len(parts) != 4 || parts[1] != "live" || !ValidCollabChannelID(parts[2]) || parts[3] != "chat" {
+		return ""
+	}
+	path, _ := json.Marshal(u.EscapedPath())
+	mode := `"light"`
+	if dark {
+		mode = `"dark"`
+	}
+	return `(()=>{if(window.top!==window||location.origin!=="https://chzzk.naver.com"||location.pathname!==` + string(path) + `)return;try{const mode=` + mode + `;const oldValue=localStorage.getItem("theme");if(oldValue!==mode)localStorage.setItem("theme",mode);window.dispatchEvent(new StorageEvent("storage",{key:"theme",oldValue,newValue:mode,storageArea:localStorage,url:location.href}));}catch{}})();`
 }
 
 type ToolWindowState struct {

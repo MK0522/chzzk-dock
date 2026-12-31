@@ -778,6 +778,7 @@ func Run(resources fs.FS) {
 		os.Exit(obs.RunOBSPluginInstaller(os.Args[1] == obs.OBSPluginUpgradeFlag))
 	}
 	s := NewServer(ServerConfig{Resources: resources})
+	s.notifyWindowTheme = s.postWindowTheme
 	reopenDock := waitForRestartParent()
 	core.SetAppVersion(s.appVersion)
 	if s.appVersionLoadErr != nil {

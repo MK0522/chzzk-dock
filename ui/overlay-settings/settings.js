@@ -467,11 +467,11 @@
   let collabPreviewQueue = Promise.resolve();
   let collabPreviewTimer = 0;
   let collabPreviewActive = false;
-  function sendCollabPreview(next) {
+  function sendCollabPreview(next, renderSample = true) {
     if (!next || editing !== collabID) return;
     clearTimeout(collabPreviewTimer);
     collabPreviewActive = true;
-    renderCollabSample(next);
+    if (renderSample) renderCollabSample(next);
     const {manual, auto, exclusion, enabled, ...payload} = next;
     collabPreviewTimer = setTimeout(() => {
       collabPreviewTimer = 0;
@@ -514,7 +514,7 @@
         void refreshCollabPlan();
       } else {
         if (colorsChanged) renderCollabChannels();
-        sendCollabPreview(next);
+        sendCollabPreview(next, false);
       }
       note(message);
       const target = typeof restoreFocus === 'function' ? restoreFocus() : restoreFocus;

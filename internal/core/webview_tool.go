@@ -117,6 +117,8 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 
 	var activeHwnd uintptr
 	var activeChromium *edge.Chromium
+	themeDark := true
+	officialChat := !cfg.ChatOverlay && cfg.ClassName == string(ChatWindow) && !cfg.IsolatedLinkViewer
 	var toggleTopmost func()
 	var setToolTopmost func(bool)
 	var closing int32
@@ -334,6 +336,15 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 			}
 		}
 		switch msg {
+		case dockThemeMsg:
+			if overlay == nil && !cfg.IsolatedLinkViewer && wParam <= 1 && lParam == 0 && atomic.LoadInt32(&closing) == 0 {
+				themeDark = wParam == 1
+				setWindowDarkMode(uintptr(hwnd), themeDark)
+				if officialChat && toolReady && activeChromium != nil {
+					activeChromium.Eval(officialChatThemeScript(cfg.TargetURL, themeDark))
+				}
+			}
+			return 0
 		case deckToolPinMsg:
 			applyDeckWindowPin(uintptr(hwnd), wParam, isDeckTool && toolReady, setToolTopmost)
 			return 0
@@ -473,7 +484,11 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 		updateWindowTitle(hwnd, cfg.Title, isTopmost)
 		updateSystemMenuTopmost(hwnd, isTopmost, IDM_REMOTE_TOPMOST)
 	}
-	applyDarkTheme(hwnd)
+	if overlay == nil && !cfg.IsolatedLinkViewer {
+		InvalidateSettingsCache()
+		themeDark = LoadSettings().GetThemeMode() == "dark"
+	}
+	setWindowDarkMode(hwnd, themeDark)
 
 	chromium := edge.NewChromium()
 	chromium.DataPath = cfg.ProfileDir
@@ -654,6 +669,9 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 	if overlay == nil && !cfg.IsolatedLinkViewer && !collabReader {
 		chromium.Init(toolbarScript)
 	}
+	if officialChat {
+		chromium.Init(officialChatThemeScript(cfg.TargetURL, themeDark))
+	}
 
 	chromium.NavigationCompletedCallback = func(sender *edge.ICoreWebView2, args *edge.ICoreWebView2NavigationCompletedEventArgs) {
 		if cfg.IsolatedLinkViewer {
@@ -692,6 +710,9 @@ func RunToolWebview(cfg ToolWebviewConfig) {
 		}
 		if !collabReader {
 			chromium.Eval(toolbarScript)
+		}
+		if officialChat {
+			chromium.Eval(officialChatThemeScript(cfg.TargetURL, themeDark))
 		}
 		chromium.Eval(fmt.Sprintf("if (window.__updateTopmostUI) window.__updateTopmostUI(%v);", isTopmost))
 	}

@@ -348,6 +348,9 @@ type dockEvent struct {
 
 func (s *Server) broadcastDockEvent(name, data string) {
 	s.sendDockEvent(dockEvent{name: name, data: data})
+	if name == "theme" && s.notifyWindowTheme != nil {
+		s.notifyWindowTheme(data)
+	}
 }
 
 func (s *Server) sendDockEvent(event dockEvent) {
@@ -492,10 +495,10 @@ func (s *Server) handleAppSettingsPut(w http.ResponseWriter, r *http.Request) {
 			st.DismissedChatHints = seen
 		}
 		if v, ok := patch["show_viewer_count"].(bool); ok {
-			st.SetShowViewerCount(v)
+			st.ShowViewerCount = &v
 		}
 		if v, ok := patch["auto_check_update"].(bool); ok {
-			st.SetAutoCheckUpdate(v)
+			st.AutoCheckUpdate = &v
 		}
 		if channel.Valid() {
 			st.SetUpdateChannel(channel)
@@ -503,26 +506,26 @@ func (s *Server) handleAppSettingsPut(w http.ResponseWriter, r *http.Request) {
 			st.SetEnableBetaUpdates(v)
 		}
 		if v, ok := patch["enable_gpu"].(bool); ok {
-			st.SetEnableGPU(v)
+			st.EnableGPU = &v
 		}
 		if v, ok := patch["external_browser_guard"].(bool); ok {
-			st.SetExternalBrowserGuard(v)
+			st.ExternalBrowserGuard = &v
 		}
 		if v, ok := patch["popup_on_start"].(bool); ok {
-			st.SetPopupOnStart(v)
+			st.PopupOnStart = &v
 		}
 		if v, ok := patch["notify_on_startup"].(bool); ok {
-			st.SetNotifyOnStartup(v)
+			st.NotifyOnStartup = &v
 		}
 		if v, ok := patch["notify_on_shutdown"].(bool); ok {
-			st.SetNotifyOnShutdown(v)
+			st.NotifyOnShutdown = &v
 		}
 		if watchdogChanged {
 			st.WatchdogTimeoutSec = watchdog
 			st.WatchdogDisabled = (watchdog == -1)
 		}
 		if v, ok := patch["skip_update_version"].(string); ok {
-			st.SetSkipUpdateVersion(v)
+			st.SkipUpdateVersion = v
 		}
 		if rawColors, exists := patch["remote_filter_colors"]; exists {
 			st.RemoteFilterColors = sanitizeRemoteFilterColors(rawColors)

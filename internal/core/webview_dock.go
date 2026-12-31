@@ -119,6 +119,11 @@ func dockWndProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintpt
 	}
 
 	switch msg {
+	case dockThemeMsg:
+		if wParam <= 1 && lParam == 0 {
+			setWindowDarkMode(uintptr(hwnd), wParam == 1)
+		}
+		return 0
 	case deckDockHideMsg:
 		// Only use the title bar's hide-to-tray path. WM_CLOSE shuts down the server.
 		if windowState(uintptr(hwnd)) == "foreground" {
@@ -214,7 +219,7 @@ func EnsureDockWindow(port int, version string, showInitially bool) uintptr {
 	savedDockPort = port
 	savedDockVersion = version
 	if showInitially {
-		return InitDockWindow(port, version, true)
+		return InitDockWindow(port, version)
 	}
 	LogInfo("[Dock Window] 시작 시 팝업 비활성화 상태 -> WebView2 지연 초기화(Lazy Init) 모드로 대기 (~240MB 메모리 절감)")
 	return 0
@@ -262,7 +267,7 @@ func ShowDockWindow() {
 			}
 		}
 		if savedDockPort > 0 {
-			InitDockWindow(savedDockPort, savedDockVersion, true)
+			InitDockWindow(savedDockPort, savedDockVersion)
 		}
 		return
 	}
@@ -326,7 +331,7 @@ func registerDockWindowClass(instance uintptr, className *uint16) (syscall.Handl
 }
 
 // InitDockWindow: 독 독립 윈도우 및 WebView2 생성
-func InitDockWindow(port int, version string, showInitially bool) uintptr {
+func InitDockWindow(port int, version string) uintptr {
 	dockRegisteredMsg = GetShowDockMessageId()
 
 	classNameStr := "ChzzkDockWindowClass"
@@ -386,7 +391,7 @@ func InitDockWindow(port int, version string, showInitially bool) uintptr {
 	updateSystemMenuTopmost(hwnd, isDockTopmost, IDM_DOCK_TOPMOST)
 
 	// DWM 다크 테마 적용
-	applyDarkTheme(hwnd)
+	setWindowDarkMode(hwnd, LoadSettings().GetThemeMode() == "dark")
 
 	chromium := edge.NewChromium()
 	chromium.DataPath = profileDir
@@ -508,14 +513,12 @@ func InitDockWindow(port int, version string, showInitially bool) uintptr {
 		SetWindowTopmost(hwnd, true)
 	}
 
-	if showInitially {
-		procShowWindow.Call(hwnd, 5 /* SW_SHOW */)
-		procUpdateWindow.Call(hwnd)
-		_ = chromium.Show()
-		chromium.Resize()
-		chromium.Focus()
-		ForceForegroundWindow(hwnd, isDockTopmost)
-	}
+	procShowWindow.Call(hwnd, 5 /* SW_SHOW */)
+	procUpdateWindow.Call(hwnd)
+	_ = chromium.Show()
+	chromium.Resize()
+	chromium.Focus()
+	ForceForegroundWindow(hwnd, isDockTopmost)
 
 	return hwnd
 }

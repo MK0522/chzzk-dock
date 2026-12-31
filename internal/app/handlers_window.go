@@ -24,6 +24,18 @@ func (s *Server) handleOpenBrowser(w http.ResponseWriter, r *http.Request) {
 type toolWebviewChild struct {
 	cancelWarm  func()
 	warmOverlay bool
+	themeClass  string
+	pid         uint32
+}
+
+func (s *Server) postWindowTheme(mode string) {
+	dark := mode == "dark"
+	core.PostWindowTheme("ChzzkDockWindowClass", uint32(os.Getpid()), dark)
+	s.toolWebviews.Lock()
+	defer s.toolWebviews.Unlock()
+	for _, child := range s.toolWebviews.inputs {
+		core.PostWindowTheme(child.themeClass, child.pid, dark)
+	}
 }
 
 func (s *Server) cancelCollabOverlayWarm() {
@@ -89,6 +101,17 @@ func (s *Server) startToolWebviewLocked(mode, channelID string, retries int, war
 		}
 		_ = stdin.Close()
 		return err
+	}
+	child.pid = uint32(cmd.Process.Pid)
+	switch mode {
+	case "--chat":
+		child.themeClass = string(core.ChatWindow)
+	case "--remote":
+		child.themeClass = "ChzzkRemoteWindowClass"
+	case "--custom-remote":
+		child.themeClass = string(core.CustomRemoteWindow)
+	case "--collab-chat-window":
+		child.themeClass = string(core.CollabChatReaderWindow)
 	}
 	s.toolWebviews.inputs[stdin] = child
 	go func() {

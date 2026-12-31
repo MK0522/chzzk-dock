@@ -61,6 +61,18 @@ func makeFloatingToolbarScript(storageKey string, alignRight bool, enableReload 
         '  border-color: #00C77F !important;',
         '  color: #000000 !important;',
         '  box-shadow: 0 0 14px rgba(0, 255, 163, 0.7), 0 3px 8px rgba(0, 0, 0, 0.3) !important;',
+        '}',
+        'html[data-theme="light"] #chzzk-floating-toolbar button:not(.is-active) {',
+        '  background: #FFFFFF !important;',
+        '  border-color: #CBD5E1 !important;',
+        '  color: #334155 !important;',
+        '  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.14) !important;',
+        '}',
+        'html[data-theme="light"] #chzzk-floating-toolbar button.is-active {',
+        '  background: #059669 !important;',
+        '  border-color: #047857 !important;',
+        '  color: #FFFFFF !important;',
+        '  box-shadow: 0 4px 12px rgba(5, 150, 105, 0.28) !important;',
         '}'
       ].join('\n');
       (document.head || container).appendChild(style);

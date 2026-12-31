@@ -178,3 +178,32 @@ func TestFitWindowToWorkArea(t *testing.T) {
 		}
 	}
 }
+
+func TestOfficialChatThemeScriptScope(t *testing.T) {
+	const channel = "0123456789abcdef0123456789abcdef"
+	const target = "https://chzzk.naver.com/live/" + channel + "/chat"
+	for _, dark := range []bool{false, true} {
+		script := officialChatThemeScript(target, dark)
+		mode := `"light"`
+		if dark {
+			mode = `"dark"`
+		}
+		for _, want := range []string{`window.top!==window`, `location.origin!=="https://chzzk.naver.com"`, `location.pathname!=="/live/` + channel + `/chat"`, `const mode=` + mode, `localStorage.setItem("theme",mode)`, `new StorageEvent("storage"`} {
+			if !strings.Contains(script, want) {
+				t.Fatalf("missing guarded theme operation %q", want)
+			}
+		}
+	}
+	for _, invalid := range []string{
+		"http://chzzk.naver.com/live/" + channel + "/chat",
+		"https://example.invalid/live/" + channel + "/chat",
+		"https://chzzk.naver.com/iframe/live/" + channel + "/chat",
+		"https://chzzk.naver.com/live/" + channel + "/chat/else",
+		"https://chzzk.naver.com/live/bad/chat",
+		"https://user@chzzk.naver.com/live/" + channel + "/chat",
+	} {
+		if script := officialChatThemeScript(invalid, false); script != "" {
+			t.Fatalf("unexpected external theme operation for %q", invalid)
+		}
+	}
+}

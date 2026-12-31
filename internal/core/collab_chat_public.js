@@ -361,7 +361,7 @@ button.offline .name{color:#a8adb5}button.offline .dot{background:transparent;bo
       if(document.hidden){requestView();return;}
       const fixed=readOnly();
       if(fixed){filter='';menu(null);resume()}
-      const list=[...rooms.values()].sort((a,b)=>a.order-b.order);
+      const list=roomAt.filter(Boolean);
       if(!rooms.has(filter)||(layout==='B'&&filter===ownId))filter='';
       panel.classList.toggle('readonly',fixed);
       write.hidden=!filter&&list.length!==1;
@@ -756,7 +756,6 @@ button.offline .name{color:#a8adb5}button.offline .dot{background:transparent;bo
         const restyle=r.tint!==nextTint||r.name!==nextName||r.mine!==mine||r.custom!==custom||prevAlpha!==boxAlpha;
         r.mine=mine;r.name=nextName;r.tint=nextTint;r.custom=custom;
         r.box=mix(dark,rgb(nextTint),custom ? .78 : .28);r.surface=mix(readOnly()?base:[23,25,28],r.box,boxAlpha);
-        r.order=i;
         if(restyle&&r.pane)for(const id of r.pane.painted){
           const m=messages.get(id);if(m?.room!==r||!m.out)continue;
           if(board.hidden||document.hidden)m.restyle=true;else styleRow(m);

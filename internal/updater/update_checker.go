@@ -338,7 +338,7 @@ func CheckForUpdate(currentVersion string, force bool) (*UpdateInfo, error) {
 	if !info.HasUpdate {
 		return &info, nil
 	}
-	info.ShouldPrompt = settings.GetSkipUpdateVersion() != info.LatestVersion
+	info.ShouldPrompt = settings.SkipUpdateVersion != info.LatestVersion
 	info.AlreadyDownloaded = isUpdatePackageRecorded(info)
 	return availableUpdate(info, currentUpdateRoute), nil
 }

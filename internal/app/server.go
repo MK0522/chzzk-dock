@@ -178,6 +178,7 @@ type Server struct {
 	updateShutdownFn     func()
 	restartExecutor      func() error
 	openBrowserFn        func(string)
+	notifyWindowTheme    func(string)
 	deckBridge           *streamdeck.DeckBridge
 	trayInstance         *core.PureWinTrayIcon
 	globalMutexHandle    uintptr
@@ -275,10 +276,6 @@ func (s *Server) SetPort(port int) {
 
 func (s *Server) AppVersion() string {
 	return s.appVersion
-}
-
-func (s *Server) SetActiveChannelID(cid string) {
-	s.SetCachedActiveChannelId(cid)
 }
 
 func (s *Server) Close() {

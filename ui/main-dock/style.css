@@ -3057,11 +3057,6 @@ html[data-theme="light"] #btn-preset-manage.border-amber-400 {
 
 /* Quiet settings palette. Color carries selection or a status. */
 #party-panel {
-  --quiet-text: #e0e6eb;
-  --quiet-muted: #aab7c4;
-  --quiet-surface: #151b22;
-  --quiet-control: #202831;
-  --quiet-line: #343e49;
   --quiet-accent: #62e6b7;
 }
 [data-theme="light"] #party-panel {

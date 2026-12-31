@@ -1141,7 +1141,7 @@ func TestE2EPartyDonationDistributionFlow(t *testing.T) {
 	})
 	t.Cleanup(srv.Close)
 	seedTestSessions(t, srv, core.SessionToken{NidAut: "e2e-aut", NidSes: "e2e-ses"})
-	srv.SetActiveChannelID(channelID)
+	srv.SetCachedActiveChannelId(channelID)
 
 	dockSrv := httptest.NewServer(srv.Handler())
 	defer dockSrv.Close()

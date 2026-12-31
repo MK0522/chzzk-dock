@@ -368,11 +368,11 @@ const syncPartyDonationDraft = (() => {
       note.textContent = '참여 가능한 인원이 없습니다.';
     } else if (eligibilityFresh(draft) && draft.rosterSize !== null && draft.rosterSize >= count) {
       const countText = eligibleCountText(draft);
-      note.replaceChildren(...[
+      note.replaceChildren(
         domEl('span', { text: '후원 참여 가능 ' }),
         domEl('strong', { className: 'party-roster-highlight party-roster-count', text: countText,
           attrs: { 'aria-label': count < draft.rosterSize ? '전체 ' + draft.rosterSize + '명 중 ' + count + '명' : countText } })
-      ].filter(Boolean));
+      );
     } else note.textContent = draft.eligibility === 'loading' ? '치지직에서 참여 가능 여부 확인 중' :
       '참여 가능 인원을 확인하는 중이에요.';
     retry.title = draft.eligibility === 'error' ? '목록 조회에 실패했습니다. 다시 확인해 주세요.' : '';

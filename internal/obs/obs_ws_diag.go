@@ -8,7 +8,6 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"time"
 )
@@ -207,17 +206,18 @@ func detectObsWsListenFailureInLogs(configDir string) bool {
 	if err != nil {
 		return false
 	}
-	var logNames []string
-	for _, e := range entries {
+	var latestName string
+	for i := len(entries) - 1; i >= 0; i-- {
+		e := entries[i]
 		if !e.IsDir() && strings.HasSuffix(strings.ToLower(e.Name()), ".txt") {
-			logNames = append(logNames, e.Name())
+			latestName = e.Name()
+			break
 		}
 	}
-	if len(logNames) == 0 {
+	if latestName == "" {
 		return false
 	}
-	sort.Strings(logNames)
-	latestPath := filepath.Join(logsDir, logNames[len(logNames)-1])
+	latestPath := filepath.Join(logsDir, latestName)
 	logFile, err := os.Open(latestPath)
 	if err != nil {
 		return false

@@ -686,10 +686,6 @@
       }
     }
 
-    function saveShowViewerCountSetting(checked) {
-      return saveAppSettingField('show_viewer_count', checked, checked ? '메인 UI에 시청자 수가 표시됩니다.' : '메인 UI에서 시청자 수가 숨겨집니다.');
-    }
-
     async function saveUpdateChannelSetting(channel) {
       if (!Object.hasOwn(updateChannelHelp, channel)) return;
       await saveAppSettingField('update_channel', channel);
@@ -1376,10 +1372,8 @@
         applyCropTransform();
       });
 
-      stage.addEventListener('mousedown', (e) => {
-        if (e.target.closest('#thumb-crop-box')) return;
-        e.preventDefault();
-        activeCropDrag = 'pan';
+      function startCropDrag(e, mode) {
+        activeCropDrag = mode;
         cropDragStart = {
           mouseX: e.clientX,
           mouseY: e.clientY,
@@ -1388,6 +1382,12 @@
           boxW: cropBoxW,
           boxH: cropBoxH
         };
+      }
+
+      stage.addEventListener('mousedown', (e) => {
+        if (e.target.closest('#thumb-crop-box')) return;
+        e.preventDefault();
+        startCropDrag(e, 'pan');
       });
 
       stage.addEventListener('wheel', (e) => {
@@ -1403,15 +1403,7 @@
         e.preventDefault();
         e.stopPropagation();
         const handle = e.target.getAttribute('data-handle');
-        activeCropDrag = handle || 'pan';
-        cropDragStart = {
-          mouseX: e.clientX,
-          mouseY: e.clientY,
-          panX: cropPanX,
-          panY: cropPanY,
-          boxW: cropBoxW,
-          boxH: cropBoxH
-        };
+        startCropDrag(e, handle || 'pan');
       });
     }
 
@@ -1550,19 +1542,10 @@
 
       listEl.replaceChildren();
       if (broadcastPresets.length === 0) {
-        const empty = document.createElement('div');
-        empty.className = 'py-6 px-3 text-center rounded-lg bg-[#0E131A] border border-dashed border-[#1E2738] space-y-2';
-        const icon = document.createElement('span');
-        icon.className = 'text-2xl select-none';
-        icon.textContent = '📋';
-        const title = document.createElement('div');
-        title.className = 'text-xs text-slate-300 font-medium';
-        title.textContent = '저장된 방송 프리셋이 없습니다.';
-        const hint = document.createElement('div');
-        hint.className = 'text-[10.5px] text-slate-500';
-        hint.textContent = '현재 방송 정보 설정을 [💾 저장] 버튼을 눌러 등록해 보세요.';
-        empty.append(icon, title, hint);
-        listEl.appendChild(empty);
+        listEl.appendChild(domEl('div', { className: 'py-6 px-3 text-center rounded-lg bg-[#0E131A] border border-dashed border-[#1E2738] space-y-2' },
+          domEl('span', { className: 'text-2xl select-none', text: '📋' }),
+          domEl('div', { className: 'text-xs text-slate-300 font-medium', text: '저장된 방송 프리셋이 없습니다.' }),
+          domEl('div', { className: 'text-[10.5px] text-slate-500', text: '현재 방송 정보 설정을 [💾 저장] 버튼을 눌러 등록해 보세요.' })));
         return;
       }
 

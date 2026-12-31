@@ -92,57 +92,29 @@ func (s *AppSettings) SetEnableBetaUpdates(val bool) {
 }
 
 func (s AppSettings) IsAutoCheckUpdate() bool {
-	if s.AutoCheckUpdate == nil {
-		return true // 기본값: 자동 확인 켜짐
-	}
-	return *s.AutoCheckUpdate
-}
-
-func (s *AppSettings) SetAutoCheckUpdate(val bool) {
-	s.AutoCheckUpdate = &val
+	// 기본값: 자동 확인 켜짐
+	return s.AutoCheckUpdate == nil || *s.AutoCheckUpdate
 }
 
 func (s AppSettings) IsPopupOnStart() bool {
 	return s.PopupOnStart != nil && *s.PopupOnStart
 }
 
-func (s *AppSettings) SetPopupOnStart(val bool) {
-	s.PopupOnStart = &val
-}
-
 func (s AppSettings) IsNotifyOnStartup() bool {
 	return s.NotifyOnStartup == nil || *s.NotifyOnStartup
-}
-
-func (s *AppSettings) SetNotifyOnStartup(val bool) {
-	s.NotifyOnStartup = &val
 }
 
 func (s AppSettings) IsNotifyOnShutdown() bool {
 	return s.NotifyOnShutdown == nil || *s.NotifyOnShutdown
 }
 
-func (s *AppSettings) SetNotifyOnShutdown(val bool) {
-	s.NotifyOnShutdown = &val
-}
-
 func (s AppSettings) IsEnableGPU() bool {
 	return s.EnableGPU == nil || *s.EnableGPU
 }
 
-func (s *AppSettings) SetEnableGPU(val bool) {
-	s.EnableGPU = &val
-}
-
 func (s AppSettings) IsExternalBrowserGuard() bool {
-	if s.ExternalBrowserGuard == nil {
-		return true // 기본값: 외부 브라우저 가드 활성화
-	}
-	return *s.ExternalBrowserGuard
-}
-
-func (s *AppSettings) SetExternalBrowserGuard(val bool) {
-	s.ExternalBrowserGuard = &val
+	// 기본값: 외부 브라우저 가드 활성화
+	return s.ExternalBrowserGuard == nil || *s.ExternalBrowserGuard
 }
 
 func (s *AppSettings) SetFontScale(val float64) {
@@ -173,18 +145,6 @@ func (s *AppSettings) SetThemeMode(val string) {
 
 func (s AppSettings) IsShowViewerCount() bool {
 	return s.ShowViewerCount != nil && *s.ShowViewerCount
-}
-
-func (s *AppSettings) SetShowViewerCount(val bool) {
-	s.ShowViewerCount = &val
-}
-
-func (s AppSettings) GetSkipUpdateVersion() string {
-	return s.SkipUpdateVersion
-}
-
-func (s *AppSettings) SetSkipUpdateVersion(val string) {
-	s.SkipUpdateVersion = val
 }
 
 var (
@@ -251,7 +211,8 @@ func readAppSettings(path string) (AppSettings, error) {
 	}
 	normalizeAppSettings(s)
 	if s.PopupOnStart == nil {
-		s.SetPopupOnStart(false)
+		popup := false
+		s.PopupOnStart = &popup
 	}
 	if s.FontScale <= 0 {
 		s.FontScale = 1.2

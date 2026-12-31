@@ -26,7 +26,7 @@ func seedTestSessions(t *testing.T, srv *app.Server, sessions ...core.SessionTok
 	core.InvalidateConfigCache()
 	t.Cleanup(func() {
 		if srv != nil {
-			srv.SetActiveChannelID("")
+			srv.SetCachedActiveChannelId("")
 		}
 		core.CredDelete(target)
 		core.InvalidateConfigCache()

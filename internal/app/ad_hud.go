@@ -252,8 +252,8 @@ func (m *AdMonitor) BroadcastConfig(layer core.OverlayLayer) {
 }
 
 func (m *AdMonitor) BroadcastLiveHudConfig(bgOpacity int, crispAccent bool) {
-	layer, _ := findAdHudLayer()
 	if bgOpacity < 0 || bgOpacity > 100 {
+		layer, _ := findAdHudLayer()
 		bgOpacity = effectiveHudBgOpacity(layer)
 	}
 	ev := AdHudEvent{

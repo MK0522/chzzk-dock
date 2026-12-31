@@ -18,7 +18,7 @@
     'change:show-category-stats': (el) => saveAppSettingField('show_category_stats', el.checked),
     'change:remote-pref-banner': (el) => saveRemotePreference(el, 'donation_banner'),
     'change:remote-pref-pulse': (el) => saveRemotePreference(el, 'remote_card_pulse'),
-    'change:show-viewer-count': (el) => saveShowViewerCountSetting(el.checked),
+    'change:show-viewer-count': (el) => saveAppSettingField('show_viewer_count', el.checked, el.checked ? '메인 UI에 시청자 수가 표시됩니다.' : '메인 UI에서 시청자 수가 숨겨집니다.'),
     'change:stream-options-layout': (el) => saveStreamOptionsLayout(el),
     'change:update-channel': (el) => saveUpdateChannelSetting(el.value),
     'change:crop-aspect-ratio': (el) => setCropAspectRatio(el.value),

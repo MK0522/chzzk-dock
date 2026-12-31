@@ -256,12 +256,10 @@ func (b *publicCollabBuffer) configure(now time.Time, page string, raw []byte) (
 	if owner == "" {
 		clear(roomIDs)
 	}
-	life := time.Duration(0)
+	var life time.Duration
 	if pref.Lifetime != nil {
 		s := *pref.Lifetime
-		if s == 0 {
-			life = 0
-		} else if s >= 5 && s <= 600 {
+		if s >= 5 && s <= 600 {
 			life = time.Duration(s) * time.Second
 		}
 	}
@@ -288,13 +286,9 @@ func (b *publicCollabBuffer) configure(now time.Time, page string, raw []byte) (
 		b.trimRoom(&b.rooms[id].history, collabHistoryBudget/len(roomIDs))
 	}
 	b.roster = b.roster[:0]
-	for _, c := range pref.Channels {
-		if b.rooms[c.ID] != nil {
-			b.roster = append(b.roster, c.ID)
-		}
-	}
 	for i, c := range pref.Channels {
 		if room := b.rooms[c.ID]; room != nil {
+			b.roster = append(b.roster, c.ID)
 			room.rank = i
 		}
 	}
@@ -533,13 +527,8 @@ func mergeCollabRow(l *list.List, cursor **list.Element, row *publicCollabEntry)
 
 // Normally appends in O(1); bounded initial replay may precede already received live chat.
 func insertCollabOrdered(l *list.List, row *publicCollabEntry) *list.Element {
-	for e := l.Back(); e != nil; e = e.Prev() {
-		p := e.Value.(*publicCollabEntry)
-		if p.OrderAt < row.OrderAt || (p.OrderAt == row.OrderAt && p.ID < row.ID) {
-			return l.InsertAfter(row, e)
-		}
-	}
-	return l.PushFront(row)
+	cursor := l.Back()
+	return mergeCollabRow(l, &cursor, row)
 }
 
 func (b *publicCollabBuffer) trimRoom(q *list.List, limit int) {
