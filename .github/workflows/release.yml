@@ -121,16 +121,7 @@ jobs:
           go build -tags obsplugin -trimpath -ldflags="-H windowsgui -s -w" -o chzzk-dock.exe .
 
       - name: Build Inno Setup Installer
-        run: |
-          if (Get-Command iscc -ErrorAction SilentlyContinue) {
-            iscc packaging/installer.iss
-          } elseif (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe") {
-            & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" packaging/installer.iss
-          } else {
-            throw "ISCC compiler not found"
-          }
-
-      - name: Run installer self-replace guard tests
+        id: build_installer
         shell: pwsh
         run: |
           $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
@@ -138,7 +129,17 @@ jobs:
             $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           }
           if (-not $iscc) { throw "ISCC compiler not found" }
-          .\scripts\test-installer-replace.ps1 -Iscc $iscc -Payload .\chzzk-dock.exe
+          & $iscc packaging/installer.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "iscc=$iscc" >> $env:GITHUB_OUTPUT
+
+      - name: Run installer self-replace guard tests
+        shell: pwsh
+        env:
+          ISCC_PATH: ${{ steps.build_installer.outputs.iscc }}
+        run: |
+          if (-not $env:ISCC_PATH -or -not (Test-Path -LiteralPath $env:ISCC_PATH -PathType Leaf)) { throw "ISCC compiler not found" }
+          .\scripts\test-installer-replace.ps1 -Iscc $env:ISCC_PATH -Payload .\chzzk-dock.exe
 
       - name: Verify release artifact versions
         shell: pwsh
