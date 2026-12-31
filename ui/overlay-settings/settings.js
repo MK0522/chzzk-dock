@@ -1211,11 +1211,16 @@
   async function perform(action, reportError = message => announce(message, true)) {
     if (busy) return;
     busy = true;
+    if (addBtn) addBtn.disabled = true;
     ++modeSaveGeneration;
     announce('');
     try { await action(); }
     catch (error) { reportError(error.message); }
-    finally { ++modeSaveGeneration; busy = false; }
+    finally {
+      ++modeSaveGeneration;
+      busy = false;
+      if (addBtn) addBtn.disabled = false;
+    }
   }
 
   function move(index, direction) {

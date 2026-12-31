@@ -376,10 +376,12 @@ async function connectPage(cdpPort, targetId) {
       assert.deepEqual(await cdp.evalJS('('+run+')()'), {picker:true,focusSaved:true,pct:'50%',closed:true,label:'일반 설치기 다시 열기',flags:['1','1'],theme:'dark',timeout:['custom','60'],invalid:true,failed:true,warning:true,draft:true,manual:true});
       await cdp.send('Emulation.setDeviceMetricsOverride', { width: 260, height: 700, deviceScaleFactor: 1, mobile: false });
       await cdp.evalJS("toggleUrlsPanel('layers')");
-      await cdp.waitFor("document.getElementById('add')?.offsetWidth > 0");
+      await cdp.waitFor("document.getElementById('add')?.offsetWidth > 0 && !document.getElementById('add').disabled");
       await cdp.evalJS("document.getElementById('add').click();document.getElementById('add-chzzk-pill').hidden=false");
+      await cdp.waitFor("!document.getElementById('overlay-add-menu').hidden");
       await new Promise(resolve => setTimeout(resolve, 400));
-      assert.equal(await cdp.evalJS("(()=>{const m=document.getElementById('overlay-add-menu');return m.offsetWidth>0 && m.scrollWidth<=m.clientWidth && m.getBoundingClientRect().right<=innerWidth})()"),true);
+      const menuBounds = await cdp.evalJS("(()=>{const m=document.getElementById('overlay-add-menu');return {width:m.offsetWidth,scroll:m.scrollWidth,client:m.clientWidth,right:m.getBoundingClientRect().right,viewport:innerWidth}})()");
+      assert(menuBounds.width>0 && menuBounds.scroll<=menuBounds.client && menuBounds.right<=menuBounds.viewport, 'overlay add menu must fit the dock: '+JSON.stringify(menuBounds));
     } else if (mode === 'update-channel-peer') {
       const prompt = "!document.getElementById('modal-updater').classList.contains('hidden') && document.getElementById('update-latest-ver').textContent";
       await cdp.waitFor("(" + prompt + ") === 'v9.9.9'");
@@ -445,11 +447,9 @@ async function connectPage(cdpPort, targetId) {
       await cdp.waitFor("document.getElementById('toast-container').textContent.includes('업데이트 완료')");
       assert.equal(await cdp.evalJS("document.getElementById('modal-updater').classList.contains('hidden')"), true);
       if (mode === 'update-foreground') {
-        await cdp.evalJS("renderUpdateActions({current_version:'v1.0.0-alpha1', portable:true, has_update:false, unavailable_reason:'이 릴리스에서 Windows 포터블 ZIP 하나를 확인할 수 없습니다.'})");
-        assert.equal(await cdp.evalJS("document.getElementById('update-channel').textContent"), '알파');
-        assert.equal(await cdp.evalJS("document.getElementById('update-availability').textContent.includes('포터블 ZIP') && document.getElementById('btn-run-update').classList.contains('hidden') && !document.getElementById('btn-check-update').classList.contains('hidden')"), true);
-        await cdp.evalJS("renderUpdateActions({current_version:'v1.0.0-alpha1', latest_version:'v1.0.1', portable:true, has_update:true}); openUpdateModal()");
-        assert.equal(await cdp.evalJS("document.getElementById('btn-start-update-label').textContent"), '업데이트 후 다시 시작');
+        await cdp.waitFor("!isCheckingUpdate");
+        assert.deepEqual(await cdp.evalJS("(()=>{renderUpdateActions({current_version:'v1.0.0-alpha1', portable:true, has_update:false, unavailable_reason:'이 릴리스에서 Windows 포터블 ZIP 하나를 확인할 수 없습니다.'});return [document.getElementById('update-channel').textContent,document.getElementById('update-availability').textContent.includes('포터블 ZIP') && document.getElementById('btn-run-update').classList.contains('hidden') && !document.getElementById('btn-check-update').classList.contains('hidden')];})()"), ['알파',true]);
+        assert.equal(await cdp.evalJS("(()=>{renderUpdateActions({current_version:'v1.0.0-alpha1', latest_version:'v1.0.1', portable:true, has_update:true}); openUpdateModal();return document.getElementById('btn-start-update-label').textContent;})()"), '업데이트 후 다시 시작');
       }
     } else if (mode === 'update-corrupt-error') {
       await cdp.waitFor("!document.getElementById('modal-updater').classList.contains('hidden')");
@@ -641,9 +641,12 @@ async function connectPage(cdpPort, targetId) {
         assert(await cdp.evalJS("document.getElementById('modal-preset-load').contains(document.activeElement)"), 'Tab must stay inside presets');
       }
       await cdp.send('Emulation.setDeviceMetricsOverride', {width:320,height:300,deviceScaleFactor:1,mobile:false});
-      await cdp.evalJS("setFontScale(1.5,false)");
-      const modalBounds = await cdp.evalJS("(() => {const r=document.querySelector('#modal-preset-load > div').getBoundingClientRect();return {top:r.top,left:r.left,right:r.right,bottom:r.bottom,w:innerWidth,h:innerHeight};})()");
-      assert(modalBounds.top >= 0 && modalBounds.left >= 0 && modalBounds.right <= modalBounds.w && modalBounds.bottom <= modalBounds.h, 'preset modal must fit a small dock: '+JSON.stringify(modalBounds));
+      for (const scale of [1, 1.5]) {
+        await cdp.evalJS("setFontScale("+scale+",false)");
+        await cdp.evalJS("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))");
+        const modalBounds = await cdp.evalJS("(() => {const r=document.querySelector('#modal-preset-load > div').getBoundingClientRect();return {top:r.top,left:r.left,right:r.right,bottom:r.bottom,w:innerWidth,h:innerHeight};})()");
+        assert(modalBounds.top >= 0 && modalBounds.left >= 0 && modalBounds.right <= modalBounds.w && modalBounds.bottom <= modalBounds.h, 'preset modal must fit a small dock at '+(scale*100)+'%: '+JSON.stringify(modalBounds));
+      }
       await cdp.evalJS("document.getElementById('btn-open-donation-board').style.display='inline-flex'");
       const boardPosition = await cdp.evalJS("(() => {const b=document.getElementById('btn-open-donation-board'),t=document.getElementById('thumbnail-toolbar-wrap'),r=b.getBoundingClientRect();return {sameGroup:b.parentElement===t.parentElement,underSelect:r.top>=document.getElementById('select-watch-party').getBoundingClientRect().bottom,left:r.left,right:r.right,width:innerWidth};})()");
       assert(boardPosition.sameGroup && boardPosition.underSelect && boardPosition.left >= 0 && boardPosition.right <= boardPosition.width, 'board action must share the thumbnail group and fit below the selector: '+JSON.stringify(boardPosition));

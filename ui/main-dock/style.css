@@ -74,7 +74,7 @@ html[data-theme="light"] .watch-party-list .watch-party-badge.prime { color: #64
 .watch-party-viewer-notice strong { font-weight: 700; color: #e2e8f0; }
 html[data-theme="light"] .watch-party-viewer-notice { border-color: #a0a0a0; color: #505050; }
 html[data-theme="light"] .watch-party-viewer-notice strong { color: #262626; }
-#modal-preset-load > div { max-height:100%; display:flex; flex-direction:column; overflow-y:auto; }
+#modal-preset-load > div { max-height:min(100%, calc(100dvh / var(--chzzk-zoom, 1) - 20px)) !important; display:flex; flex-direction:column; overflow-y:auto; }
 #modal-preset-load > div > :not(#preset-load-list) { flex-shrink:0; }
 #preset-load-list { flex:1 1 auto; min-height:0; scrollbar-width:thin; scrollbar-color:#71839c #182334; }
 #preset-load-list::-webkit-scrollbar { width:8px; }
