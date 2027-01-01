@@ -1962,3 +1962,80 @@ test('dock sync coalesces unsent snapshots, keeps undo and stops stalled scrolli
   assert.equal(frames.length,0);
   assert.equal(ctx.remoteScrolls.size,0);
 });
+
+test('OBS connection banner offers only a verified plugin upgrade and reuses guarded confirmation', async () => {
+  const requests = [], confirmations = [], settingsWrites = [], toasts = [];
+  let accept = false, opened = 0;
+  const {ctx, document} = createDockTestEnv({
+    globals: {
+      currentObsStatus: {}, switchSettingsTab: tab => assert.equal(tab, 'general'),
+      toggleSettings: () => opened++,
+      showConfirmModal: async options => { confirmations.push(options); return accept; },
+      showToast: (...args) => toasts.push(args),
+      apiFetch: async (url, options) => {
+        assert.equal(url, '/obs-plugin/link');
+        const body = JSON.parse(options.body);
+        requests.push(body);
+        return body.check_only
+          ? {ok:true,json:async()=>({code:200})}
+          : {ok:false,json:async()=>({code:409,obs_running:true,message:'fixture OBS running'})};
+      },
+    },
+  });
+  vm.runInContext(read('ui/main-dock/js/settings.js'), ctx);
+  ctx.saveAppSettingField = async (field,value) => {settingsWrites.push([field,value]);return true;};
+  const el = id => document.getElementById(id);
+  el('tab-btn-general').focus = () => {};
+  const base = {supported:true,install_blocked:false,installed:false,linked:false,upgrade_required:false,
+    portable:false,executable:'C:/fixture/chzzk-dock.exe',dll:'C:/fixture/chzzk-dock.dll'};
+  const state = plugin => ({code:200,detected:true,path:'C:/fixture/obs-studio',plugin:{...base,...plugin}});
+  const old = state({upgrade_required:true,linked:true});
+  const missing = state({});
+  const equal = state({installed:true,linked:true});
+  const newer = state({installed:true,linked:false});
+  const pref = {obs_connect_intro_hidden:false,obs_connect_intro_snoozed:false};
+  for(const [value,mode] of [
+    [old,'upgrade'],[state({upgrade_required:true}),'upgrade'],[missing,'connect'],
+    [equal,''],[newer,''],[state({supported:false,upgrade_required:true}),''],
+    [state({install_blocked:true,upgrade_required:true}),''],[state({warning:'unknown',upgrade_required:true}),''],
+    [{...old,draft:true},''],[{...old,error:'unknown error'},''],
+    [{...old,plugin:{supported:true}},''],[{...old,plugin:{...base,upgrade_required:undefined}},''],
+    [{code:200,detected:false,path:'',plugin:null},'folder'],
+  ]) assert.equal(ctx.obsConnectIntroMode(value),mode);
+  function show(value, preferences=pref) {
+    el('obs-connect-intro').hidden=true;
+    ctx.currentObsStatus=value;
+    ctx.showObsConnectIntro([preferences,value]);
+  }
+  show(old,{...pref,obs_connect_intro_hidden:true});assert.equal(el('obs-connect-intro').hidden,true);
+  show(old,{...pref,obs_connect_intro_snoozed:true});assert.equal(el('obs-connect-intro').hidden,true);
+  show(old);
+  assert.equal(el('obs-connect-intro').hidden,false);
+  assert.equal(el('obs-connect-intro').dataset.action,'upgrade');
+  assert.equal(el('obs-connect-intro-message').textContent,'OBS 플러그인을 업데이트하시겠습니까?');
+  assert.equal(el('obs-connect-intro-action').textContent,'업데이트');
+  assert.equal(requests.length,0,'banner display makes no request');
+  await ctx.openObsConnectSettings();
+  assert.equal(opened,1);
+  assert.equal(confirmations.length,1);
+  assert.match(confirmations[0].title,/업데이트/);
+  assert.equal(confirmations[0].confirmText,'업데이트');
+  assert.equal(requests.length,1,'cancelled confirmation may only precheck');
+  assert.deepEqual(requests[0],{custom_dir:old.path,install:false,upgrade:true,portable:false,check_only:true});
+  assert.equal(el('obs-connect-intro').hidden,true);
+  show(old);accept=true;await ctx.openObsConnectSettings();
+  assert.equal(requests.length,3);
+  assert.deepEqual(requests[2],{custom_dir:old.path,install:false,upgrade:true,portable:false});
+  assert.equal(ctx.currentObsStatus.obs_running,true);
+  assert.equal(toasts.at(-1)[2],'fixture OBS running');
+  show(old);ctx.currentObsStatus=equal;ctx.updateObsPluginUI();
+  assert.equal(el('obs-connect-intro').hidden,true);
+  await ctx.openObsConnectSettings();assert.equal(requests.length,3,'stale banner cannot update current plugin');
+  show(missing);assert.equal(el('obs-connect-intro').dataset.action,'connect');
+  assert.equal(el('obs-connect-intro-action').textContent,'연결 설정');
+  assert.notEqual(el('obs-connect-intro-message').textContent,'OBS 플러그인을 업데이트하시겠습니까?');
+  await ctx.openObsConnectSettings();assert.equal(requests.length,3,'install setup still opens settings only');
+  show(old);await ctx.dismissObsConnectIntro({disabled:false});
+  assert.deepEqual(settingsWrites,[['obs_connect_intro_snoozed',true]]);
+  assert.equal(el('obs-connect-intro').hidden,true);
+});

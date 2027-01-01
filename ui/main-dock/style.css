@@ -2630,6 +2630,7 @@ html[data-theme=light] :is(#popover-chatmode, #menu-left-popover, .donation-deta
   gap: 10px;
   padding: 7px 0;
 }
+.donation-list-row[hidden] { display: none; }
 .donation-list-row + .donation-list-row { border-top: 1px solid var(--dock-line); }
 .donation-list-row:first-child { padding-top: 0; }
 .donation-list-row:last-child { padding-bottom: 0; }
@@ -2647,6 +2648,7 @@ html[data-theme=light] :is(#popover-chatmode, #menu-left-popover, .donation-deta
 .donation-icon[data-kind=video] { color: var(--gift-video); }
 .donation-icon[data-kind=mission] { color: var(--quick-error); }
 .donation-icon[data-kind=sub] { color: var(--gift-sub); }
+.donation-icon[data-kind=fever] { color: #e58235; }
 .donation-icon svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-linejoin: round; stroke-linecap: round; stroke-width: 1.65; }
 .donation-row-setting-btn {
   display: flex;
@@ -4272,6 +4274,8 @@ html[data-theme="light"] #party-draft-page-3:has(#party-draft-linked:checked) .p
   width: 120px;
 }
 .donation-detail .field input { text-align: end; flex: 1; width: 0; outline: 0 !important; font-weight: 670; font-size: 13px; letter-spacing: 0; }
+#fever-setting-form .field select { color: inherit; background: var(--dock-panel); border: 0; width: 100%; min-width: 0; outline: 0; cursor: pointer; font: inherit; }
+#fever-setting-form .field select:disabled { opacity: .55; cursor: default; }
 .donation-detail .field:has(.long) { padding-inline: 4px; gap: 3px; }
 .donation-detail .field .long { font-size: 11.3px; }
 .donation-detail .line:has(.extra) { align-items: stretch; flex-direction: column; }
@@ -4791,3 +4795,10 @@ body :is(#menu-left-popover, #popover-chatmode).quick-switch { animation: quick-
   .policy-item { gap: 3px; }
   .policy-tabs button { font-size: 11.5px; }
 }
+
+/* Fever management shares existing semantic Dock colors in both themes. */
+.fever-card{margin:6px 0;padding:7px 9px;border:1px solid var(--dock-line);border-radius:7px;background:var(--dock-canvas);font-size:11px}
+.fever-heading{display:flex;align-items:center;gap:6px;min-width:0}.fever-heading strong{display:flex;align-items:center;gap:4px;font-size:12px;min-width:0;margin-right:auto}.fever-heading strong svg{width:15px;height:15px;color:var(--dock-accent);flex:none}.fever-heading>span{font-weight:600;color:var(--dock-muted);text-align:right}.fever-heading>button{width:24px;height:24px;display:grid;place-items:center;border:1px solid var(--dock-line);border-radius:5px;color:var(--dock-muted);flex:none}.fever-heading>button svg{width:15px;height:15px}.fever-heading>button:disabled{opacity:.5}
+.fever-metrics{display:flex;flex-wrap:wrap;align-items:center;gap:5px 12px;margin-top:6px;color:var(--dock-muted);line-height:1.45}.fever-metrics span{white-space:nowrap}.fever-card[data-state="RUNNING"] #fever-status-label,.fever-card[data-state="COLLECTING"] #fever-status-label{color:var(--dock-accent)}
+
+#fever-status[hidden],#fever-status [hidden],#fever-source-card[hidden]{display:none!important}

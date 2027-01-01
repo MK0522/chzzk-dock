@@ -42,9 +42,9 @@
   const visible = id => !!el(id) && !el(id).classList.contains('hidden');
   const controlSelector = 'input[id],select[id],textarea[id]';
   const renameSelector = '[id^="rename-box-"]';
-  const detailsSelector = 'details:not(#party-donation-draft details)';
+  const detailsSelector = 'details:not(#party-donation-draft details):not(#fever-config details)';
   const indexSelector = [controlSelector, renameSelector, 'details'].join(',');
-  const excludedControlScope = '#party-donation-draft, #party-donation-live, #party-donation-distribute-modal, #popover-chatmode';
+  const excludedControlScope = '#party-donation-draft, #party-donation-live, #party-donation-distribute-modal, #popover-chatmode, #fever-config';
   const privateControlID = /cookie|stream.?key|nid_|password|token|invite/i;
   const viewIDs = new Set([
     ...Object.keys(panels), ...Object.keys(modals), 'menu-drawer', 'popover-chatmode',
@@ -336,6 +336,7 @@
       const control = el(id);
       if (!syncControl(control) || !value || typeof value.value !== 'string') continue;
       if (control.value !== value.value) control.value = value.value;
+      if(id==='remote-fever-volume')window.feverRemote?.syncDraft(value.value);
       if (typeof value.checked === 'boolean' && control.checked !== value.checked) control.checked = value.checked;
     }
 

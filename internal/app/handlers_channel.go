@@ -19,6 +19,7 @@ type CleanStreamingUrls struct {
 	PartyAmountUrl string `json:"partyAmountUrl,omitempty"`
 	PartyTickerUrl string `json:"partyTickerUrl,omitempty"`
 	GiftUrl        string `json:"giftUrl,omitempty"`
+	FeverTimeUrl   string `json:"feverTimeUrl,omitempty"`
 	ShopUrl        string `json:"shopUrl,omitempty"`
 }
 
@@ -40,6 +41,7 @@ func decodeStreamingInfo(data []byte) (*CleanStreamingInfo, error) {
 			MissionSessionIOChannelId       string `json:"missionSessionIOChannelId"`
 			PartyDonationSessionIOChannelId string `json:"partyDonationSessionIOChannelId"`
 			GiftSessionIOChannelId          string `json:"giftSessionIOChannelId"`
+			FevertimeSessionIOChannelId     string `json:"fevertimeSessionIOChannelId"`
 			StreamerShopSessionIOChannelId  string `json:"streamerShopSessionIOChannelId"`
 		} `json:"content"`
 	}
@@ -70,6 +72,9 @@ func decodeStreamingInfo(data []byte) (*CleanStreamingInfo, error) {
 	}
 	if c.GiftSessionIOChannelId != "" {
 		info.GiftUrl = "https://chzzk.naver.com/gift-effect/" + c.GiftSessionIOChannelId
+	}
+	if c.FevertimeSessionIOChannelId != "" {
+		info.FeverTimeUrl = "https://chzzk.naver.com/fever-time/" + c.FevertimeSessionIOChannelId
 	}
 	if c.StreamerShopSessionIOChannelId != "" {
 		info.ShopUrl = "https://chzzk.naver.com/product-purchase/" + c.StreamerShopSessionIOChannelId
@@ -130,7 +135,7 @@ func (s *Server) fetchChannelProfileFromChzzk(channelId string) (*CleanChannelPr
 			ChannelImageURL          string `json:"channelImageUrl"`
 			FollowerCount            int    `json:"followerCount"`
 			OpenLive                 bool   `json:"openLive"`
-			SubscriptionAvailability bool   `json:"subscriptionAvailability"`
+			SubscriptionAvailability *bool  `json:"subscriptionAvailability"`
 		} `json:"content"`
 	}
 	if err := json.Unmarshal(data, &raw); err != nil {
@@ -148,7 +153,21 @@ func (s *Server) fetchChannelProfileFromChzzk(channelId string) (*CleanChannelPr
 }
 
 func (s *Server) handleChzzkProfileGet(w http.ResponseWriter, r *http.Request) {
-	handleChzzkGet(w, r, s.requireChannelID, s.fetchChannelProfileFromChzzk)
+	cid, ok := s.requireChannelID(w, r)
+	if !ok {
+		return
+	}
+	_, revision := s.dockAccountSnapshot()
+	profile, err := s.fetchChannelProfileFromChzzk(cid)
+	if err != nil {
+		respondErr(w, 502, "채널 정보를 확인하지 못했어요.")
+		return
+	}
+	if !s.rememberSubscriptionCapability(cid, revision, profile.SubscriptionAvailable, "") {
+		respondChannelSessionChanged(w)
+		return
+	}
+	respondOK(w, profile)
 }
 
 func (s *Server) fetchLiveStatusForDisplay(ctx context.Context, channel string) (*CleanLiveStatus, error) {
@@ -266,6 +285,7 @@ func (s *Server) handleChzzkSessionBootstrap(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
+	_, verifiedRevision := s.dockAccountSnapshot()
 	if loggedIn && (channelName == "" || profileImageURL == "") && channelID != "" {
 		if prof, err := s.fetchChannelProfileFromChzzk(channelID); err == nil && prof != nil {
 			if channelName == "" {
@@ -275,8 +295,8 @@ func (s *Server) handleChzzkSessionBootstrap(w http.ResponseWriter, r *http.Requ
 				profileImageURL = prof.ProfileImageURL
 			}
 			if subscriptionAvailable == nil {
-				sa := prof.SubscriptionAvailable
-				subscriptionAvailable = &sa
+				subscriptionAvailable = prof.SubscriptionAvailable
+
 			}
 		}
 	}
@@ -292,6 +312,10 @@ func (s *Server) handleChzzkSessionBootstrap(w http.ResponseWriter, r *http.Requ
 		"profileImageUrl": profileImageURL,
 		"config":          configMap,
 		"sessions":        views,
+	}
+	if loggedIn && !s.rememberSubscriptionCapability(channelID, verifiedRevision, subscriptionAvailable, "") {
+		respondChannelSessionChanged(w)
+		return
 	}
 	if subscriptionAvailable != nil {
 		resp["subscriptionAvailable"] = *subscriptionAvailable
@@ -365,6 +389,8 @@ func (s *Server) handleChzzkMyPageGet(w http.ResponseWriter, r *http.Request) {
 	if request == nil {
 		return
 	}
+
+	_, gradeGeneration := s.dockAccountSnapshot()
 
 	type profileSummaryContent struct {
 		FollowerCount            *int `json:"followerCount"`
@@ -462,6 +488,9 @@ func (s *Server) handleChzzkMyPageGet(w http.ResponseWriter, r *http.Request) {
 		historyGradeName = history[0].GradeName
 	}
 	grade := normalizeChzzkGrade(rawGrade, historyGradeName)
+	if (initInfo != nil && strings.TrimSpace(initInfo.StreamerCurrentGrade) != "" || proQual != nil && strings.TrimSpace(proQual.StreamerCurrentGrade) != "") && current() {
+		s.rememberSubscriptionCapability(cid, gradeGeneration, nil, grade)
+	}
 	partial := summary == nil || summary.FollowerCount == nil || summary.SubscriberCount == nil ||
 		summary.TotalLiveDurationSeconds == nil || initInfo == nil || grade == "" || history == nil ||
 		(grade == "ROOKIE" && proQual == nil)

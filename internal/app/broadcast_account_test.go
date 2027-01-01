@@ -310,3 +310,66 @@ func TestDonationBoardAccountGeneration(t *testing.T) {
 		})
 	}
 }
+
+func TestSubscriptionEligibilityDistinguishesUnsupportedFromFailure(t *testing.T) {
+	for _, tc := range []struct {
+		name, grade     string
+		available       *bool
+		wantUnsupported bool
+	}{
+		{"rookie", "ROOKIE", nil, true}, {"profile false", "", new(bool), true}, {"unknown", "", nil, false}, {"pro", "PRO", new(bool), false}, {"challenger", "CHALLENGER", nil, false}, {"partner", "PARTNER", nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls int
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case strings.HasSuffix(r.URL.Path, "/donations/setting"):
+					io.WriteString(w, `{"content":{"chatDonationActive":true,"videoDonationActive":true,"missionDonationActive":false}}`)
+				case strings.HasSuffix(r.URL.Path, "/donations/subscription-alert-setting"):
+					calls++
+					w.WriteHeader(502)
+				default:
+					t.Errorf("unexpected request %s", r.URL.Path)
+					w.WriteHeader(404)
+				}
+			}))
+			defer upstream.Close()
+			s := newTestServer(t, func(cfg *ServerConfig) { cfg.ChzzkAPIBaseURL = upstream.URL; cfg.HTTPClient = upstream.Client() })
+			setupIsolatedConfig(t, s, "channel-a")
+			_, generation := s.dockAccountSnapshot()
+			if !s.rememberSubscriptionCapability("channel-a", generation, tc.available, tc.grade) {
+				t.Fatal("capability scope rejected")
+			}
+			d, err := s.fetchDonationsFromChzzk("channel-a")
+			if err != nil || d.SubscriptionUnsupported != tc.wantUnsupported || d.SubscriptionUnavailable == tc.wantUnsupported || (calls == 0) != tc.wantUnsupported {
+				t.Fatalf("unexpected result %+v calls=%d", d, calls)
+			}
+			if tc.wantUnsupported {
+				r := httptest.NewRequest(http.MethodPut, "/", strings.NewReader(`{"enabled":true}`))
+				r.Header.Set("X-ChzzkDock-Channel", "channel-a")
+				w := httptest.NewRecorder()
+				s.handleChzzkDonationToggle("subscription")(w, r)
+				if w.Code != 403 || calls != 0 {
+					t.Fatal("unsupported mutation reached upstream")
+				}
+			}
+			s.SetCachedActiveChannelId("channel-b")
+			s.SetCachedActiveChannelId("channel-a")
+			if s.subscriptionUnsupported("channel-a") || s.rememberSubscriptionCapability("channel-a", generation, tc.available, tc.grade) {
+				t.Fatal("old eligibility restored after account switch")
+			}
+		})
+	}
+}
+
+func TestSubscriptionProfileUnknownIsNotFalse(t *testing.T) {
+	for _, raw := range []string{`{"content":{"channelId":"channel-a"}}`, `{"content":{"channelId":"channel-a","subscriptionAvailability":false}}`} {
+		upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, raw) }))
+		s := newTestServer(t, func(cfg *ServerConfig) { cfg.ChzzkAPIBaseURL = upstream.URL; cfg.HTTPClient = upstream.Client() })
+		p, err := s.fetchChannelProfileFromChzzk("channel-a")
+		upstream.Close()
+		if err != nil || ((p.SubscriptionAvailable == nil) != !strings.Contains(raw, "subscriptionAvailability")) {
+			t.Fatal("missing capability treated as explicit false")
+		}
+	}
+}

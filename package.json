@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "lint": "eslint ui/stats-dock",
-    "test:js": "node --test scripts/obs-dock-restart.test.cjs scripts/overlay-chat.test.cjs scripts/remote-diagnostics.test.cjs scripts/ui-regression.test.cjs scripts/ui-sync.test.cjs"
+    "test:js": "node --test scripts/obs-dock-restart.test.cjs scripts/overlay-chat.test.cjs scripts/remote-diagnostics.test.cjs scripts/ui-regression.test.cjs scripts/ui-sync.test.cjs scripts/fever-time.test.cjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

@@ -1,8 +1,8 @@
 package app
 
 import (
-	"chzzk-dock/internal/party"
 	"bytes"
+	"chzzk-dock/internal/party"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -236,6 +236,7 @@ func fetchRemoteHistory(ctx context.Context, scope remoteHistoryScope, request p
 		return remoteHistoryResult{status: http.StatusBadGateway, badShape: true}
 	}
 	core.AddRemoteMissionActions(feeds)
+	core.FilterFeverHistory(feeds)
 	data, err := json.Marshal(feeds)
 	if err != nil {
 		return remoteHistoryResult{status: http.StatusBadGateway, badShape: true}

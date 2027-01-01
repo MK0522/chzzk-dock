@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -22,8 +23,8 @@ import (
 	"testing"
 	"time"
 
-	"chzzk-dock/internal/core"
 	"chzzk-dock/internal/app"
+	"chzzk-dock/internal/core"
 )
 
 // Redirect only the fixture's exact GitHub release asset to its loopback server.
@@ -374,6 +375,34 @@ async function connectPage(cdpPort, targetId) {
         return {picker,focusSaved,pct,closed,label,flags,theme:currentThemeMode,timeout:[byId('select-watchdog-timeout').value,byId('input-custom-watchdog').value],invalid,failed,warning,draft,manual};
       };
       assert.deepEqual(await cdp.evalJS('('+run+')()'), {picker:true,focusSaved:true,pct:'50%',closed:true,label:'일반 설치기 다시 열기',flags:['1','1'],theme:'dark',timeout:['custom','60'],invalid:true,failed:true,warning:true,draft:true,manual:true});
+      const upgradeFixture = async () => {
+        if(document.getElementById('settings-panel').classList.contains('open')) toggleSettings();
+        const base={supported:true,installed:false,linked:true,upgrade_required:true,install_blocked:false,portable:false,executable:'C:/fixture/chzzk-dock.exe',dll:'C:/fixture/chzzk-dock.dll'};
+        const old={code:200,detected:true,path:'C:/fixture/obs-studio',plugin:base};
+        const pref={obs_connect_intro_hidden:false,obs_connect_intro_snoozed:false};
+        window.obsUpgradeFixture={original:apiFetch,calls:[],old};
+        apiFetch=async(url,options)=>{
+          if(url.startsWith('/obs-plugin/status'))return Response.json(old);
+          if(url==='/obs-plugin/link'){
+            const body=JSON.parse(options.body);window.obsUpgradeFixture.calls.push(body);
+            if(!body.check_only)throw new Error('unexpected OBS write');
+            return Response.json({code:200});
+          }
+          return window.obsUpgradeFixture.original(url,options);
+        };
+        const intro=document.getElementById('obs-connect-intro');
+        const modes=[{...old,plugin:{...base,installed:true,upgrade_required:false}}, {...old,plugin:{...base,warning:'unknown'}}, {...old,plugin:{...base,install_blocked:true}}];
+        for(const state of modes){intro.hidden=true;currentObsStatus=state;showObsConnectIntro([pref,state]);if(!intro.hidden)throw new Error('banner incorrectly shown');}
+        currentObsStatus=old;showObsConnectIntro([pref,old]);
+        return {shown:!intro.hidden,mode:intro.dataset.action,message:document.getElementById('obs-connect-intro-message').textContent,button:document.getElementById('obs-connect-intro-action').textContent,calls:window.obsUpgradeFixture.calls.length};
+      };
+      assert.deepEqual(await cdp.evalJS('('+upgradeFixture+')()'),{shown:true,mode:'upgrade',message:'OBS 플러그인을 업데이트하시겠습니까?',button:'업데이트',calls:0});
+      await cdp.evalJS("document.getElementById('obs-connect-intro-action').click()");
+      await cdp.waitFor("!document.getElementById('modal-custom-confirm').classList.contains('hidden') && document.getElementById('confirm-modal-title').textContent.includes('업데이트')");
+      await cdp.evalJS("document.getElementById('confirm-modal-buttons').firstElementChild.click()");
+      await cdp.waitFor("document.getElementById('modal-custom-confirm').classList.contains('hidden') && !obsPluginBusy");
+      assert.deepEqual(await cdp.evalJS("window.obsUpgradeFixture.calls"),[{custom_dir:'C:/fixture/obs-studio',install:false,upgrade:true,portable:false,check_only:true}]);
+      await cdp.evalJS("apiFetch=window.obsUpgradeFixture.original; if(document.getElementById('settings-panel').classList.contains('open'))toggleSettings()");
       await cdp.send('Emulation.setDeviceMetricsOverride', { width: 260, height: 700, deviceScaleFactor: 1, mobile: false });
       await cdp.evalJS("toggleUrlsPanel('layers')");
       await cdp.waitFor("document.getElementById('add')?.offsetWidth > 0 && !document.getElementById('add').disabled");
@@ -738,6 +767,43 @@ async function connectPage(cdpPort, targetId) {
       await cdp.evalJS("chzzkApi.saveBroadcast = window.testOldSave; syncBroadcastFromDock({defaultLiveTitle: '다른 독 제목', paidPromotion: true});");
       assert.equal(await cdp.evalJS("document.getElementById('live-title').value"), '요청 후 수정');
       assert.equal(await cdp.evalJS("document.getElementById('toggle-paid-promotion').checked"), true);
+
+      // Fever UI uses the actual local backend and a synthetic upstream account.
+      await cdp.evalJS("(()=>{const m=document.getElementById('modal-custom-confirm'),t=document.getElementById('confirm-modal-title');if(!m.classList.contains('hidden')&&t.textContent.includes('리모컨 베타 기능 안내'))document.querySelector('#confirm-modal-buttons button').click()})()");
+      await cdp.waitFor("document.getElementById('modal-custom-confirm').classList.contains('hidden')");
+      await cdp.waitFor("document.getElementById('fever-status').dataset.state === 'RUNNING'");
+      assert(await cdp.evalJS("!document.getElementById('fever-level').hidden && document.getElementById('fever-level').textContent.includes('3') && !document.getElementById('fever-countdown').hidden"));
+      await cdp.evalJS("document.getElementById('btn-menu-drawer').click();document.getElementById('menu-item-donations').click()");
+      await cdp.waitFor("document.getElementById('btn-dsetting-fever')?.getBoundingClientRect().width > 0");
+      const feverRowParity = await cdp.evalJS("(()=>{const f=document.getElementById('btn-dsetting-fever'),c=document.getElementById('btn-dsetting-chat'),r=f.parentElement,rr=c.parentElement,cs=getComputedStyle;const same=(a,b,keys)=>keys.every(k=>cs(a)[k]===cs(b)[k]);return r.className===rr.className && f.className===c.className && r.parentElement===rr.parentElement && !r.querySelector('input,[role=switch],label.toggle-switch,.toggle-slider') && same(r,rr,['display','alignItems','gap','paddingLeft','paddingRight']) && same(f,c,['display','alignItems','gap','padding','borderRadius']) && same(f.querySelector('.donation-icon'),c.querySelector('.donation-icon'),['width','height','borderRadius']) && f.querySelector('.donation-next').getBoundingClientRect().width===c.querySelector('.donation-next').getBoundingClientRect().width})()");
+      assert.equal(feverRowParity,true,'Fever uses existing donation row UI with no switch');
+      async function captureFever(name) {
+        const dir=process.env.CHZZK_E2E_FEVER_CAPTURE_DIR;
+        if(!dir)return;
+        await new Promise(resolve=>setTimeout(resolve,500));
+        const png=await cdp.send('Page.captureScreenshot',{format:'png'});
+        require('node:fs').writeFileSync(require('node:path').join(dir,name), Buffer.from(png.data,'base64'));
+      }
+      await captureFever('fever-donation-row.png');
+      await cdp.evalJS("document.getElementById('btn-dsetting-fever').click()");
+      await cdp.waitFor("!document.getElementById('modal-dsetting-fever').classList.contains('hidden')");
+      await cdp.waitFor("document.getElementById('fever-threshold').value === '10' && !document.getElementById('fever-threshold').disabled && document.getElementById('fever-config').textContent.includes('채팅 후원에 설정된 최소 후원 금액이 적용됩니다.')");
+      await captureFever('fever-settings.png');
+      assert(await cdp.evalJS("(()=>{const t=document.getElementById('fever-threshold'),c=document.getElementById('fever-cooltime');return t.tagName==='SELECT'&&c.tagName==='SELECT'&&[...t.options].filter(o=>o.value).length===24&&[...c.options].filter(o=>o.value).length===8&&document.getElementById('fever-setting-apply').disabled})()"));
+      await cdp.evalJS("(()=>{const c=document.getElementById('fever-cooltime');c.value='9';c.dispatchEvent(new Event('change',{bubbles:true}));document.getElementById('fever-setting-apply').click()})()");
+      assert(await cdp.evalJS("document.getElementById('fever-setting-apply').disabled"));
+      await cdp.evalJS("(()=>{const t=document.getElementById('fever-threshold'),c=document.getElementById('fever-cooltime');t.value='12';c.value='8';t.dispatchEvent(new Event('change',{bubbles:true}));c.dispatchEvent(new Event('change',{bubbles:true}));document.getElementById('fever-setting-apply').click()})()");
+      await cdp.waitFor("document.getElementById('fever-threshold').value==='12' && document.getElementById('fever-cooltime').value==='8' && !document.getElementById('fever-threshold').disabled && document.getElementById('fever-setting-apply').disabled");
+      assert(await cdp.evalJS("!document.getElementById('fever-alert-panel') && !!document.getElementById('fever-chat-link')"));
+      await cdp.waitFor("document.getElementById('toggle-sub-alert').closest('.donation-list-row').hidden && getComputedStyle(document.getElementById('toggle-sub-alert').closest('.donation-list-row')).display==='none'");
+      assert(await cdp.evalJS("!document.querySelector('#donation-menu-failures [data-retry=subscription]')"));
+      await cdp.evalJS("document.querySelector('#modal-dsetting-fever .x').click()");
+      await cdp.waitFor("document.getElementById('modal-dsetting-fever').classList.contains('hidden')");
+      await cdp.evalJS("document.getElementById('close-quick-donation').click(); closeMenuDrawer(); openMenuFeature('remote'); document.getElementById('btn-remote-vol-open').click()");
+      await cdp.waitFor("document.getElementById('remote-fever-volume').value==='45' && !document.getElementById('remote-fever-volume').disabled");
+      await cdp.evalJS("(()=>{const e=document.getElementById('remote-fever-volume');e.value='27';e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));})()");
+      await cdp.waitFor("document.getElementById('remote-fever-volume-label').textContent==='27%' && !document.getElementById('remote-fever-volume').disabled");
+      await cdp.evalJS("closeRemoteVolumeDrawer(); closeToolPanel('remote-panel',toggleRemotePanel);closeMenuDrawer()");
     } else if (mode === 'expect-timeout-without-v2') {
       await cdp.waitFor("!document.getElementById('modal-updater').classList.contains('hidden')");
       await cdp.evalJS("document.getElementById('btn-start-update-label').closest('button').click()");
@@ -1019,6 +1085,9 @@ func TestRealBrowserE2EFlows(t *testing.T) {
 
 		var liveSetting atomic.Value
 		liveSetting.Store(`{"defaultLiveTitle":"테스트 방송 제목","category":{"categoryType":"GAME","categoryId":"League_of_Legends","categoryValue":"리그 오브 레전드"},"tags":["테스트"],"adult":false,"clipActive":true,"paidPromotion":false,"krOnlyViewing":false,"replayPublishType":"MANUAL","defaultThumbnailImageUrl":"https://img.example/thumb.png"}`)
+		var feverVol atomic.Int32
+		feverVol.Store(45)
+		var feverSettingWrites, feverVolumeWrites, subscriptionReads atomic.Int32
 		stubRich := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
 			switch {
@@ -1038,6 +1107,42 @@ func TestRealBrowserE2EFlows(t *testing.T) {
 				_, _ = fmt.Fprintf(w, `{"content":%s}`, liveSetting.Load().(string))
 			case r.URL.Path == "/manage/v1/channels/chan-e2e-1/live-setting/chat":
 				_, _ = w.Write([]byte(`{"content":{"chatAvailableGroup":"ALL","minFollowerMinute":0,"allowSubscriberInFollowerMode":true}}`))
+			case r.URL.Path == "/service/v1/channels/chan-e2e-1":
+				_, _ = w.Write([]byte(`{"content":{"channelId":"chan-e2e-1","channelName":"Synthetic","subscriptionAvailability":false}}`))
+			case r.URL.Path == "/manage/v1/channels/chan-e2e-1/donations/setting":
+				_, _ = w.Write([]byte(`{"content":{"chatDonationActive":true,"videoDonationActive":false,"missionDonationActive":false}}`))
+			case r.URL.Path == "/manage/v1/channels/chan-e2e-1/donations/subscription-alert-setting":
+				subscriptionReads.Add(1)
+				w.WriteHeader(403)
+			case r.URL.Path == "/manage/v1/channels/chan-e2e-1/fevertime/setting":
+				if r.Method == http.MethodPut {
+					var v map[string]int
+					_ = json.NewDecoder(r.Body).Decode(&v)
+					if !reflect.DeepEqual(v, map[string]int{"threshold": 12, "cooltimeHours": 8}) {
+						t.Errorf("unexpected fever setting body: %v", v)
+					}
+					feverSettingWrites.Add(1)
+					_, _ = w.Write([]byte(`{"code":200}`))
+					return
+				}
+				_, _ = w.Write([]byte(`{"code":200,"content":{"threshold":10,"cooltimeHours":1}}`))
+			case r.URL.Path == "/manage/v1/channels/chan-e2e-1/fevertime/section":
+				_, _ = w.Write([]byte(`{"code":200,"content":{"status":"RUNNING","remainingDurationMilli":600000,"nextLevel":3,"collectedCheeseAmount":1500,"collectedSubscriptionAmount":2,"channelBestLevel":4}}`))
+			case r.URL.Path == "/manage/v1/channels/chan-e2e-1/donations/chat-setting":
+				_, _ = w.Write([]byte(`{"code":200,"content":{"chatMinCurrencyPayAmount":1000}}`))
+			case r.URL.Path == "/manage/v1/channels/chan-e2e-1/donations/fevertime-alert-setting":
+				if r.Method == http.MethodPatch {
+					var v map[string]int
+					_ = json.NewDecoder(r.Body).Decode(&v)
+					if len(v) != 1 || (v["alertVolume"] != 27) {
+						t.Errorf("unexpected fever alert patch: %v", v)
+					}
+					feverVol.Store(int32(v["alertVolume"]))
+					feverVolumeWrites.Add(1)
+					_, _ = w.Write([]byte(`{"code":200}`))
+					return
+				}
+				_, _ = fmt.Fprintf(w, `{"code":200,"content":{"activationAlertActive":true,"levelAchievedAlertActive":false,"bestLevelAlertActive":true,"alertVolume":%d,"activationAlertSoundUrl":"https://ssl.pstatic.net/static/nng/glive/audio/test.mp3"}}`, feverVol.Load())
 			case r.URL.Path == "/manage/v1/channels/chan-e2e-1/profile-summary":
 				_, _ = w.Write([]byte(`{"content":{"subscriberCount":2,"followerCount":13,"totalLiveDurationSeconds":50400}}`))
 			case r.URL.Path == "/manage/v1/channels/chan-e2e-1/monetization/init":
@@ -1060,6 +1165,12 @@ func TestRealBrowserE2EFlows(t *testing.T) {
 		}()
 
 		runBrowserDriver(t, browserBin, driverPath, "main-dock-features", fmt.Sprintf("http://127.0.0.1:%d/", port), nil)
+		if subscriptionReads.Load() != 0 {
+			t.Fatalf("rookie subscription request count=%d", subscriptionReads.Load())
+		}
+		if feverSettingWrites.Load() != 1 || feverVolumeWrites.Load() != 1 {
+			t.Fatalf("unexpected fever writes: %d/%d", feverSettingWrites.Load(), feverVolumeWrites.Load())
+		}
 	})
 }
 

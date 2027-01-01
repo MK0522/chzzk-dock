@@ -38,6 +38,8 @@ func (s *Server) collabViewerNonce() (string, error) {
 // including a sign-out/sign-in round trip ending on the same channel.
 func (s *Server) advanceDockAccountRevisionLocked() {
 	s.cachedAccountRevision++
+	s.subscriptionAvailable = nil
+	s.subscriptionGrade = ""
 	s.collabPartyCache.Lock()
 	if s.collabPartyCache.cancelRefresh != nil {
 		s.collabPartyCache.cancelRefresh()

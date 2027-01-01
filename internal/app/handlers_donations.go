@@ -12,6 +12,35 @@ import (
 	"time"
 )
 
+func (s *Server) rememberSubscriptionCapability(cid string, revision uint64, available *bool, grade string) bool {
+	s.activeChannelIDLock.Lock()
+	defer s.activeChannelIDLock.Unlock()
+	if s.cachedActiveChannelID != cid || s.cachedAccountRevision != revision {
+		return false
+	}
+	if available != nil {
+		v := *available
+		s.subscriptionAvailable = &v
+	}
+	switch grade {
+	case "ROOKIE", "PRO", "CHALLENGER", "PARTNER":
+		s.subscriptionGrade = grade
+	}
+	return true
+}
+
+func (s *Server) subscriptionUnsupported(cid string) bool {
+	s.activeChannelIDLock.RLock()
+	defer s.activeChannelIDLock.RUnlock()
+	if cid != s.cachedActiveChannelID {
+		return false
+	}
+	if s.subscriptionGrade != "" {
+		return s.subscriptionGrade == "ROOKIE"
+	}
+	return s.subscriptionAvailable != nil && !*s.subscriptionAvailable
+}
+
 func (s *Server) fetchDonationsFromChzzk(channelId string) (*CleanDonations, error) {
 	pathDon := fmt.Sprintf("/manage/v1/channels/%s/donations/setting", channelId)
 	statusDon, dataDon, errDon := s.callChzzk("GET", pathDon, nil, true)
@@ -33,28 +62,32 @@ func (s *Server) fetchDonationsFromChzzk(channelId string) (*CleanDonations, err
 		return nil, fmt.Errorf("후원 설정 응답 오류: %w", err)
 	}
 
-	subUnavailable := true
+	unsupported := s.subscriptionUnsupported(channelId)
+	subUnavailable := !unsupported
 	subActive := false
 	pathSub := fmt.Sprintf("/manage/v1/channels/%s/donations/subscription-alert-setting", channelId)
-	statusSub, dataSub, errSub := s.callChzzk("GET", pathSub, nil, true)
-	if errSub == nil && statusSub == http.StatusOK {
-		var rawSub struct {
-			Content struct {
-				AlertActive *bool `json:"alertActive"`
-			} `json:"content"`
+	if !unsupported {
+		statusSub, dataSub, errSub := s.callChzzk("GET", pathSub, nil, true)
+		if errSub == nil && statusSub == http.StatusOK {
+			var rawSub struct {
+				Content struct {
+					AlertActive *bool `json:"alertActive"`
+				} `json:"content"`
+			}
+			if err := json.Unmarshal(dataSub, &rawSub); err == nil && rawSub.Content.AlertActive != nil {
+				subActive = *rawSub.Content.AlertActive
+				subUnavailable = false
+			}
 		}
-		if err := json.Unmarshal(dataSub, &rawSub); err == nil && rawSub.Content.AlertActive != nil {
-			subActive = *rawSub.Content.AlertActive
-			subUnavailable = false
-		}
-	}
 
+	}
 	return &CleanDonations{
 		Chat:                    rawDon.Content.ChatDonationActive,
 		Video:                   rawDon.Content.VideoDonationActive,
 		Mission:                 rawDon.Content.MissionDonationActive,
 		Subscription:            subActive,
 		SubscriptionUnavailable: subUnavailable,
+		SubscriptionUnsupported: unsupported,
 	}, nil
 }
 
@@ -120,6 +153,10 @@ func (s *Server) handleChzzkDonationToggle(target string) http.HandlerFunc {
 		case "mission":
 			updateErr = s.updateDonationActiveOnChzzk(cid, "MISSION", req.Enabled)
 		case "subscription":
+			if s.subscriptionUnsupported(cid) {
+				respondErr(w, http.StatusForbidden, "구독 알림을 사용할 수 없는 채널입니다.")
+				return
+			}
 			updateErr = s.updateSubscriptionAlertOnChzzk(cid, req.Enabled)
 		default:
 			respondErr(w, http.StatusBadRequest, "알 수 없는 후원 유형입니다.")
@@ -159,9 +196,14 @@ func (s *Server) fetchDonationDetailsFromChzzk(channelId string) *CleanDonationD
 		{fmt.Sprintf("/manage/v1/channels/%s/donations/chat-setting", channelId), &details.Chat},
 		{fmt.Sprintf("/manage/v1/channels/%s/donations/video-setting", channelId), &details.Video},
 		{fmt.Sprintf("/manage/v1/channels/%s/donations/mission/setting", channelId), &details.Mission},
-		{fmt.Sprintf("/manage/v1/channels/%s/donations/subscription-alert-setting", channelId), &details.Subscription},
 	}
 
+	if !s.subscriptionUnsupported(channelId) {
+		targets = append(targets, struct {
+			path string
+			dest *any
+		}{fmt.Sprintf("/manage/v1/channels/%s/donations/subscription-alert-setting", channelId), &details.Subscription})
+	}
 	var wg sync.WaitGroup
 	for _, t := range targets {
 		wg.Add(1)
@@ -295,6 +337,10 @@ func (s *Server) handleChzzkDonationDetailSubscriptionPatch(w http.ResponseWrite
 		return
 	}
 
+	if s.subscriptionUnsupported(cid) {
+		respondErr(w, http.StatusForbidden, "구독 알림을 사용할 수 없는 채널입니다.")
+		return
+	}
 	subPath := fmt.Sprintf("/manage/v1/channels/%s/donations/subscription-alert-setting", cid)
 	status, data, err := s.mergeChzzkSettingMap(r.Context(), http.MethodPatch, subPath, body)
 	if err != nil || status != http.StatusOK {
@@ -406,10 +452,11 @@ func (s *Server) handleChzzkRevenueSummaryGet(w http.ResponseWriter, r *http.Req
 
 // CleanStreamingUrls: 방송 8대 위젯 오버레이 URL
 var donationTestEndpointByType = map[string]string{
-	"chat":    "donation-test",
-	"video":   "video-donation-test",
-	"mission": "mission-donation-test",
-	"party":   "party-donation-test",
+	"chat":       "donation-test",
+	"video":      "video-donation-test",
+	"mission":    "mission-donation-test",
+	"party":      "party-donation-test",
+	"fever-time": "fevertime-test",
 }
 
 func (s *Server) handleChzzkDonationTestPost(w http.ResponseWriter, r *http.Request) {
@@ -432,11 +479,11 @@ func (s *Server) handleChzzkDonationTestPost(w http.ResponseWriter, r *http.Requ
 	if !requireCurrentChannelSession(w, current) {
 		return
 	}
-	status, _, err := request(r.Context(), http.MethodPost, path, nil, "")
+	status, reply, err := request(r.Context(), http.MethodPost, path, nil, "")
 	if !requireCurrentChannelSession(w, current) {
 		return
 	}
-	if err != nil || status < 200 || status >= 300 {
+	if err != nil || status < 200 || status >= 300 || (req.Type == "fever-time" && !core.ManagementActionOK(status, reply)) {
 		respondErr(w, http.StatusBadGateway, fmt.Sprintf("테스트 알림 발송 실패 (status: %d)", status))
 		return
 	}

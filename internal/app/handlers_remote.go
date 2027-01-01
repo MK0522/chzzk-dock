@@ -1,8 +1,8 @@
 package app
 
 import (
-	"chzzk-dock/internal/party"
 	"chzzk-dock/internal/core"
+	"chzzk-dock/internal/party"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -185,6 +185,7 @@ func (s *Server) handleChzzkRemoteFeedsGet(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	core.AddRemoteMissionActions(feeds)
+	core.FilterFeverHistory(feeds)
 	respondOK(w, map[string]any{"feeds": feeds})
 }
 

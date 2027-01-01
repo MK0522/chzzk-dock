@@ -121,11 +121,53 @@ func RemoteFeedPacket(packet string) (string, json.RawMessage) {
 		return "", nil
 	}
 	switch kind {
-	case "donationControl", "donationSetting":
+	case "donationSetting":
+		if len(args) >= 2 {
+			raw := args[1]
+			var str string
+			if json.Unmarshal(raw, &str) == nil {
+				raw = []byte(str)
+			}
+			var update struct {
+				DonationType string `json:"donationType"`
+				Activation   *bool  `json:"activationAlertActive,omitempty"`
+				Level        *bool  `json:"levelAchievedAlertActive,omitempty"`
+				Best         *bool  `json:"bestLevelAlertActive,omitempty"`
+				Volume       *int   `json:"alertVolume,omitempty"`
+			}
+			if json.Unmarshal(raw, &update) == nil && update.DonationType == "FEVERTIME" {
+				if update.Volume != nil && (*update.Volume < 0 || *update.Volume > 100) {
+					update.Volume = nil
+				}
+				if update.Activation == nil && update.Level == nil && update.Best == nil && update.Volume == nil {
+					return "", nil
+				}
+				data, _ := json.Marshal(update)
+				return "fever-alert", data
+			}
+		}
 		return "state", nil
+	case "donationControl":
+		return "state", nil
+	case "studioMessage":
+		if len(args) < 2 {
+			return "", nil
+		}
+		raw := args[1]
+		var str string
+		if json.Unmarshal(raw, &str) == nil {
+			raw = []byte(str)
+		}
+		var msg struct {
+			Type string `json:"type"`
+		}
+		if json.Unmarshal(raw, &msg) == nil && msg.Type == "FEVERTIME" {
+			return "fever-state", nil
+		}
+		return "", nil
 	case "liveAdSync":
 		return "ad-state", nil
-	case "donation", "partyDonationStart", "partyDonationFinish", "partyFinish", "partyMember", "follow", "subscription", "subscriptionGift", "liveAd", "productPurchase":
+	case "donation", "partyDonationStart", "partyDonationFinish", "partyFinish", "partyMember", "follow", "subscription", "subscriptionGift", "liveAd", "productPurchase", "fevertimeNewsFeed":
 	default:
 		return "", nil
 	}
@@ -157,6 +199,21 @@ func RemoteFeedPacket(packet string) (string, json.RawMessage) {
 	var extra string
 	var fields map[string]json.RawMessage
 	if json.Unmarshal(item["extraJson"], &extra) == nil && json.Unmarshal([]byte(extra), &fields) == nil {
+		if kind == "fevertimeNewsFeed" && (feedType == "FEVERTIME_ACTIVATED" || feedType == "FEVERTIME_NEW_RECORD" || feedType == "FEVERTIME_ENDED") {
+			for _, key := range []string{"currentLevel", "nextLevelFilledPoints", "nextLevelTargetPoints", "participantCount", "donationCheeseAmount", "newSubscriptionCount"} {
+				var n *int64
+				if json.Unmarshal(fields[key], &n) == nil && n != nil && *n >= 0 {
+					out[key] = *n
+				}
+			}
+			// Leader identity, if present, is restricted to display nickname.
+			var leader struct {
+				Nickname string `json:"nickname"`
+			}
+			if json.Unmarshal(fields["leader"], &leader) == nil && leader.Nickname != "" {
+				out["leader"] = leader
+			}
+		}
 		for _, key := range []string{"payAmount", "donationAmount", "donationText", "message"} {
 			if out[key] == nil && fields[key] != nil {
 				out[key] = fields[key]
@@ -170,4 +227,23 @@ func RemoteFeedPacket(packet string) (string, json.RawMessage) {
 	}
 	encoded, _ := json.Marshal(out)
 	return kind, encoded
+}
+
+// FilterFeverHistory keeps only the same display fields allowed in the live feed.
+func FilterFeverHistory(feeds []json.RawMessage) {
+	for i, raw := range feeds {
+		var kind struct {
+			Type string `json:"newsFeedType"`
+		}
+		if json.Unmarshal(raw, &kind) != nil {
+			continue
+		}
+		switch kind.Type {
+		case "FEVERTIME_ACTIVATED", "FEVERTIME_NEW_RECORD", "FEVERTIME_ENDED":
+			_, clean := RemoteFeedPacket("42[\"fevertimeNewsFeed\"," + string(raw) + "]")
+			if clean != nil {
+				feeds[i] = clean
+			}
+		}
+	}
 }

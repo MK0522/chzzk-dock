@@ -80,7 +80,7 @@ window.remoteLive = (() => {
     if (activeRemoteTab === 'mission') return type.includes('MISSION');
     if (activeRemoteTab === 'video') return type.includes('VIDEO');
     if (!Object.values(remoteFilterChips).some(Boolean)) return false;
-    if (type.startsWith('PREDICTION_') || (type.startsWith('PARTY_') && type !== 'PARTY_DONATION')) return true;
+    if (type.startsWith('PREDICTION_') || type.startsWith('FEVERTIME_') || (type.startsWith('PARTY_') && type !== 'PARTY_DONATION')) return true;
     return remoteFilterChips[getFeedCategoryKey(type)];
   }
 
@@ -191,6 +191,8 @@ window.remoteLive = (() => {
     if (channel && channel !== userChannelId) reset();
     if (!currentGeneration(data.generation)) return;
     channel = userChannelId;
+    window.feverTime?.onEvent(data);
+    window.feverRemote?.onEvent(data);
     if (data.kind === 'history') {
       if (isOpen() && data.history?.size === 20) {
         applyRemoteHistory(data.history.typeFilters, {...data.history, generation: data.generation});

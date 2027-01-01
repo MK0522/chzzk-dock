@@ -211,6 +211,11 @@ func (s *Server) buildRouter() http.Handler {
 	wrap("PUT /chzzkdock/chat-mode/slow", s.handleChzzkChatSlowPut, true)
 
 	wrap("GET /chzzkdock/donations", s.handleChzzkDonationsGet, true)
+	wrap("GET /chzzkdock/fever-time/setting", s.handleFeverSetting, true)
+	wrap("PUT /chzzkdock/fever-time/setting", s.handleFeverSetting, true)
+	wrap("GET /chzzkdock/fever-time/section", s.handleFeverSection, true)
+	wrap("GET /chzzkdock/fever-time/alert", s.handleFeverAlert, true)
+	wrap("PATCH /chzzkdock/fever-time/alert", s.handleFeverAlert, true)
 	wrap("PUT /chzzkdock/donations/chat", s.handleChzzkDonationToggle("chat"), true)
 	wrap("PUT /chzzkdock/donations/video", s.handleChzzkDonationToggle("video"), true)
 	wrap("PUT /chzzkdock/donations/mission", s.handleChzzkDonationToggle("mission"), true)

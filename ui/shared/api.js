@@ -54,6 +54,12 @@ function putChannelSetting(url, payload, channelId, method = 'PUT') {
 }
 
 const chzzkApi = {
+  getFeverSection: (channelId,force=false) => apiFetch('/chzzkdock/fever-time/section'+(force?'?refresh=1':''),{headers:donationHeaders(channelId)}),
+  getFeverSetting: channelId => apiFetch('/chzzkdock/fever-time/setting',{headers:donationHeaders(channelId)}),
+  saveFeverSetting: (payload,channelId) => putChannelSetting('/chzzkdock/fever-time/setting',payload,channelId),
+  getFeverAlert: channelId => apiFetch('/chzzkdock/fever-time/alert',{headers:donationHeaders(channelId)}),
+  patchFeverAlert: (payload,channelId) => putChannelSetting('/chzzkdock/fever-time/alert',payload,channelId,'PATCH'),
+
   // 실시간 채팅 모드
   getChatMode: (channelId) => apiFetch('/chzzkdock/chat-mode', { headers: donationHeaders(channelId) }),
   setEmojiMode: (enabled, channelId) => putChannelSetting('/chzzkdock/chat-mode/emoji', { enabled: !!enabled }, channelId),

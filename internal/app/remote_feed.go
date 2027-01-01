@@ -119,9 +119,12 @@ func (s *Server) watchRemoteAccount(ctx context.Context, cid string) {
 					stage = "DISCONNECTED"
 					core.RemoteFeedEvent("CONNECTED", 0, 0)
 				}
+				if kind == "fever-state" || kind == "fevertimeNewsFeed" {
+					s.invalidateFeverSection(account)
+				}
 				sequence++
 				emitRemoteFeed(s.sendDockEvent, remoteFeedWire{Channel: cid, Kind: kind, Generation: generation, Sequence: sequence, Item: data}, current)
-				if kind != "disconnected" {
+				if kind != "disconnected" && kind != "fever-state" && kind != "fever-alert" {
 					s.remoteHistory.schedule(account)
 				}
 			})

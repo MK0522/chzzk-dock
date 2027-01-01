@@ -109,7 +109,7 @@ const POPOVER_REGISTRY = [
   },
   {
     id: 'popover-donations',
-    triggerIds: ['menu-item-donations', 'menu-drawer', 'menu-left-popover', 'modal-dsetting-chat', 'modal-dsetting-video', 'modal-dsetting-mission', 'modal-dsetting-sub', 'modal-custom-confirm'],
+    triggerIds: ['menu-item-donations', 'menu-drawer', 'menu-left-popover', 'modal-dsetting-chat', 'modal-dsetting-video', 'modal-dsetting-mission', 'modal-dsetting-sub', 'modal-dsetting-fever', 'modal-custom-confirm'],
     onClose: () => closeMenuLeftPopoverEntry('popover-donations')
   },
   {
@@ -556,12 +556,14 @@ function openRemoteVolumeDrawer() {
   document.getElementById('btn-remote-vol-open')?.setAttribute('aria-expanded', 'true');
   document.getElementById('remote-vol-backdrop')?.classList.add('open');
   document.getElementById('remote-vol-drawer')?.classList.add('open');
+  window.feverRemote?.open();
 }
 
 function closeRemoteVolumeDrawer() {
   document.getElementById('btn-remote-vol-open')?.setAttribute('aria-expanded', 'false');
   document.getElementById('remote-vol-backdrop')?.classList.remove('open');
   document.getElementById('remote-vol-drawer')?.classList.remove('open');
+  window.feverRemote?.close();
 }
 
 function syncPauseAlertButtonUI() {
@@ -614,6 +616,7 @@ function applyRemoteVolumesUI(vols, videoDonationActive, enabled = {}) {
 }
 
 function resetRemoteControls() {
+  window.feverRemote?.close();
   remoteStateSeq++;
   pauseSaving = false;
   isRemoteAlertPaused = null;
@@ -1195,7 +1198,7 @@ function getActiveTypeFiltersForTab() {
   const parts = Object.entries(remoteFilterChips)
     .filter(([, on]) => on)
     .map(([k]) => REMOTE_CHIP_TYPE_FILTERS[k]);
-  if (parts.length) parts.push('PARTY', 'LOG_POWER_PREDICTION');
+  if (parts.length) parts.push('PARTY', 'LOG_POWER_PREDICTION', 'FEVERTIME');
   return parts.join(',');
 }
 
@@ -1489,6 +1492,23 @@ function renderRemoteFeed(items) {
             on: canPostpone ? { click: () => postponeMidrollAd() } : {}
           })
         )
+      );
+    }
+
+    const feverLabel = {FEVERTIME_ACTIVATED:'피버 타임 발동',FEVERTIME_NEW_RECORD:'피버 타임 최고 기록 갱신',FEVERTIME_ENDED:'피버 타임 종료'}[fType];
+    if (feverLabel) {
+      const metrics=[];
+      for(const [key,label,unit] of [['currentLevel','레벨',''],['participantCount','참여','명'],['donationCheeseAmount','후원',' 치즈'],['newSubscriptionCount','신규 구독','']]){
+        const value=item[key]??ex[key];if(typeof value==='number'&&Number.isFinite(value)&&value>=0)metrics.push(label+' '+value.toLocaleString()+unit);
+      }
+      const filled=item.nextLevelFilledPoints??ex.nextLevelFilledPoints,target=item.nextLevelTargetPoints??ex.nextLevelTargetPoints;
+      if(typeof filled==='number'&&Number.isFinite(filled)&&filled>=0&&typeof target==='number'&&Number.isFinite(target)&&target>0)metrics.push('다음 레벨 '+filled.toLocaleString()+' / '+target.toLocaleString());
+      const leader=item.leader?.nickname??ex.leader?.nickname;
+      if(typeof leader==='string'&&leader.trim())metrics.push('리더 '+leader);
+      return card('p-2','text-xs space-y-1',
+        domEl('div',{className:'flex items-center justify-between gap-2'},domEl('strong',{className:'msg-tag-accent font-bold',text:feverLabel}),
+          timeStr?domEl('span',{className:'text-[10px] text-slate-400 flex-shrink-0',text:timeStr}):null),
+        metrics.length?domEl('div',{className:'text-[11px] text-slate-300 break-words',text:metrics.join(' · ')}):null
       );
     }
 
@@ -2768,11 +2788,20 @@ let donationEditor = null;
 let donationRevision = 0;
 let donationSwitches = new Set();
 
+let subscriptionUnsupported = false;
+function setSubscriptionUnsupported(value) {
+  subscriptionUnsupported = value === true;
+  const toggle = donationToggle('sub');
+  const row = toggle?.closest?.('.donation-list-row');
+  if (row) row.hidden = subscriptionUnsupported;
+  if (subscriptionUnsupported && toggle) { toggle.checked = false; toggle.disabled = true; }
+}
 function donationToggle(type) {
   return document.getElementById(type === 'sub' ? 'toggle-sub-alert' : `toggle-${type}-donation`);
 }
 
 function resetDonationAccountState() {
+  setSubscriptionUnsupported(false);
   donationRevision++;
   if (donationEditor?.confirming) window.__resolveConfirmModal?.(false);
   donationEditor?.modal.classList.add('hidden');
@@ -2842,12 +2871,6 @@ function updateDonationDetailButtonsState() {
   }
 }
 
-async function checkChannelMonetization() {
-  const res = await chzzkApi.getProfile();
-  if (!res.ok) throw new Error('구독 권한 조회 실패');
-  return !!(await res.json()).subscriptionAvailable;
-}
-
 function donationValues(type, d) {
   if (!d || typeof d !== 'object' || !Object.keys(d).length) return null;
   const min = Number(d.minCurrencyPayAmount ?? d.chatMinCurrencyPayAmount ?? 1000);
@@ -2885,7 +2908,7 @@ function donationEditorCurrent(editor) {
 async function openDonationModal(type) {
   if (typeof checkLoginGuard === 'function' && !checkLoginGuard('후원 설정')) return;
   const modal = document.getElementById('modal-dsetting-' + type);
-  if (!modal || !userChannelId || donationEditor || donationSwitches.size) return;
+  if (!modal || !userChannelId || donationEditor || donationSwitches.size || (type === 'sub' && subscriptionUnsupported)) return;
   const editor = { type, modal, channel: userChannelId, errors: modal.querySelector('.failures'), busy: false };
   donationEditor = editor;
   modal.classList.remove('hidden');
@@ -2956,15 +2979,6 @@ async function loadDonationEditor(editor) {
     loading.hidden = false;
   }
   try {
-    if (type === 'sub') {
-      const qualified = await checkChannelMonetization();
-      if (!donationEditorCurrent(editor)) return;
-      if (!qualified) {
-        closeDonationModal(type);
-        showToast('구독 기능 잠김', 'warn', '구독 설정은 프로 또는 파트너 등급 전용 기능입니다.');
-        return;
-      }
-    }
     const res = await chzzkApi.getDonationDetails(channel);
     if (!res.ok) throw new Error('후원 설정 조회 실패');
     const details = await res.json();
@@ -3198,6 +3212,14 @@ async function fetchDonationSwitches(silent = false) {
   donationFailure(errors, 'refresh');
   for (const [type, { target }] of Object.entries(DONATION_TYPES)) {
     const el = donationToggle(type);
+    if (type === 'sub') {
+      setSubscriptionUnsupported(d.subscriptionUnsupported);
+      if (subscriptionUnsupported) {
+        donationFailure(errors, 'subscription');
+        donationFailure(errors, 'sub');
+        continue;
+      }
+    }
     if (type === 'sub' && d.subscriptionUnavailable) {
       el.disabled = true;
       donationFailure(errors, 'subscription', '구독 알림 확인 실패', '구독 알림 상태를 다시 확인해 주세요.', () => fetchDonationSwitches(true));
@@ -3216,7 +3238,7 @@ async function updateDonationSetting(type, silent = false, retryValue) {
   type = type.toLowerCase();
   const config = DONATION_TYPES[type];
   const el = donationToggle(type);
-  if (!config || !el || donationSwitches.has(type)) return false;
+  if (!config || !el || donationSwitches.has(type) || (type === 'sub' && subscriptionUnsupported)) return false;
   const enabled = retryValue ?? el.checked;
   const channel = userChannelId;
   if (!channel) return false;
@@ -3229,16 +3251,6 @@ async function updateDonationSetting(type, silent = false, retryValue) {
   el.disabled = true;
   updateDonationDetailButtonsState();
   try {
-    if (type === 'sub' && enabled) {
-      const qualified = await checkChannelMonetization();
-      if (!valid()) return false;
-      if (!qualified) {
-        el.checked = false;
-        donationFailure(errors, type);
-        showToast('구독 설정 잠김', 'warn', '구독 알림은 프로 또는 파트너 등급 전용 기능입니다.');
-        return false;
-      }
-    }
     const res = await chzzkApi.toggleDonation(config.target, enabled, channel);
     if (!res.ok) throw new Error('후원 설정 저장 실패');
     const don = await res.json();
@@ -3392,6 +3404,10 @@ function resetSourceUrls() {
   sourceUrlSession = null;
   maskSourceUrls();
   document.getElementById('source-channel-name').textContent = '';
+  const feverSourceCard = document.getElementById('fever-source-card');
+  if(feverSourceCard)feverSourceCard.hidden=true;
+  const feverTest = document.getElementById('source-test-fever');
+  if(feverTest)feverTest.hidden=true;
   setSourceChannelAvatar();
   for (const count of document.querySelectorAll('.source-count')) count.textContent = '';
   for (const input of document.querySelectorAll('.source-field input')) setSourceValue(input, '', '');
@@ -3438,8 +3454,12 @@ async function fetchStreamingInfo() {
     if (!sourceUrlCurrent(session)) return;
     if (!data || typeof data.streamKey !== 'string') throw new Error('missing source data');
     for (const input of remoteFields) setSourceValue(input, data[input.dataset.sourceKey]);
+    const feverSourceCard = document.getElementById('fever-source-card');
+    if(feverSourceCard)feverSourceCard.hidden=!data.feverTimeUrl;
+    const feverTest = document.getElementById('source-test-fever');
+    if(feverTest)feverTest.hidden=!data.feverTimeUrl;
     for (const count of document.querySelectorAll('.source-count')) {
-      const fields = count.closest('details').querySelectorAll('.source-field input');
+      const fields = Array.from(count.closest('details').querySelectorAll('.source-field input')).filter(field=>!field.closest?.('.source-card')?.hidden);
       const available = Array.from(fields).filter(field => field.value).length;
       count.textContent = available === fields.length ? `${available}개` : `${available}/${fields.length}개`;
     }

@@ -117,6 +117,7 @@
     'click:test-alert-chat': (el) => sendDonationTestAlert('chat', el),
     'click:test-alert-mission': (el) => sendDonationTestAlert('mission', el),
     'click:test-alert-party': (el) => sendDonationTestAlert('party', el),
+    'click:test-alert-fever': (el) => sendDonationTestAlert('fever-time', el),
     'click:test-alert-video': (el) => sendDonationTestAlert('video', el),
     'click:mission-sort-amount': () => setMissionSort('AMOUNT'),
     'click:mission-sort-latest': () => setMissionSort('LATEST'),

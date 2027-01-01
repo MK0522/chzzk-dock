@@ -3,9 +3,9 @@
 package app
 
 import (
-	"chzzk-dock/internal/streamdeck"
-	"chzzk-dock/internal/obs"
 	"bytes"
+	"chzzk-dock/internal/obs"
+	"chzzk-dock/internal/streamdeck"
 	"context"
 	"fmt"
 	"io"
@@ -97,20 +97,22 @@ type Server struct {
 	renderedHTML           []byte
 
 	// Network & upstream endpoints
-	port               atomic.Int64
-	isFallbackPort     bool
-	portFallbackReason string
-	chzzkAPIBaseURL    string
+	port                atomic.Int64
+	isFallbackPort      bool
+	portFallbackReason  string
+	chzzkAPIBaseURL     string
 	naverGameAPIBaseURL string
-	httpClient         *http.Client
+	httpClient          *http.Client
 
 	// Account, auth & login webview
-	dockAccountMu         sync.RWMutex
-	activeChannelIDLock   sync.RWMutex
-	cachedActiveChannelID string
-	cachedAccountRevision uint64
-	webviewLock           sync.Mutex
-	webviewProcess        *exec.Cmd
+	dockAccountMu             sync.RWMutex
+	activeChannelIDLock       sync.RWMutex
+	cachedActiveChannelID     string
+	cachedAccountRevision     uint64
+	subscriptionAvailable     *bool
+	subscriptionGrade         string
+	webviewLock               sync.Mutex
+	webviewProcess            *exec.Cmd
 	webviewWaitCh             chan struct{}
 	lastLoginCompleted        bool
 	lastLoginError            string
@@ -124,11 +126,13 @@ type Server struct {
 	broadcastSettingsMu                sync.Mutex
 	broadcastSettingsEpoch             string
 	broadcastSettingsSequence          uint64
-	broadcastSettingsRevision        string
+	broadcastSettingsRevision          string
 	broadcastSettingsAccountGeneration uint64
 	policyWriteMu                      sync.Mutex
 	policyWriteSequence                uint64
 	chatRuleMu                         sync.Mutex
+	feverSectionMu                     sync.Mutex
+	feverSectionCache                  feverSectionSnapshot
 	catStatsMu                         sync.RWMutex
 	catStatsCache                      map[string]categoryStatEntry
 	displayLiveStatusReads             core.LiveStatusReadGroup[CleanLiveStatus]

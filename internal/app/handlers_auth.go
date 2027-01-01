@@ -72,8 +72,8 @@ func (s *Server) buildSessionViews(cfg core.Config) []SessionView {
 					if profile, err := s.fetchChannelProfileFromChzzk(cid); err == nil && profile != nil {
 						fc := profile.FollowerCount
 						v.FollowerCount = &fc
-						sa := profile.SubscriptionAvailable
-						v.SubscriptionAvailable = &sa
+						v.SubscriptionAvailable = profile.SubscriptionAvailable
+
 					}
 				}
 			}

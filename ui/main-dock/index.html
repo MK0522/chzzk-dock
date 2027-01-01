@@ -332,7 +332,14 @@
           <span>전광판 설정</span>
         </button>
       </div>
-      <div id="watch-party-notice" class="text-[10px] text-amber-300/90 bg-amber-500/10 border border-amber-500/20 rounded px-1.5 py-1 flex items-start justify-between gap-1.5" style="display:none;">
+      <section id="fever-status" class="fever-card" aria-label="피버 타임 상태" hidden>
+      <header class="fever-heading"><strong><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 22c4.4 0 8-3.3 8-8 0-3.3-2-5.6-3.5-7-.3 2-1.4 3.6-3 4.5C14 8 12.1 5 10 2c.4 4-2.5 6-4 9-1 2-1.5 3.4-1.5 5C4.5 19.5 7.9 22 12 22ZM12 22c-2.3 0-3.5-1.8-3.5-3.5 0-2 1.6-3.4 3.5-5.5 1.9 2.1 3.5 3.5 3.5 5.5 0 1.7-1.2 3.5-3.5 3.5"/></svg>피버 타임</strong><span id="fever-status-label" role="status">확인 중</span><button id="fever-status-refresh" type="button" title="피버 타임 상태 새로고침" aria-label="피버 타임 상태 새로고침"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 4v6h-6M4 20v-6h6M4 9a8 8 0 0 1 13-5l3 6M20 15a8 8 0 0 1-13 5l-3-6"/></svg></button></header>
+      <div id="fever-status-data" class="fever-metrics" hidden>
+        <span id="fever-count" hidden></span><span id="fever-countdown" hidden></span><span id="fever-level" hidden></span>
+        <span id="fever-cheese" hidden></span><span id="fever-subscriptions" hidden></span><span id="fever-best" hidden></span>
+      </div>
+    </section>
+<div id="watch-party-notice" class="text-[10px] text-amber-300/90 bg-amber-500/10 border border-amber-500/20 rounded px-1.5 py-1 flex items-start justify-between gap-1.5" style="display:none;">
         <div class="flex items-start gap-1.5 min-w-0 flex-1">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" class="flex-shrink-0 mt-0.5" aria-hidden="true"><path d="M8 10V7.5a4 4 0 0 1 8 0V10" stroke="#CBD5E1" stroke-width="2.6" stroke-linecap="round"/><rect x="4.5" y="10" width="15" height="11" rx="2.6" fill="#FBBF24"/><path d="M12 10h4.9a2.6 2.6 0 0 1 2.6 2.6v5.8a2.6 2.6 0 0 1-2.6 2.6H12V10Z" fill="#F59E0B"/><circle cx="12" cy="15" r="1.7" fill="#78350F"/><rect x="11.2" y="15.5" width="1.6" height="2.8" rx="0.8" fill="#78350F"/></svg>
           <span id="watch-party-notice-text" class="break-keep leading-tight flex-1">같이보기 규정에 따라 설정이 고정/적용됩니다.</span>
@@ -537,6 +544,7 @@
 
   <svg width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute">
     <defs>
+      <g id="donation-symbol-fever"><path d="M12 22c4.4 0 8-3.3 8-8 0-3.3-2-5.6-3.5-7-.3 2-1.4 3.6-3 4.5C14 8 12.1 5 10 2c.4 4-2.5 6-4 9-1 2-1.5 3.4-1.5 5C4.5 19.5 7.9 22 12 22ZM12 22c-2.3 0-3.5-1.8-3.5-3.5 0-2 1.6-3.4 3.5-5.5 1.9 2.1 3.5 3.5 3.5 5.5 0 1.7-1.2 3.5-3.5 3.5" fill="currentColor" fill-opacity=".09"/></g>
       <g id="donation-symbol-chat"><path d="M5.4 17.8a4.3 4.3 0 0 1-2.9-4V7.8A4.3 4.3 0 0 1 6.8 3.5h10.4a4.3 4.3 0 0 1 4.3 4.3v6A4.2 4.2 0 0 1 17.3 18H11l-5.6 3Z" fill="currentColor" fill-opacity=".09"/><path d="m11.9 14.5-3.1-2.9a2.2 2.2 0 0 1 3.1-3.1 2.2 2.2 0 0 1 3.2 3.1Z" fill="currentColor" stroke-width=".9"/></g>
       <g id="donation-symbol-video"><rect x="2.5" y="4.5" width="19" height="14" rx="3.5" fill="currentColor" fill-opacity=".09"/><path d="m10 8.8 5.4 2.8-5.4 2.9Z" fill="currentColor" stroke-width=".9"/><path d="M7.5 21h9"/></g>
       <g id="donation-symbol-mission"><path d="M20.7 11a8.7 8.7 0 1 1-7.6-7.5M16.4 12.3a4.5 4.5 0 1 1-4.6-4.5"/><path d="M12 12.3l5-5M16.7 7.5l.1-2.8L20 1.6l.1 2.6 2.5.1-3.2 3.2Z" fill="currentColor" fill-opacity=".09"/><circle cx="12" cy="12.3" r="1.25" fill="currentColor" stroke-width=".9"/></g>
@@ -601,7 +609,15 @@
             <span class="toggle-slider"></span>
           </label>
         </div>
-      </div>
+        <div class="donation-list-row">
+          <button type="button" id="btn-dsetting-fever" class="donation-row-setting-btn" aria-label="피버타임 세부 설정" aria-describedby="donation-summary-fever" disabled>
+            <span class="donation-icon" data-kind="fever" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#donation-symbol-fever"/></svg></span>
+            <span><strong>피버타임</strong><small id="donation-summary-fever">발동 인원 · 재발동 대기</small></span>
+            <svg class="donation-next" width="14" height="14" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg>
+          </button>
+          <span class="toggle-switch" aria-hidden="true"></span>
+        </div>
+</div>
     </div>
   </div>
 
@@ -740,6 +756,10 @@
               <label for="field-alert-shop"><span>상품 구매 알림</span></label>
               <div class="source-field"><input type="password" id="field-alert-shop" data-source-key="shopUrl" readonly autocomplete="off" spellcheck="false" aria-label="상품 구매 알림"></div>
             </div>
+            <div class="source-card" id="fever-source-card" hidden>
+              <label for="field-alert-fever"><span>피버 타임 알림</span></label>
+              <div class="source-field"><input type="password" id="field-alert-fever" data-source-key="feverTimeUrl" readonly autocomplete="off" spellcheck="false" aria-label="피버 타임 알림"></div>
+            </div>
             <details id="accordion-donation-test">
               <summary><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 16V9a7 7 0 0 1 14 0v7l1.5 2h-17zM10 21h4"/><path fill="currentColor" stroke="none" d="M10 7v7l5.5-3.5z"/></svg>후원 테스트 알림</summary>
               <div class="source-list-body">
@@ -747,7 +767,7 @@
                   <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m10.45 4-8.2 14A1.8 1.8 0 0 0 4 20.7h16a1.8 1.8 0 0 0 1.75-2.7l-8.2-14a1.8 1.8 0 0 0-3.1 0Z"/><path d="M12 9v5m0 3v.1"/></svg>
                   <span>누르면 오버레이로 테스트 알림이 <strong>즉시 전송</strong>됩니다.</span>
                 </p>
-                <div class="source-tests">
+                <div class="source-tests"><button type="button" id="source-test-fever" data-on-click="click:test-alert-fever" aria-label="피버 타임 테스트" aria-describedby="source-test-warning" disabled hidden>피버 타임</button>
                   <button type="button" data-on-click="click:test-alert-chat" aria-label="채팅 후원 테스트" aria-describedby="source-test-warning" disabled>채팅 후원</button>
                   <button type="button" data-on-click="click:test-alert-video" aria-label="영상 후원 테스트" aria-describedby="source-test-warning" disabled>영상 후원</button>
                   <button type="button" data-on-click="click:test-alert-mission" aria-label="미션 후원 테스트" aria-describedby="source-test-warning" disabled>미션 후원</button>
@@ -1194,6 +1214,10 @@
               <span id="remote-alert-mission-label" class="font-mono text-[#A78BFA] font-bold">70%</span>
             </div>
             <input type="range" id="remote-alert-mission-vol" min="0" max="100" value="70" data-on-input="input:vol-mission" class="vol-range w-full" />
+          </div>
+<div class="space-y-1">
+            <div class="flex items-center justify-between"><label for="remote-fever-volume" class="text-slate-200">피버 타임</label><span id="remote-fever-volume-label" class="font-mono text-[#A78BFA] font-bold">—</span></div>
+            <input type="range" id="remote-fever-volume" min="0" max="100" step="1" value="0" class="vol-range w-full" disabled />
           </div>
         </div>
       </div>
@@ -2000,6 +2024,29 @@ Source &amp; license: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html</di
   </div>
 
   <!-- 후원 세부 설정 -->
+  <div id="modal-dsetting-fever" class="donation-detail hidden" data-mode="fever">
+    <div class="frame" role="dialog" aria-modal="true" aria-label="피버타임 설정">
+      <header>
+        <h2><span class="donation-icon" data-kind="fever" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#donation-symbol-fever"/></svg></span>피버타임 설정</h2>
+        <button type="button" class="x quick-panel-close" aria-label="후원 목록으로 돌아가기" title="후원 목록으로 돌아가기 (Esc)"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+      </header>
+      <main id="fever-config">
+        <section>
+          <h3>피버타임 발동 설정</h3>
+          <form id="fever-setting-form">
+            <label class="line" for="fever-threshold"><span>발동 기준 인원</span><span class="field"><select id="fever-threshold" required disabled><option value="" disabled hidden></option><option value="2">2명 이상</option><option value="3">3명 이상</option><option value="4">4명 이상</option><option value="5">5명 이상</option><option value="6">6명 이상</option><option value="7">7명 이상</option><option value="8">8명 이상</option><option value="9">9명 이상</option><option value="10">10명 이상</option><option value="11">11명 이상</option><option value="12">12명 이상</option><option value="13">13명 이상</option><option value="14">14명 이상</option><option value="15">15명 이상</option><option value="16">16명 이상</option><option value="17">17명 이상</option><option value="18">18명 이상</option><option value="19">19명 이상</option><option value="20">20명 이상</option><option value="21">21명 이상</option><option value="22">22명 이상</option><option value="23">23명 이상</option><option value="24">24명 이상</option><option value="25">25명 이상</option></select></span></label>
+            <label class="line" for="fever-cooltime"><span>재발동 대기 시간</span><span class="field"><select id="fever-cooltime" required disabled><option value="" disabled hidden></option><option value="1">1시간</option><option value="2">2시간</option><option value="3">3시간</option><option value="4">4시간</option><option value="5">5시간</option><option value="6">6시간</option><option value="7">7시간</option><option value="8">8시간</option></select></span></label>
+            <p id="fever-setting-feedback" class="note" role="status"></p>
+            <div class="actions"><button type="submit" id="fever-setting-apply" class="save" disabled>완료</button></div>
+          </form>
+        </section>
+        <section>
+          <button type="button" class="donation-row-setting-btn" id="fever-chat-link"><span class="donation-icon" data-kind="chat" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#donation-symbol-chat"/></svg></span><span>채팅 후원 설정하기</span><svg class="donation-next" width="14" height="14" aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none"><path d="m9 5 7 7-7 7"/></svg></button>
+          <p class="note">채팅 후원에 설정된 최소 후원 금액이 적용됩니다.</p>
+        </section>
+      </main>
+    </div>
+  </div>
   <div id="modal-dsetting-chat" class="donation-detail hidden" data-mode="chat">
     <div class="frame" role="dialog" aria-modal="true" aria-label="채팅 후원 설정">
       <header>

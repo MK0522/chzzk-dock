@@ -57,6 +57,7 @@ docs/PROJECT_STRUCTURE_GUIDE.md
 !scripts/remote-diagnostics.test.cjs
 !scripts/ui-regression.test.cjs
 !scripts/ui-sync.test.cjs
+!scripts/fever-time.test.cjs
 release_body.md
 docs/SESSION_ARCHITECTURE_ELI5.md
 docs/*.html

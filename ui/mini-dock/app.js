@@ -19,7 +19,7 @@ let lastMiniSyncHadError = false;
 let miniSubscriptionAvailable = true;
 let lastSlowSec = '0';
 
-function applyMiniSubscriptionLock(available) {
+function applyMiniSubscriptionLock(available, unconfirmed = false) {
   miniSubscriptionAvailable = available !== false;
   const elSub = document.getElementById('toggle-d-sub');
   const labelSub = document.getElementById('label-d-sub');
@@ -138,7 +138,7 @@ async function fetchAllStatus(isRetry = false, options = {}) {
       : Promise.resolve(null);
     const [chatRes, donRes, profRes] = await Promise.all([
       chzzkApi.getChatMode(),
-      chzzkApi.getDonations(),
+      profilePromise.then(() => chzzkApi.getDonations()),
       profilePromise
     ]);
 
@@ -154,11 +154,12 @@ async function fetchAllStatus(isRetry = false, options = {}) {
     if (profRes && profRes.ok) {
       const prof = await profRes.json().catch(() => null);
       if (statusRequestPending !== request) return;
-      if (prof && typeof prof.subscriptionAvailable === 'boolean') {
-        applyMiniSubscriptionLock(prof.subscriptionAvailable);
-      }
+      // A successful backend subscription read takes precedence over the public profile.
+      applyMiniSubscriptionLock(!don.subscriptionUnsupported && !don.subscriptionUnavailable &&
+        (typeof don.subscription === 'boolean' || prof?.subscriptionAvailable !== false), !!don.subscriptionUnavailable);
+    } else {
+      applyMiniSubscriptionLock(!don.subscriptionUnsupported && !don.subscriptionUnavailable, !!don.subscriptionUnavailable);
     }
-
     hasMiniSyncedOnce = true;
     if (isRetry || lastMiniSyncHadError) {
       lastMiniSyncHadError = false;

@@ -27,6 +27,7 @@ type CleanDonations struct {
 	Mission                 bool `json:"mission"`
 	Subscription            bool `json:"subscription"`
 	SubscriptionUnavailable bool `json:"subscriptionUnavailable,omitempty"`
+	SubscriptionUnsupported bool `json:"subscriptionUnsupported,omitempty"`
 }
 
 type CleanChannelProfile struct {
@@ -35,7 +36,7 @@ type CleanChannelProfile struct {
 	ProfileImageURL       string `json:"profileImageUrl"`
 	FollowerCount         int    `json:"followerCount"`
 	IsLive                bool   `json:"isLive"`
-	SubscriptionAvailable bool   `json:"subscriptionAvailable"`
+	SubscriptionAvailable *bool  `json:"subscriptionAvailable,omitempty"`
 }
 
 type CleanLiveStatus struct {

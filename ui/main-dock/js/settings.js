@@ -2341,9 +2341,10 @@
       if (status?.code !== 200 || status.error) return '';
       const plugin = status.plugin;
       if (status.detected === false && status.path === '' && plugin === null) return 'folder';
-      if (status.detected !== true || !status.path || !canLinkObsPlugin(plugin) ||
-          plugin.linked || plugin.installed || plugin.upgrade_required || plugin.warning) return '';
-      return 'connect';
+      if (status.detected !== true || !status.path || !canLinkObsPlugin(plugin) || plugin.install_blocked !== false || plugin.warning) return '';
+      if (plugin.upgrade_required === true) return status.draft ? '' : 'upgrade';
+      if (plugin.linked === false && plugin.installed === false && plugin.upgrade_required === false) return 'connect';
+      return '';
     }
 
     function showObsConnectIntro([settings, status]) {
@@ -2353,10 +2354,11 @@
       if (!mode) return;
       const intro = document.getElementById('obs-connect-intro');
       intro.dataset.action = mode;
-      if (mode === 'folder') {
-        document.getElementById('obs-connect-intro-message').textContent = 'OBS를 찾지 못했어요.';
-        document.getElementById('obs-connect-intro-action').textContent = '폴더 선택';
-      }
+      const message = document.getElementById('obs-connect-intro-message');
+      const action = document.getElementById('obs-connect-intro-action');
+      message.textContent = mode === 'folder' ? 'OBS를 찾지 못했어요.' :
+        mode === 'upgrade' ? 'OBS 플러그인을 업데이트하시겠습니까?' : 'OBS 플러그인을 설치하면 OBS를 켤 때 치지직 독도 함께 열려요.';
+      action.textContent = mode === 'folder' ? '폴더 선택' : mode === 'upgrade' ? '업데이트' : '연결 설정';
       intro.hidden = false;
     }
 
@@ -2375,7 +2377,10 @@
       toggleSettings();
       document.getElementById('settings-scroll').scrollTop = 0;
       document.getElementById('tab-btn-general').focus({ preventScroll: true });
-      if (intro.dataset.action === 'folder') return linkObsPlugin(true);
+      const mode = intro.dataset.action;
+      if (mode !== obsConnectIntroMode(currentObsStatus)) return;
+      if (mode === 'folder') return linkObsPlugin(true);
+      if (mode === 'upgrade') return linkObsPlugin();
     }
 
     const obsManualHelp = '메뉴 → 소스 URL에서 메인 독 주소를 복사해 OBS의 독 → 사용자 지정 브라우저 독에 추가하세요. 앱은 직접 실행해 주세요.';

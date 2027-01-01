@@ -10,10 +10,10 @@
   }
 
   const scripts = isRemote ? [
-    'moderation', 'remote-feed', 'standalone-remote'
+    'moderation', 'remote-feed', 'fever-remote', 'standalone-remote'
   ] : [
     'settings', 'party-donation-native', 'party-donation-draft', 'chat-policy', 'chat-settings',
-    'moderation', 'remote-feed', 'mypage', 'broadcast', 'watch-party-list',
+    'moderation', 'remote-feed', 'fever-remote', 'mypage', 'broadcast', 'fever-time', 'watch-party-list',
     '/ui/overlay-settings/settings.js', 'sync'
   ];
   // Ordered classic scripts retain the existing global handlers in the shared

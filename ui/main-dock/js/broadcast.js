@@ -29,6 +29,7 @@ function setAuthConnectedUI() {
 
 function applyBootstrapState(content) {
   if (userChannelId !== (content?.channelId || '')) {
+    window.feverTime?.reset();
     // 새 계정을 웹뷰로 추가한 경우에도 이전 채널의 편집 기준을 넘기지 않는다.
     if (broadcastSettingsLoaded) clearAccountCaches();
     else {
@@ -1152,6 +1153,7 @@ async function initConnection() {
     }
 
     function clearAccountCaches() {
+      window.feverTime?.reset();
       window.__resolveConfirmModal?.(false);
       broadcastAccountGeneration++;
       window.resetThumbnailAccountState?.();
