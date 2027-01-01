@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
   <assemblyIdentity
-    version="0.8.8.2"
+    version="0.8.9.3"
     processorArchitecture="*"
     name="Dingteus.ChzzkObsDock"
     type="win32"
